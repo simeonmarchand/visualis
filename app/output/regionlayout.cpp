@@ -216,7 +216,7 @@ public:
     // Returns the size at which text that doesn't grow starts, for fittedPixelSize.
     int startSize() const
     {
-        // Text.Fit shrinks text without size tags, but not a list's indent.
+        // Text.Fit shrinks text that has no size tags, but it doesn't shrink a list's indent.
         return m_marked.hasSizeTags() || !m_layout.markers().isEmpty() ? largestThatFits(m_full) : m_full;
     }
     // Returns the largest size up to `size` at which the text fits, or the smallest size if none does.

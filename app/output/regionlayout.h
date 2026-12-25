@@ -37,12 +37,12 @@ public:
     RegionLayout(const RegionStyle &style, QSizeF outputSize);
 
     QSizeF area() const { return m_area; }
-    // Sets the markers of a list's text (#600). The splitter never does, so a reading keeps its breaks.
+    // Sets the markers of a list's text (#600). The splitter never sets them, so a reading keeps its breaks.
     void setMarkers(const QList<ListMarker> &markers) { m_markers = markers; }
     const QList<ListMarker> &markers() const { return m_markers; }
     // Returns a list's indent for words of `pixelSize`, or 0 for text that isn't a list.
     int indent(int pixelSize) const { return m_markers.isEmpty() ? 0 : listIndent(m_markers, font(pixelSize), m_area.width()); }
-    // Returns the area that the lines get beside the indent. It is area() for text that isn't a list.
+    // Returns the area that the lines get beside the indent. For text that isn't a list, this is area().
     QSizeF linesArea(int pixelSize) const { return m_area - QSizeF(indent(pixelSize), 0); }
     double lineHeight() const { return m_lineHeight; }   // a multiple of the font's
     QFont font(int pixelSize) const;
@@ -91,8 +91,8 @@ private:
 // Returns the size at which AudienceLyrics starts `region`'s text. Text without <font size> tags starts at
 // the style's largest size, and Text.Fit shrinks it. Text with those tags starts at the largest whole size
 // at which it fits, between the style's largest and smallest sizes. The tags keep their share of each size.
-// If the text fits at none of these sizes, it starts at the smallest. A list starts at the size that fits in
-// the same way, because its indent depends on the size, and Text.Fit can't change the indent (#600).
+// If the text fits at none of these sizes, it starts at the smallest. A list also starts at the size that fits,
+// because its indent depends on the size, and Text.Fit can't change the indent (#600).
 //
 // With growToFit, text that fits at the style's largest size starts at the largest whole size at which it
 // still fits in no more lines (#402). Growing therefore never adds a line break. That size is found at
@@ -104,12 +104,12 @@ int fittedPixelSize(const ContentRegion &region, QSizeF viewSize, qreal outputAs
 // Returns the size for an output, or for a view of exactly its shape.
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
-// Returns the indent in pixels of a list's words that start at `startSize`, which is fittedPixelSize (#600). It is
-// 0 for text that isn't a list. Styled text, such as a passage, never is, whatever its style says.
+// Returns the indent in pixels of a list's words that start at `startSize`, which is fittedPixelSize (#600).
+// Returns 0 for text that isn't a list. Styled text, such as a passage, is never a list, whatever its style says.
 int drawnIndent(const ContentRegion &region, QSizeF outputSize, int startSize);
 
-// Returns the markers of a list's lines that the audience output draws, from the top down. `startSize` and
-// `pixelSize` are as for drawnLines.
+// Returns the markers that the audience output draws for a list's lines, from the top down. `startSize` and
+// `pixelSize` mean the same as in drawnLines.
 QList<PlacedMarker> drawnMarkers(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize);
 
 // Returns where the audience output draws each line of `region`'s text, as placedLines does. Text.Fit started
@@ -118,7 +118,7 @@ QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int sta
 
 // Returns a bar for each line that has something to see, for a fill behind the lines (#402). Each bar is the
 // size of its line plus the box's padding on every side, in whole pixels from the box's top left. A list's bar
-// covers the line's marker too (#600). No bar extends past the box's edges.
+// also covers the line's marker (#600). No bar extends past the box's edges.
 QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize);
 
 // Returns whether the audience output cuts off the end of `region`'s text. This is C++ because laying out

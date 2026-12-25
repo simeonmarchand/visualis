@@ -81,7 +81,7 @@ private slots:
         const auto indent = [&](int lines, double width = 1000) {
             return listIndent(listMarkers(TextList::Number, numbered(lines)), font, width);
         };
-        // A digit of Helvetica Neue is 0.556 of its size wide and a period 0.278. The gap is 0.35.
+        // In Helvetica Neue, a digit is 0.556 of the font size wide and a period is 0.278. The gap is 0.35.
         QCOMPARE(indent(1), 119);
         QCOMPARE(indent(9), 119);
         QCOMPARE(indent(10), 174);
@@ -90,7 +90,7 @@ private slots:
         QCOMPARE(listIndent({}, font, 1000), 0);
     }
 
-    // The typed text's markers and its indent use the editor's own font, so the widest marker starts at the left edge.
+    // The typed text's markers and indent use the editor's own font, so the widest marker starts at the left edge.
     void typedMarkersFitTheirIndent()
     {
         QFont font(QStringLiteral("Georgia"));
@@ -109,8 +109,8 @@ private slots:
         QCOMPARE(typedList(TextList::None, QStringLiteral("a"), font, 1000).indent, 0);
     }
 
-    // As agreesWithTheAudienceOutput in tst_regionlayout, for lists. Each row adds `unit` to `start` until after
-    // the output elides the text.
+    // Makes the same check as agreesWithTheAudienceOutput in tst_regionlayout, but for lists. Each row adds `unit`
+    // to `start` until after the output elides the text.
     void agreesWithTheAudienceOutput_data()
     {
         QTest::addColumn<RegionStyle>("style");
@@ -178,8 +178,8 @@ private slots:
         QVERIFY2(wrong.isEmpty(), qPrintable(QStringLiteral("%1 wrong: %2").arg(wrong.size()).arg(wrong.first(qMin(8, wrong.size())).join("; "))));
     }
 
-    // The size and the indent settle at the largest size at which the text fits beside that size's own indent.
-    // The tenth line makes the widest number a digit wider.
+    // The list gets the largest size at which its text fits beside that size's own indent.
+    // The tenth line makes the widest number one digit wider.
     void aListGetsTheLargestSizeThatFits()
     {
         RegionStyle style = listBox(TextList::Number);
@@ -200,8 +200,8 @@ private slots:
         QVERIFY(shrunk > 5);
     }
 
-    // The marker's own pixels stand on the baseline of its line's words, one gap before the first of them. An H
-    // has no slant and sits on the baseline, and so do the numbers.
+    // The marker's own pixels are on the baseline of its line's words, one gap before the first word. An H has no
+    // slant and sits on the baseline. The numbers do too.
     void markersStandBeforeTheirLines_data()
     {
         QTest::addColumn<RegionStyle>("style");
@@ -280,7 +280,7 @@ private slots:
         const QFontMetricsF metrics(font);
         int next = 0;
         for (int i = 0; i < lines.size(); ++i) {
-            // The rows of the capital letters only, so that close lines don't overlap.
+            // Only the rows of the capital letters, so that close lines don't overlap.
             const QRectF line = lines[i].translated(area);
             const int baseline = qRound(line.top() + std::ceil(metrics.ascent()));
             const QRect rows(0, baseline - int(metrics.capHeight()), 1920, int(metrics.capHeight()) + 3);
@@ -316,7 +316,7 @@ private slots:
         }
     }
 
-    // A bar behind a line covers its marker too, with the padding on every side.
+    // A bar behind a line also covers its marker, with the padding on every side.
     void aBarCoversItsLinesMarker()
     {
         for (const HAlign align : {HAlign::Left, HAlign::Center, HAlign::Right}) {
@@ -333,7 +333,7 @@ private slots:
             QCOMPARE(lines.size(), 3);
             QCOMPARE(markers.size(), 2);
             QCOMPARE(bars.size(), 3);
-            // Bars are measured from the box, and the lines from inside its padding.
+            // Bars are measured from the box. Lines are measured from inside its padding.
             const double lefts[]{markers[0].x, lines[1].left(), markers[1].x};
             for (int i = 0; i < 3; ++i) {
                 QVERIFY(std::abs(bars[i].left() - lefts[i]) <= 1);
@@ -353,7 +353,7 @@ private slots:
         drawn(plain);
         QCOMPARE(shot(), before);
 
-        // The live slide turned into a list and back keeps its text, so it is restyled in place.
+        // Turning the live slide into a list and back keeps its text, so the slide is restyled in place.
         drawn(region("HH\nHHH", listBox(TextList::Bullet)));
         QCOMPARE(shownMarkers(), QStringList(2, QStringLiteral("\u2022")));
         drawn(plain);
@@ -398,7 +398,7 @@ private slots:
         }
     }
 
-    // A mirrored box mirrors its markers, and a turned one turns them.
+    // Mirroring a box mirrors its markers, and turning a box turns them.
     void markersTurnAndFlipWithTheBox()
     {
         RegionStyle style = listBox(TextList::Number);

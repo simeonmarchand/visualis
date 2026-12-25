@@ -1055,8 +1055,8 @@ private slots:
         QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
     }
 
-    // A passage is styled text and never shows markers (#600). A style pasted onto its box can still have a list,
-    // and then the preview draws the box as the outputs do.
+    // A passage is styled text and never shows markers (#600). A style pasted onto its box can still have a list.
+    // The preview then draws the box as the outputs do.
     void aPassageBoxShowsNoListInThePreview()
     {
         m_editor->create("Ours");

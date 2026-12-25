@@ -59,11 +59,11 @@ A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows
 
 ### Bulleted and numbered lists
 
-Visualis can put a bullet or a number before each line of a text box, for sermon points or announcements.
+Visualis can put a bullet or a number before each line of a text box. Use this for sermon points or announcements.
 
-- To make a list, select one or more slides in Edit mode, open the **Text** tab, and set **List** to **Bullets** or **Numbers**. To make every slide of a template a list, set it in Theme mode.
-- Type each point on its own line, without typing the bullet or number. A long point that wraps stays lined up beside its marker. An empty line gets no marker and doesn't use up a number.
-- Numbers start again at 1 on each slide. If you split a slide, the second slide starts at 1.
+- To make a list, select one or more slides in Edit mode and open the **Slide** tab, or click the text box and open the **Text** tab. Set **List** to **Bullets** or **Numbers**. To make every slide of a template a list, set **List** in Theme mode.
+- Type each point on its own line. Don't type the bullet or number. With **Align** set to left, the extra lines of a long point align with the text of its first line, not with the marker. An empty line gets no marker and doesn't use up a number.
+- Each slide's numbers start at 1. If you split a slide, the second slide also starts at 1.
 - Bible passages and the stage's own text boxes don't show lists.
 
 ## Clearing the screen

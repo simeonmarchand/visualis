@@ -225,8 +225,8 @@ Item {
             ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
             : targetPixelSize
         readonly property bool isList: textStyle.isList && text !== ""
-        // The indent comes from the starting size. If it came from the size that Text.Fit chose, the two
-        // would depend on each other.
+        // The indent comes from the starting size. If it came from the size that Text.Fit chose, the indent
+        // and that size would depend on each other.
         readonly property int listIndent: isList
             ? RegionFit.drawnIndent(text, textStyle, styled, activeFrame, Qt.size(width, height), startPixelSize) : 0
         anchors.fill: parent

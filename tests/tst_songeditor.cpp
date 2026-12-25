@@ -4675,7 +4675,7 @@ private slots:
         QMetaObject::invokeMethod(capsChoice, "activated", Q_ARG(int, 1));
         QTRY_COMPARE(windowEditor->slideStyle()["capitalization"].toString(), QStringLiteral("all_caps"));
 
-        // The list (#600) is one undo step, and its reset takes the template's again.
+        // Setting the list (#600) is one undo step. Resetting it restores the template's list setting.
         QQuickItem *listChoice = findItem(textTab, "listChoice");
         QVERIFY(listChoice && listChoice->isVisible());
         listChoice->setProperty("currentIndex", 1);

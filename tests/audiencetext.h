@@ -42,7 +42,7 @@ inline visualis::ContentRegion region(const QString &text, const visualis::Regio
 class AudienceText
 {
 public:
-    // This is how the audience output's text item draws a region, in pixels.
+    // How the audience output's text item draws a region, in pixels.
     struct TextDrawn {
         int pixelSize = 0;   // of the words
         double width = 0;
@@ -72,10 +72,10 @@ public:
         return d;
     }
 
-    // Returns the bounds of each row of light pixels the output shows, from the top down.
+    // Returns the bounds of each row of light pixels that the output shows, from the top down.
     QList<QRect> rowsOfLetters() { return pixelRows(shot(), GroupRows::Touching, 100); }
 
-    // Returns what the output shows, over black.
+    // Returns what the output shows, drawn over black.
     QImage shot()
     {
         if (!m_window) {
@@ -97,7 +97,7 @@ public:
     }
 
     // Returns the audience output's text item, showing `r`. `dragged` is a frame that Edit previews.
-    // `outputAspect` is as for drawn().
+    // `outputAspect` means the same as in drawn().
     QQuickItem *drawnItem(const visualis::ContentRegion &r, QSizeF size, const QRectF &dragged = {}, double outputAspect = 0)
     {
         if (!m_engine)

@@ -35,7 +35,7 @@ public:
     // Returns drawnIndent for text that starts at `startSize` (#600).
     Q_INVOKABLE static int drawnIndent(const QString &text, const visualis::RegionStyle &style, bool styled,
                                        const QRectF &frame, QSizeF outputSize, int startSize);
-    // Returns drawnMarkers. The sizes are as for lineBars.
+    // Returns drawnMarkers. The sizes mean the same as in lineBars.
     Q_INVOKABLE static QList<visualis::PlacedMarker> drawnMarkers(const QString &text, const visualis::RegionStyle &style,
                                                                   bool styled, const QRectF &frame, QSizeF outputSize,
                                                                   int startSize, int pixelSize);

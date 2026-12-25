@@ -41,7 +41,7 @@ namespace visualis {
 //     "growToFit": false,          // whether text that fits at maxSize grows to fill the box (#402)
 //     "italic": false, "underline": false, "strikeout": false, "capitalization": "none",
 //     "list": "none",              // the marker before each line (#600): none, bullet or number.
-//                                  // Absent means none.
+//                                  // If the key is absent, the value is none.
 //     "letterSpacing": 0.0, "opacity": 1.0,
 //     "color": "#ffffff", "align": "center", "verticalAlign": "center", "lineHeight": 1.1,
 //     "shadow": {"enabled": true, "color": "#000000", "opacity": 0.85, "blur": 0.5, "offset": 0.003},

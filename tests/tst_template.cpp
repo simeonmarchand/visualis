@@ -889,7 +889,8 @@ private slots:
         }
     }
 
-    // A template saved before #600 has no "list" key, and its boxes are no lists. Neither are the built-in ones.
+    // A template saved before #600 has no "list" key, and none of its boxes is a list. The built-in templates
+    // have no lists either.
     void aTemplateWithoutTheListKeyHasNoLists()
     {
         const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{{"id", "main"}}}}}));

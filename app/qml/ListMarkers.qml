@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Draws a list's markers beside its text (#600), in the look of its words.
+// Draws a list's markers beside its text, with the same look as the words (#600).
 Item {
     id: list
 

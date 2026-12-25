@@ -12,8 +12,8 @@ namespace visualis {
 
 namespace {
 
-// Returns the left edge of the first word of `line` in `text`. Spaces before it count only in text that runs
-// from left to right. A line that runs the other way ends at its left edge.
+// Returns the left edge of the first word of `line` in `text`. Spaces before the word count only in text that
+// runs from left to right. A line that runs from right to left ends at its left edge.
 double firstWordLeft(const QTextLine &line, const QString &text)
 {
     int at = line.textStart();
@@ -87,7 +87,7 @@ QList<PlacedLine> placedLines(const RegionLayout &box, Qt::Alignment alignment, 
                               const QList<QTextLayout::FormatRange> &formats, int startSize, int pixelSize)
 {
     const Qt::Alignment across = alignment & Qt::AlignHorizontal_Mask;
-    // Text gets its area from the starting size, and shrinking the words doesn't change it.
+    // Text gets its area from the starting size. Shrinking the words doesn't change that area.
     const int indent = box.indent(startSize);
     const QSizeF area = box.linesArea(startSize);
     QTextLayout layout(text);
