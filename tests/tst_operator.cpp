@@ -966,6 +966,38 @@ private slots:
         QCOMPARE(printer->report(), QString());   // forgotten for the next time the dialog opens
     }
 
+    // #613. The live keys work while the PDF is made. Esc closes the dialog and stops the print, as Cancel does,
+    // and clears nothing.
+    void theLiveKeysWorkDuringAPrintAndEscStopsIt()
+    {
+        QTemporaryDir out;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        auto *printer = m_engine->singletonInstance<SheetPrinter *>("Visualis.Ui", "SheetPrinter");
+        printer->setFolder(out.path());
+        printer->setOpener([](const QString &) { return false; });
+        printer->setBeforePrint(waitFor(std::make_shared<std::atomic_bool>(false)));
+        QVERIFY(services->createService("Sunday"));
+        QObject *dialog = window->findChild<QObject *>("printDialog");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 0);   // while it asks, the keys are the dialog's
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printOpenPdf"), "clicked"));
+        QVERIFY(printer->running());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(dialog->property("visible").toBool());
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!printer->running());
+        QCOMPARE(printer->status(), SheetPrinter::Status::Idle);
+        QVERIFY(!m_live->textCleared());
+    }
+
     // #430. File > Export Template… exports Theme mode's template. It is disabled for a built-in template,
     // because every library has those.
     void exportTemplateMenuExportsTheSelectedTemplate()

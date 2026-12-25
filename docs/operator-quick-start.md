@@ -350,6 +350,8 @@ You can print a service's order for the team, or a song's words for a singer.
 2. For a service, turn on **Include the words** to print the words of its songs, readings and text items after the order.
 3. Click **Open PDF**. The PDF opens in Preview. Print it there with ⌘P, or save a copy.
 
+The keys and the clicker still control your slides while Visualis makes the PDF. To stop it, choose **Cancel** or press Esc.
+
 While Preview is in front, the keys and the clicker control Preview, not your slides. Click the main Visualis window before you go on with the service.
 
 - A song in a service prints in the order it plays that day. The order is listed first, then each group's words print once below it.
