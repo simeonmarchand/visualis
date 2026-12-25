@@ -13,6 +13,7 @@ Rectangle {
     // on a group with no color, set filled, which draws light text on the grey.
     property color customColor: Theme.groupNone
     property bool showDot: false
+    property string iconName: ""   // before the text, or "" for none
     property bool filled: false
     property bool monospace: false
 
@@ -77,6 +78,13 @@ Rectangle {
             Layout.preferredWidth: 6
             Layout.preferredHeight: 6
             radius: Theme.radiusPill
+            color: root.foregroundColor
+        }
+
+        VIcon {
+            visible: root.iconName !== ""
+            name: root.iconName
+            size: 11
             color: root.foregroundColor
         }
 

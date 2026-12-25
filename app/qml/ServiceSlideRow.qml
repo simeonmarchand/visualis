@@ -20,6 +20,7 @@ Rectangle {
     property int slideNumber: 0
     property bool groupStart: false
     property var slideLabel: ({})
+    property string ownTime: ""
     property bool isCurrent: false
     property bool isNext: false
     // The first slide of the item the operator picked in the sidebar (#512).
@@ -93,6 +94,7 @@ Rectangle {
             slideNumber: row.slideNumber
             groupStart: row.groupStart
             slideLabel: row.slideLabel
+            ownTime: row.ownTime
             isCurrent: row.isCurrent
             isNext: row.isNext
             isSelected: row.isSelected
@@ -125,7 +127,15 @@ Rectangle {
                 inSelection: row.inSelection
             }
 
-            // The list view's tile has its own badge.
+            // The list view's tile has its own badges.
+            VBadge {
+                objectName: "ownTimeBadge"
+                visible: row.ownTime !== ""
+                Layout.preferredHeight: 18
+                monospace: true
+                iconName: "clock"
+                text: row.ownTime
+            }
             CutTextBadge {
                 objectName: "cutTextBadge"
                 visible: active

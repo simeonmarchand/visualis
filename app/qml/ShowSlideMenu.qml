@@ -39,6 +39,9 @@ Item {
     property var shownGroups: []
     // The tile or row that was right-clicked. Quick Edit opens over it.
     property Item source: null
+    // The slides Time on Screen acts on (#602), from ShowView.timedSlides(), or null for slides that aren't in
+    // a service. It doesn't use the session, so it also works for a slide that isn't a song slide.
+    property var timed: null
     // Why the session refused to select the slides, or "". After a refusal, the same key can still be
     // selected in an open song that differs from the stored song the tile shows.
     property string refusal: ""
@@ -157,6 +160,7 @@ Item {
         root.refusal = target.refusal
         root.shownGroups = target.shownGroups ?? []
         root.itemBackground = target.itemBackground
+        root.timed = target.timed ?? null
         root.source = target.source ?? null
         root.storedSettings = root.severalSongs ? SongLibrary.slideSettings(target.slides) : ({})
         root.slidesAsSeen = root.severalSongs ? SongLibrary.slidesAsSeen(target.slides) : ({})
@@ -167,7 +171,7 @@ Item {
         objectName: "showSlideMenu"
         minimumWidth: 200
 
-        // Every item below is disabled then.
+        // Every item below is disabled then, except Time on Screen.
         VMenuItem {
             objectName: "showSlideMenuRefusal"
             text: root.refusal
@@ -231,6 +235,18 @@ Item {
             text: "Transitions…"
             enabled: root.targetReady
             onTriggered: transitionDialog.open()
+        }
+        VMenuItem {
+            objectName: "showSlideMenuTime"
+            readonly property bool oneItem: (root.timed?.keys.length ?? 0) > 0
+            text: "Time on Screen…"
+            visible: root.timed !== null
+            height: visible ? implicitHeight : 0
+            enabled: oneItem && root.timed.item.advanceSeconds > 0
+            toolTip: root.timed === null || enabled ? ""
+                : oneItem ? "This item has no slide timer. Set one first with Slide timer… in the item's menu in the service list."
+                : "The selected slides aren't all in this item."
+            onTriggered: timeDialog.openFor(root.timed)
         }
         VMenuItem {
             objectName: "showSlideMenuHotKey"
@@ -336,6 +352,8 @@ Item {
             onTriggered: deleteDialog.open()
         }
     }
+
+    SlideTimeDialog { id: timeDialog }
 
     VDialog {
         id: transitionDialog

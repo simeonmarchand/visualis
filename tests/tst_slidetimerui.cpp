@@ -1,5 +1,6 @@
 #include "live/slidetimer.h"
 #include "output/testpattern.h"
+#include "ui/servicegridsettings.h"
 
 #include <QQmlProperty>
 #include <QtQml/qqmlextensionplugin.h>
@@ -457,7 +458,206 @@ private slots:
         snapshot(window, "header-mark-narrow");
     }
 
+    // One slide of the timer gets its own time from its menu in Show (#602). tst_serviceedits tests how it's
+    // stored.
+    void theSlideMenuSetsOneSlidesTime_data()
+    {
+        QTest::addColumn<int>("itemIndex");
+        QTest::newRow("a deck's slide") << 0;
+        QTest::newRow("a song's slide") << 1;
+    }
+
+    void theSlideMenuSetsOneSlidesTime()
+    {
+        QFETCH(int, itemIndex);
+        deckSongAndText();
+        QQuickWindow *window = activeWindow();
+        QObject *menu = window->findChild<QObject *>("showSlideMenu");
+        QObject *dialog = window->findChild<QObject *>("slideTimeDialog");
+        QVERIFY(menu && dialog);
+        const auto ownTime = [&](int slide) {
+            QQuickItem *badge = findItem(serviceTile(window, itemIndex, slide), "ownTimeBadge");
+            return badge->isVisible() ? badge->property("text").toString() : QString();
+        };
+        const auto entry = [&] { return popupItem(menu, "showSlideMenuTime"); };
+
+        // The item has no timer yet, and the menu says what to do.
+        QVERIFY(openSlideMenu(window, itemIndex, 1));
+        QVERIFY(entry()->isVisible());
+        QVERIFY(!entry()->isEnabled());
+        QVERIFY(entry()->property("toolTip").toString().contains("Slide timer"));
+        QVERIFY(closeMenu(menu));
+
+        QVERIFY(setTimer(itemIndex, 10, "startOver"));
+        QVERIFY(openSlideMenu(window, itemIndex, 1));
+        QVERIFY(entry()->isEnabled());
+        snapshot(window, QStringLiteral("slide-menu-%1").arg(itemIndex));
+        click(window, entry());
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(item(window, "slideTimeSeconds")->property("value").toInt(), 10);   // the item's
+        QCOMPARE(item(window, "slideTimeSubject")->property("text").toString(),
+                 QStringLiteral("Slide 2 of ") + itemField(itemIndex, "title"));
+        QVERIFY(!item(window, "slideTimeReset")->isEnabled());
+        click(window, "slideTimeSave");   // changes nothing, so the slide still follows the item
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(ownTime(1), QString());
+
+        QVERIFY(openSlideMenu(window, itemIndex, 1));
+        click(window, entry());
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(dialog->setProperty("seconds", 20));
+        snapshot(window, QStringLiteral("slide-time-dialog-%1").arg(itemIndex));
+        click(window, "slideTimeSave");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(ownTime(1), QStringLiteral("0:20"));
+        QCOMPARE(ownTime(0), QString());
+        QCOMPARE(ownTime(2), QString());
+
+        QVERIFY(openSlideMenu(window, itemIndex, 1));
+        click(window, entry());
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(item(window, "slideTimeSeconds")->property("value").toInt(), 20);
+        click(window, "slideTimeReset");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(ownTime(1), QString());
+    }
+
+    void aLibrarySongsSlideHasNoTimeOnScreen()
+    {
+        makeSongs({"Song 1"});
+        m_services->showLibrarySong();
+        QQuickWindow *window = activeWindow();
+        QObject *menu = window->findChild<QObject *>("showSlideMenu");
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = findItem(window->contentItem(), QStringLiteral("slideTile0"))) != nullptr);
+        rightClick(window, tile);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!popupItem(menu, "showSlideMenuTime")->isVisible());
+        QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isVisible());
+    }
+
+    // The menu acts on the item that was right-clicked, so that item needs every selected slide.
+    void selectedSlidesOfOneItemGetOneTime()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, "serviceViewGrid");
+        QVERIFY(setTimer(0, 10, "stay"));
+        QObject *menu = window->findChild<QObject *>("showSlideMenu");
+        QObject *dialog = window->findChild<QObject *>("slideTimeDialog");
+        const auto select = [&](int itemIndex, int slide) {
+            QQuickItem *tile = serviceTile(window, itemIndex, slide);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, sceneRect(tile).center().toPoint());
+            return QTest::qWaitFor([&] { return serviceTile(window, itemIndex, slide)->property("inSelection").toBool(); });
+        };
+        QVERIFY(select(0, 0) && select(0, 2));
+        QVERIFY(openSlideMenu(window, 0, 2));
+        click(window, popupItem(menu, "showSlideMenuTime"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(item(window, "slideTimeSubject")->property("text").toString(), QStringLiteral("2 slides of Song 1"));
+        QVERIFY(dialog->setProperty("seconds", 20));
+        click(window, "slideTimeSave");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        const auto own = [&](int slide) { return m_services->slidesFor(0)[slide].toMap()["ownSeconds"].toInt(); };
+        QCOMPARE(own(0), 20);
+        QCOMPARE(own(1), 0);
+        QCOMPARE(own(2), 20);
+
+        QVERIFY(select(1, 0));
+        QVERIFY(openSlideMenu(window, 0, 2));
+        QQuickItem *entry = popupItem(menu, "showSlideMenuTime");
+        QVERIFY(entry->isVisible() && !entry->isEnabled());
+        QVERIFY(entry->property("toolTip").toString().contains("aren't all in this item"));
+    }
+
+    // The mark is inside the tile and covers no other mark, also on the smallest tile and with the longest
+    // time.
+    void theTilesMarkFits_data()
+    {
+        QTest::addColumn<int>("tileWidth");
+        QTest::newRow("smallest") << ServiceGridSettings::minTileWidth();
+        QTest::newRow("default") << ServiceGridSettings::defaultTileWidth();
+    }
+
+    void theTilesMarkFits()
+    {
+        QFETCH(int, tileWidth);
+        const QString sunday = deckSongAndText();
+        QVERIFY(m_services->addMedia(sunday, importStill("Welcome.png"), "Welcome picture", -1));
+        QQuickWindow *window = activeWindow();
+        click(window, "serviceViewGrid");
+        m_engine->singletonInstance<ServiceGridSettings *>("Visualis.Ui", "ServiceGridSettings")->setTileWidth(tileWidth);
+        const auto setOwn = [&](int itemIndex, int slide, int seconds) {
+            const QString key = m_services->slidesFor(itemIndex)[slide].toMap()["itemSlideKey"].toString();
+            return setTimer(itemIndex, 10, "startOver")
+                   && m_services->setSlideTime(sunday, itemField(itemIndex, "id"), {key}, seconds);
+        };
+        QVERIFY(setOwn(0, 1, 20) && setOwn(1, 0, 3600) && setOwn(3, 0, 3600));
+        QVERIFY(m_services->goLive(1, 0));
+        for (const auto &[itemIndex, slide] : {std::pair(0, 1), std::pair(1, 0), std::pair(3, 0)}) {
+            QQuickItem *tile = serviceTile(window, itemIndex, slide);
+            QQuickItem *badge = findItem(tile, "ownTimeBadge");
+            QTRY_VERIFY(badge->isVisible());
+            tile->setProperty("width", tileWidth);   // the grid stretches its tiles to fill the row
+            if (itemIndex == 3) {   // as if it were a long video, with the widest badge
+                const QString id = m_services->slidesFor(3)[0].toMap()["background"].toMap()["id"].toString();
+                QVERIFY(m_live->setBackground(*parseBackground(id), {}));
+                tile->setProperty("background", QVariantMap{{"id", id}, {"kind", "video"}, {"duration", "1:02:03"}});
+                QTRY_VERIFY(findItem(tile, "mediaBadge")->property("text").toString().startsWith("Playing"));
+                QVERIFY(findItem(tile, "mediaBadge")->isVisible());
+            }
+            window->grabWindow();   // lays the tile out
+            const QRectF mark = sceneRect(badge);
+            QVERIFY(sceneRect(tile).contains(mark));
+            QVERIFY(mark.width() >= badge->implicitWidth());   // its text isn't cut
+            for (const char *other : {"groupName", "slideLabelChip", "liveBadge", "mediaBadge", "cutTextBadge", "backgroundTrouble"}) {
+                QQuickItem *item = findItem(tile, other);
+                QVERIFY2(!item || !item->isVisible() || item->width() == 0 || !sceneRect(item).intersects(mark), other);
+            }
+        }
+        snapshot(window, QStringLiteral("tiles-media-%1").arg(tileWidth));
+        serviceTile(window, 0, 1);   // scrolls back up
+        snapshot(window, QStringLiteral("tiles-%1").arg(tileWidth));
+    }
+
+    // The text view has no tile, so its row shows the mark.
+    void theTextViewsRowShowsASlidesOwnTime()
+    {
+        const QString sunday = deckSongAndText();
+        QQuickWindow *window = activeWindow();
+        click(window, "serviceViewText");
+        QVERIFY(setTimer(1, 10, "stay"));
+        const QString key = m_services->slidesFor(1)[0].toMap()["itemSlideKey"].toString();
+        QVERIFY(m_services->setSlideTime(sunday, itemField(1, "id"), {key}, 20));
+        const auto badge = [&](int slide) {
+            return findItem(serviceTile(window, 1, slide, QStringLiteral("serviceTextRow")), "ownTimeBadge");
+        };
+        QTRY_VERIFY(badge(0)->isVisible());
+        QCOMPARE(badge(0)->property("text").toString(), QStringLiteral("0:20"));
+        QVERIFY(!badge(1)->isVisible());
+        snapshot(window, "text-view");
+        click(window, "serviceViewGrid");
+    }
+
 private:
+    QQuickWindow *activeWindow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        return window;
+    }
+    bool openSlideMenu(QQuickWindow *window, int itemIndex, int slide)
+    {
+        QObject *menu = window->findChild<QObject *>("showSlideMenu");
+        rightClick(window, serviceTile(window, itemIndex, slide));
+        return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+    }
+    static bool closeMenu(QObject *menu)
+    {
+        return QMetaObject::invokeMethod(menu, "close")
+               && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+    }
     static QRectF sceneRect(QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
     // Show's three views.
     static void views()

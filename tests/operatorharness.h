@@ -131,6 +131,20 @@ protected:
         m_services->select(0);
     }
 
+    // Opens the service "Sunday" with a deck of 3 slides, a song of 3 slides and a text. Returns its id.
+    QString deckSongAndText()
+    {
+        const QString song = makeSongs({"Song 1"}).first();
+        const QString deck = storeDeck("Announcements", 3);
+        if (!m_services->createService("Sunday"))
+            qFatal("couldn't create the test service");
+        const QString sunday = m_services->openId();
+        if (!m_services->addStoredPresentation(sunday, deck) || !m_services->addSong(song)
+            || !m_services->addText(sunday, "Welcome", "Good morning"))
+            qFatal("couldn't fill the test service");
+        return sunday;
+    }
+
     // Returns field `field` of item `index` in the open service, as a string.
     QString itemField(int index, const char *field) const
     {
