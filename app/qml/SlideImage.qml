@@ -101,15 +101,10 @@ Item {
         }
     }
 
-    // The props (#376), above every layer of the slide and below the cover. With none up, nothing is created.
-    Loader {
-        objectName: "propsLoader"
+    PropsLayer {
         anchors.fill: parent
-        active: root.mirrorsAudience && LiveState.props.count > 0
-        sourceComponent: PropsLayer {
-            objectName: "propsLayer"
-            outputAspect: root.outputAspect
-        }
+        shown: root.mirrorsAudience
+        outputAspect: root.outputAspect
     }
 
     // The cover is live state, so the next slide uncovers it.

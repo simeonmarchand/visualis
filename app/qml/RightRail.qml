@@ -137,6 +137,11 @@ Rectangle {
                             showsImage: false
                         }
 
+                        PropsLayer {
+                            anchors.fill: parent
+                            outputAspect: OutputController.audienceAspect
+                        }
+
                         // Empty state shown when nothing is live.
                         Item {
                             objectName: "outputClearOverlay"

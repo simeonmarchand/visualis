@@ -126,8 +126,9 @@ private slots:
 
     void clickingAPropPutsItUpAndTakesItOff()
     {
-        QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
-        QVERIFY(m_props->add({{"name", "Welcome"}, {"text", "Hello"}}));
+        // With a box, the words have no shadow, which the offscreen platform can't draw.
+        QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}, {"fill", true}}));
+        QVERIFY(m_props->add({{"name", "Welcome"}, {"text", "Hello"}, {"fill", true}, {"place", 0}}));
         QQuickWindow *window = railWindow();
         QVERIFY(!item(window, "propUp1")->isVisible());
         click(window, "prop1");
@@ -144,6 +145,27 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(m_live->slideIndex(), 1);
         QCOMPARE(m_live->props()->count(), 1);
+    }
+
+    // The rail's live picture draws the props, and the cover hides them there too.
+    void theRailsLivePictureShowsAPropThatIsUp()
+    {
+        const QString asset = importLogo();
+        QVERIFY(m_props->add({{"name", "Logo"}, {"picture", true}, {"media", asset}, {"place", 4}, {"size", 0.4}}));
+        QQuickWindow *window = railWindow();
+        const QQuickItem *preview = item(window, "audiencePreview");
+        const auto center = [window, preview] {
+            const QPointF at = preview->mapToScene(QPointF(preview->width() / 2, preview->height() / 2));
+            return window->grabWindow().pixelColor((at * window->devicePixelRatio()).toPoint());
+        };
+        m_live->clearText();
+        QVERIFY(center() != QColor("#3388FF"));
+        m_live->props()->toggle(m_props->props()[0].id);
+        QTRY_COMPARE(center(), QColor("#3388FF"));
+        m_live->goToBlack();
+        QTRY_COMPARE(center(), QColor(Qt::black));
+        m_live->clearAll();
+        QTRY_VERIFY(!findItem(item(window, "audiencePreview"), "propsLayer"));
     }
 
     // With every layer cleared, a prop still counts as something to clear.
@@ -188,6 +210,7 @@ private slots:
                 ServiceItem speaker;
                 speaker.id = QUuid::createUuid();
                 speaker.kind = ServiceItem::Kind::Text;
+                speaker.title = "Speaker";
                 speaker.body = "Jane Doe";
                 speaker.overrides = {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
                 QVERIFY(m_live->show(liveItem(speaker, std::nullopt, templateSet({}), {}), 0));
