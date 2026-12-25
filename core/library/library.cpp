@@ -473,7 +473,7 @@ QString Library::setting(const QString &key, const QString &fallback) const
 
 bool Library::isBusy(const QSqlError &error)
 {
-    // The low byte of an extended code is the primary one, so this also matches SQLITE_BUSY_RECOVERY.
+    // The low byte of an extended code is the primary code, so this also matches SQLITE_BUSY_RECOVERY.
     return (error.nativeErrorCode().toInt() & 0xff) == 5;   // SQLITE_BUSY
 }
 

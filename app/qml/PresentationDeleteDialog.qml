@@ -5,7 +5,7 @@ import Visualis.Ui
 
 // The dialog always asks before deleting, as deleting media does (#491). When a service shows
 // the presentation, the dialog names those services, because their items will show nothing. When
-// it couldn't check, it says so.
+// the dialog couldn't check, it says so.
 DeleteConfirm {
     id: deleteDialog
     objectName: "presentationDeleteDialog"

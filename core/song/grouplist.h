@@ -67,18 +67,19 @@ private:
 // "A" through "Z" for a letter in either case, otherwise empty.
 QString normalizedHotKey(const QString &key);
 
-// As stored in the library's settings: [{"name", "color", "hotKey"}, ...]. `skipped` comes from
+// The format in the library's settings is [{"name", "color", "hotKey"}, ...]. `skipped` comes from
 // SavedGroups.
 QString groupListToJson(const GroupList &list, const QJsonArray &skipped = {});
 
-// The group list as the library has it. As constructed, it's that of a library that has never saved one.
+// The group list as the library stores it. A default-constructed one describes a library that has never
+// saved one.
 struct SavedGroups {
     GroupList groups = builtInGroups();
     // Entries with no name. groupListToJson writes them back, so an edit never loses them.
     QJsonArray skipped;
     QStringList warnings;   // what was skipped, and each bad color or key that was dropped
-    // Why the stored text can't be used at all. `groups` is then the built-in list standing in, and saving
-    // it would lose what's stored.
+    // Why none of the stored text can be used. `groups` then holds the built-in list. Saving it would
+    // overwrite the stored text.
     QString error;
 };
 // A list saved without entries stays empty.

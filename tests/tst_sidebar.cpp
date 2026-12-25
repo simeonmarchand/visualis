@@ -555,7 +555,7 @@ private slots:
         QTRY_VERIFY(presentations()->presentations().isEmpty());
     }
 
-    // #609: a failed read must not look as if nothing uses the presentation. Delete still works.
+    // #609. A failed read must not look as if nothing uses the presentation. Delete still works.
     void thePresentationDeleteDialogSaysWhenItCouldntCheck()
     {
         storeDeck("Sermon");

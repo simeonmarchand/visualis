@@ -111,7 +111,7 @@ private slots:
         QCOMPARE(emptied.error, QString());
     }
 
-    // #610. The built-in list stands in, and the error keeps the caller from saving it over the stored text.
+    // #610. The built-in list is used, and the error stops the caller from saving it over the stored text.
     void anUnusableListGivesTheBuiltInOneAndAnError()
     {
         for (const QString json : {"not json", "{}", "[7, {}]"}) {

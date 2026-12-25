@@ -421,7 +421,7 @@ private slots:
         QCOMPARE(store.usedBy(QUuid::createUuid()), QStringList());
     }
 
-    // #609: a failed read must not look as if no service shows it.
+    // #609. A failed read must not look as if no service shows the presentation.
     void aFailedReadIsntAnUnusedPresentation()
     {
         QTemporaryDir lib;

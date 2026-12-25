@@ -226,7 +226,7 @@ void TestPreserviceCheck::midiNotMappedIsSkipped()
                                                   "Not checked: the mapping profile \"Playback\" has no MIDI cues."}}));
 }
 
-// #610. The default profile stands in and has no MIDI cues, which mustn't look like a church that runs none.
+// #610. The default profile is used and has no MIDI cues. That must not look like a church that runs none.
 void TestPreserviceCheck::unreadMappingsAreAProblem()
 {
     MidiCheck midi = midiReady();

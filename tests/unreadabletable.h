@@ -4,7 +4,7 @@
 #include <QSqlQuery>
 #include <QString>
 
-// Makes every read of a library's table fail for a reason that isn't a lock, until restore().
+// Makes every read of a library's table fail for a reason other than a lock, until restore() is called.
 class UnreadableTable
 {
 public:

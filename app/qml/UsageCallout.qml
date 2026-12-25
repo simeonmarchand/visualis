@@ -1,6 +1,6 @@
 import Visualis.Ui
 
-// What a delete dialog says about the things that use the item, since nothing will show in its place.
+// What a delete dialog says about the things that use the item. They will show nothing in its place.
 VCallout {
     property var users: []         // the names of what was found
     property bool unchecked: false // some of the library couldn't be read, so more may use it (#610)

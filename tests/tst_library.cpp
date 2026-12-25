@@ -534,7 +534,8 @@ private slots:
         QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
     }
 
-    // A read in WAL mode can also be busy while another process recovers the log, with an extended code.
+    // A read in WAL mode can also be busy while another process recovers the log. SQLite then returns an
+    // extended code.
     void everyBusyCodeCounts()
     {
         const auto busy = [](const QString &code) {
@@ -548,8 +549,8 @@ private slots:
         QVERIFY(!busy(QString()));
     }
 
-    // Code that writes back what it read must tell a setting that isn't there from one it couldn't read,
-    // and a read worth trying again from one that isn't (#610).
+    // Code that writes back what it read must tell a missing setting from one it couldn't read. It must also
+    // tell a failed read worth retrying from one that isn't (#610).
     void readingASettingNowSaysWhyItFailed()
     {
         QTemporaryDir tmp;

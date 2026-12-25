@@ -435,7 +435,7 @@ private slots:
         QCOMPARE(read.error, QString());
     }
 
-    // #610. The default profile stands in, and the error keeps the caller from saving it over the stored text.
+    // #610. The default profile is used, and the error stops the caller from saving it over the stored text.
     void unreadableProfilesGiveTheDefaultAndAnError_data()
     {
         QTest::addColumn<QString>("json");

@@ -123,7 +123,7 @@ public:
         bool busy = false;   // it failed only because of another program's lock, so it may work later
     };
     SettingRead readSetting(const QString &key) const;
-    // As readSetting(), but doesn't wait on another program's lock.
+    // Does the same as readSetting(), but doesn't wait for another program's lock.
     SettingRead readSettingNow(const QString &key) const;
     WriteNow setSetting(const QString &key, const QString &value);
 

@@ -572,7 +572,7 @@ private slots:
         QQuickItem *stroke = findItem(stage, "stageStroke_current");
         QTRY_VERIFY(stroke);
         QVERIFY(!stroke->isVisible());   // nothing live yet
-        // Two frames drawn with the box hidden.
+        // Two frames were drawn with the box hidden.
         QSignalSpy frames(stage, &QQuickWindow::frameSwapped);
         QTRY_VERIFY((stage->update(), frames.count() >= 2));
         m_live->show(libraryItem(sample()), 1);
@@ -2176,7 +2176,7 @@ private slots:
         m_live->props()->toggle(gone.id);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Error decoding"));
         m_live->props()->toggle(unreadable.id);
-        // Both props are up, and the damaged picture has been tried (#608).
+        // Both props are up, and the app has tried to load the damaged picture (#608).
         QTRY_COMPARE(propPictureStates(w), (QStringList{"Error", "Null"}));
         QVERIFY(isMostly(w->grabWindow(), Qt::black));
     }
@@ -2526,7 +2526,7 @@ private:
         return i ? i->mapRectToScene(QRectF(0, 0, i->width(), i->height())) : QRectF();
     }
 
-    // The Image.status of each prop that is up, by name and sorted. "Null" is a prop with no picture to load.
+    // The Image.status of each prop that is up, as sorted names. "Null" is a prop with no picture to load.
     static QStringList propPictureStates(QQuickWindow *w)
     {
         QStringList states;

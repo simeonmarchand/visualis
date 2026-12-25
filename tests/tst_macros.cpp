@@ -302,7 +302,8 @@ private slots:
                  "the mapping row stays");
     }
 
-    // #610: unread mappings must not look as if nothing runs the macro. Delete still works.
+    // #610. When the mappings couldn't be read, the dialog must not imply that nothing runs the macro.
+    // Delete still works.
     void deletingAsksWhenTheMappingsCantBeRead()
     {
         QVERIFY(add("Sermon", {step("show_black")}));

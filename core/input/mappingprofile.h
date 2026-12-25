@@ -136,21 +136,21 @@ QJsonObject mappingToJson(const Mapping &mapping);
 // As stored in the library's settings: {"profiles": [{"id", "name", "mappings": [...]}]}.
 QString profilesToJson(const MappingProfiles &profiles, const QJsonArray &skipped = {});
 
-// The mapping profiles as the library has them. As constructed, they're those of a library that has
+// The mapping profiles as the library stores them. A default-constructed one describes a library that has
 // never saved any.
 struct SavedProfiles
 {
     MappingProfiles profiles{defaultProfile()};   // never empty
-    // Profiles that can't be used: one with no id, with an earlier profile's id, or whose rows aren't a
-    // list. profilesToJson writes them back, so an edit never loses them.
+    // Profiles that can't be used. Such a profile has no id, has an earlier profile's id, or has rows that
+    // aren't a list. profilesToJson writes them back, so an edit never loses them.
     QJsonArray skipped;
     QStringList warnings;   // what was skipped or dropped
-    // Why the stored text can't be used at all. `profiles` is then the default profile standing in, and
-    // saving it would lose what's stored.
+    // Why none of the stored text can be used. `profiles` then holds the default profile. Saving it would
+    // overwrite the stored text.
     QString error;
 };
 // Skips a row that can't be used, a row that answers the same trigger as an earlier row, and a profile
-// that can't be used, each with a warning. An empty list gives the default profile.
+// that can't be used. Each one gets a warning. An empty list gives the default profile.
 SavedProfiles profilesFromJson(const QString &json);
 
 } // namespace visualis

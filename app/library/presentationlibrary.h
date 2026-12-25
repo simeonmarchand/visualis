@@ -42,7 +42,7 @@ public:
     static PresentationLibrary *create(QQmlEngine *qml, QJSEngine *);
 
     // Returns the titles of the services that show the presentation, newest first, for the
-    // delete dialog. A list of strings, or undefined when the library couldn't be read, so the dialog can
+    // delete dialog. A list of strings, or undefined when the library couldn't be read. The dialog must
     // tell that from a presentation nothing uses.
     Q_INVOKABLE QVariant usedBy(const QString &id) const;
     // Deletes the presentation and the slide files that nothing else uses. Refuses while the
