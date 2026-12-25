@@ -59,6 +59,8 @@ qt_add_qml_module(visualis_ui
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
         qml/BoxShape.qml
+        qml/ListMarkers.qml
+        qml/TypedListMarkers.qml
         qml/RegionBox.qml
         qml/ShadowEffect.qml
         qml/BackgroundNext.qml
@@ -206,6 +208,7 @@ qt_add_qml_module(visualis_ui
         output/livestreamlook.h output/livestreamlook.cpp
         output/outputcontent.h output/outputcontent.cpp
         output/regionlayout.h output/regionlayout.cpp
+        output/textlist.h output/textlist.cpp
         output/lineplacement.h output/lineplacement.cpp
         output/regionfit.h output/regionfit.cpp
         output/testpattern.h output/testpattern.cpp

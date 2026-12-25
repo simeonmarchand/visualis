@@ -1,7 +1,9 @@
 #pragma once
 
+#include "output/textlist.h"
 #include "template/template.h"
 
+#include <QFont>
 #include <QList>
 #include <QObject>
 #include <QRectF>
@@ -30,4 +32,14 @@ public:
     // replaces the style's own frame.
     Q_INVOKABLE static QList<QRectF> lineBars(const QString &text, const visualis::RegionStyle &style, bool styled,
                                               const QRectF &frame, QSizeF outputSize, int startSize, int pixelSize);
+    // Returns drawnIndent for text that starts at `startSize` (#600).
+    Q_INVOKABLE static int drawnIndent(const QString &text, const visualis::RegionStyle &style, bool styled,
+                                       const QRectF &frame, QSizeF outputSize, int startSize);
+    // Returns drawnMarkers. The sizes mean the same as in lineBars.
+    Q_INVOKABLE static QList<visualis::PlacedMarker> drawnMarkers(const QString &text, const visualis::RegionStyle &style,
+                                                                  bool styled, const QRectF &frame, QSizeF outputSize,
+                                                                  int startSize, int pixelSize);
+    // Returns typedList for a list of `style`.
+    Q_INVOKABLE static visualis::TypedList typedList(const QString &text, const visualis::RegionStyle &style,
+                                                     const QFont &font, double width);
 };

@@ -95,6 +95,22 @@ private slots:
         QVERIFY(!measure.fits(QStringLiteral("Supercalifragilisticexpialidocious"), 0.1));
     }
 
+    // A reading shows no markers, so its breaks don't depend on its template's list key (#600).
+    void aListKeyDoesntChangeWhatFits()
+    {
+        RegionStyle style = fullFrame();
+        style.frame = QRectF(0.1, 0.1, 0.6, 0.6);
+        RegionStyle listed = style;
+        listed.list = TextList::Number;
+        int fitting = 0;
+        for (int n = 1; n <= 80; ++n) {
+            const bool fits = LayoutTextMeasure(style, kOutput).fits(words(n), 0.08);
+            QCOMPARE(LayoutTextMeasure(listed, kOutput).fits(words(n), 0.08), fits);
+            fitting += fits;
+        }
+        QVERIFY(fitting > 5 && fitting < 80);
+    }
+
     void splitSlidesFitTheFrame()
     {
         const LayoutTextMeasure measure(fullFrame(), kOutput);

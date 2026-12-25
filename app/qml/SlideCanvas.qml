@@ -303,11 +303,19 @@ FocusScope {
                                Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                     : 0
 
+                TypedListMarkers {
+                    id: typedMarkers
+                    editor: inlineEditor
+                    textStyle: inlineContainer.styleObj
+                    typing: canvas.editingText
+                }
+
                 TextEdit {
                     id: inlineEditor
                     objectName: "inlineSlideEditor"
                     anchors.fill: parent
                     anchors.margins: inlineContainer.boxPadPx
+                    leftPadding: typedMarkers.indent
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.WordWrap
                     selectByMouse: true

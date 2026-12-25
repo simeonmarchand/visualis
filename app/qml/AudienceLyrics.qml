@@ -220,10 +220,15 @@ Item {
         readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
         // Text.Fit shrinks the words but not the text in <font size> tags. Text with those tags starts at
         // the size that fits, so Qt sizes the tags from it (#592). Text that grows starts at the size that
-        // fills the box (#402).
-        readonly property int startPixelSize: styled || textStyle.growToFit
+        // fills the box (#402). A list starts at the size that fits beside that size's indent (#600).
+        readonly property int startPixelSize: styled || textStyle.growToFit || isList
             ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
             : targetPixelSize
+        readonly property bool isList: textStyle.isList && text !== ""
+        // The indent comes from the starting size. If it came from the size that Text.Fit chose, the indent
+        // and that size would depend on each other.
+        readonly property int listIndent: isList
+            ? RegionFit.drawnIndent(text, textStyle, styled, activeFrame, Qt.size(width, height), startPixelSize) : 0
         anchors.fill: parent
 
         RegionBox {
@@ -249,6 +254,7 @@ Item {
                 id: words
                 objectName: slot.textName
                 anchors.fill: parent
+                anchors.leftMargin: slot.listIndent
                 text: slot.text
                 opacity: box.contentOpacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
@@ -273,6 +279,19 @@ Item {
                 // QML draws a 1 px outline; wider ones are left for later.
                 style: slot.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                 styleColor: slot.textStyle.outline.color
+            }
+
+            Loader {
+                active: slot.isList
+                sourceComponent: ListMarkers {
+                    objectName: slot.textName + "Markers"
+                    opacity: words.opacity
+                    textStyle: slot.textStyle
+                    pixelSize: words.fontInfo.pixelSize
+                    markers: RegionFit.drawnMarkers(slot.text, slot.textStyle, slot.styled, slot.activeFrame,
+                                                    Qt.size(slot.width, slot.height), slot.startPixelSize,
+                                                    words.fontInfo.pixelSize)
+                }
             }
         }
     }
