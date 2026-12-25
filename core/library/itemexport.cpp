@@ -29,7 +29,7 @@ public:
     {
     }
 
-    // Each returns the item's title, or nothing when the library doesn't have the item or can't read it.
+    // Each returns the item's title, or nothing if the library doesn't have the item or can't read it.
     std::optional<QString> addService(const QUuid &id);
     std::optional<QString> addSong(const QUuid &id);
     std::optional<QString> addPresentation(const QUuid &id);
@@ -68,7 +68,7 @@ std::optional<QString> ItemWalk::addService(const QUuid &id)
     for (const ServiceItem &item : service->items) {
         const QString whoseItem = QStringLiteral("%1, \"%2\"").arg(whose, item.title);
         const QString shown = QStringLiteral("what it shows");
-        // load() turned an item whose song or presentation is gone into a placeholder.
+        // load() replaced any item whose song or presentation is gone with a placeholder.
         if (lostFromLibrary(item)
             || (item.kind == ServiceItem::Kind::Song && !addSong(item.ref))
             || (item.kind == ServiceItem::Kind::Presentation && !addPresentation(item.ref)))
@@ -169,7 +169,7 @@ ItemNeeds itemNeeds(Library &library, const ExportItem &item)
     case ExportItem::Kind::Song: title = walk.addSong(item.id); break;
     case ExportItem::Kind::Presentation: title = walk.addPresentation(item.id); break;
     case ExportItem::Kind::Template:
-        // A built-in template loads too, but every library has it, so there is nothing to export.
+        // A built-in template loads too, but every library has it, so it isn't exported.
         if (!isBuiltInTemplate(item.id))
             title = walk.addTemplate(item.id);
         break;

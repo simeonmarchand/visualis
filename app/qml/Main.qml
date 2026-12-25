@@ -437,7 +437,7 @@ ApplicationWindow {
             root.bringForward()
             exportLibraryFolderDialog.open()
         }
-        // Every library has the built-in templates, so there is nothing to export for one.
+        // Every library has the built-in templates, so they can't be exported.
         canExportTemplate: root.mode === "theme" && themeView.templateEditor.templateId !== ""
                            && !themeView.templateEditor.builtIn
         onExportTemplateRequested: {

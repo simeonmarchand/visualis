@@ -73,7 +73,7 @@ QString exportReport(const visualis::LibraryExportResult &r, const QHash<QUuid, 
     return report;
 }
 
-// "library", or what the item is.
+// The word for what is exported: "library", or the item's kind.
 QString exported(const std::optional<visualis::ExportItem::Kind> &kind)
 {
     return kind ? visualis::kindName(*kind) : QStringLiteral("library");

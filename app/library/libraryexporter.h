@@ -21,7 +21,7 @@ namespace visualis {
 struct LibraryExportResult;
 }
 
-// Gives QML the kinds, as in `ExportItem.Song`.
+// Lets QML name the kinds, as in `ExportItem.Song`.
 namespace ExportItemForeign {
 Q_NAMESPACE
 QML_FOREIGN_NAMESPACE(visualis::ExportItem)
@@ -30,7 +30,7 @@ QML_NAMED_ELEMENT(ExportItem)
 
 // Exports the open library to a folder the operator picks, from File > Export Library… (#352,
 // plan 5.9), or one of its items from the item's Export… (#430). core's libraryexport.h describes what
-// an export contains. The work runs on a LibraryWorker, so the operator can keep working while it runs.
+// an export contains. The export runs on a LibraryWorker, so the operator can keep working meanwhile.
 class LibraryExporter : public QObject
 {
     Q_OBJECT
@@ -38,7 +38,7 @@ class LibraryExporter : public QObject
     QML_SINGLETON
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool running READ running NOTIFY statusChanged)
-    // For the dialog, such as "Exporting the song" or "Song exported".
+    // Text for the dialog, such as "Exporting the song" or "Song exported".
     Q_PROPERTY(QString title READ title NOTIFY reportChanged)
     // What the running export is doing, or a summary of the last one. Empty before the first export.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -57,8 +57,8 @@ public:
     // Starts exporting into a new folder inside `folder`. Returns false and starts nothing while
     // an export runs or no library is open.
     Q_INVOKABLE bool exportTo(const QUrl &folder);
-    // The same for the item `id` and what it uses. `title` names the item in the report if it has been
-    // deleted meanwhile.
+    // Does the same for the item `id` and what it uses. If the item has been deleted meanwhile, the
+    // report calls it `title`.
     Q_INVOKABLE bool exportItem(visualis::ExportItem::Kind kind, const QString &id, const QString &title,
                                 const QUrl &folder);
     // Stops the running export, which then removes what it wrote.

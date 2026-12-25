@@ -1849,7 +1849,7 @@ private:
                       return window->findChild<QObject *>("exportItemFolderDialog")->property("visible").toBool();
                   });
     }
-    // Picks a folder in the open folder dialog. Checks that the export's `folder` holds one file, named for
+    // Picks a folder in the open folder dialog. Checks that the export's `folder` holds one file named for
     // `title`, and that the outcome dialog shows `outcome`.
     void exportInto(QQuickWindow *window, const QString &outcome, const QString &folder, const QString &title)
     {

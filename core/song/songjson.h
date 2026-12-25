@@ -55,7 +55,7 @@ struct SongExportReport {
     QList<std::pair<QString, QString>> failed;   // title, error
     bool cancelled = false;                      // `stop` was set before every song was written
 };
-// Writes `songs`, which come from the store's list, to `folder`, one file each, through FolderWriter in
+// Writes each of `songs`, which come from the store's list, to its own file in `folder`, through FolderWriter in
 // libraryfiles.h. Titles that collide get " (2)".
 // Checks `stop` before each song.
 SongExportReport exportSongs(SongStore &store, const QList<SongSummary> &songs, const QString &folder,

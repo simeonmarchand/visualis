@@ -95,8 +95,8 @@ QString roomError(qint64 needed, const QString &folder);
 class StagedFolder
 {
 public:
-    // Creates "<parent>/<name>.partial". It fails if `parent` doesn't exist. The name is `stamp`, or "<stamp> 2" and so on when that
-    // name, or its partial folder, is taken.
+    // Creates "<parent>/<name>.partial". Fails if `parent` doesn't exist. The name is `stamp`, or
+    // "<stamp> 2" and so on when that name, or its partial folder, is taken.
     StagedFolder(const QString &parent, const QString &stamp);
     ~StagedFolder();
     StagedFolder(const StagedFolder &) = delete;

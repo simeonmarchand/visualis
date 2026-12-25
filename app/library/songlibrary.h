@@ -78,9 +78,9 @@ public:
     // saved yet." Returns "" when all edits are saved.
     QString saveHeldEditsReport();
     // The songs and templates with edits that aren't in the library yet, for an export's report (#430). Each
-    // id has a name such as "Song "Amazing Grace"". It never changes what's on screen, asks or waits. It
-    // saves only typing in Reflow that is waiting for the pause, and not if the song is live. It doesn't
-    // know about a field in Edit or Theme that the operator is still typing in.
+    // id has a name such as "Song "Amazing Grace"". The call never changes what's on screen, asks the operator
+    // anything or waits. It saves only Reflow typing that is waiting for the pause, and only if the song isn't
+    // live. It leaves out a field in Edit or Theme that the operator is still typing in.
     QHash<QUuid, QString> unsavedEdits();
     // Closes the library, leaving no library open and no error, so a restore (#351) can replace
     // its database. openLibrary opens it again.
@@ -193,8 +193,8 @@ signals:
     // template's name to `held` when the busy library won't take them yet.
     // HeldTyping adds to `unapplied` the songs whose typing the operator hasn't applied (#581).
     void heldEditsWanted(QStringList *held, QStringList *unapplied);
-    // For unsavedEdits: an editor adds its song or template if it has edits that aren't saved yet. It must not
-    // save them, because that can change what's on screen.
+    // For unsavedEdits. An editor adds its song or template if it has edits that aren't saved yet. The editor
+    // must not save them, because saving can change what's on screen.
     void unsavedEditsWanted(QHash<QUuid, QString> *unsaved);
     void templatesChanged();
     void reportChanged();

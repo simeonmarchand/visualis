@@ -1277,8 +1277,8 @@ private slots:
                              "\"Christmas Eve (church)\"; both are kept"});
     }
 
-    // #430. Each kind of item, exported alone from a library that has more, comes back as it was, with
-    // nothing else. A second import finds everything already there.
+    // #430. Exports one item of each kind from a library that has more. The import adds that item unchanged
+    // and nothing else. A second import finds that everything is already there.
     void aSingleExportImportsWholeAndAlone_data()
     {
         QTest::addColumn<ExportItem::Kind>("kind");
@@ -1331,7 +1331,7 @@ private slots:
         itempassage::setReferenceTemplate(reading.passage, referenceTemplate.id);
         service.items << deckItem << reading;
         QVERIFY(ServiceStore(*from.library).save(service, Library::Transaction::Lock::Wait).ok);
-        // What must stay behind.
+        // The export must leave these out.
         const MediaAsset other = from.addMedia("other", "png", "Other.png");
         const Song otherSong = from.addSong("Another song", BackgroundRef::media(other.id));
         from.addPresentation("Another deck", {"another slide"});

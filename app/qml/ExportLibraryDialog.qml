@@ -5,9 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// File > Export Library… (#352), or the Export… of one item (#430), shows the export running and
-// what it did. Main asks for the folder first. An export is a readable copy that an import (#540)
-// adds to any library. A backup is what a restore puts back in the library's place.
+// Shows the running export and its result, for File > Export Library… (#352) or one item's Export… (#430).
+// Main asks for the folder first. An export is a readable copy that an import (#540) adds to any
+// library. A backup is a copy that replaces the library when it is restored.
 VDialog {
     id: dialog
     readonly property int status: LibraryExporter.status

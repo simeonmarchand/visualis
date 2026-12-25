@@ -350,7 +350,7 @@ private slots:
 
     // --- An export (#430)
 
-    // Typing still waiting for the pause goes into the export, but an export never puts typing on screen.
+    // An export includes typing that is still waiting for the pause, but never puts typing on screen.
     void anExportHasTypingThatCanBeSaved()
     {
         typeOnly(song(0), "Amazing grace", "Typed");

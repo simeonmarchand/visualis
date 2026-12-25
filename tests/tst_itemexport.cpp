@@ -25,7 +25,7 @@ QString sha256Of(const QByteArray &bytes)
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-// Its media and slides are rows only, with no files, because itemNeeds reads only the database.
+// Its media and slides are database rows with no files, because itemNeeds reads only the database.
 struct TestLibrary {
     QTemporaryDir dir;
     std::unique_ptr<Library> library = Library::open(dir.path()).library;
@@ -96,7 +96,7 @@ ServiceItem serviceItem(ServiceItem::Kind kind, const QString &title, const QUui
     return item;
 }
 
-// Adds items to a library and returns the one to export with what it should need.
+// Adds items to a library. Returns the item to export and what it should need.
 struct NeedsCase {
     ExportItem item;
     ItemNeeds needs;   // the sets and the problems
@@ -105,13 +105,13 @@ using MakeNeedsCase = std::function<NeedsCase(TestLibrary &)>;
 
 } // namespace
 
-// Tests which items and media a single export takes along (#430). tst_libraryexport tests what it writes.
+// Tests which items and media a single export includes (#430). tst_libraryexport tests what it writes.
 class ItemExportTest : public QObject
 {
     Q_OBJECT
 
 private slots:
-    // #430. One row per place where an item refers to another, and the cases around them.
+    // #430. One row for each place where an item refers to another, plus the edge cases.
     void anItemNeedsWhatItRefersTo_data()
     {
         using Kind = ServiceItem::Kind;

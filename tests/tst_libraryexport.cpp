@@ -785,7 +785,6 @@ private slots:
         QVERIFY(result.problems.isEmpty());
     }
 
-    // #430.
     void exportingOneSongWritesItAndWhatItUsesAndNothingElse()
     {
         TestLibrary lib;
@@ -849,7 +848,7 @@ private slots:
         QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
     }
 
-    // An export that has everything but the item itself is no use to the person it's for.
+    // An export of one item must fail if it can't write that item, even if it wrote everything else.
     void anItemThatCantBeWrittenFailsTheExport_data()
     {
         QTest::addColumn<ExportItem::Kind>("kind");
@@ -872,7 +871,7 @@ private slots:
                                 : kind == ExportItem::Kind::Presentation ? exportItem(lib.addPresentation("Sermon", {"slide"}))
                                                                          : exportItem(lib.addTemplate("Lyrics"));
         QTemporaryDir out;
-        // The export can make its own folder and write files there, but no folder inside it, such as songs/.
+        // The export can create its own folder and write files there, but can't create a subfolder such as songs/.
         QCOMPARE(QProcess::execute("/bin/chmod", {"+a", "everyone deny add_subdirectory,directory_inherit,only_inherit",
                                                   out.path()}), 0);
 

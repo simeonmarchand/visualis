@@ -34,7 +34,7 @@ ColumnLayout {
     signal serviceCreated()                    // as ServicePane's
     signal planningCenterSettingsRequested()   // as ServicePane's
     signal preserviceCheckRequested()          // as ServicePane's
-    // Export… in a service's, song's or presentation's menu (#430). `kind` is an ExportItem.Kind.
+    // The Export… in a service's, song's or presentation's menu (#430). `kind` is an ExportItem.Kind.
     signal exportRequested(int kind, string itemId, string title)
 
     component SidebarTab: AbstractButton {

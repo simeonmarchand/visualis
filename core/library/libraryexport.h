@@ -39,10 +39,10 @@ namespace visualis {
 // Every item keeps its id, so the references between items still hold.
 //
 // An export of one service, song, presentation or template (#430) has the same format, so the
-// import reads it too. It holds only that item and what it uses (itemexport.h). It has none of the
-// lists above except media.json, and its manifest counts them as 0. A presentation in it doesn't say
-// which deck file it came from. Its folder is named for the
-// item, such as "Visualis Song Amazing Grace <yyyy-MM-dd HHmmss>".
+// import reads it too. It holds only that item and what it uses (itemexport.h). Of the lists above, it
+// has only media.json, and its manifest counts the others as 0. A presentation in it doesn't say which
+// deck file it came from. Its folder is named for the item, such as
+// "Visualis Song Amazing Grace <yyyy-MM-dd HHmmss>".
 
 // The names of an export's files and folders, which the import (libraryimport.h) reads.
 namespace exportfiles {
@@ -94,8 +94,8 @@ struct LibraryExportResult {
 // Exports the library whose database is `databasePath` and media folder `mediaFolder` into a new
 // folder inside `parentFolder`. It reads a snapshot of the database, so the library stays open and
 // writable while it runs. A failed or cancelled export removes what it wrote. Safe to call from
-// any thread. With `only`, it exports that item and what it uses, and nothing else. It then fails if it
-// can't write the item itself.
+// any thread. With `only`, it exports only that item and what it uses, and fails if it can't write
+// the item itself.
 LibraryExportResult exportLibrary(const QString &databasePath, const QString &mediaFolder,
                                   const QString &parentFolder, const QDateTime &now,
                                   const std::atomic_bool *stop = nullptr,

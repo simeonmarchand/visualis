@@ -117,8 +117,8 @@ MenuBar {
             enabled: bar.libraryActionsEnabled && !LibraryExporter.running
             onTriggered: bar.exportLibraryRequested()
         }
-        // Theme mode's template and its background (#430). A service, song or presentation has Export…
-        // in its own menu.
+        // Exports Theme mode's template and its background (#430). A service, song or presentation has
+        // Export… in its own menu.
         Action {
             objectName: "exportTemplateAction"
             text: "Export Template…"

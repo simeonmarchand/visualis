@@ -210,7 +210,7 @@ private slots:
         QCOMPARE(m_exporter->title(), QStringLiteral("Song exported"));
     }
 
-    // The editors keep an edit that a busy library didn't take. The report names its song and template.
+    // The editors keep an edit that a busy library didn't save. The report names its song and template.
     void editsABusyLibraryDidntTakeAreReported()
     {
         const Song song = addSong("Amazing Grace");

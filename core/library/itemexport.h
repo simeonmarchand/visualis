@@ -11,8 +11,8 @@ namespace visualis {
 
 class Library;
 
-// The one item that a single export (#430) is for. The export has the library export's format
-// (libraryexport.h), limited to the item and what it uses.
+// The one item that a single export (#430) is for. The export has the same format as a library export
+// (libraryexport.h), but holds only the item and what it uses.
 struct ExportItem {
     Q_GADGET
 
@@ -36,12 +36,12 @@ struct ItemNeeds {
     QSet<QUuid> presentations;
     QSet<QUuid> templates;   // never a built-in one, because every library has those
     QSet<QUuid> media;       // media assets. A presentation's slides are files, not assets.
-    // What an item refers to that is no longer in the library, one line each, for the operator.
+    // What the item refers to that is no longer in the library, one line each, for the operator to read.
     QStringList problems;
 };
 ItemNeeds itemNeeds(Library &library, const ExportItem &item);
 
-// What an export calls a service. Most services share a title, so the date comes first.
+// The name an export gives a service. Most services share a title, so the date comes first.
 QString serviceFileTitle(const QDate &date, const QString &title);
 
 } // namespace visualis

@@ -418,8 +418,8 @@ void HeldTyping::nameUnsaved(QStringList *busy, QStringList *unapplied)
     }
 }
 
-// Runs before an export (SongLibrary::unsavedEditsWanted). Settling saves the typing if its song isn't live, and
-// holds it if it is. Typing held already stays held.
+// Runs before an export (SongLibrary::unsavedEditsWanted). Settling saves the typing if its song isn't live.
+// If the song is live, settling holds the typing. Typing that is already held stays held.
 void HeldTyping::nameHeld(QHash<QUuid, QString> *unsaved)
 {
     emit settleWanted();

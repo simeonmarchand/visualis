@@ -165,8 +165,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return cancel();
 
     // The export reads a snapshot, so it sees one moment of the library while the operator keeps
-    // editing. The snapshot isn't part of the export. It comes before the export's folder, because a
-    // single item names that folder.
+    // editing. The snapshot isn't part of the export. It is taken before the export's folder is created,
+    // because the folder for a single item is named for that item.
     QTemporaryDir snapshotFolder;
     if (!snapshotFolder.isValid())
         return fail(QStringLiteral("couldn't make a folder for a copy of the library: %1").arg(snapshotFolder.errorString()));
@@ -187,8 +187,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
             return fail(needs->error);
         result.problems = needs->problems;
     }
-    // Whether the item that the export is for wasn't written, when `written` of its kind were. The last
-    // problem then says why.
+    // Whether the export is for one item and that item wasn't written. `written` is how many of its kind
+    // were written. If this is true, the last problem says why.
     auto itemMissing = [&](ExportItem::Kind kind, int written) {
         return only && only->kind == kind && written == 0;
     };

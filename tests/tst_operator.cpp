@@ -770,8 +770,8 @@ private slots:
         QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
     }
 
-    // #430. File > Export Template… exports Theme mode's template. It is off for a built-in one, which
-    // every library has.
+    // #430. File > Export Template… exports Theme mode's template. It is disabled for a built-in template,
+    // because every library has those.
     void exportTemplateMenuExportsTheSelectedTemplate()
     {
         QTemporaryDir folder;
