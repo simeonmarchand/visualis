@@ -1821,20 +1821,35 @@ std::optional<Song> ServiceList::songFor(const ServiceItem &item, QList<DeckSour
     }
 }
 
+RenderedItem ServiceList::renderItem(const ServiceItem &item, const TemplateSet &templates, QList<DeckSource> *decks) const
+{
+    if (item.kind == ServiceItem::Kind::Scripture) {
+        // Expanded here, so the song is what the journal saves and recovery renders again.
+        Reading r = expandReading(item, templates);
+        return {std::move(r.live), std::move(r.expansion)};
+    }
+    return {liveItem(item, songFor(item, decks), templates, m_songs ? m_songs->ccliLicense() : QString()), {}};
+}
+
 QList<LiveItem> ServiceList::buildLiveItems(const Service &service, QList<DeckSource> *decks) const
 {
     QList<LiveItem> built;
     const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
-    const QString license = m_songs ? m_songs->ccliLicense() : QString();
-    for (const ServiceItem &item : std::as_const(service.items)) {
-        if (item.kind == ServiceItem::Kind::Scripture) {
-            // Expanded here, so the song is what the journal saves and recovery renders again.
-            built << expandReading(item, templates).live;
-            continue;
-        }
-        built << liveItem(item, songFor(item, decks), templates, license);
-    }
+    for (const ServiceItem &item : std::as_const(service.items))
+        built << renderItem(item, templates, decks).live;
     return built;
+}
+
+std::optional<ServiceList::RenderedService> ServiceList::renderedService(const QUuid &id) const
+{
+    const std::optional<Service> service = m_store ? m_store->load(id) : std::nullopt;
+    if (!service)
+        return std::nullopt;
+    RenderedService out{*service, {}, m_media};
+    const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
+    for (const ServiceItem &item : service->items)
+        out.items << renderItem(item, templates);
+    return out;
 }
 
 QList<QUuid> ServiceList::serviceAssets() const

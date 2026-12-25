@@ -322,6 +322,12 @@ visualis_add_test(tst_libraryexporter Qt6::Quick visualis_ui visualis_uiplugin v
 target_include_directories(tst_libraryexporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_sheetpdf Qt6::Gui visualis_ui visualis_core)
 target_include_directories(tst_sheetpdf PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_printer Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_printer PRIVATE ${CMAKE_SOURCE_DIR}/app)
+if(APPLE)   # reads the PDFs' text back with PDFKit
+    set_source_files_properties(tst_printer.cpp PROPERTIES COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+    target_link_libraries(tst_printer PRIVATE "-framework Foundation" "-framework PDFKit")
+endif()
 visualis_add_test(tst_libraryimporter Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_libraryimporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_librarylocation Qt6::Quick visualis_ui visualis_uiplugin visualis_core)

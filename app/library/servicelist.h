@@ -6,6 +6,7 @@
 #include "media/mediaresolve.h"
 #include "presentation/decksource.h"
 #include "presentation/presentation.h"
+#include "print/printsheet.h"
 #include "scripture/expansion.h"
 #include "service/service.h"
 #include "service/servicestore.h"
@@ -261,6 +262,14 @@ public:
     // A reading expanded and rendered with the library's templates, the same way the service's
     // readings are. It also works for a reading in no service (#416).
     Reading expandReading(const visualis::ServiceItem &item) const;
+    // A service as stored and its items as they would go live, for printing (#432). It doesn't have to
+    // be open. Returns none if it isn't in the library.
+    struct RenderedService {
+        visualis::Service service;
+        QList<visualis::RenderedItem> items;   // one for each of the service's
+        visualis::MediaSnapshot media;         // for the videos' lengths
+    };
+    std::optional<RenderedService> renderedService(const QUuid &id) const;
     // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
     // placeholder inside the transaction so an external link is never overwritten. Linking an
     // imported song remembers its Planning Center id on the library song, so it matches at
@@ -535,6 +544,9 @@ private:
     QUuid runningServiceId() const;
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
+    // Renders one item. A presentation item's deck goes in `decks`, as songFor puts it.
+    visualis::RenderedItem renderItem(const visualis::ServiceItem &item, const visualis::TemplateSet &templates,
+                                      QList<visualis::DeckSource> *decks = nullptr) const;
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service,
                                              QList<visualis::DeckSource> *decks = nullptr) const;
     void startPreflight();

@@ -1,0 +1,291 @@
+#include "library/library.h"
+#include "library/servicelist.h"
+#include "library/sheetprinter.h"
+#include "library/songeditor.h"
+#include "library/songlibrary.h"
+#include "otherprogram.h"
+#include "service/servicestore.h"
+#include "song/songstore.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QSemaphore>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <memory>
+
+#include "testbuild.h"
+
+#ifdef Q_OS_MACOS
+#import <PDFKit/PDFKit.h>
+#endif
+
+using namespace visualis;
+
+// Prints the open library's services and songs as the Print dialog does (#432), without opening the PDF.
+// tst_printsheet tests what is printed, and tst_sheetpdf how it's laid out.
+
+namespace {
+
+// A PDF's text, page by page.
+QStringList pdfPages(const QString &path)
+{
+    QStringList pages;
+#ifdef Q_OS_MACOS
+    PDFDocument *pdf = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:path.toNSString()]];
+    for (NSUInteger i = 0; i < pdf.pageCount; ++i)
+        pages << QString::fromNSString([pdf pageAtIndex:i].string);
+#else
+    Q_UNUSED(path);
+#endif
+    return pages;
+}
+
+QString plain(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
+
+} // namespace
+
+class PrinterTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
+    void init()
+    {
+        QVERIFY(m_dir.isValid());
+        const QString n = QString::number(++m_n);
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(n)));
+        m_printer = std::make_unique<SheetPrinter>(m_songs, m_services);
+        m_printer->setFolder(m_dir.filePath(n + "-prints"));
+        m_opened.clear();
+        m_printer->setOpener([this](const QString &path) {
+            m_opened << path;
+            return true;
+        });
+    }
+    void cleanup()
+    {
+        m_printer.reset();
+        m_engine.reset();
+    }
+
+    void aSongsPdfHasItsWordsAndCredits()
+    {
+        const Song song = addSong("Joy");
+        QVERIFY(m_printer->printSong(plain(song.id)));
+        QVERIFY(m_printer->running());
+        QTRY_VERIFY(!m_printer->running());
+
+        QCOMPARE(m_printer->problem(), QString());
+        QCOMPARE(m_opened, QStringList{QDir(m_printer->folder()).filePath("Joy.pdf")});
+        QVERIFY(QFileInfo(m_opened[0]).size() > 0);
+#ifdef Q_OS_MACOS
+        const QStringList pages = pdfPages(m_opened[0]);
+        QCOMPARE(pages.size(), 1);
+        for (const char *part : {"Joy", "Verse 1", "Joy to the world", "Isaac Watts", "1 of 1"})
+            QVERIFY2(pages[0].contains(part), qPrintable(pages[0]));
+#endif
+    }
+
+    // Any service prints, not only the open one, and as it is in the library now.
+    void aServicePrintsWithAndWithoutItsWords()
+    {
+        const Song song = addSong("Joy");
+        const Service sunday = addService("Sunday", {song});
+        addService("Christmas", {});
+        QVERIFY(m_services->openId() != plain(sunday.id));
+
+        QVERIFY(m_printer->printService(plain(sunday.id), false));
+        QTRY_COMPARE(m_opened.size(), 1);
+        QVERIFY(m_printer->printService(plain(sunday.id), true));
+        QTRY_COMPARE(m_opened.size(), 2);
+        QCOMPARE(QFileInfo(m_opened[0]).fileName(), "Sunday.pdf");
+        QCOMPARE(QFileInfo(m_opened[1]).fileName(), "Sunday (2).pdf");   // Preview may have the first one open
+#ifdef Q_OS_MACOS
+        const QStringList order = pdfPages(m_opened[0]), words = pdfPages(m_opened[1]);
+        QCOMPARE(order.size(), 1);
+        QVERIFY2(order[0].contains("Joy") && !order[0].contains("Joy to the world"), qPrintable(order[0]));
+        QCOMPARE(words.size(), 2);
+        QVERIFY2(words[1].contains("Joy to the world") && words[1].contains("Isaac Watts"), qPrintable(words[1]));
+#endif
+    }
+
+    void aTitleBecomesASafeFileName()
+    {
+        const Song song = addSong("AC/DC: \"Joy\"");
+        QVERIFY(m_printer->printSong(plain(song.id)));
+        QTRY_COMPARE(m_opened.size(), 1);
+        QCOMPARE(QFileInfo(m_opened[0]).fileName(), "AC-DC- -Joy-.pdf");
+    }
+
+    void whatsGoneFromTheLibraryIsReported()
+    {
+        const Song song = addSong("Joy");
+        QVERIFY(SongStore(*m_songs->library()).remove(song.id).ok);
+        QVERIFY(!m_printer->printSong(plain(song.id)));
+        QCOMPARE(m_printer->problem(), "The song isn't in the library any more.");
+        QVERIFY(!m_printer->printService(plain(QUuid::createUuid()), true));
+        QCOMPARE(m_printer->problem(), "The service isn't in the library any more.");
+        m_songs->closeLibrary();
+        QVERIFY(!m_printer->printSong(plain(song.id)));
+        QCOMPARE(m_printer->problem(), "The library isn't open.");
+        QVERIFY(!m_printer->running());
+        m_printer->reset();
+        QCOMPARE(m_printer->problem(), QString());
+    }
+
+    void aFolderThatCantBeWrittenIsReported()
+    {
+        QFile inTheWay(m_printer->folder());
+        QVERIFY(inTheWay.open(QIODevice::WriteOnly));
+        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QTRY_VERIFY(!m_printer->running());
+        QVERIFY2(m_printer->problem().startsWith("The PDF couldn't be made: "), qPrintable(m_printer->problem()));
+        QVERIFY(m_opened.isEmpty());
+    }
+
+    void aPdfThatNothingOpensIsReported()
+    {
+        m_printer->setOpener([](const QString &) { return false; });
+        QSignalSpy opened(m_printer.get(), &SheetPrinter::opened);
+        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QTRY_VERIFY(!m_printer->running());
+        QCOMPARE(m_printer->problem(), QStringLiteral("No app opened the PDF. It's at %1")
+                                           .arg(QDir::toNativeSeparators(m_printer->folder() + "/Joy.pdf")));
+        QCOMPARE(opened.size(), 0);
+    }
+
+    void aSecondPrintWaitsForTheFirst()
+    {
+        const QString song = plain(addSong("Joy").id);
+        QSemaphore go;
+        m_printer->setBeforePrint([&](const std::atomic_bool &) { go.acquire(); });
+        QVERIFY(m_printer->printSong(song));
+        QVERIFY(!m_printer->printSong(song));
+        QVERIFY(!m_printer->printService(song, true));
+        QCOMPARE(m_printer->problem(), QString());
+        go.release();
+        QTRY_COMPARE(m_opened.size(), 1);
+        QTRY_VERIFY(!m_printer->running());
+    }
+
+    void aLibraryThatClosesMeanwhileDoesntStopThePrint()
+    {
+        QSemaphore go;
+        m_printer->setBeforePrint([&](const std::atomic_bool &) { go.acquire(); });
+        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        m_songs->closeLibrary();
+        go.release();
+        QTRY_COMPARE(m_opened.size(), 1);
+        QCOMPARE(m_printer->problem(), QString());
+    }
+
+    // The operator cancelled the dialog, or Visualis quits: no PDF opens and none is left.
+    void aStoppedPrintLeavesNothing_data()
+    {
+        QTest::addColumn<bool>("quit");
+        QTest::newRow("cancel") << false;
+        QTest::newRow("quit") << true;
+    }
+    void aStoppedPrintLeavesNothing()
+    {
+        QFETCH(const bool, quit);
+        const QString folder = m_printer->folder();
+        m_printer->setBeforePrint([](const std::atomic_bool &stop) {
+            QDeadlineTimer deadline(10'000);
+            while (!stop && !deadline.hasExpired())
+                QThread::msleep(5);
+        });
+        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        if (quit) {
+            m_printer.reset();
+        } else {
+            m_printer->reset();
+            QTRY_VERIFY(!m_printer->running());
+            QCOMPARE(m_printer->problem(), QString());
+        }
+        QCOMPARE(QDir(folder).entryList(QDir::Files | QDir::Hidden), QStringList());
+        QVERIFY(m_opened.isEmpty());
+    }
+
+    // The editor keeps an edit that a busy library didn't save, so the PDF doesn't have it.
+    void unsavedTypingIsNamed()
+    {
+        const Song song = addSong("Joy"), other = addSong("Peace");
+        const Service with = addService("With", {song}), without = addService("Without", {other});
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nSongEditor {}", {});
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto *editor = qobject_cast<SongEditor *>(made.get());
+        editor->setSongId(plain(song.id));
+        OtherProgram program(m_songs->folder());
+        QVERIFY(program.holdWriteLock());
+        editor->setTitle("New title");
+
+        const QString note = "The PDF doesn't have the newest typing in Song \"New title\", because it isn't saved yet.";
+        QVERIFY(m_printer->printSong(plain(song.id)));
+        QTRY_VERIFY(!m_printer->running());
+        QCOMPARE(m_printer->note(), note);
+        QVERIFY(m_printer->printSong(plain(other.id)));
+        QCOMPARE(m_printer->note(), QString());
+        QTRY_VERIFY(!m_printer->running());
+        QVERIFY(m_printer->printService(plain(with.id), false));
+        QTRY_VERIFY(!m_printer->running());
+        QCOMPARE(m_printer->note(), note);
+        QVERIFY(m_printer->printService(plain(without.id), false));
+        QTRY_VERIFY(!m_printer->running());
+        QCOMPARE(m_printer->note(), QString());
+        QCOMPARE(m_opened.size(), 4);
+    }
+
+    void pdfsOlderThanADayAreDeleted()
+    {
+        QDir folder(m_printer->folder());
+        QVERIFY(folder.mkpath("."));
+        for (const auto &[name, hours] : {std::pair("Old.pdf", 25), std::pair("New.pdf", 23)}) {
+            QFile file(folder.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-3600 * hours), QFileDevice::FileModificationTime));
+        }
+        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QTRY_VERIFY(!m_printer->running());
+        QCOMPARE(folder.entryList(QDir::Files | QDir::Hidden), (QStringList{"Joy.pdf", "New.pdf"}));
+    }
+
+private:
+    Song addSong(const QString &title)
+    {
+        Song song;
+        song.title = title;
+        song.credits.authors = QStringLiteral("Isaac Watts");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        SongStore(*m_songs->library()).saveAlone(song, Library::Transaction::Lock::Wait);
+        return song;
+    }
+    Service addService(const QString &title, const QList<Song> &songs)
+    {
+        m_services->createService(title);
+        for (const Song &song : songs)
+            m_services->addSong(plain(song.id));
+        return *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
+    }
+
+    QTemporaryDir m_dir;
+    int m_n = 0;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    ServiceList *m_services = nullptr;
+    std::unique_ptr<SheetPrinter> m_printer;
+    QStringList m_opened;
+};
+
+QTEST_MAIN(PrinterTest)
+#include "tst_printer.moc"
