@@ -36,7 +36,7 @@ class GroupLibrary : public QAbstractListModel
     // Why the library's list couldn't be read (#610), or "" when it was read. Until it can be read, the
     // built-in list is used. Every edit is refused, so that none overwrites the stored list.
     Q_PROPERTY(QString readProblem READ readProblem NOTIFY groupsChanged)
-    // Whether the problem is damage. A backup can bring the list back, or startOver replaces it.
+    // Whether the list is damaged. The operator can restore it from a backup, or startOver replaces it.
     Q_PROPERTY(bool damaged READ damaged NOTIFY groupsChanged)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -81,8 +81,8 @@ public:
     // Adds a group at the end with an unused name and returns its index, or -1 if saving failed.
     Q_INVOKABLE int add();
     Q_INVOKABLE bool remove(int index);
-    // Replaces a damaged list with the built-in one, and reads it again (#612). The library keeps the damaged
-    // text under another key. Returns false, with the reason in `report`, if it replaced nothing.
+    // Replaces a damaged list with the built-in list, and reads the list again (#612). The library keeps the
+    // damaged text under another key. If it replaced nothing, it returns false and puts the reason in `report`.
     Q_INVOKABLE bool startOver();
 
 signals:

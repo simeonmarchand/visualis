@@ -126,8 +126,8 @@ public:
     // Does the same as readSetting(), but doesn't wait for another program's lock.
     SettingRead readSettingNow(const QString &key) const;
     WriteNow setSetting(const QString &key, const QString &value);
-    // Copies the setting `from` to the new key `to`. It copies the stored bytes, so damaged text stays as it
-    // was. Fails if `from` isn't there or `to` already is. Like setSetting(), it doesn't wait for another program's lock.
+    // Copies the setting `from` to the new key `to`. It copies the stored bytes, so damaged text doesn't change.
+    // Fails if `from` doesn't exist or `to` already does. Like setSetting(), it doesn't wait for another program's lock.
     WriteNow copySetting(const QString &from, const QString &to);
 
     // A transaction on the library's connection that rolls back unless commit() is called, so

@@ -33,8 +33,8 @@ ColumnLayout {
         onAccepted: GroupLibrary.startOver()
     }
 
-    // The operator opened these for the list shown before: another library's, or the built-in one that stood in
-    // until the library could be read.
+    // The operator opened these for the list that was shown before. That was another library's list, or the
+    // built-in list that was used until the library could be read.
     Connections {
         target: GroupLibrary
         function onModelReset() {

@@ -57,11 +57,11 @@ public:
     // Whether the text was read but can't be used, so reading it again won't help.
     bool damaged() const { return !m_damagedText.isEmpty(); }
 
-    // Replaces the damaged text with `builtIn` (#612). It first copies the damaged text to a new key with the date
-    // and time, such as "group_list.damaged.2026-12-25 10:42:07.315", and nothing deletes that copy. It makes
-    // both changes or neither, and it doesn't wait for another program's lock. It replaces nothing if the
-    // stored text is no longer the damaged text that was last read. Returns why it replaced nothing, or "".
-    // The caller should then read the setting again in either case.
+    // Replaces the damaged text with `builtIn` (#612). It first copies the damaged text to a new key that ends in
+    // the date and time, such as "group_list.damaged.2026-12-25 10:42:07.315". Nothing deletes that copy. It
+    // makes both changes or neither. It doesn't wait for another program's lock. It replaces nothing if the
+    // stored text has changed since the damaged text was last read. Returns why it replaced nothing, or "" if it
+    // replaced the text. In both cases, the caller should then read the setting again.
     QString startOver(visualis::Library *library, const QString &builtIn);
 
     // Forgets the problem and cancels the retry. Call it when another library opens, so that the new library's
@@ -74,7 +74,7 @@ public:
     }
 
 private:
-    // Why a read or a write failed, for the operator.
+    // Why a read or a write failed, in words for the operator.
     static QString reason(bool busy, const QString &error)
     {
         return busy ? QStringLiteral("the library is in use by another program") : error;

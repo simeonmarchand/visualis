@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Says that a list in Settings couldn't be read, so the built-in one is used (#610). If the list is damaged, it
-// also says how to get the list back, and offers to start over (#612).
+// Says that a list in Settings couldn't be read, so the built-in list is used (#610). If the list is damaged,
+// it also says how to get the list back, and offers to start over (#612).
 VCallout {
     id: root
 

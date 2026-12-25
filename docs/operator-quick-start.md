@@ -412,12 +412,12 @@ If Reflow was holding your typing, it reappears in Reflow on the same song. Visu
 
 ### Settings says your mappings or groups are damaged
 
-Visualis uses the built-in ones until you fix it, and what's live stays as it is.
+Visualis uses the built-in mappings or groups until you fix the damage. Whatever is live stays as it is.
 
-1. If you have a backup from before the damage, restore it in Settings, under Backup. This brings yours back.
-2. If no backup is good, click **Start Over…** beside the message in Settings, under Mappings or Groups. This replaces all your mapping profiles, or the whole group list, with the built-in ones. You can then change them.
+1. If you have a backup from before the damage, restore it in Settings, under Backup. This brings back your own mappings or groups.
+2. If you have no good backup, click **Start Over…** beside the message in Settings, under Mappings or Groups. Under Mappings, this replaces all your mapping profiles with one default profile. Under Groups, it replaces the whole group list with the built-in one. You can then change them.
 
-The damaged copy stays in the library's `library.sqlite` file, in the `setting` table, under a name such as `group_list.damaged.2026-12-25 10:42:07.315`. Backups include it, but **File > Export Library…** doesn't.
+Visualis keeps the damaged copy in the library's `library.sqlite` file. It is in the `setting` table, under a name such as `group_list.damaged.2026-12-25 10:42:07.315`. Backups include the damaged copy, but **File > Export Library…** doesn't.
 
 ## All keys
 

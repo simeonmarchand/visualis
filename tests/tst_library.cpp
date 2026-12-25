@@ -480,7 +480,7 @@ private slots:
         QVERIFY(!w.error.isEmpty());
     }
 
-    // #612: a damaged setting is kept byte for byte, even if its text isn't valid UTF-8.
+    // #612. The copy of a damaged setting has the same bytes, even if the text isn't valid UTF-8.
     void copySettingKeepsTheBytesAndNeverOverwrites()
     {
         QTemporaryDir tmp;

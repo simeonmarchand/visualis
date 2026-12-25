@@ -245,7 +245,7 @@ private slots:
         QCOMPARE(m_groups->readProblem(), QString());
     }
 
-    // #612. Start Over keeps the damaged text and brings back the built-in list, which can then be edited.
+    // #612. Start Over keeps the damaged text and brings back the built-in list. The operator can then edit it.
     void startingOverKeepsTheDamagedText_data() { bothLists(); }
     void startingOverKeepsTheDamagedText()
     {
@@ -266,7 +266,7 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList{"{oops"});
     }
 
-    // #612. Each kept copy has its own dated key, so a later start over doesn't overwrite an earlier copy.
+    // #612. Each kept copy has its own dated key, so a later Start Over doesn't overwrite an earlier copy.
     void everyStartOverKeepsItsCopy_data() { bothLists(); }
     void everyStartOverKeepsItsCopy()
     {
@@ -280,8 +280,8 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList({"{first", "{second", "{third"}));
     }
 
-    // #612. A list with only entries that can't be used is damaged too. They stay in the kept copy and don't
-    // come back with the first edit.
+    // #612. A list is also damaged if none of its entries can be used. The entries stay in the kept copy, and
+    // the first edit doesn't bring them back.
     void startingOverDropsTheUnusableEntries()
     {
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipped a group with no name"));
@@ -294,7 +294,7 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList{stored});
     }
 
-    // #612. If either write fails, neither is made.
+    // #612. If either write fails, the library keeps neither.
     void aFailedStartOverChangesNothing_data()
     {
         QTest::addColumn<QString>("listName");
@@ -324,7 +324,7 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList{"{oops"});
     }
 
-    // #612. Another program's lock refuses it at once, and changes nothing.
+    // #612. If another program holds the lock, Start Over fails at once and changes nothing.
     void startingOverDoesntWaitForALock_data() { bothLists(); }
     void startingOverDoesntWaitForALock()
     {
@@ -343,7 +343,7 @@ private slots:
         QVERIFY(list.startOver());
     }
 
-    // #612. The operator's own list is probably fine when a read failed or the library was busy.
+    // #612. If a read failed or the library was busy, the operator's own list is probably fine.
     void onlyDamageCanBeStartedOver_data() { bothLists(); }
     void onlyDamageCanBeStartedOver()
     {
@@ -392,7 +392,7 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList());
     }
 
-    // #612. The operator agreed to replace the text that was shown as damaged, not another one.
+    // #612. The operator agreed to replace only the text that was shown as damaged, not any other text.
     void otherDamageIsntReplacedUntilAskedAgain_data() { bothLists(); }
     void otherDamageIsntReplacedUntilAskedAgain()
     {
@@ -410,8 +410,8 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList{"{else"});
     }
 
-    // #612. The default profile is then the only one. This computer's saved pick stays, so that a restored backup
-    // opens on the operator's own profile again.
+    // #612. The default profile is then the only profile. This computer's saved pick doesn't change, so a
+    // restored backup opens on the operator's own profile again.
     void startingOverKeepsThisComputersPick()
     {
         QVERIFY(m_mappings->addProfile() >= 0);
@@ -665,7 +665,7 @@ private:
         return list.damaged() && list.isBuiltIn();
     }
 
-    // The damaged texts that were kept for the list, oldest first. Their keys end in a date and a time, such as
+    // The damaged texts that were kept for the list, oldest first. Each key ends in a date and a time, such as
     // "2026-12-25 10:42:07.315".
     QStringList keptCopies(const Guarded &list)
     {
