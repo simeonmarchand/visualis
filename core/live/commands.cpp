@@ -1,6 +1,9 @@
 #include "live/commands.h"
 
 #include "live/livestate.h"
+#include "live/macro.h"
+
+#include <algorithm>
 
 namespace visualis {
 
@@ -20,8 +23,17 @@ QVariantList itemParts(const QVariant &arg)
 
 } // namespace
 
-bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
+bool runCommand(LiveState &live, const QString &name, const QVariant &arg, QList<StepRun> *ran)
 {
+    if (name == "run_macro") {
+        const std::optional<Macro> macro = live.macro(QUuid::fromString(arg.toString()));
+        if (!macro)
+            return false;
+        const QList<StepRun> steps = runMacro(live, *macro);
+        if (ran)
+            *ran = steps;
+        return std::ranges::any_of(steps, &StepRun::did);
+    }
     if (name == "next_slide")
         return live.next();
     if (name == "prev_slide")
@@ -124,44 +136,46 @@ struct CommandInfo
     const char *name;
     const char *title;
     CommandArgument argument;
+    bool canBeStep;   // see canBeStep()
 };
 
 // Every command runCommand knows, in the order Settings lists them.
 constexpr CommandInfo kCommands[] = {
-    {"next_slide", "Next Slide", CommandArgument::None},
-    {"prev_slide", "Previous Slide", CommandArgument::None},
-    {"goto_slide", "Go to Slide", CommandArgument::SlideIndex},
-    {"goto_group", "Go to Group", CommandArgument::GroupKey},
-    {"goto_item", "Go to Item", CommandArgument::ItemIndex},
-    {"goto_song_slide", "Go to Song Slide", CommandArgument::SongSlide},
-    {"play_pause_slides", "Play/Pause Slide Timer", CommandArgument::None},
-    {"clear_text", "Clear Text", CommandArgument::None},
-    {"clear_lower_third", "Clear Lower Third", CommandArgument::None},
-    {"set_background", "Set Background", CommandArgument::Background},
-    {"clear_background", "Clear Background", CommandArgument::None},
-    {"show_background", "Show Background", CommandArgument::None},
-    {"fade_background", "Fade Background", CommandArgument::None},
-    {"play_pause_background", "Play/Pause Background", CommandArgument::None},
-    {"mute_background", "Mute/Unmute Background", CommandArgument::None},
-    {"next_background", "Next Background", CommandArgument::None},
-    {"prev_background", "Previous Background", CommandArgument::None},
-    {"clear_all", "Clear All", CommandArgument::None},
-    {"toggle_prop", "Show/Hide Prop", CommandArgument::Prop},
-    {"show_prop", "Show Prop", CommandArgument::Prop},
-    {"hide_prop", "Hide Prop", CommandArgument::Prop},
-    {"clear_props", "Clear Props", CommandArgument::None},
-    {"show_stage_message", "Show Stage Message", CommandArgument::StageMessage},
-    {"clear_stage_message", "Clear Stage Message", CommandArgument::None},
-    {"start_stage_timer", "Start Stage Timer", CommandArgument::StageTimer},
-    {"pause_stage_timer", "Pause/Resume Stage Timer", CommandArgument::None},
-    {"restart_stage_timer", "Restart Stage Timer", CommandArgument::None},
-    {"clear_stage_timer", "Clear Stage Timer", CommandArgument::None},
-    {"set_stage_layout", "Set Stage Layout", CommandArgument::StageLayout},
-    {"black", "Black", CommandArgument::None},
-    {"logo", "Logo", CommandArgument::None},
-    {"show_black", "Show Black", CommandArgument::None},
-    {"show_logo", "Show Logo", CommandArgument::None},
-    {"uncover", "Remove Black or Logo", CommandArgument::None},
+    {"run_macro", "Run Macro", CommandArgument::Macro, false},
+    {"next_slide", "Next Slide", CommandArgument::None, true},
+    {"prev_slide", "Previous Slide", CommandArgument::None, true},
+    {"goto_slide", "Go to Slide", CommandArgument::SlideIndex, true},
+    {"goto_group", "Go to Group", CommandArgument::GroupKey, true},
+    {"goto_item", "Go to Item", CommandArgument::ItemIndex, true},
+    {"goto_song_slide", "Go to Song Slide", CommandArgument::SongSlide, false},
+    {"play_pause_slides", "Play/Pause Slide Timer", CommandArgument::None, false},
+    {"clear_text", "Clear Text", CommandArgument::None, true},
+    {"clear_lower_third", "Clear Lower Third", CommandArgument::None, true},
+    {"set_background", "Set Background", CommandArgument::Background, true},
+    {"clear_background", "Clear Background", CommandArgument::None, true},
+    {"show_background", "Show Background", CommandArgument::None, true},
+    {"fade_background", "Fade Background", CommandArgument::None, false},
+    {"play_pause_background", "Play/Pause Background", CommandArgument::None, false},
+    {"mute_background", "Mute/Unmute Background", CommandArgument::None, false},
+    {"next_background", "Next Background", CommandArgument::None, true},
+    {"prev_background", "Previous Background", CommandArgument::None, true},
+    {"clear_all", "Clear All", CommandArgument::None, true},
+    {"toggle_prop", "Show/Hide Prop", CommandArgument::Prop, false},
+    {"show_prop", "Show Prop", CommandArgument::Prop, true},
+    {"hide_prop", "Hide Prop", CommandArgument::Prop, true},
+    {"clear_props", "Clear Props", CommandArgument::None, true},
+    {"show_stage_message", "Show Stage Message", CommandArgument::StageMessage, true},
+    {"clear_stage_message", "Clear Stage Message", CommandArgument::None, true},
+    {"start_stage_timer", "Start Stage Timer", CommandArgument::StageTimer, true},
+    {"pause_stage_timer", "Pause/Resume Stage Timer", CommandArgument::None, false},
+    {"restart_stage_timer", "Restart Stage Timer", CommandArgument::None, true},
+    {"clear_stage_timer", "Clear Stage Timer", CommandArgument::None, true},
+    {"set_stage_layout", "Set Stage Layout", CommandArgument::StageLayout, true},
+    {"black", "Black", CommandArgument::None, false},
+    {"logo", "Logo", CommandArgument::None, false},
+    {"show_black", "Show Black", CommandArgument::None, true},
+    {"show_logo", "Show Logo", CommandArgument::None, true},
+    {"uncover", "Remove Black or Logo", CommandArgument::None, true},
 };
 
 const CommandInfo *findCommand(const QString &name)
@@ -223,6 +237,7 @@ bool settingsCanSet(CommandArgument kind)
     case CommandArgument::Prop:
     case CommandArgument::Background:
     case CommandArgument::StageLayout:
+    case CommandArgument::Macro:
         return false;
     }
     return false;
@@ -257,12 +272,20 @@ QString argumentProblem(const QString &name, const QVariant &arg)
         return needsId("a prop");
     case CommandArgument::StageLayout:
         return needsId("a stage layout");
+    case CommandArgument::Macro:
+        return needsId("a macro");
     case CommandArgument::Background: {
         const std::optional<BackgroundRef> background = parseBackground(arg.toString());
         return needs(background && !background->isNull(), "a background");
     }
     }
     return {};
+}
+
+bool canBeStep(const QString &name)
+{
+    const CommandInfo *c = findCommand(name);
+    return c && c->canBeStep;
 }
 
 QString commandTitle(const QString &name)
@@ -283,7 +306,8 @@ QString commandText(const QString &name, const QVariant &arg)
     case CommandArgument::StageTimer:     // the timer
     case CommandArgument::Prop:           // the prop
     case CommandArgument::Background:     // the media file
-    case CommandArgument::StageLayout:    // and the layout
+    case CommandArgument::StageLayout:    // the layout
+    case CommandArgument::Macro:          // and the macro
         return title;
     case CommandArgument::SlideIndex: {
         // A missing or unreadable argument isn't shown, rather than read as slide 1.
@@ -318,6 +342,22 @@ QString commandCode(const QString &name, const QVariant &arg)
     // An [item, slide] argument prints as "2 5". arg.toString() would print nothing.
     const QString argText = arg.typeId() == QMetaType::QVariantList ? arg.toStringList().join(QLatin1Char(' ')) : arg.toString();
     return name + QLatin1Char(' ') + argText;
+}
+
+QJsonValue argumentToJson(const QVariant &argument)
+{
+    return argument.isValid() ? QJsonValue::fromVariant(argument) : QJsonValue();
+}
+
+QVariant argumentFromJson(const QJsonValue &v)
+{
+    if (v.isDouble() && v.toDouble() == double(v.toInt()))
+        return v.toInt();
+    if (v.isString())
+        return v.toString();
+    if (v.isUndefined() || v.isNull())
+        return {};
+    return v.toVariant();   // anything else fails argumentProblem
 }
 
 } // namespace visualis

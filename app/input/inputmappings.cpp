@@ -38,6 +38,7 @@ QString argumentKind(const QString &command)
     case CommandArgument::Prop: return QStringLiteral("prop");
     case CommandArgument::Background: return QStringLiteral("background");
     case CommandArgument::StageLayout: return QStringLiteral("stage_layout");
+    case CommandArgument::Macro: return QStringLiteral("macro");
     case CommandArgument::None: break;
     }
     return {};

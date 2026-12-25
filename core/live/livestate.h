@@ -2,6 +2,7 @@
 
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
+#include "live/macro.h"
 #include "live/propstate.h"
 #include "live/stagemessagestate.h"
 #include "live/stagetimerstate.h"
@@ -310,6 +311,23 @@ public:
     }
     void setChooseStageLayout(std::function<bool(const QUuid &)> choose) { m_chooseStageLayout = std::move(choose); }
 
+    // The library's saved macros (#428), which run_macro picks from.
+    void setMacros(const MacroList &macros) { m_macros = macros; }
+    std::optional<Macro> macro(const QUuid &id) const;
+    // While one exists, changed() and slideWentLive() wait, and then each is sent at most once. The outputs
+    // start a transition at each changed(), so without this a macro that changes a layer twice would drop
+    // the old slide at once and fade the new one in from nothing.
+    class Batch
+    {
+    public:
+        explicit Batch(LiveState &live) : m_live(live) { ++live.m_batches; }
+        ~Batch();
+        Q_DISABLE_COPY_MOVE(Batch)
+
+    private:
+        LiveState &m_live;
+    };
+
     // The service item whose time is running (#562), for the stage only. The time starts when the
     // item goes live. Clears, covers and service changes don't affect it. Taking something live from
     // outside the service doesn't affect it either.
@@ -346,8 +364,14 @@ public:
     // Picks the next or the previous file in the layer's playlist (#423, next_background and
     // prev_background). Returns false when there is no file to step to. LiveState doesn't know a
     // playlist's files, so the app sets the function that steps, BackgroundSequence::step. Without that
-    // function, this returns false.
-    bool stepBackground(SequenceStep step) { return m_stepBackground && m_stepBackground(step); }
+    // function, this returns false. In a Batch the app hasn't heard of the layer yet, so a layer from no
+    // playlist is refused here.
+    bool stepBackground(SequenceStep step)
+    {
+        if (m_batches > 0 && m_background.playlist.isNull())
+            return false;
+        return m_stepBackground && m_stepBackground(step);
+    }
     void setStepBackground(std::function<bool(SequenceStep)> step) { m_stepBackground = std::move(step); }
     // Pauses the live item's slide timer, or starts it again (#377 play_pause_slides). Returns false when
     // the item has no slide timer or no slide to go to. The app runs the timer, so the app sets the function
@@ -495,6 +519,9 @@ signals:
     void refused(const QString &reason);
 
 private:
+    // changed() and slideWentLive(), held while there's a Batch.
+    void sendChanged();
+    void sendSlideWentLive();
     // The slide's index and the live slide's index, when the slide is in the live slide's group of the
     // live song; nullopt otherwise.
     std::optional<std::pair<int, int>> placeInLiveGroup(const QString &songId, const QString &slideKey) const;
@@ -589,6 +616,10 @@ private:
     std::function<bool(SequenceStep)> m_stepBackground;
     std::function<bool()> m_toggleSlideTimer;
     std::function<bool(const QUuid &)> m_chooseStageLayout;
+    MacroList m_macros;
+    int m_batches = 0;
+    bool m_changeHeld = false;
+    bool m_slideHeld = false;
     GroupMatcher m_groups;
     QString m_heldBack;
     QUuid m_serviceId;

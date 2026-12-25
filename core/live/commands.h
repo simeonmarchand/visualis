@@ -2,6 +2,8 @@
 
 #include "song/slidelist.h"
 
+#include <QJsonValue>
+#include <QList>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -11,6 +13,7 @@
 namespace visualis {
 
 class LiveState;
+struct StepRun;
 
 // Every operator action by name (plan 5.8). Keys, clicks, and later MIDI all run these, so
 // there's one place to log them and, later, to switch external input off.
@@ -42,12 +45,15 @@ class LiveState;
 //   set_stage_layout (arg: the stage template's id; see LiveState::chooseStageLayout),
 //   show_prop, hide_prop (arg: the prop's id in the saved list),
 //   show_black, show_logo, uncover (see LiveState::setCover)
+//   run_macro (arg: the macro's id in the saved list; see runMacro in macro.h)
 //
 // Returns false for an unknown name, a missing argument, or a command with nothing to do
 // (the last slide's next_slide, logo with no logo set, next_background with no playlist,
 // play_pause_slides on an item with no slide timer, a stage timer command that changes nothing, or
 // show_black when the screen is black already).
-bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
+//
+// `ran`, if given, gets what each step of run_macro did.
+bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {}, QList<StepRun> *ran = nullptr);
 
 QStringList commandNames();
 
@@ -58,7 +64,7 @@ std::optional<SongSlideRef> songSlideRef(const QVariant &arg);
 
 // What a command's argument is, so Settings (#381) can offer the right field.
 enum class CommandArgument {
-    None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage, StageTimer, Prop, Background, StageLayout
+    None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage, StageTimer, Prop, Background, StageLayout, Macro
 };
 CommandArgument commandArgument(const QString &name);
 // Whether Settings can fill in an argument of this kind. It can't pick a stage message (#373), a
@@ -68,6 +74,14 @@ bool settingsCanSet(CommandArgument kind);
 // Why the command can't take this argument, for the operator, or "". It doesn't check whether the library
 // has what the argument names.
 QString argumentProblem(const QString &name, const QVariant &arg);
+// An argument as a mapping row or a macro step stores it. A whole number reads back as an int, so what's read
+// equals what was saved.
+QJsonValue argumentToJson(const QVariant &argument);
+QVariant argumentFromJson(const QJsonValue &v);
+// Whether the command can be a step of a macro (#428). A macro sets how things should be, so a command that
+// toggles can't. Neither can run_macro, so a macro never starts another, nor goto_song_slide, which is set
+// from a slide's own menu.
+bool canBeStep(const QString &name);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);
 // The command and its argument as the operator reads them, such as "Go to Slide 3". Slides

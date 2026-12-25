@@ -137,9 +137,9 @@ void LiveState::enterItem(const LiveItem &item, int index, EmptyBackground empty
         : QStringLiteral("no slide");
     qCInfo(lcLive).noquote()
         << QStringLiteral("live [%1]: \"%2\" (%3)").arg(liveItemKindName(m_live), title, where);
-    emit changed();
+    sendChanged();
     if (hasSlide())
-        emit slideWentLive();
+        sendSlideWentLive();
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
@@ -171,7 +171,7 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     m_lowerThird = heldLowerThird.value_or(Content{});
     takeLowerThird();
     applyBackground(background);
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -180,7 +180,7 @@ void LiveState::updateRunSettings(const ServiceItem &item)
     if (!m_live.source || m_live.id() != item.id)
         return;
     takeRunSettings(item);
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::takeRunSettings(const ServiceItem &item)
@@ -196,7 +196,7 @@ bool LiveState::restoreItemTiming(const LiveItemTiming &timing)
     if (!timing.canRestore(m_now()))
         return false;
     m_itemClock.restore(timing);
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -221,13 +221,13 @@ void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const 
         if (item.source)
             m_itemClock.updatePlanned(*item.source);
     }
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::reloadService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground)
 {
     takeService(id, items, defaultBackground);
-    emit changed();   // where Next goes may have moved
+    sendChanged();   // where Next goes may have moved
 }
 
 bool LiveState::update(const LiveItem &item)
@@ -238,7 +238,7 @@ bool LiveState::update(const LiveItem &item)
     if (!live)
         return false;
     replaceLive(item);
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -369,8 +369,8 @@ bool LiveState::moveTo(int n, EmptyBackground empty)
 {
     m_index = n;
     enterSlide(empty);
-    emit changed();
-    emit slideWentLive();
+    sendChanged();
+    sendSlideWentLive();
     return true;
 }
 
@@ -509,7 +509,7 @@ void LiveState::showBackground()
         return;
     m_background.cleared = false;
     m_background.forceFade = false;
-    emit changed();
+    sendChanged();
 }
 
 bool LiveState::fadeBackground()
@@ -518,7 +518,7 @@ bool LiveState::fadeBackground()
         return false;
     m_background.cleared = !m_background.cleared;
     m_background.forceFade = true;
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -527,7 +527,7 @@ bool LiveState::toggleBackgroundPaused()
     if (m_background.background.isNull())
         return false;
     m_background.paused = !m_background.paused;
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -537,7 +537,7 @@ bool LiveState::toggleBackgroundMuted()
     if (asset.isNull() || asset != m_showing)   // a color has no sound
         return false;
     m_background.muted = !m_background.muted.value_or(m_showingLoops);
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -589,7 +589,7 @@ bool LiveState::setBackground(const BackgroundRef &background, const Transition 
     const QString alertBefore = m_backgroundAlert;
     const bool shown = takeBackground(background, transition, playlist);
     if (m_background != before || m_backgroundAlert != alertBefore)
-        emit changed();
+        sendChanged();
     return shown;
 }
 
@@ -601,7 +601,7 @@ void LiveState::backgroundFailed(const QUuid &asset, const BackgroundLayer &show
         m_failedDefault = m_serviceDefault;   // or every move would load it again
     m_background = showing;
     m_backgroundAlert = why;
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::backgroundEnded(const QUuid &asset)
@@ -609,7 +609,7 @@ void LiveState::backgroundEnded(const QUuid &asset)
     if (asset.isNull() || asset != m_background.background.mediaAsset() || m_background.paused)
         return;
     m_background.paused = true;
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::backgroundShowing(const QUuid &asset, bool loops)
@@ -621,7 +621,7 @@ void LiveState::backgroundShowing(const QUuid &asset, bool loops)
 void LiveState::restoreBackground(const BackgroundLayer &layer)
 {
     applyBackground(layer);
-    emit changed();
+    sendChanged();
 }
 
 bool LiveState::pickBackground(const QString &id, const QString &playlist)
@@ -644,7 +644,7 @@ bool LiveState::advanceBackground(const QUuid &asset)
     BackgroundLayer next{BackgroundRef::media(asset), m_background.cleared, pickTransition()};
     next.playlist = m_background.playlist;
     const bool shown = applyBackground(next);
-    emit changed();
+    sendChanged();
     return shown;
 }
 
@@ -735,7 +735,7 @@ void LiveState::clearText()
     if (m_textCleared)
         return;
     m_textCleared = true;
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::clearBackground()
@@ -744,7 +744,7 @@ void LiveState::clearBackground()
         return;
     m_background.cleared = true;
     m_background.forceFade = false;
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::clearLowerThird()
@@ -752,7 +752,7 @@ void LiveState::clearLowerThird()
     if (m_lowerThirdCleared)
         return;
     m_lowerThirdCleared = true;
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::clearAll()
@@ -765,7 +765,7 @@ void LiveState::clearAll()
         if (!m_background.cleared)
             m_background.forceFade = false;
         m_background.cleared = true;
-        emit changed();
+        sendChanged();
     }
     emit allCleared();
 }
@@ -773,7 +773,7 @@ void LiveState::clearAll()
 bool LiveState::goToBlack()
 {
     m_cover = m_cover == Cover::Black ? Cover::None : Cover::Black;
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -787,8 +787,40 @@ bool LiveState::goToLogo()
         refreshLogo();   // the file may have gone since the last check
         m_cover = Cover::Logo;
     }
-    emit changed();
+    sendChanged();
     return true;
+}
+
+LiveState::Batch::~Batch()
+{
+    if (--m_live.m_batches > 0)
+        return;
+    if (std::exchange(m_live.m_changeHeld, false))
+        emit m_live.changed();
+    if (std::exchange(m_live.m_slideHeld, false))
+        emit m_live.slideWentLive();
+}
+
+void LiveState::sendChanged()
+{
+    if (m_batches > 0)
+        m_changeHeld = true;
+    else
+        emit changed();
+}
+
+void LiveState::sendSlideWentLive()
+{
+    if (m_batches > 0)
+        m_slideHeld = true;
+    else
+        emit slideWentLive();
+}
+
+std::optional<Macro> LiveState::macro(const QUuid &id) const
+{
+    const auto found = std::ranges::find(m_macros, id, &Macro::id);
+    return found == m_macros.cend() ? std::nullopt : std::optional(*found);
 }
 
 bool LiveState::setCover(Cover cover)
@@ -801,7 +833,7 @@ bool LiveState::setCover(Cover cover)
     case Cover::None: break;
     }
     m_cover = Cover::None;
-    emit changed();
+    sendChanged();
     return true;
 }
 
@@ -831,13 +863,13 @@ void LiveState::setLogo(const QUuid &asset)
     refreshLogo();
     if (m_cover == Cover::Logo && m_logo.isNull())
         m_cover = Cover::Black;
-    emit changed();
+    sendChanged();
 }
 
 void LiveState::recheckLogo()
 {
     if (refreshLogo())
-        emit changed();
+        sendChanged();
 }
 
 const LiveSlide *LiveState::currentLiveSlide() const

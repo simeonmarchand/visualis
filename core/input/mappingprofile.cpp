@@ -102,24 +102,6 @@ std::optional<E> valueOf(const QList<std::pair<E, QString>> &names, const QStrin
     return std::nullopt;
 }
 
-QJsonValue argumentToJson(const QVariant &argument)
-{
-    return argument.isValid() ? QJsonValue::fromVariant(argument) : QJsonValue();
-}
-
-// A whole number as an int, so a row read back equals the row saved.
-QVariant argumentFromJson(const QJsonValue &v)
-{
-    if (v.isDouble() && v.toDouble() == double(v.toInt()))
-        return v.toInt();
-    if (v.isString())
-        return v.toString();
-    if (v.isUndefined() || v.isNull())
-        return {};
-    return v.toVariant();   // anything else fails mappingProblem
-}
-
-
 // The row, or why it can't be read.
 std::optional<Mapping> mappingFromJson(const QJsonObject &o, QString *why)
 {

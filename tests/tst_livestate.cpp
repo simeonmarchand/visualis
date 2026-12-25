@@ -826,7 +826,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 34);
+        QCOMPARE(commandNames().size(), 35);
         QVERIFY(commandNames().contains(QStringLiteral("clear_lower_third")));
     }
 
