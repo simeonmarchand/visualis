@@ -14,6 +14,9 @@ Rectangle {
     property string libraryImportOutcome: ""   // empty for no banner
     // The import failed or left things out, so its report has to be seen: only Details clears it.
     property bool libraryImportNeedsLook: false
+    signal slideExportDetailsRequested()   // the slide export banner's Show or Details
+    // The dialog of an export of slides (#606) was hidden while it ran. Main sets this.
+    property bool slideExportHidden: false
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert || BackgroundSequence.alert || BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
                                       || liveRefusal.reason !== ""
@@ -27,6 +30,7 @@ Rectangle {
                                       || OutputController.missingOutputs.length > 0
                                       || OutputController.settling
                                       || libraryImportRunning || libraryImportOutcome !== ""
+                                      || slideExportHidden
     Layout.fillWidth: true
     visible: anyBanner
     implicitHeight: bannersCol.implicitHeight + Theme.sm * 2
@@ -164,6 +168,25 @@ Rectangle {
                 visible: !bannersStrip.libraryImportRunning && !bannersStrip.libraryImportNeedsLook
                 focusPolicy: Qt.NoFocus
                 onClicked: bannersStrip.libraryImportOutcome = ""
+            }
+        }
+
+        VCallout {
+            objectName: "slideExportBanner"
+            Layout.fillWidth: true
+            visible: bannersStrip.slideExportHidden
+            compact: true
+            tone: SlideExporter.status === SlideExporter.Failed ? "warning" : "neutral"
+            icon: SlideExporter.status === SlideExporter.Failed ? "alert-triangle" : "folder"
+            text: SlideExporter.running ? SlideExporter.title + ": " + SlideExporter.report : SlideExporter.title + ". See Details."
+
+            VButton {
+                objectName: "slideExportDetails"
+                text: SlideExporter.running ? "Show" : "Details"
+                variant: "ghost"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: bannersStrip.slideExportDetailsRequested()
             }
         }
 

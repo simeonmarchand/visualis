@@ -452,7 +452,7 @@ ApplicationWindow {
         onExportTemplateRequested: {
             root.bringForward()
             const editor = themeView.templateEditor
-            exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
+            exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name, false)
         }
         canPrint: root.printTarget !== null
         onPrintRequested: {
@@ -539,24 +539,31 @@ ApplicationWindow {
                 exportLibraryDialog.open()
         }
     }
-    // The Export… of one service, song, presentation or template (#430). It keeps the item it was opened
-    // for, because the selection can change while the operator picks a folder.
+    // The Export… of one service, song, presentation or template (#430), and the Export Slides as Images…
+    // (#606). It keeps the item it was opened for, because the selection can change while the operator picks
+    // a folder.
     FolderDialog {
         id: exportItemFolderDialog
         objectName: "exportItemFolderDialog"
         property int kind: ExportItem.Service
         property string itemId: ""
         property string itemTitle: ""
-        function ask(kind: int, itemId: string, itemTitle: string) {
+        property bool asPictures: false
+        function ask(kind: int, itemId: string, itemTitle: string, asPictures: bool) {
             exportItemFolderDialog.kind = kind
             exportItemFolderDialog.itemId = itemId
             exportItemFolderDialog.itemTitle = itemTitle
+            exportItemFolderDialog.asPictures = asPictures
             open()
         }
         title: "Choose where to export \"" + itemTitle + "\""
         onAccepted: {
-            if (LibraryExporter.exportItem(kind, itemId, itemTitle, selectedFolder))
+            if (asPictures) {
+                if (SlideExporter.exportItem(kind, itemId, itemTitle, selectedFolder))
+                    slideExportDialog.open()
+            } else if (LibraryExporter.exportItem(kind, itemId, itemTitle, selectedFolder)) {
                 exportLibraryDialog.open()
+            }
         }
     }
     SongUsageDialog {
@@ -570,6 +577,18 @@ ApplicationWindow {
     ExportLibraryDialog {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
+    }
+    SlideExportDialog {
+        id: slideExportDialog
+        objectName: "slideExportDialog"
+        onOpened: banners.slideExportHidden = false
+        onClosed: banners.slideExportHidden = SlideExporter.running
+    }
+    // Under everything, and only while an export runs.
+    Loader {
+        z: -1
+        active: SlideExporter.running
+        sourceComponent: SlideExportCanvas {}
     }
     FolderDialog {
         id: importLibraryFolderDialog
@@ -712,6 +731,7 @@ ApplicationWindow {
             id: banners
             onDisplaySettingsRequested: settings.bringToFront("Displays")
             libraryImportRunning: LibraryImporter.running && !importLibraryDialog.visible
+            onSlideExportDetailsRequested: slideExportDialog.open()
             onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 
@@ -744,7 +764,8 @@ ApplicationWindow {
                 }
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
-                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
+                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title, false)
+                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title, true)
                 onPrintRequested: (kind, itemId, title) => printDialog.ask(kind, itemId, title)
             }
 

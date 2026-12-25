@@ -19,6 +19,7 @@ ColumnLayout {
     signal serviceCreated()   // by New service…, which also opened it
     signal preserviceCheckRequested()   // the open service's Pre-service check… (#354)
     signal exportRequested(string serviceId, string title)   // a service's Export… (#430)
+    signal slidesExportRequested(string serviceId, string title)   // its Export Slides as Images… (#606)
     signal printRequested(string serviceId, string title)   // a service's Print… (#432)
 
     // The selected item, if it's an imported song not linked to the library yet (#55).
@@ -682,6 +683,12 @@ ColumnLayout {
             text: "Export…"
             enabled: serviceMenu.forService && !LibraryExporter.running
             onTriggered: pane.exportRequested(serviceMenu.serviceId, serviceMenu.serviceTitle)
+        }
+        VMenuItem {
+            objectName: "exportServiceSlides"
+            text: "Export Slides as Images…"
+            enabled: serviceMenu.forService && !SlideExporter.running
+            onTriggered: pane.slidesExportRequested(serviceMenu.serviceId, serviceMenu.serviceTitle)
         }
         VMenuItem {
             objectName: "deleteService"

@@ -6,6 +6,7 @@
 #include "library/libraryexporter.h"
 #include "library/medialibrary.h"
 #include "library/sheetprinter.h"
+#include "library/slideexporter.h"
 #include "library/presentationlibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -501,6 +502,84 @@ private slots:
         QVERIFY(chooseExport(window, "exportService"));
         QVERIFY(m_services->openId() != sunday);
         exportInto(window, "Service exported", "services/", "Sunday");
+    }
+
+    // #606. Export Slides as Images… in each menu exports the item the menu was opened for.
+    void aServicesMenuExportsItsSlides()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Sunday, open
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        click(window, item(window, "servicesTab"));
+        click(window, item(window, "drillBack"));
+        rightClick(window, serviceRow(window, sunday));
+        QTRY_VERIFY(window->findChild<QObject *>("serviceMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportServiceSlides"));
+        QVERIFY(m_services->openId() != sunday);
+        exportSlidesInto(window, "Visualis Slides Sunday");
+    }
+
+    void aSongsMenuExportsItsSlides()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong1"));
+        QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportSongSlides"));
+        m_songs->select(songs[0]);
+        exportSlidesInto(window, "Visualis Slides Song 2");
+    }
+
+    void aPresentationTilesMenuExportsItsSlides()
+    {
+        storeDeck("Sermon");
+        QQuickWindow *window = activeOperatorWindow();
+        rightClick(window, presentationTile(window));
+        QTRY_VERIFY(window->findChild<QObject *>("presentationTileMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportPresentationSlides"));
+        exportSlidesInto(window, "Visualis Slides Sermon");
+    }
+
+    // The dialog keeps the output keys from working, so Hide closes it and a banner shows the export.
+    void aHiddenExportOfSlidesShowsInABanner()
+    {
+        makeSongs({"Song 1"});
+        QQuickWindow *window = activeOperatorWindow();
+        auto *exporter = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
+        std::atomic_bool release = false;
+        exporter->setBeforeExport([&release](const std::atomic_bool &stop) {
+            QDeadlineTimer deadline(10'000);
+            while (!release && !stop && !deadline.hasExpired())
+                QThread::msleep(5);
+        });
+        const auto unhook = qScopeGuard([exporter] { exporter->setBeforeExport({}); });
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong0"));
+        QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportSongSlides"));
+        QTemporaryDir out;
+        QObject *folder = window->findChild<QObject *>("exportItemFolderDialog");
+        QVERIFY(folder->setProperty("selectedFolder", QUrl::fromLocalFile(out.path())));
+        QVERIFY(QMetaObject::invokeMethod(folder, "accept"));
+        QObject *dialog = window->findChild<QObject *>("slideExportDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("hideSlideExport"), "clicked"));
+
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!window->property("dialogOpen").toBool());
+        QVERIFY(exporter->running());
+        QObject *banner = window->findChild<QObject *>("slideExportBanner");
+        QTRY_VERIFY(banner->property("visible").toBool());
+        QVERIFY2(banner->property("text").toString().startsWith("Exporting the song's slides: "),
+                 qPrintable(banner->property("text").toString()));
+
+        release = true;
+        QTRY_COMPARE_WITH_TIMEOUT(exporter->status(), SlideExporter::Status::Done, 30'000);
+        QTRY_COMPARE(banner->property("text").toString(), QString("Slides exported. See Details."));
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("slideExportDetails"), "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!banner->property("visible").toBool());
     }
 
     void aSongsMenuExportsIt()
@@ -1911,6 +1990,24 @@ private:
         QObject *report = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(report->property("visible").toBool());
         QCOMPARE(report->property("title").toString(), outcome);
+    }
+
+    // Picks a folder in the open folder dialog. Checks that the export made `folder` with a picture in it, and
+    // that the outcome dialog shows.
+    void exportSlidesInto(QQuickWindow *window, const QString &folder)
+    {
+        QTemporaryDir out;
+        auto *exporter = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
+        QObject *dialog = window->findChild<QObject *>("exportItemFolderDialog");
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(out.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!exporter->running(), 30'000);   // the tests' renderer is slow on a busy Mac
+        QVERIFY2(exporter->status() == SlideExporter::Status::Done, qPrintable(exporter->report()));
+        QCOMPARE(QFileInfo(exporter->folder()).fileName(), folder);
+        QVERIFY(!QDir(exporter->folder()).entryList({"*.png"}, QDir::Files).isEmpty());
+        QObject *report = window->findChild<QObject *>("slideExportDialog");
+        QVERIFY(report->property("visible").toBool());
+        QCOMPARE(report->property("title").toString(), QString("Slides exported"));
     }
 
     // Chooses menu item `name`, which opens the Print dialog for `title`, and prints. Checks that the PDF is
