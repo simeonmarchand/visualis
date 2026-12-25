@@ -30,7 +30,7 @@ class PreviewLayout : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     // The shown stage template's background, as StageLayout.backgroundColor (#395).
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY changed)
-    // The shown stage template's shape, as StageLayout.layoutAspect (#437).
+    // The shape of the stage template being shown, as StageLayout.layoutAspect (#437).
     Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY changed)
 
 public:

@@ -1,15 +1,15 @@
 import QtQuick
 import Visualis.Ui
 
-// A stage template drawn whole at its own shape (#437), as large as fits and centered, with its background
-// color around it. The layout's edge cuts a box off as the screen's edge does. A template with no shape
-// fills the view, untouched.
+// Draws a whole stage template at its own shape (#437), centered and as large as fits. The template's
+// background color fills the space around it. A box is cut off at the layout's edge, as it is at the
+// screen's edge. A template with no shape fills the view and is drawn unchanged.
 Item {
     id: root
 
     property alias regions: view.regions
     property alias backgroundColor: view.backgroundColor
-    // The width / height to draw the layout at; 0 fills the view.
+    // The width divided by the height to draw the layout at. 0 means it fills the view.
     property real layoutAspect: 0
     readonly property bool shaped: layoutAspect > 0
 
@@ -25,7 +25,7 @@ Item {
     StageView {
         id: view
         objectName: "stageView"
-        // Whole pixels, so text stays sharp.
+        // Round to whole pixels so text stays sharp.
         width: root.shaped ? Math.round(Math.min(root.width, root.height * root.layoutAspect)) : root.width
         height: root.shaped ? Math.round(Math.min(root.height, root.width / root.layoutAspect)) : root.height
         x: Math.round((root.width - width) / 2)

@@ -207,8 +207,8 @@ Item {
                         id: slideArtboard
                         objectName: "editSlideArtboard"
                         anchors.centerIn: parent
-                        width: Math.max(120, Math.round(canvas.refWidth * canvas.effectiveScale))
-                        height: Math.max(68, Math.round(canvas.refHeight * canvas.effectiveScale))
+                        width: Math.max(1, Math.round(canvas.refWidth * canvas.effectiveScale))
+                        height: Math.max(1, Math.round(canvas.refHeight * canvas.effectiveScale))
                         color: Theme.canvasBlack
                         border.width: 1
                         border.color: Theme.borderDefault

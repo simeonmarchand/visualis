@@ -202,6 +202,7 @@ InspectorFrame {
                 Label { text: "Size"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
                 VComboBox {
                     objectName: "stageSize"
+                    Accessible.name: "Size, " + displayText
                     model: inspector.editor.stageShapes
                     textRole: "name"
                     valueRole: "shape"

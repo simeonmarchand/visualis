@@ -305,8 +305,8 @@ private slots:
         QCOMPARE(aspect("stage"), 1000.0 / 700.0);
     }
 
-    // Theme mode's canvas takes the stage display's shape (#437), so it's kept for the next launch, when the
-    // monitor may be unplugged. It doesn't change which display the stage takes.
+    // Theme mode's canvas takes the stage display's shape (#437). The shape is saved because the monitor may
+    // be unplugged at the next launch. Saving it doesn't change which display the stage takes.
     void theStagesAspectIsKeptForTheNextLaunch()
     {
         saveChoice("stage", "Fake C");
@@ -333,7 +333,7 @@ private slots:
         }
     }
 
-    // Tiles of livestream-only lower thirds and the livestream in a window use this shape.
+    // Tiles of livestream-only lower thirds use this shape, and so does the livestream in a window.
     void theLivestreamsAspectIsKeptForTheNextLaunch()
     {
         saveChoice("livestream", "Fake C");

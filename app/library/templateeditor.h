@@ -74,11 +74,11 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString fixedText READ fixedText NOTIFY templateChanged)
     // What a stage template draws behind its boxes (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
-    // The shape a stage template is drawn at (#437), as StageShape::name, and its width / height. When the
-    // layout fills the stage's screen, the shape is "" and the aspect is 0.
+    // The shape a stage template is drawn at (#437), as StageShape::name, and its width divided by its height.
+    // When the layout fills the stage's screen, the shape is "" and the aspect is 0.
     Q_PROPERTY(QString stageShape READ stageShape WRITE setStageShape NOTIFY templateChanged)
     Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY templateChanged)
-    // The shapes the menu offers, as {shape, name}, in order. A template file can hold another.
+    // The shapes the menu offers, as {shape, name}, in order. A template file can hold a shape that isn't here.
     Q_PROPERTY(QVariantList stageShapes READ stageShapes CONSTANT)
     // What a lyrics, scripture or title template's slides show when nothing else sets a background
     // (#535): an asset id, "#RRGGBB", or "" for none.

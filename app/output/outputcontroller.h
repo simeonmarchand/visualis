@@ -78,7 +78,7 @@ class OutputController : public QObject
     // The aspect ratio of each output's display, width divided by height, by role. A window that shows
     // the output uses it (#424). Every role has an entry. Like audienceAspect, an entry keeps the last
     // display's ratio while the output waits for a display, and is 16:9 before the first display. Every
-    // ratio is kept from one launch to the next.
+    // ratio is saved for the next launch.
     Q_PROPERTY(QVariantMap aspects READ aspects NOTIFY placementChanged)
 
 public:

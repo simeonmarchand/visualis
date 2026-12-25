@@ -374,8 +374,8 @@ private slots:
         QVERIFY(sinks.isEmpty());
     }
 
-    // Theme mode's canvas and the rail's preview follow the stage's display while a layout has no size of its
-    // own (#437).
+    // Theme mode's canvas and the rail's preview follow the shape of the stage's display when a layout has no
+    // shape of its own (#437).
     void theStagesOtherViewsFollowItsDisplay()
     {
         QSettings settings;

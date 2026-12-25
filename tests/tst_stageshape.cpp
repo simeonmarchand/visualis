@@ -22,7 +22,7 @@ namespace {
 
 QJsonObject object(const QByteArray &json) { return QJsonDocument::fromJson(json).object(); }
 
-// A template file of `kind` with only the required keys and, unless it's undefined, the given "shape".
+// Returns a template file of `kind` with only the required keys, plus the given "shape" unless it's undefined.
 QByteArray templateFile(const QString &kind, const QJsonValue &shape = QJsonValue::Undefined)
 {
     QJsonObject o{{"format", "visualis-template"}, {"version", 1}, {"name", "Band"}, {"kind", kind}};
@@ -33,7 +33,7 @@ QByteArray templateFile(const QString &kind, const QJsonValue &shape = QJsonValu
 
 } // namespace
 
-// #437: a stage layout can have its own shape, such as 4:3 for a stage monitor.
+// A stage layout can have its own shape, such as 4:3 for a stage monitor (#437).
 class StageShapeTest : public TemplateHarness
 {
     Q_OBJECT
@@ -83,7 +83,8 @@ private slots:
         QCOMPARE(object(templateToJson(t))["shape"].toString(), name);
     }
 
-    // A layout with no size fills the screen it's on, as every layout did before sizes, and saves with no key.
+    // A layout with no shape fills the screen it's on, as every layout did before shapes were added. It saves
+    // without the key.
     void aLayoutWithNoSizeFillsTheScreen()
     {
         const TemplateJsonResult r = templateFromJson(templateFile("stage"));
@@ -95,7 +96,7 @@ private slots:
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
-    // A size that can't be read is reported, fills the screen, and is gone after a save.
+    // A shape that can't be read is reported, and the layout fills the screen. The next save removes the shape.
     void aBadSizeIsReportedAndDropped_data()
     {
         QTest::addColumn<QJsonValue>("shape");
@@ -116,7 +117,7 @@ private slots:
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
-    // Only stage layouts have a size. Another kind's is reported and is gone after a save.
+    // Only stage layouts have a shape. A shape on another kind is reported, and the next save removes it.
     void anotherKindsSizeIsReportedAndDropped()
     {
         const TemplateJsonResult r = templateFromJson(templateFile("lyrics", "4:3"));
@@ -127,8 +128,8 @@ private slots:
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
-    // Picking Stage screen always clears the key, whatever the file held and whatever was picked in between,
-    // even before the first save.
+    // Picking Stage screen always clears the key, even before the first save. It doesn't matter what the file
+    // held or what was picked in between.
     void pickingTheStageScreenClearsTheKey_data()
     {
         QTest::addColumn<QStringList>("picks");
@@ -151,7 +152,7 @@ private slots:
         QVERIFY(!object(templateToJson(saved)).contains("shape"));
     }
 
-    // The editor offers Stage screen first, and choosing a shape is one undo step that saves.
+    // The editor offers Stage screen first. Choosing a shape is one undo step, and it saves.
     void theEditorSetsTheShapeInOneUndoStep()
     {
         QStringList shapes, names;
@@ -240,8 +241,8 @@ private slots:
         QCOMPARE(preview.layoutAspect(), 1.25);
     }
 
-    // The layout is drawn whole, as large as fits, in the middle, at whole pixels. With no shape it is the
-    // view itself, at any size, so nothing moves.
+    // The whole layout is drawn at whole pixels, centered and as large as fits. A layout with no shape fills
+    // the view exactly at any size, so nothing moves.
     void theLayoutIsAsLargeAsFitsInTheMiddle_data()
     {
         QTest::addColumn<QSizeF>("screen");
@@ -279,7 +280,7 @@ private slots:
         QCOMPARE(QQmlProperty::read(findItem(view, "stageText_current"), "font.pixelSize").toInt(), 58);   // of 576
     }
 
-    // A picture box keeps the audience's shape, 16:9 here, whatever the layout's.
+    // A picture box keeps the audience's shape, which is 16:9 here, whatever the layout's shape is.
     void aPictureKeepsTheAudiencesShape()
     {
         QVERIFY(m_songs->createFromPaste("Song", kLyrics));
@@ -291,7 +292,7 @@ private slots:
         QTRY_COMPARE(rectIn(view, "stageImage_picture").size(), QSizeF(720, 405));
     }
 
-    // A box turned a quarter turns about its own center.
+    // A box rotated by 90 degrees rotates about its own center.
     void aTurnedBoxStaysOnItsCenter()
     {
         TextRegion turned = filled("box", QRectF(0.25, 0.25, 0.5, 0.5));
@@ -317,7 +318,7 @@ private slots:
         QCOMPARE(image.pixelColor(1800, 540), QColor("#203040"));
     }
 
-    // The stage output draws the chosen template at its shape, and Default as before.
+    // The stage output draws the chosen template at its shape, and draws Default as it did before.
     void theStageOutputDrawsTheShape()
     {
         Template band = stageTemplate({filled("box", QRectF(0, 0, 1, 1))});
@@ -338,8 +339,8 @@ private slots:
         QTRY_COMPARE(rectIn(stage, "stageView"), QRectF(240, 0, 1440, 1080));
     }
 
-    // The rail's preview shows a layout as the monitor does: at its own shape, or at the shape of the stage's
-    // screen when it has none. The preview's frame stays 16:9.
+    // The rail's preview shows a layout at the shape the monitor does. That is the layout's own shape, or the
+    // stage screen's shape when the layout has none. The preview's frame stays 16:9.
     void theRailsPreviewShowsTheShape()
     {
         QSettings().setValue("outputs/stage-aspect", 1.25);
@@ -363,7 +364,8 @@ private slots:
         QVERIFY(qAbs(frame->width() * 9 / 16 - frame->height()) <= 0.5);
     }
 
-    // Theme mode's canvas has the layout's shape, or the stage screen's. The audience's shape is for the others.
+    // For a stage template, Theme mode's canvas has the layout's shape, or the stage screen's if it has none.
+    // For other kinds of template, the canvas has the audience's shape.
     void theCanvasHasTheLayoutsShape()
     {
         QSettings().setValue("outputs/stage-aspect", 1.25);
@@ -398,7 +400,26 @@ private slots:
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 16.0 / 9.0);   // the view's own, from the audience
     }
 
-    // A canvas that changes shape under the mouse gives up the drag: the pixels moved mean another share now.
+    // The canvas keeps the layout's shape at any size (review of #437). 16:9 is 120 by 68 px at its smallest.
+    void aSmallCanvasKeepsTheShape()
+    {
+        TemplateEditor *editor = openThemeView();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QQuickItem *artboard = themeItem("editSlideArtboard");
+        QVERIFY(artboard);
+        editor->setStageShape("1:10");
+        QTRY_VERIFY2(qAbs(artboard->width() * 10 - artboard->height()) <= 10,
+                     qPrintable(QDebug::toString(artboard->size())));
+        editor->setStageShape("16:9");
+        QQuickItem *canvas = themeItem("templateCanvas");
+        QQmlProperty(canvas, "anchors.fill").reset();
+        canvas->setSize({60, 60});
+        QTRY_COMPARE(artboard->size(), QSizeF(120, 68));
+    }
+
+    // If the canvas changes shape during a drag, it cancels the drag, because the pixels moved are now a
+    // different share of the canvas.
     void aDragStopsWhenTheCanvasChangesShape()
     {
         TemplateEditor *editor = openThemeView();
@@ -418,7 +439,7 @@ private slots:
         QCOMPARE(editor->style(), before);
     }
 
-    // The Size menu shows only for stage templates, and picking a shape reaches the editor.
+    // The Size menu shows only for stage templates, and picking a shape there sets it in the editor.
     void theSizeMenuReachesTheEditor()
     {
         TemplateEditor *editor = openThemeView();
@@ -450,7 +471,7 @@ private:
         return t;
     }
 
-    // A fixed-text box with a red fill and no shadow, because the offscreen renderer can't draw shadows.
+    // This fixed-text box has a red fill and no shadow, because the offscreen renderer can't draw shadows.
     static TextRegion filled(const QString &id, const QRectF &frame)
     {
         TextRegion r{id, id, RegionStyle{}, {}, RegionSource::FixedText};
@@ -463,7 +484,7 @@ private:
         return r;
     }
 
-    // FittedStageView drawing `t` at `aspect` in a window of `size`. The window owns it.
+    // Returns a FittedStageView that draws `t` at `aspect` in a window of `size`. The window owns the view.
     QQuickItem *showLayout(const Template &t, const QSizeF &size, double aspect, QVariantMap properties = {})
     {
         m_window = std::make_unique<QQuickWindow>();
@@ -485,7 +506,7 @@ private:
         return view;
     }
 
-    // Where the item named `name` is drawn, in `root`.
+    // Returns where the item named `name` is drawn in `root`.
     static QRectF rectIn(QQuickItem *root, const QString &name)
     {
         QQuickItem *found = findItem(root, name);

@@ -52,7 +52,7 @@ QVariantMap roleMap(const Role &r)
     return {{"role", r.role}, {"title", r.title}, {"takesFreeDisplay", r.takesFreeDisplay}, {"offShows", r.offShows}};
 }
 const QString kNotConnected = QStringLiteral("its display isn't connected");
-// The shape of the output's last display, kept for the next launch (#509, #437).
+// The shape of the output's last display. It is saved for the next launch (#509, #437).
 QString aspectKey(const QString &role) { return "outputs/" + role + "-aspect"; }
 
 // About 2 s with no display change: long enough to ride out a monitor that reconnects
