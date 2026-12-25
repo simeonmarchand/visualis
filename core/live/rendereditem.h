@@ -14,4 +14,8 @@ struct RenderedItem {
     const ServiceItem &item() const { return *live.source; }   // as stored
 };
 
+// Returns why the item shows nothing, or only a part, when it should show more. A printed sheet (#432) and a
+// slide export (#606) include this in their reports. Returns "" when nothing is missing.
+QString whyIncomplete(const RenderedItem &item);
+
 } // namespace visualis

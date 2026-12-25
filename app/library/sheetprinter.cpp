@@ -92,11 +92,8 @@ bool SheetPrinter::print(Kind kind, const QString &id, bool withWords)
         set(Status::Failed, problem);
         return false;
     }
-    m_notInPdf = sheet->problems;
-    for (const QUuid &song : sheet->songs) {
-        if (unsaved.contains(song))
-            m_notInPdf << tr("%1: the newest typing isn't saved yet").arg(unsaved.value(song));
-    }
+    m_notInPdf = sheet->problems
+                 + SongLibrary::unsavedLines(unsaved, [&sheet](const QUuid &id) { return sheet->songs.contains(id); });
     m_notInPdf.removeDuplicates();   // a service can have the same song twice
     start(*sheet);
     return true;

@@ -206,6 +206,17 @@ QHash<QUuid, QString> SongLibrary::unsavedEdits()
     return unsaved;
 }
 
+QStringList SongLibrary::unsavedLines(const QHash<QUuid, QString> &unsaved, const std::function<bool(const QUuid &)> &used)
+{
+    QStringList lines;
+    for (const auto &[id, name] : unsaved.asKeyValueRange()) {
+        if (used(id))
+            lines << tr("%1: the latest changes aren't saved yet").arg(name);
+    }
+    lines.sort();
+    return lines;
+}
+
 void SongLibrary::closeLibrary()
 {
     dropLibrary();

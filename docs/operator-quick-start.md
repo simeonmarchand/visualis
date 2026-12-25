@@ -380,6 +380,26 @@ Before you export, check what the other Mac will and won't get:
 - If a song is live, what you type in Reflow waits until you apply it. The export leaves out typing that is still waiting, and the report names the song. Apply the typing, then export the song again.
 - The export leaves out props, macros, stage messages, stage timers, media playlists, slide labels and song usage records. A slide keeps the name of its label but loses the color. A slide that runs a macro runs it on the other Mac only if that Mac got the macro from **File > Export Library…**. A macro you made there with the same name doesn't count, so choose it again with **Run Macro**. To include everything the export leaves out, choose **File > Export Library…** instead.
 
+## Exporting slides as pictures
+
+You can save the slides of a service, a song or a presentation as pictures. You can then post them online or use them in another program.
+
+1. In the sidebar, right-click the service, song or presentation and choose **Export Slides as Images…**.
+2. Pick a folder. Visualis makes a new folder inside it, such as **Visualis Slides Sunday**, and saves each slide there as a PNG file. The files are numbered in slide order.
+3. To keep working during the export, choose **Hide**. A banner shows the progress and tells you when the export is done.
+
+What the pictures show:
+
+- Each picture shows the slide and its background as the audience would see them. Props, stage messages and logos are left out.
+- A video background shows its first frame. A slide with no background is on black.
+- The pictures have the shape of your audience output and are 1080 pixels high. On a widescreen display, that is 1920 × 1080.
+- Disabled slides are left out.
+- In a service, a chorus is exported each time it plays. A song from the library exports each part once.
+
+Keep the Visualis window visible until the export is done. macOS doesn't draw a window that is minimized or completely covered, so the export waits until the window is visible again. After five minutes, Visualis stops waiting and lists the slides it couldn't draw.
+
+An export doesn't change anything on the outputs, so you can run it during a service.
+
 ## When something goes wrong
 
 ### An output is black

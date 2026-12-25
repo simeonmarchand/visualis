@@ -145,6 +145,50 @@ private slots:
         QVERIFY2(p.warnings[0].contains("hardware"), qPrintable(p.warnings[0]));
     }
 
+    // An exported slide's background (#606) needs more pixels than the media pane's thumbnail has.
+    void aVideosFirstFrameCoversTheSizeAskedFor_data()
+    {
+        QTest::addColumn<QSize>("bound");
+        QTest::addColumn<QSize>("frame");
+        QTest::newRow("larger than the video") << QSize(1920, 1080) << QSize(640, 360);
+        QTest::newRow("larger than a thumbnail") << QSize(480, 270) << QSize(480, 270);
+        QTest::newRow("another shape") << QSize(270, 270) << QSize(480, 270);
+    }
+    void aVideosFirstFrameCoversTheSizeAskedFor()
+    {
+        QFETCH(QSize, bound);
+        QString problem;
+        const QImage frame = videoFrame(fixtures + "/h264-640x360-30fps-1s.mp4", bound, problem);
+#ifdef Q_OS_MACOS
+        QVERIFY2(problem.isEmpty(), qPrintable(problem));
+        QTEST(frame.size(), "frame");
+        QVERIFY(frame.pixelColor(frame.width() / 4, frame.height() / 4) != QColor(Qt::black));
+#else
+        QVERIFY(frame.isNull());
+        QVERIFY(!problem.isEmpty());
+#endif
+    }
+
+    // A file can hang the media framework, and quitting doesn't wait for long.
+    void aStoppedVideoFrameGivesUp()
+    {
+        const std::atomic_bool stop = true;
+        QString problem;
+        QVERIFY(videoFrame(fixtures + "/h264-640x360-30fps-1s.mp4", QSize(640, 360), problem, &stop).isNull());
+        QVERIFY(!problem.isEmpty());
+    }
+
+    void aVideoWithNoFrameSaysWhy()
+    {
+        QTemporaryDir in;
+        QFile file(in.filePath("broken.mp4"));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("not a video") > 0);
+        file.close();
+        QString problem;
+        QVERIFY(videoFrame(file.fileName(), QSize(1920, 1080), problem).isNull());
+        QVERIFY(!problem.isEmpty());
+    }
+
     void probeReadsAnImageAndScalesItsThumbnail()
     {
         QTemporaryDir in;

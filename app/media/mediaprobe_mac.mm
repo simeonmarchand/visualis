@@ -23,18 +23,28 @@ QString text(NSError *error)
     return error ? QString::fromNSString(error.localizedDescription) : QStringLiteral("unknown error");
 }
 
-bool waitUntil(dispatch_semaphore_t done, const QDeadlineTimer &deadline)
+// Waits for `done`, but not past the deadline, and not much longer than it takes `stop` to turn true.
+bool waitUntil(dispatch_semaphore_t done, const QDeadlineTimer &deadline, const std::atomic_bool *stop)
 {
-    const qint64 ms = qMax<qint64>(0, deadline.remainingTime());
-    return dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC)) == 0;
+    constexpr qint64 kStopCheckMs = 50;
+    while (!stop || !*stop) {
+        const qint64 left = qMax<qint64>(0, deadline.remainingTime());
+        const qint64 ms = stop ? qMin(left, kStopCheckMs) : left;
+        if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC)) == 0)
+            return true;
+        if (deadline.hasExpired())
+            return false;
+    }
+    return false;
 }
 
 // Loads `keys` of an asset or track, within the deadline. Empty on success, else why not.
-QString load(id<AVAsynchronousKeyValueLoading> object, NSArray<NSString *> *keys, const QDeadlineTimer &deadline)
+QString load(id<AVAsynchronousKeyValueLoading> object, NSArray<NSString *> *keys, const QDeadlineTimer &deadline,
+             const std::atomic_bool *stop = nullptr)
 {
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     [object loadValuesAsynchronouslyForKeys:keys completionHandler:^{ dispatch_semaphore_signal(done); }];
-    if (!waitUntil(done, deadline))
+    if (!waitUntil(done, deadline, stop))
         return QStringLiteral("reading the video took too long");
     for (NSString *key in keys) {
         NSError *error = nil;
@@ -72,7 +82,68 @@ QImage toQImage(CGImageRef cg)
     return context ? image : QImage();
 }
 
+// The asset's first frame, rotated the way the video is shown and scaled down to fit in `most`. Null when there
+// is no frame by the deadline, and `problem` says why. The asset's tracks must already be loaded.
+QImage firstFrame(AVAsset *asset, CGSize most, const QDeadlineTimer &deadline, QString &problem,
+                  const std::atomic_bool *stop = nullptr)
+{
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
+    generator.appliesPreferredTrackTransform = YES;
+    generator.maximumSize = most;
+    generator.requestedTimeToleranceBefore = kCMTimeZero;
+    generator.requestedTimeToleranceAfter = CMTimeMake(1, 2);
+    auto frame = std::make_shared<FrameResult>();
+    dispatch_semaphore_t generated = dispatch_semaphore_create(0);
+    [generator generateCGImageAsynchronouslyForTime:kCMTimeZero
+                                  completionHandler:^(CGImageRef image, CMTime, NSError *e) {
+                                      if (image)
+                                          frame->image = CGImageRetain(image);
+                                      frame->error = e;
+                                      dispatch_semaphore_signal(generated);
+                                  }];
+    if (!waitUntil(generated, deadline, stop)) {
+        [generator cancelAllCGImageGeneration];
+        problem = QStringLiteral("reading the video's first frame took too long");
+        return {};
+    }
+    if (!frame->image) {
+        problem = QStringLiteral("its frames can't be decoded (%1)").arg(text(frame->error));
+        return {};
+    }
+    return toQImage(frame->image);
+}
+
 } // namespace
+
+QImage videoFrame(const QString &path, const QSize &bound, QString &problem, const std::atomic_bool *stop)
+{
+    const QDeadlineTimer deadline(kProbeTimeoutMs);
+    @autoreleasepool {
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path.toNSString()] options:nil];
+        problem = load(asset, @[@"tracks"], deadline, stop);
+        AVAssetTrack *track = nil;
+        if (problem.isEmpty()) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
+#pragma clang diagnostic pop
+            problem = track ? load(track, @[@"naturalSize", @"preferredTransform"], deadline, stop)
+                            : QStringLiteral("no video in it");
+        }
+        if (!problem.isEmpty()) {
+            [asset cancelLoading];
+            return {};
+        }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        const CGSize natural = CGSizeApplyAffineTransform(track.naturalSize, track.preferredTransform);
+#pragma clang diagnostic pop
+        const QSizeF covering = QSizeF(std::abs(natural.width), std::abs(natural.height))
+                                    .scaled(bound, Qt::KeepAspectRatioByExpanding);
+        return firstFrame(asset, CGSizeMake(std::ceil(covering.width()), std::ceil(covering.height())), deadline, problem,
+                          stop);
+    }
+}
 
 MediaProbe probeVideo(const QString &path)
 {
@@ -123,27 +194,11 @@ MediaProbe probeVideo(const QString &path)
         }
 
         // The first frame, scaled down, for the media pane.
-        AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
-        generator.appliesPreferredTrackTransform = YES;
-        generator.maximumSize = CGSizeMake(medialimits::kThumbnailPixels, medialimits::kThumbnailPixels);
-        generator.requestedTimeToleranceBefore = kCMTimeZero;
-        generator.requestedTimeToleranceAfter = CMTimeMake(1, 2);
-        auto frame = std::make_shared<FrameResult>();
-        dispatch_semaphore_t generated = dispatch_semaphore_create(0);
-        [generator generateCGImageAsynchronouslyForTime:kCMTimeZero
-                                      completionHandler:^(CGImageRef image, CMTime, NSError *e) {
-                                          if (image)
-                                              frame->image = CGImageRetain(image);
-                                          frame->error = e;
-                                          dispatch_semaphore_signal(generated);
-                                      }];
-        if (!waitUntil(generated, deadline)) {
-            [generator cancelAllCGImageGeneration];
-            return fail(QStringLiteral("reading the video's first frame took too long"));
-        }
-        if (!frame->image)
-            return fail(QStringLiteral("its frames can't be decoded (%1)").arg(text(frame->error)));
-        out.thumbnail = toQImage(frame->image);
+        QString problem;
+        out.thumbnail = firstFrame(asset, CGSizeMake(medialimits::kThumbnailPixels, medialimits::kThumbnailPixels),
+                                   deadline, problem);
+        if (!problem.isEmpty())
+            return fail(problem);
     }
     return out;
 }

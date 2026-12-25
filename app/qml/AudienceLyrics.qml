@@ -53,6 +53,9 @@ Item {
     // The other layer holds the next slide and shows it only after its image loads. A cut then
     // never shows an empty frame between two presentation slides.
     property bool revealPending: false
+    // The status of the slide's image. It's Loading until the slide shows, so an export knows when to save
+    // its picture (#606).
+    readonly property int imageStatus: revealPending ? Image.Loading : (showingA ? layerA : layerB).imageStatus
     // Guards sync() against property-initialization signals firing before Component.onCompleted
     // (for example `liveLayer` changing before `outputRole` is set when an output opens).
     property bool completed: false
@@ -371,6 +374,7 @@ Item {
         property real lyricOpacity
         property real shift   // across the output, in output widths, while a push moves it
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
+        readonly property int imageStatus: slideImage.status
         readonly property bool ready: slideImage.status !== Image.Loading
         x: shift * width
         width: parent.width

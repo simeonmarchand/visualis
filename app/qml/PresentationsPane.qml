@@ -18,6 +18,7 @@ ColumnLayout {
 
     // A presentation's Export… (#430).
     signal exportRequested(string presentationId, string title)
+    signal slidesExportRequested(string presentationId, string title)   // Export Slides as Images… (#606)
 
     GridView {
         id: grid
@@ -143,6 +144,12 @@ ColumnLayout {
             text: "Export…"
             enabled: !LibraryExporter.running
             onTriggered: pane.exportRequested(tileMenu.presentationId, tileMenu.presentationTitle)
+        }
+        VMenuItem {
+            objectName: "exportPresentationSlides"
+            text: "Export Slides as Images…"
+            enabled: !SlideExporter.running
+            onTriggered: pane.slidesExportRequested(tileMenu.presentationId, tileMenu.presentationTitle)
         }
         VMenuItem {
             objectName: "deletePresentation"

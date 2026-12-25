@@ -3,8 +3,11 @@
 #include "media/mediaasset.h"
 
 #include <QImage>
+#include <QSize>
 #include <QString>
 #include <QStringList>
+
+#include <atomic>
 
 namespace visualis {
 
@@ -32,6 +35,10 @@ QString saveThumbnailPartial(const QImage &thumbnail, const QString &mediaFolder
 
 // The video half, per platform (mediaprobe_mac.mm, mediaprobe_other.cpp).
 MediaProbe probeVideo(const QString &path);
+// A video's first frame, for a slide's picture (#606). It's just large enough to cover `bound` and never larger
+// than the video. Null when it can't be read, and `problem` says why. Can take seconds, but gives up
+// soon after `stop` turns true. Call it on any thread.
+QImage videoFrame(const QString &path, const QSize &bound, QString &problem, const std::atomic_bool *stop = nullptr);
 
 // A readable name for a video codec's four-character code: "H.264", "HEVC", "ProRes 422".
 QString codecName(quint32 fourCC);
