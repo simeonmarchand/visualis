@@ -70,6 +70,7 @@ signals:
     // SongLibrary::heldEditsWanted, for the template editors: an editor saves the edit it holds,
     // and adds its template's name to `held` when the busy library won't take it yet.
     void heldEditsWanted(QStringList *held);
+    void unsavedEditsWanted(QHash<QUuid, QString> *unsaved);   // SongLibrary::unsavedEditsWanted, likewise
     void templatesChanged();
     void entriesChanged();
 

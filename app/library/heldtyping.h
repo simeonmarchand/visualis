@@ -137,6 +137,7 @@ private:
     void adoptOrphans();
     void saveDue(visualis::Library::Transaction::Lock lock);
     void nameUnsaved(QStringList *busy, QStringList *unapplied);
+    void nameHeld(QHash<QUuid, QString> *unsaved);
     void checkLater(bool stored);
     void check();
     void checkStored();

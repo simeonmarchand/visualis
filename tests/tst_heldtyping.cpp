@@ -1,8 +1,10 @@
 #include "library/heldtyping.h"
+#include "library/libraryexporter.h"
 #include "library/reflowtyping.h"
 #include "library/songeditor.h"
 #include "live/airguard.h"
 #include "operatorharness.h"
+#include "song/songjson.h"
 #include "song/songtext.h"
 
 #include <QClipboard>
@@ -344,6 +346,49 @@ private slots:
         typeOnly(song(0), "Amazing grace", "Typed");
         QVERIFY(m_editor->deleteSong());
         QTRY_VERIFY(m_held->deletedMessage().contains("Song 1"));
+    }
+
+    // --- An export (#430)
+
+    // An export includes typing that is still waiting for the pause, but never puts typing on screen.
+    void anExportHasTypingThatCanBeSaved()
+    {
+        typeOnly(song(0), "Amazing grace", "Typed");
+        LibraryExporter exporter(m_songs);
+        QVERIFY(exportedSong(exporter, song(0)).contains("Typed"));
+        QVERIFY2(!exporter.report().contains("weren't exported"), qPrintable(exporter.report()));
+    }
+
+    void anExportLeavesALiveSongsTypingHeldAndSaysSo()
+    {
+        QVERIFY(m_services->goLive(0));
+        typeOnly(song(0), "Amazing grace", "Typed");
+        LibraryExporter exporter(m_songs);
+        const QString line = "Song \"Song 1\": the latest changes aren't saved yet";
+
+        QVERIFY(!exportedSong(exporter, song(0)).contains("Typed"));
+        QVERIFY2(exporter.report().contains(line), qPrintable(exporter.report()));
+        QVERIFY(m_typing->held());
+        QVERIFY(m_typing->text().contains("Typed"));
+        QVERIFY(!m_live->currentText().contains("Typed"));
+
+        exportedSong(exporter, song(1));   // which has no typing
+        QVERIFY2(!exporter.report().contains("Song 1"), qPrintable(exporter.report()));
+
+        QTemporaryDir out;
+        QVERIFY(exporter.exportTo(QUrl::fromLocalFile(out.path())));   // the whole library
+        QTRY_VERIFY(!exporter.running());
+        QVERIFY2(exporter.report().contains(line), qPrintable(exporter.report()));
+    }
+
+    void anExportNamesASongThatABusyLibraryCouldntSave()
+    {
+        typeOnly(song(0), "Amazing grace", "Typed");
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        LibraryExporter exporter(m_songs);
+        QVERIFY(!exportedSong(exporter, song(0)).contains("Typed"));
+        QVERIFY2(exporter.report().contains("Song \"Song 1\": the latest changes aren't saved yet"), qPrintable(exporter.report()));
     }
 
     // --- A library that can't save
@@ -916,6 +961,18 @@ private:
                 return map.value("id").toString();
         }
         return {};
+    }
+
+    // Exports song `id` and returns the lyrics in the export.
+    static QString exportedSong(LibraryExporter &exporter, const QString &id)
+    {
+        QTemporaryDir out;
+        if (!exporter.exportItem(ExportItem::Kind::Song, id, "a song", QUrl::fromLocalFile(out.path()))
+            || !QTest::qWaitFor([&] { return !exporter.running(); }, 20'000))
+            return "the export didn't run";
+        const QFileInfoList files = songFiles(exporter.folder() + "/songs");
+        const ImportFile file = files.isEmpty() ? ImportFile{} : readSongFile(files.first());
+        return file.song ? lyricsText(*file.song) : "no song";
     }
 
     QString stored(const QString &id) const

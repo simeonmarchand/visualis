@@ -3,6 +3,7 @@
 #include "fakeplanningcenter.h"
 #include "testpco.h"
 
+#include "library/libraryexporter.h"
 #include "library/medialibrary.h"
 #include "library/presentationlibrary.h"
 #include "media/mediafiles.h"
@@ -482,6 +483,44 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(add, "triggered"));
         QCOMPARE(m_services->items().value(2).toMap().value("title").toString(), QStringLiteral("Sermon"));
         QTRY_VERIFY(!shown(window, "presentationUnused0"));
+    }
+
+    // #430. Export… in each menu exports the item the menu was opened for, even if the selection changes
+    // while the operator picks a folder.
+    void aServicesMenuExportsIt()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Sunday, open
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        click(window, item(window, "servicesTab"));
+        click(window, item(window, "drillBack"));
+        rightClick(window, serviceRow(window, sunday));
+        QTRY_VERIFY(window->findChild<QObject *>("serviceMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportService"));
+        QVERIFY(m_services->openId() != sunday);
+        exportInto(window, "Service exported", "services/", "Sunday");
+    }
+
+    void aSongsMenuExportsIt()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong1"));
+        QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportSong"));
+        m_songs->select(songs[0]);
+        exportInto(window, "Song exported", "songs/", "Song 2");
+    }
+
+    void aPresentationTilesMenuExportsIt()
+    {
+        storeDeck("Sermon");
+        QQuickWindow *window = activeOperatorWindow();
+        rightClick(window, presentationTile(window));
+        QTRY_VERIFY(window->findChild<QObject *>("presentationTileMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportPresentation"));
+        exportInto(window, "Presentation exported", "presentations/", "Sermon");
     }
 
     void aPresentationTileDragsIntoTheService()
@@ -1799,6 +1838,34 @@ private:
     PresentationLibrary *presentations() const
     {
         return m_engine->singletonInstance<PresentationLibrary *>("Visualis.Ui", "PresentationLibrary");
+    }
+
+    // Triggers the menu item `name`, which asks for a folder.
+    static bool chooseExport(QQuickWindow *window, const QString &name)
+    {
+        QObject *action = window->findChild<QObject *>(name);
+        return action && action->property("enabled").toBool() && QMetaObject::invokeMethod(action, "triggered")
+               && QTest::qWaitFor([window] {
+                      return window->findChild<QObject *>("exportItemFolderDialog")->property("visible").toBool();
+                  });
+    }
+    // Picks a folder in the open folder dialog. Checks that the export's `folder` holds one file named for
+    // `title`, and that the outcome dialog shows `outcome`.
+    void exportInto(QQuickWindow *window, const QString &outcome, const QString &folder, const QString &title)
+    {
+        QTemporaryDir out;
+        auto *exporter = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        QObject *dialog = window->findChild<QObject *>("exportItemFolderDialog");
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(out.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!exporter->running());
+        QCOMPARE(exporter->status(), LibraryExporter::Status::Done);
+        const QStringList files = QDir(exporter->folder() + u'/' + folder).entryList(QDir::Files);
+        QCOMPARE(files.size(), 1);
+        QVERIFY2(files.first().contains(title), qPrintable(files.first()));
+        QObject *report = window->findChild<QObject *>("exportLibraryDialog");
+        QVERIFY(report->property("visible").toBool());
+        QCOMPARE(report->property("title").toString(), outcome);
     }
 
     // Shows the Media tab's presentations and returns the first tile.

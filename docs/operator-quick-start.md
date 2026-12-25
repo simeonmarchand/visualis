@@ -333,6 +333,22 @@ If your church reports the songs it uses to CCLI, choose **File > Song Usage Rep
 - To save the list, click **Save as CSV…**. You can open the file in Numbers or Excel. It's a plain list for you to copy from, not a CCLI file format. Visualis doesn't send it anywhere.
 - Backups include these records, and so does **File > Export Library…**. To move the records to another Mac, export the library and import that folder on the other Mac. If the other Mac already has a record for the same song, service, and day, it keeps its own record. If both Macs imported the same Planning Center plan themselves, Visualis treats it as two services and a song shown on both Macs counts twice, so remove the extra uses.
 
+## Giving a service or a song to another Mac
+
+You can export a single service, song, presentation or template, along with the files it uses.
+
+1. In the sidebar, right-click the service, song or presentation and choose **Export…**. To export a template, open it in Theme mode and choose **File > Export Template…**. You can't export the built-in templates, because every Mac already has them.
+2. Pick a folder, such as one on a USB drive. Visualis makes a new folder inside it, named after the item. The new folder for a service holds its songs, presentations, media, backgrounds and templates.
+3. On the other Mac, choose **File > Import Library…** and pick the new folder.
+
+Before you export, check what the other Mac will and won't get:
+
+- The import doesn't change items that the other Mac already has. If you change a song and export it again, the other Mac keeps its old version.
+- The export includes Bible text that you pasted into a reading. It doesn't include other Bible text. Set up the same translation on the other Mac, or the reading shows its fallback translation.
+- A service or presentation goes with its speaker notes and Planning Center details, including those of items you deleted from the service.
+- If a song is live, what you type in Reflow waits until you apply it. The export leaves out typing that is still waiting, and the report names the song. Apply the typing, then export the song again.
+- The export leaves out props, macros, stage messages, stage timers, media playlists, slide labels and song usage records. A slide keeps the name of its label but loses the color. To include all of these, choose **File > Export Library…** instead.
+
 ## When something goes wrong
 
 ### An output is black

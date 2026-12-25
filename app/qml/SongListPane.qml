@@ -20,6 +20,8 @@ ColumnLayout {
     signal songDeleteAccepted(string songId)
     // The operator made a song with New song…, which selected it.
     signal songCreated(string songId)
+    // A song's Export… (#430).
+    signal exportRequested(string songId, string title)
 
     function newSong() {
         pasteDialog.open()
@@ -89,6 +91,7 @@ ColumnLayout {
                 onTapped: {
                     pane.forceActiveFocus()
                     rowMenu.songId = row.modelData.id
+                    rowMenu.songTitle = row.modelData.title
                     rowMenu.popup()
                 }
             }
@@ -203,11 +206,18 @@ ColumnLayout {
         id: rowMenu
         objectName: "songRowMenu"
         property string songId: ""
+        property string songTitle: ""
         VMenuItem {
             objectName: "addSongToServiceMenu"
             text: rowMenu.addToServiceText
             enabled: rowMenu.serviceId !== ""
             onTriggered: ServiceList.addSong(rowMenu.songId, -1)
+        }
+        VMenuItem {
+            objectName: "exportSong"
+            text: "Export…"
+            enabled: !LibraryExporter.running
+            onTriggered: pane.exportRequested(rowMenu.songId, rowMenu.songTitle)
         }
     }
 

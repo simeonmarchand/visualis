@@ -1,9 +1,12 @@
 #pragma once
 
+#include "library/itemexport.h"
+
 #include <QDateTime>
 #include <QString>
 #include <QStringList>
 #include <atomic>
+#include <optional>
 
 namespace visualis {
 
@@ -34,6 +37,12 @@ namespace visualis {
 //                                 in the library's media/. Thumbnails are left out, because
 //                                 they're made again from the files.
 // Every item keeps its id, so the references between items still hold.
+//
+// An export of one service, song, presentation or template (#430) has the same format, so the
+// import reads it too. It holds only that item and what it uses (itemexport.h). Of the lists above, it
+// has only media.json, and its manifest counts the others as 0. A presentation in it doesn't say which
+// deck file it came from. Its folder is named for the item, such as
+// "Visualis Song Amazing Grace <yyyy-MM-dd HHmmss>".
 
 // The names of an export's files and folders, which the import (libraryimport.h) reads.
 namespace exportfiles {
@@ -78,15 +87,18 @@ struct LibraryExportResult {
     // a saved list that this version can't read are here too, with a line that says they are in the export
     // as stored.
     QStringList problems;
+    std::optional<ItemNeeds> needs;   // for a single item's export; empty when the whole library was exported
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 
 // Exports the library whose database is `databasePath` and media folder `mediaFolder` into a new
 // folder inside `parentFolder`. It reads a snapshot of the database, so the library stays open and
 // writable while it runs. A failed or cancelled export removes what it wrote. Safe to call from
-// any thread.
+// any thread. With `only`, it exports only that item and what it uses, and fails if it can't write
+// the item itself.
 LibraryExportResult exportLibrary(const QString &databasePath, const QString &mediaFolder,
                                   const QString &parentFolder, const QDateTime &now,
-                                  const std::atomic_bool *stop = nullptr);
+                                  const std::atomic_bool *stop = nullptr,
+                                  const std::optional<ExportItem> &only = {});
 
 } // namespace visualis

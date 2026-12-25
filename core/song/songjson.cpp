@@ -271,11 +271,12 @@ QString songFileName(const QString &title)
     return fileNameStem(title) + kSuffix;
 }
 
-SongExportReport exportSongs(SongStore &store, const QString &folder, const std::atomic_bool *stop)
+SongExportReport exportSongs(SongStore &store, const QList<SongSummary> &songs, const QString &folder,
+                             const std::atomic_bool *stop)
 {
     SongExportReport report;
     FolderWriter writer(folder, kSuffix);
-    for (const SongSummary &summary : store.list()) {
+    for (const SongSummary &summary : songs) {
         if (stop && *stop) {
             report.cancelled = true;
             break;

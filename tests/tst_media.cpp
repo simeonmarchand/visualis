@@ -405,6 +405,18 @@ private slots:
         QCOMPARE(filesUnder(outside.path()), QStringList{"old.mov"});
     }
 
+    // #430. The media folder can be on a drive that's gone. Its path isn't made again on this disk.
+    void aCopyMakesTheMediaFolderButNotTheFolderItsIn()
+    {
+        QTemporaryDir in, dir;
+        const QString source = writeFile(in.filePath("a.png"), "pixels");
+        QVERIFY(copyToPartial(source, dir.filePath("media"), medialimits::kImageBytes).ok());
+
+        QVERIFY(!copyToPartial(source, dir.filePath("Drive/media"), medialimits::kImageBytes).ok());
+        QVERIFY(!writeToPartial("pixels", dir.filePath("Drive/media"), "png").ok());
+        QVERIFY(!QFileInfo::exists(dir.filePath("Drive")));
+    }
+
     // #97 review (H2): only the exact path a hash gives is ever joined to the media folder.
     void onlyAHashsOwnPathIsAValidFile()
     {
