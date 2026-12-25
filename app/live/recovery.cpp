@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QLoggingCategory>
 #include <QStandardPaths>
 
@@ -16,32 +17,16 @@ Q_LOGGING_CATEGORY(lcRecovery, "visualis.recovery")
 
 namespace {
 
-// The text the operator reads after `s` was restored into `live`. `message` and `timer` say whether
-// the stage message (#373) and the stage timer (#372) were restored, and `props` how many props (#376).
-// The banner names them because the rail that shows them may be hidden. `refusal` is why the live item
-// wasn't restored, or "".
-QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, bool message, bool timer, qsizetype props,
-                       const QString &refusal)
+// The text the operator reads after `s` was restored into `live`. `others` names what came back that
+// isn't a layer, such as "the stage message", because the rail that shows it may be hidden. `refusal` is
+// why the live item wasn't restored, or "".
+QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, const QStringList &others, const QString &refusal)
 {
-    const QString propsUp = props == 0 ? QString() : props == 1 ? QStringLiteral("a prop") : QStringLiteral("%1 props").arg(props);
-    // What came back that isn't a layer.
-    QString stays = message && timer ? QStringLiteral("the stage message and timer")
-                  : message          ? QStringLiteral("the stage message")
-                  : timer            ? QStringLiteral("the stage timer")
-                                     : QString();
+    const QString stays = QLocale(QLocale::English).createSeparatedList(others);
     if (!refusal.isEmpty()) {
-        const QString stillUp = message && timer ? QStringLiteral(" The stage message and timer are still up.")
-                              : message          ? QStringLiteral(" The stage message is still up.")
-                              : timer            ? QStringLiteral(" The stage timer is still up.")
-                                                 : QString();
-        const QString propsStillUp = props == 0 ? QString()
-                                   : props == 1 ? QStringLiteral(" A prop is still up.")
-                                                : QStringLiteral(" %1 are still up.").arg(propsUp);
-        return QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1%2%3")
-            .arg(refusal, stillUp, propsStillUp);
+        return QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1%2")
+            .arg(refusal, stays.isEmpty() ? QString() : QStringLiteral(" Still up: %1.").arg(stays));
     }
-    if (props > 0)
-        stays += (stays.isEmpty() ? QString() : message && timer ? QStringLiteral(", and ") : QStringLiteral(" and ")) + propsUp;
 
     const bool onlyThose = !stays.isEmpty() && !live.hasSlide() && s.background.background.isNull()
                            && live.lowerThird().regions.isEmpty();
@@ -134,9 +119,14 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             disconnect(onRefused);
             if (refusal.isEmpty() && !s.itemTiming.isNull() && !live->restoreItemTiming(s.itemTiming))
                 qCWarning(lcRecovery) << "the journal's service item time isn't from the last day; not restored";
-            const bool message = live->stageMessage()->restore(s.stageMessage);
-            const bool timer = live->stageTimer()->restore(s.stageTimer);
+            QStringList others;
+            if (live->stageMessage()->restore(s.stageMessage))
+                others << QStringLiteral("the stage message");
+            if (live->stageTimer()->restore(s.stageTimer))
+                others << QStringLiteral("the stage timer");
             live->props()->restore(s.props);
+            if (const qsizetype props = s.props.size(); props > 0)
+                others << (props == 1 ? QStringLiteral("a prop") : QStringLiteral("%1 props").arg(props));
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
                 // What the cover hid stays hidden: black, which one press takes down (#360).
@@ -144,7 +134,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     live->goToBlack();
             }
             restored = true;
-            m_message = recoveryBanner(*live, s, message, timer, s.props.size(), refusal);
+            m_message = recoveryBanner(*live, s, others, refusal);
             if (refusal.isEmpty())
                 qCInfo(lcRecovery).noquote() << m_message;
             else

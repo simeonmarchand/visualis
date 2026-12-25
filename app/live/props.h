@@ -62,7 +62,8 @@ signals:
     void propRemoved(const QUuid &id);
 
 private:
-    visualis::MediaCheck checkPicture(const visualis::Prop &prop) const;
+    // How a picture is found in the open library.
+    visualis::MediaCheckFn mediaCheck() const;
     // Reports why the prop can't be saved, and returns false.
     bool usable(const visualis::Prop &prop);
 

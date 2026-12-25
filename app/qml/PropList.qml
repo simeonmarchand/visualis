@@ -14,7 +14,7 @@ StageList {
     emptyText: "Save a logo or a few words, then click it to keep it on the audience's screen over every slide."
     dialogOpen: propDialog.visible
     onEditRequested: id => propDialog.openFor(id)
-    deleteItem: id => {
+    onDeleteRequested: id => {
         if (LiveState.props.upIds.includes(id))
             deleteDialog.ask(id)
         else
@@ -66,8 +66,6 @@ StageList {
         problem: whyNot
         upText: "Up"
         upTone: "live"
-        upFill: Theme.liveMuted
-        upBorder: Theme.live
         onClicked: Commands.run("toggle_prop", propId)
         Accessible.name: name + (up ? ", up" : "")
 

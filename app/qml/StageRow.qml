@@ -20,9 +20,7 @@ AbstractButton {
     property string problem: ""
     property string upText: "On stage"
     property string upTone: "next"
-    // The row's colors while its item is up.
-    property color upFill: Theme.nextMuted
-    property color upBorder: Theme.next
+    readonly property bool upLive: upTone === "live"   // the row's color while its item is up
     default property alias content: slot.data
 
     objectName: list.itemName + index
@@ -63,10 +61,10 @@ AbstractButton {
 
     background: Rectangle {
         radius: Theme.radiusSm
-        color: row.up ? row.upFill
+        color: row.up ? (row.upLive ? Theme.liveMuted : Theme.nextMuted)
              : row.down ? Theme.bgSurfacePressed : row.hovered ? Theme.bgSurfaceHover : Theme.bgPanel
         border.width: 1
-        border.color: row.up ? row.upBorder : row.hovered ? Theme.borderStrong : Theme.borderSubtle
+        border.color: row.up ? (row.upLive ? Theme.live : Theme.next) : row.hovered ? Theme.borderStrong : Theme.borderSubtle
     }
 
     TapHandler {

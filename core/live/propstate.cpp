@@ -5,6 +5,27 @@
 
 namespace visualis {
 
+MediaCheck checkPropPicture(const Prop &prop, const MediaCheckFn &check)
+{
+    MediaCheck media = check ? check(prop.media) : MediaCheck{};
+    if (media.ok() && media.kind != MediaAsset::Kind::Image) {
+        media.status = MediaStatus::Undecodable;
+        media.message = QStringLiteral("It's a video, not a picture.");
+    }
+    return media;
+}
+
+LiveProp liveProp(Prop prop, const MediaCheckFn &check)
+{
+    prop.extra = {};
+    LiveProp live{prop, {}};
+    if (live.isPicture()) {
+        if (const MediaCheck media = checkPropPicture(prop, check); media.ok())
+            live.picture = media.path;
+    }
+    return live;
+}
+
 PropState::PropState(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -26,17 +47,6 @@ qsizetype PropState::rowOf(const QUuid &id) const
 qsizetype PropState::savedRow(const QUuid &id) const
 {
     return std::ranges::find(m_saved, id, &Prop::id) - m_saved.cbegin();
-}
-
-LiveProp PropState::found(Prop prop) const
-{
-    prop.extra = {};
-    LiveProp live{prop, {}};
-    if (live.isPicture() && m_check) {
-        if (const MediaCheck media = m_check(prop.media); media.ok() && media.kind == MediaAsset::Kind::Image)
-            live.picture = media.path;
-    }
-    return live;
 }
 
 void PropState::setSaved(const PropList &saved)
@@ -65,7 +75,7 @@ void PropState::recheckPictures()
     for (int row = 0; row < count(); ++row) {
         if (!m_live[row].isPicture() || !m_live[row].picture.isEmpty())
             continue;
-        const LiveProp now = found(m_live[row].prop);
+        const LiveProp now = liveProp(m_live[row].prop, m_check);
         if (now.picture.isEmpty())
             continue;
         m_live[row] = now;
@@ -88,7 +98,7 @@ bool PropState::toggle(const QUuid &id)
     const auto above = std::ranges::find_if(std::as_const(m_live), [&](const LiveProp &p) { return savedRow(p.prop.id) > saved; });
     const int row = int(above - m_live.cbegin());
     beginInsertRows({}, row, row);
-    m_live.insert(row, found(m_saved[saved]));
+    m_live.insert(row, liveProp(m_saved[saved], m_check));
     endInsertRows();
     emit changed();
     return true;
@@ -120,7 +130,7 @@ void PropState::applyEdit(const Prop &prop)
     const int row = int(rowOf(prop.id));
     if (row < 0)
         return;
-    LiveProp now = found(prop);
+    LiveProp now = liveProp(prop, m_check);
     // The same picture stays as it was found: another library may be open by now.
     if (now.isPicture() && now.picture.isEmpty() && prop.media == m_live[row].prop.media)
         now.picture = m_live[row].picture;
@@ -131,17 +141,16 @@ void PropState::applyEdit(const Prop &prop)
     emit changed();
 }
 
-bool PropState::restore(const PropList &props)
+void PropState::restore(const PropList &props)
 {
     clear();
     if (props.isEmpty())
-        return false;
+        return;
     beginInsertRows({}, 0, int(props.size()) - 1);
     for (const Prop &prop : props)
-        m_live << found(prop);
+        m_live << liveProp(prop, m_check);
     endInsertRows();
     emit changed();
-    return true;
 }
 
 bool PropState::drawsSomething() const

@@ -296,14 +296,12 @@ VDialog {
                             implicitWidth: 40
                             implicitHeight: 24
                             checkable: true
+                            autoExclusive: true
                             checked: dialog.place === index
                             hoverEnabled: true
                             Accessible.role: Accessible.RadioButton
                             Accessible.name: modelData
-                            onClicked: {
-                                dialog.place = index
-                                checked = Qt.binding(() => dialog.place === index)
-                            }
+                            onClicked: dialog.place = index
                             background: Rectangle {
                                 radius: Theme.radiusSm
                                 color: cell.checked ? Theme.accent : cell.hovered ? Theme.bgSurfaceHover : Theme.bgPanel

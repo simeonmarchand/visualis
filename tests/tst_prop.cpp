@@ -33,12 +33,6 @@ SavedList<Prop> readEntry(QJsonObject fields)
     return savedListFromJson(savedProps(), QString::fromUtf8(QJsonDocument(QJsonArray{fields}).toJson()));
 }
 
-bool closeTo(const QRectF &a, const QRectF &b)
-{
-    return qAbs(a.x() - b.x()) < 1e-4 && qAbs(a.y() - b.y()) < 1e-4 && qAbs(a.width() - b.width()) < 1e-4
-           && qAbs(a.height() - b.height()) < 1e-4;
-}
-
 QStringList upNames(const PropState &props)
 {
     QStringList names;
@@ -49,7 +43,7 @@ QStringList upNames(const PropState &props)
 
 } // namespace
 
-// Tests for props (#376). They cover the saved list, where a prop goes on the output, and which are up.
+// Tests for props (#376). They cover the saved list and which props are up.
 class PropTest : public QObject
 {
     Q_OBJECT
@@ -115,52 +109,6 @@ private slots:
         QCOMPARE(stored["place"].toString(), "top");
         QCOMPARE(stored["size"].toInt(), 7);
         QCOMPARE(stored["glow"].toBool(), true);
-    }
-
-    void aBoxGoesToEachPlaceInsideTheMargin_data()
-    {
-        QTest::addColumn<int>("place");
-        QTest::addColumn<double>("aspect");
-        QTest::addColumn<QPointF>("at");
-        // A box of 0.2 by 0.1. The margin is 3 % of the shorter side: on 16:9, 0.03 of the height and
-        // 0.016875 of the width.
-        const double wide = 16.0 / 9, old = 4.0 / 3, tall = 9.0 / 16;
-        QTest::newRow("16:9 top left") << int(PropPlace::TopLeft) << wide << QPointF(0.016875, 0.03);
-        QTest::newRow("16:9 top") << int(PropPlace::Top) << wide << QPointF(0.4, 0.03);
-        QTest::newRow("16:9 top right") << int(PropPlace::TopRight) << wide << QPointF(0.783125, 0.03);
-        QTest::newRow("16:9 left") << int(PropPlace::Left) << wide << QPointF(0.016875, 0.45);
-        QTest::newRow("16:9 center") << int(PropPlace::Center) << wide << QPointF(0.4, 0.45);
-        QTest::newRow("16:9 right") << int(PropPlace::Right) << wide << QPointF(0.783125, 0.45);
-        QTest::newRow("16:9 bottom left") << int(PropPlace::BottomLeft) << wide << QPointF(0.016875, 0.87);
-        QTest::newRow("16:9 bottom") << int(PropPlace::Bottom) << wide << QPointF(0.4, 0.87);
-        QTest::newRow("16:9 bottom right") << int(PropPlace::BottomRight) << wide << QPointF(0.783125, 0.87);
-        QTest::newRow("4:3 top left") << int(PropPlace::TopLeft) << old << QPointF(0.0225, 0.03);
-        QTest::newRow("4:3 bottom right") << int(PropPlace::BottomRight) << old << QPointF(0.7775, 0.87);
-        QTest::newRow("9:16 top left") << int(PropPlace::TopLeft) << tall << QPointF(0.03, 0.016875);
-        QTest::newRow("9:16 bottom right") << int(PropPlace::BottomRight) << tall << QPointF(0.77, 0.883125);
-    }
-    void aBoxGoesToEachPlaceInsideTheMargin()
-    {
-        QFETCH(int, place);
-        QFETCH(double, aspect);
-        QFETCH(QPointF, at);
-        const QRectF frame = propFrame(PropPlace(place), {0.2, 0.1}, aspect);
-        QVERIFY2(closeTo(frame, QRectF(at, QSizeF(0.2, 0.1))), qPrintable(QDebug::toString(frame)));
-    }
-
-    void aBoxLargerThanTheOutputStaysInsideTheMargin()
-    {
-        QVERIFY(closeTo(propFrame(PropPlace::Center, {2, 0.1}, 1), {0.03, 0.45, 0.94, 0.1}));
-        QVERIFY(closeTo(propFrame(PropPlace::Top, {0.1, 3}, 1), {0.45, 0.03, 0.1, 0.94}));
-    }
-
-    void aPictureKeepsItsShape()
-    {
-        // Size is a share of the width. On 16:9, a square picture 0.18 wide is 0.32 high.
-        QVERIFY(closeTo(propPictureFrame(PropPlace::TopLeft, 0.18, 1, 16.0 / 9), {0.016875, 0.03, 0.18, 0.32}));
-        // A tall one is as large as the space allows, not cut.
-        QVERIFY(closeTo(propPictureFrame(PropPlace::Center, 0.9, 0.5, 1), {0.265, 0.03, 0.47, 0.94}));
-        QVERIFY(propPictureFrame(PropPlace::Center, 0.9, 0, 1).isEmpty());   // a picture not loaded yet
     }
 
     void aPropGoesUpAndComesOff()
@@ -294,8 +242,7 @@ private slots:
         const Prop a = words("A", "a"), logo = picture("Logo");
         PropState props;
         props.setMediaCheck([](const QUuid &) { return MediaCheck{.status = MediaStatus::Ok, .path = "/media/logo.png"}; });
-        QVERIFY(!props.restore({}));
-        QVERIFY(props.restore({a, logo}));
+        props.restore({a, logo});
         QCOMPARE(upNames(props), (QStringList{"A", "Logo"}));
         QCOMPARE(props.live().last().picture, "/media/logo.png");
     }

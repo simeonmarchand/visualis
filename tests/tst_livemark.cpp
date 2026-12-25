@@ -441,7 +441,6 @@ private slots:
         QCOMPARE(mark.state(), LiveMark::Cleared);
     }
 
-    // changed() fires only when a word changes, so a slide move doesn't redraw the marks.
     // A prop (#376) is on the screen, but it isn't the slide.
     void aPropCountsForTheOutputButNotForTheSlide()
     {
@@ -458,13 +457,13 @@ private slots:
         live.props()->toggle(giving.id);
         QCOMPARE(mark.outputState(), LiveMark::Live);
         QCOMPARE(mark.state(), LiveMark::Cleared);
-        QCOMPARE(LiveMark::uncoveredOutputStateOf(live), LiveMark::Live);
         live.goToBlack();
         QCOMPARE(mark.outputState(), LiveMark::Black);
         live.clearAll();
         QCOMPARE(mark.outputState(), LiveMark::Cleared);
     }
 
+    // changed() fires only when a word changes, so a slide move doesn't redraw the marks.
     void itReportsOnlyAChangeOfAWord()
     {
         LiveState live;

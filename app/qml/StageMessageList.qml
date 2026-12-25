@@ -17,6 +17,7 @@ StageList {
                    + "on the stage. Add one in Templates…, or choose another layout."
     dialogOpen: messageDialog.visible
     onEditRequested: id => messageDialog.openFor(id)
+    onDeleteRequested: id => StageMessages.remove(id)
 
     function addMessage() {
         messageDialog.openFor("")

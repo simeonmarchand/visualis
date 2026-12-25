@@ -359,15 +359,16 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
         if (!problem.isEmpty())
             s.warnings << QStringLiteral("the stage message: %1").arg(problem);
     }
-    const QByteArray props = QJsonDocument(o.value("props").toArray()).toJson(QJsonDocument::Compact);
-    visitJsonList(savedProps(), props, [&s](qsizetype i, const QJsonValue &, const std::optional<Prop> &prop, const QString &problem) {
-        if (!problem.isEmpty())
-            s.warnings << entryProblem(savedProps(), i, !prop, problem);
-        if (prop) {
-            s.props << *prop;
-            s.props.last().extra = {};
-        }
-    });
+    if (const QJsonValue stored = o.value("props"); stored.isArray()) {
+        const SavedList<Prop> props =
+            savedListFromJson(savedProps(), QString::fromUtf8(QJsonDocument(stored.toArray()).toJson(QJsonDocument::Compact)));
+        s.props = props.items;
+        for (Prop &prop : s.props)
+            prop.extra = {};
+        s.warnings << props.warnings;
+    } else if (!stored.isUndefined()) {
+        s.warnings << QStringLiteral("the props: they can't be read");
+    }
     if (o.contains("stageTimer")) {
         const QJsonValue stored = o.value("stageTimer");
         QString problem;

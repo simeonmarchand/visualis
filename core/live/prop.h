@@ -4,8 +4,6 @@
 
 #include <QJsonObject>
 #include <QList>
-#include <QRectF>
-#include <QSizeF>
 #include <QString>
 #include <QUuid>
 
@@ -71,16 +69,5 @@ std::optional<Prop> propFromJson(const QJsonValue &json, QString *problem);
 
 // The saved list of props, for savedlist.h and savedliststore.h.
 const SavedListKind<Prop> &savedProps();
-
-// Where props go on an output whose width / height is `outputAspect`. Sizes and frames are fractions
-// of the output's width and height. The margin is 3 % of its shorter side, the same on every edge.
-
-// The most room a prop can have.
-QSizeF propSpace(double outputAspect);
-// The frame of a box of this size. A box that is larger than propSpace shrinks to it.
-QRectF propFrame(PropPlace place, QSizeF box, double outputAspect);
-// The frame of a picture `size` wide and of this width / height. A picture too large for the output
-// is as large as fits, in its own shape. Empty while the picture's shape isn't known.
-QRectF propPictureFrame(PropPlace place, double size, double pictureAspect, double outputAspect);
 
 } // namespace visualis

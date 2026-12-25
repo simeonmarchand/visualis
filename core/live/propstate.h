@@ -28,6 +28,12 @@ public:
     bool operator==(const LiveProp &) const = default;
 };
 
+// Looks for a picture prop's image. It's ok only for a still image that's there. Otherwise `message` says
+// why the prop draws nothing, for the operator.
+MediaCheck checkPropPicture(const Prop &prop, const MediaCheckFn &check);
+// The prop as the outputs draw it, with its picture's path from `check`.
+LiveProp liveProp(Prop prop, const MediaCheckFn &check);
+
 // The props that are up (#376), over every slide on the audience's screen. LiveState owns it but keeps
 // it separate from the layers: a slide, an item or a service going live never touches it, and only the
 // operator puts a prop up. LiveState::clearAll clears it. Changes emit only its own changed().
@@ -62,8 +68,8 @@ public:
     void clear();
     // The operator edited `prop`. If it's up, the edit reaches the screen.
     void applyEdit(const Prop &prop);
-    // Puts the crash journal's props back up. Returns whether there were any.
-    bool restore(const PropList &props);
+    // Puts the crash journal's props back up, in place of any others.
+    void restore(const PropList &props);
 
     const QList<LiveProp> &live() const { return m_live; }
     // Whether any prop that's up draws something. A picture that isn't there doesn't.
@@ -79,7 +85,6 @@ signals:
     void changed();
 
 private:
-    LiveProp found(Prop prop) const;
     qsizetype rowOf(const QUuid &id) const;
     // The prop's place in the saved list. One that isn't in it comes last.
     qsizetype savedRow(const QUuid &id) const;

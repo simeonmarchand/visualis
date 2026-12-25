@@ -181,10 +181,22 @@ CommandArgument commandArgument(const QString &name)
     return c ? c->argument : CommandArgument::None;
 }
 
+// No default, so the compiler warns about a new kind until it's placed here.
 bool settingsCanSet(CommandArgument kind)
 {
-    return kind != CommandArgument::SongSlide && kind != CommandArgument::StageMessage && kind != CommandArgument::StageTimer
-           && kind != CommandArgument::Prop;
+    switch (kind) {
+    case CommandArgument::None:
+    case CommandArgument::SlideIndex:
+    case CommandArgument::ItemIndex:
+    case CommandArgument::GroupKey:
+        return true;
+    case CommandArgument::SongSlide:
+    case CommandArgument::StageMessage:
+    case CommandArgument::StageTimer:
+    case CommandArgument::Prop:
+        return false;
+    }
+    return false;
 }
 
 QString commandTitle(const QString &name)

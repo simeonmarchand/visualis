@@ -1,7 +1,6 @@
 #include "live/props.h"
 #include "live/savedliststore.h"
 #include "operatorharness.h"
-#include "output/propbox.h"
 
 #include <QImage>
 #include <QQmlContext>
@@ -10,9 +9,8 @@
 
 using namespace visualis;
 
-// Tests for the saved props in the app (#376). They cover the list the library stores, how a text prop's
-// box fits its words, and the rail and dialog that show, clear and edit the props. Set
-// VISUALIS_SNAPSHOT_DIR to save a PNG of the rail and the dialog.
+// Tests for the saved props in the app (#376). They cover the list the library stores,
+// and the rail and dialog that show, clear and edit the props. Set VISUALIS_SNAPSHOT_DIR to save a PNG of the rail and the dialog.
 class PropsTest : public OperatorHarness
 {
     Q_OBJECT
@@ -100,28 +98,6 @@ private slots:
         QCOMPARE(m_props->rowCount(), 1);
         QVERIFY(!role(Props::ProblemRole).toString().isEmpty());
         QVERIFY(role(Props::FileRole).toUrl().isEmpty());
-    }
-
-    void theBoxFitsTheWords()
-    {
-        const auto frame = [](const QString &text, PropPlace place, double aspect, double size = 0.05) {
-            const Prop prop{.text = text, .fill = true, .place = place, .size = size};
-            return PropBox::words({prop, {}}, aspect).regions.value("main").style.frame;
-        };
-        const double wide = 16.0 / 9;
-        const QRectF one = frame("Text GIVE", PropPlace::BottomRight, wide);
-        const QRectF two = frame("Text GIVE\nto 12345 now", PropPlace::BottomRight, wide);
-        QVERIFY(one.width() > 0.05 && one.width() < 0.25);
-        QVERIFY(two.width() > one.width());
-        QVERIFY(two.height() > one.height() * 1.5);
-        for (const QRectF &f : {one, two})
-            QVERIFY2(qAbs(f.right() - 0.983125) < 1e-6 && qAbs(f.bottom() - 0.97) < 1e-6, qPrintable(QDebug::toString(f)));
-        // Words too long for one line wrap, and too many of them get the whole output less the margin.
-        const QRectF wrapped = frame(QString("word ").repeated(30).trimmed(), PropPlace::Top, 9.0 / 16);
-        QVERIFY(wrapped.width() <= 0.94 && wrapped.height() > one.height() * 1.5);
-        const QRectF full = frame(QString("word ").repeated(90).trimmed(), PropPlace::Center, wide, 0.3);
-        QVERIFY(qAbs(full.height() - 0.94) < 1e-6);
-        QVERIFY(PropBox::words({{.text = "x"}, {}}, 0).regions.isEmpty());   // a view with no size yet
     }
 
     void clickingAPropPutsItUpAndTakesItOff()
@@ -276,6 +252,12 @@ private slots:
         QCOMPARE(m_live->props()->live()[0].prop.place, PropPlace::BottomRight);
         click(window, "propSave");
         QTRY_COMPARE(m_live->props()->live()[0].prop.place, PropPlace::TopLeft);
+
+        // Opened for another prop, the dialog marks that one's place.
+        QTRY_VERIFY(!dialogOpen(window));
+        click(window, "addProp");
+        QTRY_VERIFY(item(window, "propPlace8")->property("checked").toBool());
+        QVERIFY(!item(window, "propPlace0")->property("checked").toBool());
     }
 
     void theMenuMovesAndDeletes()

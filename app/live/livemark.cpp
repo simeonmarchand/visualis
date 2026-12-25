@@ -113,11 +113,6 @@ LiveMark::State LiveMark::uncoveredStateOf(const LiveState &live)
     return slideMark(live);
 }
 
-LiveMark::State LiveMark::uncoveredOutputStateOf(const LiveState &live)
-{
-    return outputMark(live);
-}
-
 LiveMark::State LiveMark::uncoveredLayersStateOf(const LiveState &live)
 {
     return layersMark(live);

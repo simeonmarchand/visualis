@@ -689,7 +689,6 @@ private slots:
         QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{}, {}, {"Christmas"}}));
     }
 
-    // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
     void usedByCountsAPropsPicture()
     {
         QTemporaryDir lib;
@@ -706,6 +705,7 @@ private slots:
         QVERIFY(!media.usedBy(a.id).isEmpty());
     }
 
+    // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
     void usedByCountsASongsArtwork()
     {
         QTemporaryDir lib;

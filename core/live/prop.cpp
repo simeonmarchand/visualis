@@ -9,8 +9,6 @@ namespace visualis {
 
 namespace {
 
-constexpr double kMargin = 0.03;
-
 constexpr std::array<const char *, kPropPlaces> kPlaceNames{"top-left", "top", "top-right", "left", "center",
                                                             "right", "bottom-left", "bottom", "bottom-right"};
 
@@ -143,33 +141,6 @@ const SavedListKind<Prop> &savedProps()
     static const SavedListKind<Prop> kind{{QStringLiteral("prop"), QStringLiteral("props"), propToJson, propFromJson},
                                           kPropsSetting};
     return kind;
-}
-
-QSizeF propSpace(double outputAspect)
-{
-    const double margin = kMargin * std::min(outputAspect, 1.0);   // of the output's height
-    return {1 - 2 * margin / outputAspect, 1 - 2 * margin};
-}
-
-QRectF propFrame(PropPlace place, QSizeF box, double outputAspect)
-{
-    const QSizeF space = propSpace(outputAspect);
-    const QSizeF size = box.boundedTo(space);
-    const auto along = [](int third, double room, double length) {
-        return (1 - room) / 2 + (room - length) * third / 2;
-    };
-    return {QPointF(along(int(place) % 3, space.width(), size.width()), along(int(place) / 3, space.height(), size.height())),
-            size};
-}
-
-QRectF propPictureFrame(PropPlace place, double size, double pictureAspect, double outputAspect)
-{
-    if (!(pictureAspect > 0))
-        return {};
-    const QSizeF space = propSpace(outputAspect);
-    const double tallness = outputAspect / pictureAspect;   // the frame's height over its width
-    const double width = std::min({size, space.width(), space.height() / tallness});
-    return propFrame(place, {width, width * tallness}, outputAspect);
 }
 
 } // namespace visualis

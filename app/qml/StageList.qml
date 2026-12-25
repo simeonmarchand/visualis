@@ -26,9 +26,7 @@ ColumnLayout {
     property bool dialogOpen: false
 
     signal editRequested(string id)
-
-    // Deletes the item the menu opened for. A list that asks first replaces it.
-    property var deleteItem: id => root.model.remove(id)
+    signal deleteRequested(string id)
 
     function openMenu(id: string, row: int, at: Item) {
         rowMenu.itemId = id
@@ -72,7 +70,7 @@ ColumnLayout {
             VMenuItem {
                 objectName: root.itemName + "Delete"
                 text: "Delete"
-                onTriggered: root.deleteItem(rowMenu.itemId)
+                onTriggered: root.deleteRequested(rowMenu.itemId)
             }
         }
     }

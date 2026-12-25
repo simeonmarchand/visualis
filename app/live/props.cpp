@@ -49,14 +49,9 @@ Props *Props::create(QQmlEngine *qml, QJSEngine *)
                      qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"));
 }
 
-MediaCheck Props::checkPicture(const Prop &prop) const
+MediaCheckFn Props::mediaCheck() const
 {
-    MediaCheck check = checkMedia(m_media ? m_media->snapshot() : MediaSnapshot{}, prop.media);
-    if (check.ok() && check.kind != MediaAsset::Kind::Image) {
-        check.status = MediaStatus::Undecodable;
-        check.message = tr("It's a video, not a picture.");
-    }
-    return check;
+    return [this](const QUuid &asset) { return checkMedia(m_media ? m_media->snapshot() : MediaSnapshot{}, asset); };
 }
 
 QVariant Props::data(const QModelIndex &index, int role) const
@@ -76,11 +71,8 @@ QVariant Props::data(const QModelIndex &index, int role) const
     case MediaRole: return p.media.isNull() ? QString() : p.media.toString(QUuid::WithoutBraces);
     case PlaceRole: return int(p.place);
     case SizeRole: return p.size;
-    case FileRole: {
-        const MediaCheck check = picture ? checkPicture(p) : MediaCheck{};
-        return check.ok() ? QUrl::fromLocalFile(check.path) : QUrl();
-    }
-    case ProblemRole: return picture ? checkPicture(p).message : QString();
+    case FileRole: return liveProp(p, mediaCheck()).pictureUrl();
+    case ProblemRole: return picture ? checkPropPicture(p, mediaCheck()).message : QString();
     default: return {};
     }
 }
@@ -129,12 +121,7 @@ bool Props::remove(const QString &id)
 
 LiveProp Props::draft(const QVariantMap &fields) const
 {
-    LiveProp live{changed({}, fields), {}};
-    if (live.isPicture()) {
-        if (const MediaCheck check = checkPicture(live.prop); check.ok())
-            live.picture = check.path;
-    }
-    return live;
+    return liveProp(changed({}, fields), mediaCheck());
 }
 
 QVariantMap Props::sizes(bool picture)

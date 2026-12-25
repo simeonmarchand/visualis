@@ -90,7 +90,9 @@ private slots:
         QCOMPARE(damaged.props.size(), 1);
         QVERIFY(damaged.props.first().extra.isEmpty());
         QCOMPARE(damaged.warnings.size(), 1);
-        QVERIFY(snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1,\"props\":3}").snapshot->props.isEmpty());
+        const LiveSnapshot unreadable = *snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1,\"props\":3}").snapshot;
+        QVERIFY(unreadable.props.isEmpty());
+        QCOMPARE(unreadable.warnings.size(), 1);
     }
 
     // The stage message (#373), and a damaged one that must not overflow the timer.
