@@ -224,6 +224,7 @@ private:
     // the cleared background first. It's false for a Show while the pick loads, which shows the front again.
     void applyClear(const visualis::BackgroundLayer &layer, const visualis::Transition &drawn, bool replacesFront);
     void hideFront();
+    void showFront();   // if it was hidden, and no change is drawing it
     // A pick that un-clears the layer while the cleared layer's sound still fades out holds the
     // layer cleared until that sound reaches silence, so the sound never stops at once (#537). The
     // layer's picture hides at once, the sound finishes its fade within the minimum fade, and the

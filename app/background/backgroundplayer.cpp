@@ -267,7 +267,9 @@ void BackgroundPlayer::layerChanged()
     const bool pickUnclears = !newBackground && m_cleared && !layer.cleared && !layer.shownAgain;
     const bool pickedAgain = pickUnclears && m_pending && !holdingClear();
     const bool picked = newBackground || pickedAgain;
-    const bool replacesFront = picked && layer.background != m_slots[m_front]->layer.background;
+    // A macro can pick, clear and show in one go. The Show came last, so the front one shows meanwhile.
+    const bool replacesFront = picked && !layer.shownAgain
+                               && layer.background != m_slots[m_front]->layer.background;
     const bool startsHold = replacesFront && m_cleared && !layer.cleared && (heard(0) || heard(1));
     // A pick gets a fresh decision. Any other call leaves a hold as it is.
     const bool hold = picked ? startsHold : holdingClear();
@@ -284,8 +286,11 @@ void BackgroundPlayer::layerChanged()
         finishChange();
     if (startsHold && !holdingClear())
         holdClear();
-    if (!hold)
+    if (!hold) {
         applyClear(layer, drawn, replacesFront);
+        if (layer.shownAgain)
+            showFront();   // a macro cleared and showed, which leaves m_cleared as it was
+    }
     // Every slide change calls this. Only a pick changes anything.
     if (picked) {
         m_wanted = layer.background;
@@ -319,11 +324,8 @@ void BackgroundPlayer::applyClear(const BackgroundLayer &layer, const Transition
         if (!replacesFront)
             m_frontCleared = m_cleared;
         // Shown again after a failed pick over it was put back cleared: it was left hidden.
-        Slot &front = *m_slots[m_front];
-        if (!m_cleared && !replacesFront && !front.layer.background.isNull() && front.opacity == 0 && !changing()) {
-            front.opacity = 1;
-            emit slotsChanged();
-        }
+        if (!m_cleared && !replacesFront)
+            showFront();
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
         // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
@@ -356,6 +358,15 @@ void BackgroundPlayer::hideFront()
 {
     if (m_slots[m_front]->opacity > 0) {
         m_slots[m_front]->opacity = 0;
+        emit slotsChanged();
+    }
+}
+
+void BackgroundPlayer::showFront()
+{
+    Slot &front = *m_slots[m_front];
+    if (!front.layer.background.isNull() && front.opacity == 0 && !changing()) {
+        front.opacity = 1;
         emit slotsChanged();
     }
 }

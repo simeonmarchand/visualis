@@ -719,6 +719,48 @@ private slots:
         QVERIFY(heard->volume > 0.5);
     }
 
+    // #605: A was cleared before the pick, so it's hidden while the pick loads. A macro that clears and then
+    // shows brings A back at once, as the commands do one by one. A doesn't wait to appear until the pick fails.
+    void aShowInAMacroBringsTheHiddenOneBackAtOnce_data()
+    {
+        QTest::addColumn<QStringList>("before");
+        QTest::addColumn<QStringList>("macro");
+        QTest::newRow("while it loads") << QStringList{"b"} << QStringList{"clear", "show"};
+        QTest::newRow("with the pick") << QStringList{} << QStringList{"b", "clear", "show"};
+        QTest::newRow("with the pick, while another loads") << QStringList{"c"} << QStringList{"b", "clear", "show"};
+    }
+    void aShowInAMacroBringsTheHiddenOneBackAtOnce()
+    {
+        QFETCH(QStringList, before);
+        QFETCH(QStringList, macro);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), c = add(false, "/media/c");
+        show(a, kCut);
+        m_live->clearBackground();
+        const auto run = [&](const QStringList &steps) {
+            for (const QString &step : steps) {
+                if (step == "clear")
+                    m_live->clearBackground();
+                else if (step == "show")
+                    m_live->showBackground();
+                else
+                    QVERIFY(m_live->setBackground(BackgroundRef::media(step == "b" ? b : c), kCut));
+            }
+        };
+        run(before);
+        {
+            LiveState::Batch batch(*m_live);
+            run(macro);
+        }
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+    }
+
     // #126 review: a background that never gets a first picture (a video that won't play)
     // gives up, so the layer, the status, and the decoders don't wait on it forever.
     void aBackgroundThatNeverLoadsGivesUp()
