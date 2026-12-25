@@ -274,10 +274,10 @@ void BackgroundPlayer::layerChanged()
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
     // A macro can clear the background and pick another, in either order, before this runs. The one on
-    // screen then stays cleared if the pick fails.
+    // screen then stays cleared if the pick fails, unless the macro showed the background again after.
     const int clears = m_live->history().background;
     if (std::exchange(m_clears, clears) != clears && (newBackground || m_pending))
-        m_frontCleared = true;
+        m_frontCleared = !layer.shownAgain;
     if (startsHold && !holdingClear())
         holdClear();
     if (!hold)

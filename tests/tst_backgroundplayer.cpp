@@ -572,6 +572,25 @@ private slots:
         QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
     }
 
+    // #605: a macro that clears everything and shows the background again leaves the one on screen up, also
+    // when the one loading fails, as when the commands run one by one.
+    void aClearThenAShowInOneGoKeepsTheOldOneUpIfTheLoadFails()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        {
+            LiveState::Batch batch(*m_live);
+            m_live->clearAll();
+            m_live->showBackground();
+        }
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(m_player->opacity(), 1.0);
+        QCOMPARE(front().opacity, 1.0);
+    }
+
     // #605, #537: a second pick lets the cleared layer's sound fade out, as a first pick does. That
     // holds whether the picked file is loading or waits for an earlier cut's sound.
     void aSecondPickLetsTheClearedSoundFadeOut_data()
