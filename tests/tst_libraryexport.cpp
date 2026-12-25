@@ -723,44 +723,27 @@ private slots:
         QVERIFY(!QFileInfo::exists(share));
     }
 
+    // Backups, imports and exports copy media with copyMedia. The drive goes away between the first file,
+    // which the library lacks, and the second.
     void aFolderThatGoesAwayDuringTheMediaCopyIsntCreatedAgain()
     {
-        TestLibrary lib;
-        for (int i = 0; i < 3; ++i)
-            lib.addMedia(QByteArray(32 * 1024 * 1024 + i, 'x'), "mp4", QStringLiteral("Clip %1.mp4").arg(i));
-        QTemporaryDir out;
-        const QString share = out.filePath("Share");
-        QVERIFY(QDir().mkdir(share));
-
-        LibraryExportResult result;
-        const std::unique_ptr<QThread> worker(QThread::create([&] { result = lib.exportTo(share); }));
-        worker->start();
-        const auto copying = [&] {
-            return !filesIn(share).filter(QRegularExpression("/media/")).isEmpty();
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(copying(), 20'000);
-        // The export can add a file while this removes the folder.
-        QTRY_VERIFY(QDir(share).removeRecursively() || !QFileInfo::exists(share));
-        QVERIFY(worker->wait(20'000));
-
-        QVERIFY2(result.error.contains("isn't there"), qPrintable(result.error));
-        QVERIFY(!QFileInfo::exists(share));
-    }
-
-    // Backups, imports and exports copy media with copyMedia.
-    void mediaIsntCopiedIntoAFolderThatIsGone()
-    {
         QTemporaryDir from, out;
-        const QString file = mediaFileFor(sha256Of("bytes"), "jpg");
+        const QString drive = out.filePath("Drive");
+        QVERIFY(QDir().mkdir(drive));
+        const QString lost = mediaFileFor(sha256Of("lost"), "jpg"), file = mediaFileFor(sha256Of("bytes"), "jpg");
         QVERIFY(writeFile(from.filePath(file), "bytes"));
-        int failed = 0;
-        copyMedia({{file, 5}}, from.path(), out.filePath("Gone/media"), true, nullptr,
-                  [&](const MediaFile &, const QString &, bool sourceFailed) {
-                      failed += sourceFailed ? 0 : 1;
-                      return false;
-                  });
-        QCOMPARE(failed, 1);
-        QVERIFY(!QFileInfo::exists(out.filePath("Gone")));
+
+        QList<std::pair<QString, bool>> failed;   // file, from the source
+        const MediaCopy copied = copyMedia({{lost, 4}, {file, 5}}, from.path(), drive + "/media", true, nullptr,
+                                           [&](const MediaFile &m, const QString &, bool sourceFailed) {
+                                               failed << std::pair{m.file, sourceFailed};
+                                               QDir(drive).removeRecursively();
+                                               return true;
+                                           });
+
+        QCOMPARE(failed, (QList<std::pair<QString, bool>>{{lost, true}, {file, false}}));
+        QCOMPARE(copied.copied, 0);
+        QVERIFY(!QFileInfo::exists(drive));
     }
 
     void itemFilesArentWrittenIntoAFolderThatIsGone()
