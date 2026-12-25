@@ -410,6 +410,15 @@ If you had turned an output off, it comes back on after a restart. Turn it off a
 
 If Reflow was holding your typing, it reappears in Reflow on the same song. Visualis doesn't show it on screen until you click **Apply**. It saves it when you click **Apply**, when the song goes live and then stops being live, or when you type more in that song while it isn't live.
 
+### Settings says your mappings or groups are damaged
+
+Visualis uses the built-in ones until you fix it, and what's live stays as it is.
+
+1. If you have a backup from before the damage, restore it in Settings, under Backup. This brings yours back.
+2. If no backup is good, click **Start Over…** beside the message in Settings, under Mappings or Groups. This replaces all your mapping profiles, or the whole group list, with the built-in ones. You can then change them.
+
+The damaged copy stays in the library's `library.sqlite` file, in the `setting` table, under a name such as `group_list.damaged.2026-12-25`. Backups include it, but **File > Export Library…** doesn't.
+
 ## All keys
 
 These are the default keys. Settings, under Mappings, can change the Show mode keys, so check there if a key does something else.

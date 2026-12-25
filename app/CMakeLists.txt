@@ -130,6 +130,7 @@ qt_add_qml_module(visualis_ui
         qml/ConfirmDialog.qml
         qml/HeldTypingDialog.qml
         qml/DeleteConfirm.qml
+        qml/StartOverDialog.qml
         qml/LiveQuestionDialog.qml
         qml/OutputOffDialog.qml
         qml/ArrangementDeleteDialog.qml

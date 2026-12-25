@@ -5436,6 +5436,73 @@ private slots:
         QCOMPARE(m_songs->library()->setting("group_list"), "{oops");
     }
 
+    // #612. "Start Over…" shows only for a damaged list. It asks first, and Return cancels.
+    void startOverReplacesADamagedList_data()
+    {
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<QString>("paneName");
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<QString>("replaced");
+        QTest::newRow("mappings") << "Mappings" << "mappingsPane" << "input_mappings" << "all mapping profiles";
+        QTest::newRow("groups") << "Groups" << "groupsPane" << "group_list" << "the whole group list";
+    }
+    void startOverReplacesADamagedList()
+    {
+        QFETCH(QString, tab);
+        QFETCH(QString, paneName);
+        QFETCH(QString, key);
+        QFETCH(QString, replaced);
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, tab)));
+        QQuickItem *pane = findItem(settings->contentItem(), paneName);
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *button = findItem(pane, "startOver");
+        QVERIFY(button && !button->isVisible());
+        const auto reload = [&] {
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+            key == "group_list" ? groups->reload() : mappings->reload();
+        };
+
+        UnreadableTable settingTable(m_songs->library()->database(), "setting");
+        QVERIFY(settingTable.hide());
+        reload();   // a failed read
+        QVERIFY(!button->isVisible());
+        QVERIFY(settingTable.restore());
+        QVERIFY(m_songs->library()->setSetting(key, "{oops").ok());
+        reload();
+        QTRY_VERIFY(button->isVisible());
+        const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR");
+        const auto snapshot = [&](const QString &name) {
+            if (dir.isEmpty())
+                return;
+            QTest::qWait(300);
+            settings->grabWindow().save(dir + "/start-over-" + name + "-" + QTest::currentDataTag() + ".png");
+        };
+        snapshot("pane");
+
+        auto *dialog = pane->findChild<QObject *>("startOverDialog");
+        settings->grabWindow();   // lays out the callout, so that the click finds the button
+        click(settings, button);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const QString message = dialog->property("message").toString();
+        QVERIFY2(message.contains(replaced) && message.contains("backup"), qPrintable(message));
+        snapshot("dialog");
+        QTest::keyClick(settings, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_songs->library()->setting(key), "{oops");
+
+        click(settings, button);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!button->isVisible());
+        QVERIFY(m_songs->library()->setting(key) != "{oops");
+        QVERIFY(key == "group_list" ? groups->remove(0) : mappings->removeRow(0));
+    }
+
     // #610. The church's own list replaces the built-in one while the color dialog is open or a field has the
     // focus. The edit was meant for the built-in list, so it isn't made to the church's own.
     void anEditOfTheBuiltInGroupsIsntMadeToTheChurchsOwn()

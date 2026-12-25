@@ -56,6 +56,11 @@ ColumnLayout {
         message: "\"" + (InputMappings.profileNames[InputMappings.activeIndex] ?? "") + "\" and its mappings will be deleted for every computer that uses this library."
         onAccepted: InputMappings.removeProfile(InputMappings.activeIndex)
     }
+    StartOverDialog {
+        id: startOverDialog
+        replacement: "all mapping profiles, not only the one in use, with one profile that has the default keys"
+        onAccepted: InputMappings.startOver()
+    }
 
     // The operator opened these for a profile or a row shown before: another library's, or the default
     // profile that stood in until the library could be read.
@@ -65,6 +70,7 @@ ColumnLayout {
             renameDialog.close()
             deleteDialog.close()
             backgroundPicker.close()
+            startOverDialog.close()
         }
     }
 
@@ -131,7 +137,14 @@ ColumnLayout {
         icon: "alert-triangle"
         text: "Your saved mappings couldn't be read: " + InputMappings.readProblem
               + ". These are the default keys, not yours. They work, but can't be changed until yours can be read. Nothing was saved over yours."
-              + (InputMappings.damaged ? " Restoring an earlier backup of the library brings yours back (Settings > Backup)." : "")
+              + (InputMappings.damaged ? " Restoring an earlier backup of the library brings yours back (Settings > Backup). If no backup is good, start over." : "")
+
+        VButton {
+            objectName: "startOver"
+            visible: InputMappings.damaged
+            text: "Start Over…"
+            onClicked: startOverDialog.open()
+        }
     }
 
     ListView {
