@@ -5503,6 +5503,49 @@ private slots:
         QVERIFY(key == "group_list" ? groups->remove(0) : mappings->removeRow(0));
     }
 
+    // #612. The question left open in Settings would stop Esc and Return, so it closes when the operator goes back
+    // to the operator window or closes Settings.
+    void anUnansweredStartOverDoesntStopTheKeys_data()
+    {
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<bool>("closeSettings");
+        QTest::newRow("mappings, going back") << "Mappings" << "input_mappings" << false;
+        QTest::newRow("groups, closing Settings") << "Groups" << "group_list" << true;
+    }
+    void anUnansweredStartOverDoesntStopTheKeys()
+    {
+        QFETCH(QString, tab);
+        QFETCH(QString, key);
+        QFETCH(bool, closeSettings);
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, tab)));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QVERIFY(m_songs->library()->setSetting(key, "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        if (key == "group_list")
+            m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary")->reload();
+        else
+            m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings")->reload();
+        QQuickItem *pane = findItem(settings->contentItem(), tab == "Groups" ? "groupsPane" : "mappingsPane");
+        auto *dialog = pane->findChild<QObject *>("startOverDialog");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "startOver"), "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+
+        if (closeSettings)
+            settings->close();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!dialogOpen(window));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_live->itemIndex(), 0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(m_live->textCleared() && m_live->backgroundCleared());
+        QCOMPARE(m_songs->library()->setting(key), "{oops");
+    }
+
     // #610. The church's own list replaces the built-in one while the color dialog is open or a field has the
     // focus. The edit was meant for the built-in list, so it isn't made to the church's own.
     void anEditOfTheBuiltInGroupsIsntMadeToTheChurchsOwn()
