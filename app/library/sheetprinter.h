@@ -4,10 +4,13 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
+#include <QUuid>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 class QJSEngine;
 class QQmlEngine;
@@ -27,13 +30,19 @@ class SheetPrinter : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    Q_PROPERTY(Status status READ status NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
-    // Why the last print failed. Empty when it didn't.
-    Q_PROPERTY(QString problem READ problem NOTIFY changed)
-    // Names the songs whose newest typing isn't in the PDF, because it isn't saved yet. Empty when none is.
-    Q_PROPERTY(QString note READ note NOTIFY changed)
+    // What the operator should know about the last print: why it failed, or what its PDF doesn't have. Empty
+    // while one runs, and when there's nothing to say.
+    Q_PROPERTY(QString report READ report NOTIFY changed)
 
 public:
+    enum class Kind { Service, Song };
+    Q_ENUM(Kind)
+    // Done means the PDF is open in the PDF app. Idle comes before the first print and after a cancelled one.
+    enum class Status { Idle, Running, Done, Failed };
+    Q_ENUM(Status)
+
     // Opens the PDF at `path`, and returns whether an app took it.
     using Opener = std::function<bool(const QString &path)>;
 
@@ -41,17 +50,16 @@ public:
     ~SheetPrinter() override;
     static SheetPrinter *create(QQmlEngine *qml, QJSEngine *);
 
-    // Makes and opens a service's PDF, with or without its words. The service doesn't have to be the open
-    // one. Returns false when nothing starts: one is running, or `problem` says why.
-    Q_INVOKABLE bool printService(const QString &id, bool withWords);
-    // A library song's, in its default arrangement.
-    Q_INVOKABLE bool printSong(const QString &id);
-    // Stops a running print, so its PDF doesn't open, and forgets the last one's problem and note.
+    // Makes the PDF of service or library song `id`, and opens it. The service doesn't have to be the open one,
+    // and a song prints in its default arrangement. `withWords` is for a service; a song always has them.
+    // Returns false when nothing starts: one is running, or it failed and `report` says why.
+    Q_INVOKABLE bool print(Kind kind, const QString &id, bool withWords);
+    // Stops a running print, so its PDF doesn't open, and forgets the last one's report.
     Q_INVOKABLE void reset();
 
-    bool running() const { return m_worker != nullptr; }
-    QString problem() const { return m_problem; }
-    QString note() const { return m_note; }
+    Status status() const { return m_status; }
+    bool running() const { return m_status == Status::Running; }
+    QString report() const { return m_report; }
 
     // Where the PDFs go. Those over a day old are deleted at the next print. Tests set their own folder.
     QString folder() const { return m_folder; }
@@ -63,21 +71,21 @@ public:
 
 signals:
     void changed();
-    // The PDF at `path` is open in the PDF app.
-    void opened(const QString &path);
 
 private:
-    bool fail(const QString &problem);   // returns false
-    // Starts the worker. `unsaved` names the printed songs with typing that isn't saved yet.
-    void start(const visualis::PrintSheet &sheet, const QStringList &unsaved);
+    // What to print, from the library. Without a value, `problem` says why.
+    std::optional<visualis::PrintSheet> sheetFor(Kind kind, const QUuid &id, bool withWords, QString *problem) const;
+    void start(const visualis::PrintSheet &sheet);
     void finish(const QString &path, const QString &error);
+    void set(Status status, const QString &report = {});
 
     SongLibrary *m_songs;
     ServiceList *m_services;
     std::unique_ptr<LibraryWorker> m_worker;
     QString m_folder;
-    QString m_problem;
-    QString m_note;
+    Status m_status = Status::Idle;
+    QString m_report;
+    QStringList m_notInPdf;   // what the running print's PDF doesn't have, for the report
     Opener m_open;
     LibraryWorker::Job m_beforePrint;
 };

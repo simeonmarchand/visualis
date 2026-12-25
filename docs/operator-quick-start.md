@@ -346,7 +346,7 @@ While Preview is in front, the keys and the clicker go to Preview, not to your s
 - A song in a service prints in the order it plays that day. Each group's words print once, and the order is listed above them. A song from the Songs list prints in its default arrangement, and the groups that arrangement leaves out come last.
 - A reading in two translations prints only the first one.
 - Song credits and a reading's Bible translation always print with the words. Speaker notes, stage notes and Planning Center descriptions never print.
-- If Visualis hasn't saved your newest typing yet, such as typing in Reflow that waits for you to apply it, the dialog says that the PDF doesn't have it.
+- After the PDF opens, the dialog stays open if something isn't in it, and says what. It names a song that's no longer in the library, a reading that can't be shown or is cut short, and a song whose newest typing isn't saved yet, such as typing in Reflow that waits for you to apply it.
 - Visualis deletes the PDFs it made after a day or more. To keep one, save it from Preview.
 
 ## Giving a service or a song to another Mac

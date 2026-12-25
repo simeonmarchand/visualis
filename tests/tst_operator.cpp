@@ -822,9 +822,13 @@ private slots:
         printer->setOpener([](const QString &) { return false; });
         QVERIFY(services->createService("Sunday"));
         QVERIFY(services->addText(services->openId(), "Welcome", "Good morning"));
+        QVERIFY(m_songs->createFromPaste("Gone", "[Verse 1]\nline"));
+        const QString gone = m_songs->selectedId();
+        QVERIFY(services->addSong(gone));
+        QVERIFY(m_songs->removeSong(gone));
         QObject *dialog = window->findChild<QObject *>("printDialog");
         QObject *button = window->findChild<QObject *>("printOpenPdf");
-        QObject *problem = window->findChild<QObject *>("printProblem");
+        QObject *problem = window->findChild<QObject *>("printReport");
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(!problem->property("visible").toBool());
@@ -834,7 +838,7 @@ private slots:
         QTRY_VERIFY(!printer->running());
         QVERIFY(dialog->property("visible").toBool());
         QVERIFY(problem->property("visible").toBool());
-        QCOMPARE(problem->property("text").toString(), printer->problem());
+        QCOMPARE(problem->property("text").toString(), printer->report());
         QVERIFY(button->property("enabled").toBool());
         QFile pdf(out.filePath("Sunday.pdf"));
         QVERIFY(pdf.open(QIODevice::ReadOnly));
@@ -845,6 +849,22 @@ private slots:
             opened << path;
             return true;
         });
+        // The PDF is open, but the dialog stays to name the song that isn't in it.
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_COMPARE(printer->status(), SheetPrinter::Status::Done);
+        QCOMPARE(opened.size(), 1);
+        QVERIFY(dialog->property("visible").toBool());
+        QVERIFY2(problem->property("text").toString().contains("\"Gone\": it isn't in the library"),
+                 qPrintable(problem->property("text").toString()));
+        QVERIFY(!button->property("visible").toBool());
+        QObject *cancel = window->findChild<QObject *>("printCancel");
+        QCOMPARE(cancel->property("text").toString(), QStringLiteral("Done"));
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        opened.clear();
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
         printer->setBeforePrint([](const std::atomic_bool &stop) {
             QDeadlineTimer deadline(10'000);
             while (!stop && !deadline.hasExpired())
@@ -855,7 +875,7 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_VERIFY(!printer->running());
         QCOMPARE(opened, QStringList());
-        QCOMPARE(printer->problem(), QString());   // forgotten for the next time the dialog opens
+        QCOMPARE(printer->report(), QString());   // forgotten for the next time the dialog opens
     }
 
     // #430. File > Export Template… exports Theme mode's template. It is disabled for a built-in template,

@@ -10,42 +10,32 @@ import Visualis.Ui
 VDialog {
     id: dialog
 
-    property bool isService: false
+    property int kind: SheetPrinter.Service
     property string itemId: ""
     property string itemTitle: ""
 
-    function askService(serviceId: string, title: string) {
-        _ask(true, serviceId, title)
-    }
-    function askSong(songId: string, title: string) {
-        _ask(false, songId, title)
-    }
-    function _ask(service: bool, id: string, title: string) {
+    function ask(kind: int, itemId: string, itemTitle: string) {
         SheetPrinter.reset()
-        isService = service
-        itemId = id
-        itemTitle = title
+        dialog.kind = kind
+        dialog.itemId = itemId
+        dialog.itemTitle = itemTitle
         wordsCheck.checked = false
-        _opened = false
         open()
     }
 
-    // The PDF is open, but the dialog stays to show the note.
-    property bool _opened: false
     readonly property string _pdfApp: Qt.platform.os === "osx" ? "Preview" : "your PDF app"
 
     title: "Print \"" + itemTitle + "\""
     iconName: "file-text"
     onClosed: SheetPrinter.reset()   // stops a print that is still running
 
+    // Closes once the PDF is open, unless the report has something to say about it.
     Connections {
         target: SheetPrinter
         enabled: dialog.visible
-        function onOpened() {
-            if (SheetPrinter.note === "")
+        function onChanged() {
+            if (SheetPrinter.status === SheetPrinter.Done && SheetPrinter.report === "")
                 dialog.close()
-            else
-                dialog._opened = true
         }
     }
 
@@ -55,8 +45,8 @@ VDialog {
         VCheckBox {
             id: wordsCheck
             objectName: "printWords"
-            visible: dialog.isService
-            enabled: !SheetPrinter.running
+            visible: dialog.kind === SheetPrinter.Service
+            enabled: !SheetPrinter.running && SheetPrinter.status !== SheetPrinter.Done
             text: "Include the words"
         }
         Label {
@@ -69,11 +59,12 @@ VDialog {
             wrapMode: Text.WordWrap
         }
         VCallout {
-            objectName: "printProblem"
+            objectName: "printReport"
             Layout.fillWidth: true
             visible: text !== ""
             icon: "alert-triangle"
-            text: SheetPrinter.problem !== "" ? SheetPrinter.problem : dialog._opened ? SheetPrinter.note : ""
+            Layout.maximumHeight: 200   // a long report scrolls
+            text: SheetPrinter.report
         }
     }
 
@@ -82,7 +73,7 @@ VDialog {
 
         VButton {
             objectName: "printCancel"
-            text: dialog._opened ? "Done" : "Cancel"
+            text: SheetPrinter.status === SheetPrinter.Done ? "Done" : "Cancel"
             variant: "secondary"
             onClicked: dialog.close()
         }
@@ -90,14 +81,9 @@ VDialog {
             objectName: "printOpenPdf"
             text: "Open PDF"
             variant: "primary"
-            visible: !dialog._opened
+            visible: SheetPrinter.status !== SheetPrinter.Done
             enabled: !SheetPrinter.running
-            onClicked: {
-                if (dialog.isService)
-                    SheetPrinter.printService(dialog.itemId, wordsCheck.checked)
-                else
-                    SheetPrinter.printSong(dialog.itemId)
-            }
+            onClicked: SheetPrinter.print(dialog.kind, dialog.itemId, wordsCheck.checked)
         }
     }
 }

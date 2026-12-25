@@ -235,19 +235,26 @@ QString fileNameStem(const QString &title)
     return leftUtf8(name, kMaxStemBytes);
 }
 
+QString freeFileName(const QString &stem, const QString &suffix, const std::function<bool(const QString &name)> &taken)
+{
+    QString name = stem + suffix;
+    for (int n = 2; taken(name); ++n) {
+        const QString tag = QStringLiteral(" (%1)").arg(n);
+        Q_ASSERT(tag.toUtf8().size() <= kMaxTagBytes);
+        name = stem + tag + suffix;
+    }
+    return name;
+}
+
 FolderWriter::Written FolderWriter::write(const QString &title, const QByteArray &json)
 {
     if (!QFileInfo(m_folder).isDir() && !QDir().mkdir(m_folder))   // as in StagedFolder
         return {{}, QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(m_folder))};
-    const QString stem = fileNameStem(title);
-    QString name = stem + m_suffix;
-    // The stem's budget leaves room for " (n)", so the tag is never cut off. The folder is new, so
-    // a file already there came from this writer, under a name the file system takes as the same.
-    for (int n = 2; m_used.contains(sameFileKey(name)) || QFileInfo::exists(QDir(m_folder).filePath(name)); ++n) {
-        const QString tag = QStringLiteral(" (%1)").arg(n);
-        Q_ASSERT(tag.toUtf8().size() <= kMaxTagBytes);
-        name = stem + tag + m_suffix;
-    }
+    // The folder is new, so a file already there came from this writer, under a name the file system takes as
+    // the same.
+    const QString name = freeFileName(fileNameStem(title), m_suffix, [this](const QString &n) {
+        return m_used.contains(sameFileKey(n)) || QFileInfo::exists(QDir(m_folder).filePath(n));
+    });
     m_used.insert(sameFileKey(name));
     QSaveFile f(QDir(m_folder).filePath(name));
     if (!f.open(QIODevice::WriteOnly) || f.write(json) < 0 || !f.commit())

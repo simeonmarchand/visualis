@@ -9,7 +9,9 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QStandardPaths>
@@ -31,11 +33,8 @@ void removeOldPdfs(const QDir &folder)
 // A path in `folder` for a new PDF named after `title`.
 QString newPdfPath(const QDir &folder, const QString &title)
 {
-    const QString stem = fileNameStem(title);
-    QString path = folder.filePath(stem + QStringLiteral(".pdf"));
-    for (int n = 2; QFileInfo::exists(path); ++n)
-        path = folder.filePath(QStringLiteral("%1 (%2).pdf").arg(stem).arg(n));
-    return path;
+    return folder.filePath(freeFileName(fileNameStem(title), QStringLiteral(".pdf"),
+                                        [&folder](const QString &name) { return folder.exists(name); }));
 }
 
 } // namespace
@@ -57,62 +56,67 @@ SheetPrinter *SheetPrinter::create(QQmlEngine *qml, QJSEngine *)
                             qml->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList"));
 }
 
-bool SheetPrinter::printService(const QString &id, bool withWords)
+std::optional<PrintSheet> SheetPrinter::sheetFor(Kind kind, const QUuid &id, bool withWords, QString *problem) const
 {
-    if (running())
-        return false;
-    if (!m_songs->library())
-        return fail(tr("The library isn't open."));
-    const QHash<QUuid, QString> unsaved = m_songs->unsavedEdits();   // first, because it can save typing
-    const std::optional<ServiceList::RenderedService> rendered = m_services->renderedService(QUuid::fromString(id));
-    if (!rendered)
-        return fail(tr("The service isn't in the library any more."));
-    QStringList behind;
-    for (const ServiceItem &item : rendered->service.items) {
-        if (item.kind == ServiceItem::Kind::Song && unsaved.contains(item.ref))
-            behind << unsaved.value(item.ref);
+    if (kind == Kind::Service) {
+        if (const auto rendered = m_services->renderedService(id))
+            return servicePrintSheet(rendered->service, rendered->items, rendered->media, withWords);
+        *problem = tr("The service isn't in the library any more.");
+        return std::nullopt;
     }
-    behind.removeDuplicates();
-    start(servicePrintSheet(rendered->service, rendered->items, rendered->media, withWords), behind);
-    return true;
+    const std::optional<Song> song = m_songs->loadSong(id);
+    if (!song) {
+        *problem = tr("The song isn't in the library any more.");
+        return std::nullopt;
+    }
+    const LiveItem live = liveSong(*song, {}, m_songs->templates(), m_songs->ccliLicense());
+    if (!live.error.isEmpty()) {   // over the size limits, so it has no slides
+        *problem = tr("The song can't be printed: %1").arg(live.error);
+        return std::nullopt;
+    }
+    return songPrintSheet(live);
 }
 
-bool SheetPrinter::printSong(const QString &id)
+bool SheetPrinter::print(Kind kind, const QString &id, bool withWords)
 {
     if (running())
         return false;
-    if (!m_songs->library())
-        return fail(tr("The library isn't open."));
-    const QUuid songId = QUuid::fromString(id);
+    if (!m_songs->library()) {
+        set(Status::Failed, tr("The library isn't open."));
+        return false;
+    }
     const QHash<QUuid, QString> unsaved = m_songs->unsavedEdits();   // first, because it can save typing
-    const std::optional<Song> song = m_songs->loadSong(songId);
-    if (!song)
-        return fail(tr("The song isn't in the library any more."));
-    const LiveItem live = liveSong(*song, {}, m_songs->templates(), m_songs->ccliLicense());
-    if (!live.error.isEmpty())   // over the size limits, so it has no slides
-        return fail(live.error);
-    start(songPrintSheet(live), unsaved.contains(songId) ? QStringList{unsaved.value(songId)} : QStringList());
+    QString problem;
+    const std::optional<PrintSheet> sheet = sheetFor(kind, QUuid::fromString(id), withWords, &problem);
+    if (!sheet) {
+        set(Status::Failed, problem);
+        return false;
+    }
+    m_notInPdf = sheet->problems;
+    for (const QUuid &song : sheet->songs) {
+        if (unsaved.contains(song))
+            m_notInPdf << tr("%1: the newest typing isn't saved yet").arg(unsaved.value(song));
+    }
+    m_notInPdf.removeDuplicates();   // a service can have the same song twice
+    start(*sheet);
     return true;
 }
 
 void SheetPrinter::reset()
 {
     if (m_worker)
-        m_worker->stop();
-    m_problem.clear();
-    m_note.clear();
-    emit changed();
+        m_worker->stop();   // finish() makes it Idle
+    set(m_worker ? Status::Running : Status::Idle);
 }
 
-bool SheetPrinter::fail(const QString &problem)
+void SheetPrinter::set(Status status, const QString &report)
 {
-    m_problem = problem;
-    m_note.clear();
+    m_status = status;
+    m_report = report;
     emit changed();
-    return false;
 }
 
-void SheetPrinter::start(const PrintSheet &sheet, const QStringList &unsaved)
+void SheetPrinter::start(const PrintSheet &sheet)
 {
     struct Result {
         QString path;
@@ -129,11 +133,7 @@ void SheetPrinter::start(const PrintSheet &sheet, const QStringList &unsaved)
         },
         m_beforePrint);
     connect(m_worker.get(), &LibraryWorker::finished, this, [this, result] { finish(result->path, result->error); });
-    m_problem.clear();
-    m_note = unsaved.isEmpty() ? QString()
-                               : tr("The PDF doesn't have the newest typing in %1, because it isn't saved yet.")
-                                     .arg(unsaved.join(QStringLiteral(", ")));
-    emit changed();
+    set(Status::Running);
 }
 
 void SheetPrinter::finish(const QString &path, const QString &error)
@@ -142,14 +142,18 @@ void SheetPrinter::finish(const QString &path, const QString &error)
     m_worker.reset();   // the job has returned: no wait
     if (stopped) {
         QFile::remove(path);   // the operator cancelled just after it was written
-    } else if (!error.isEmpty()) {
-        m_problem = tr("The PDF couldn't be made: %1").arg(error);
-    } else if (!m_open(path)) {
-        m_problem = tr("No app opened the PDF. It's at %1").arg(QDir::toNativeSeparators(path));
-    } else {
-        emit changed();
-        emit opened(path);
+        set(Status::Idle);
         return;
     }
-    emit changed();
+    if (!error.isEmpty()) {
+        set(Status::Failed, tr("The PDF couldn't be made: %1").arg(error));
+        return;
+    }
+    QStringList report;
+    const bool opened = m_open(path);
+    if (!opened)
+        report << tr("No app opened the PDF. It's at %1").arg(QDir::toNativeSeparators(path));
+    if (!m_notInPdf.isEmpty())
+        report << tr("Some things aren't in the PDF:") << m_notInPdf;
+    set(opened ? Status::Done : Status::Failed, report.join(u'\n'));
 }

@@ -78,6 +78,15 @@ ApplicationWindow {
 
     // Edit and Reflow show readingEditor's reading, not songSession's song.
     property bool editingReading: false
+    // What File > Print… prints (#432): the open service in Show, the song being edited in Edit and Reflow.
+    // Null when there's nothing to print.
+    readonly property var printTarget: {
+        if (mode === "show" && ServiceList.openId !== "")
+            return { kind: SheetPrinter.Service, id: ServiceList.openId, title: ServiceList.openTitle }
+        if ((mode === "edit" || mode === "reflow") && !editingReading && songSession.loaded)
+            return { kind: SheetPrinter.Song, id: songSession.songId, title: songSession.title }
+        return null
+    }
 
     // How the window was shown before it was minimized, so restoring keeps Zoom or full screen.
     property int restoreVisibility: Window.Windowed
@@ -445,15 +454,13 @@ ApplicationWindow {
             const editor = themeView.templateEditor
             exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
         }
-        canPrint: root.mode === "show" ? ServiceList.openId !== ""
-                  : root.mode !== "theme" && !root.editingReading && songSession.loaded
+        canPrint: root.printTarget !== null
         onPrintRequested: {
             root.bringForward()
-            root.viewFor(root.mode).commitPending()   // so typing in a field is printed
-            if (root.mode === "show")
-                printDialog.askService(ServiceList.openId, ServiceList.openTitle)
-            else
-                printDialog.askSong(songSession.songId, songSession.title)
+            root.viewFor(root.mode).commitPending()   // so typing in a field is printed, a new title too
+            const target = root.printTarget
+            if (target)
+                printDialog.ask(target.kind, target.id, target.title)
         }
         onImportLibraryRequested: {
             root.bringForward()
@@ -738,8 +745,7 @@ ApplicationWindow {
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
                 onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
-                onPrintServiceRequested: (serviceId, title) => printDialog.askService(serviceId, title)
-                onPrintSongRequested: (songId, title) => printDialog.askSong(songId, title)
+                onPrintRequested: (kind, itemId, title) => printDialog.ask(kind, itemId, title)
             }
 
             StackLayout {

@@ -79,11 +79,11 @@ private slots:
     void aSongsPdfHasItsWordsAndCredits()
     {
         const Song song = addSong("Joy");
-        QVERIFY(m_printer->printSong(plain(song.id)));
+        QVERIFY(printSong(plain(song.id)));
         QVERIFY(m_printer->running());
         QTRY_VERIFY(!m_printer->running());
 
-        QCOMPARE(m_printer->problem(), QString());
+        QCOMPARE(m_printer->report(), QString());
         QCOMPARE(m_opened, QStringList{QDir(m_printer->folder()).filePath("Joy.pdf")});
         QVERIFY(QFileInfo(m_opened[0]).size() > 0);
 #ifdef Q_OS_MACOS
@@ -102,9 +102,9 @@ private slots:
         addService("Christmas", {});
         QVERIFY(m_services->openId() != plain(sunday.id));
 
-        QVERIFY(m_printer->printService(plain(sunday.id), false));
+        QVERIFY(printService(plain(sunday.id), false));
         QTRY_COMPARE(m_opened.size(), 1);
-        QVERIFY(m_printer->printService(plain(sunday.id), true));
+        QVERIFY(printService(plain(sunday.id), true));
         QTRY_COMPARE(m_opened.size(), 2);
         QCOMPARE(QFileInfo(m_opened[0]).fileName(), "Sunday.pdf");
         QCOMPARE(QFileInfo(m_opened[1]).fileName(), "Sunday (2).pdf");   // Preview may have the first one open
@@ -120,7 +120,7 @@ private slots:
     void aTitleBecomesASafeFileName()
     {
         const Song song = addSong("AC/DC: \"Joy\"");
-        QVERIFY(m_printer->printSong(plain(song.id)));
+        QVERIFY(printSong(plain(song.id)));
         QTRY_COMPARE(m_opened.size(), 1);
         QCOMPARE(QFileInfo(m_opened[0]).fileName(), "AC-DC- -Joy-.pdf");
     }
@@ -129,37 +129,36 @@ private slots:
     {
         const Song song = addSong("Joy");
         QVERIFY(SongStore(*m_songs->library()).remove(song.id).ok);
-        QVERIFY(!m_printer->printSong(plain(song.id)));
-        QCOMPARE(m_printer->problem(), "The song isn't in the library any more.");
-        QVERIFY(!m_printer->printService(plain(QUuid::createUuid()), true));
-        QCOMPARE(m_printer->problem(), "The service isn't in the library any more.");
+        QVERIFY(!printSong(plain(song.id)));
+        QCOMPARE(m_printer->report(), "The song isn't in the library any more.");
+        QVERIFY(!printService(plain(QUuid::createUuid()), true));
+        QCOMPARE(m_printer->report(), "The service isn't in the library any more.");
         m_songs->closeLibrary();
-        QVERIFY(!m_printer->printSong(plain(song.id)));
-        QCOMPARE(m_printer->problem(), "The library isn't open.");
+        QVERIFY(!printSong(plain(song.id)));
+        QCOMPARE(m_printer->report(), "The library isn't open.");
         QVERIFY(!m_printer->running());
         m_printer->reset();
-        QCOMPARE(m_printer->problem(), QString());
+        QCOMPARE(m_printer->report(), QString());
     }
 
     void aFolderThatCantBeWrittenIsReported()
     {
         QFile inTheWay(m_printer->folder());
         QVERIFY(inTheWay.open(QIODevice::WriteOnly));
-        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QVERIFY(printSong(plain(addSong("Joy").id)));
         QTRY_VERIFY(!m_printer->running());
-        QVERIFY2(m_printer->problem().startsWith("The PDF couldn't be made: "), qPrintable(m_printer->problem()));
+        QVERIFY2(m_printer->report().startsWith("The PDF couldn't be made: "), qPrintable(m_printer->report()));
         QVERIFY(m_opened.isEmpty());
     }
 
     void aPdfThatNothingOpensIsReported()
     {
         m_printer->setOpener([](const QString &) { return false; });
-        QSignalSpy opened(m_printer.get(), &SheetPrinter::opened);
-        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QVERIFY(printSong(plain(addSong("Joy").id)));
         QTRY_VERIFY(!m_printer->running());
-        QCOMPARE(m_printer->problem(), QStringLiteral("No app opened the PDF. It's at %1")
+        QCOMPARE(m_printer->report(), QStringLiteral("No app opened the PDF. It's at %1")
                                            .arg(QDir::toNativeSeparators(m_printer->folder() + "/Joy.pdf")));
-        QCOMPARE(opened.size(), 0);
+        QCOMPARE(m_printer->status(), SheetPrinter::Status::Failed);
     }
 
     void aSecondPrintWaitsForTheFirst()
@@ -167,10 +166,10 @@ private slots:
         const QString song = plain(addSong("Joy").id);
         QSemaphore go;
         m_printer->setBeforePrint([&](const std::atomic_bool &) { go.acquire(); });
-        QVERIFY(m_printer->printSong(song));
-        QVERIFY(!m_printer->printSong(song));
-        QVERIFY(!m_printer->printService(song, true));
-        QCOMPARE(m_printer->problem(), QString());
+        QVERIFY(printSong(song));
+        QVERIFY(!printSong(song));
+        QVERIFY(!printService(song, true));
+        QCOMPARE(m_printer->report(), QString());
         go.release();
         QTRY_COMPARE(m_opened.size(), 1);
         QTRY_VERIFY(!m_printer->running());
@@ -180,11 +179,11 @@ private slots:
     {
         QSemaphore go;
         m_printer->setBeforePrint([&](const std::atomic_bool &) { go.acquire(); });
-        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QVERIFY(printSong(plain(addSong("Joy").id)));
         m_songs->closeLibrary();
         go.release();
         QTRY_COMPARE(m_opened.size(), 1);
-        QCOMPARE(m_printer->problem(), QString());
+        QCOMPARE(m_printer->report(), QString());
     }
 
     // The operator cancelled the dialog, or Visualis quits: no PDF opens and none is left.
@@ -203,13 +202,13 @@ private slots:
             while (!stop && !deadline.hasExpired())
                 QThread::msleep(5);
         });
-        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QVERIFY(printSong(plain(addSong("Joy").id)));
         if (quit) {
             m_printer.reset();
         } else {
             m_printer->reset();
             QTRY_VERIFY(!m_printer->running());
-            QCOMPARE(m_printer->problem(), QString());
+            QCOMPARE(m_printer->report(), QString());
         }
         QCOMPARE(QDir(folder).entryList(QDir::Files | QDir::Hidden), QStringList());
         QVERIFY(m_opened.isEmpty());
@@ -230,20 +229,38 @@ private slots:
         QVERIFY(program.holdWriteLock());
         editor->setTitle("New title");
 
-        const QString note = "The PDF doesn't have the newest typing in Song \"New title\", because it isn't saved yet.";
-        QVERIFY(m_printer->printSong(plain(song.id)));
-        QTRY_VERIFY(!m_printer->running());
-        QCOMPARE(m_printer->note(), note);
-        QVERIFY(m_printer->printSong(plain(other.id)));
-        QCOMPARE(m_printer->note(), QString());
-        QTRY_VERIFY(!m_printer->running());
-        QVERIFY(m_printer->printService(plain(with.id), false));
-        QTRY_VERIFY(!m_printer->running());
-        QCOMPARE(m_printer->note(), note);
-        QVERIFY(m_printer->printService(plain(without.id), false));
-        QTRY_VERIFY(!m_printer->running());
-        QCOMPARE(m_printer->note(), QString());
+        const QString note = "Some things aren't in the PDF:\nSong \"New title\": the newest typing isn't saved yet";
+        const auto reportAfter = [&](bool started) {
+            if (!started || !QTest::qWaitFor([&] { return !m_printer->running(); }))
+                return QStringLiteral("no print");
+            return m_printer->report();
+        };
+        QCOMPARE(reportAfter(printSong(plain(song.id))), note);
+        QCOMPARE(m_printer->status(), SheetPrinter::Status::Done);
+        QCOMPARE(reportAfter(printSong(plain(other.id))), QString());
+        QCOMPARE(reportAfter(printService(plain(with.id), false)), note);
+        QCOMPARE(reportAfter(printService(plain(without.id), false)), QString());
         QCOMPARE(m_opened.size(), 4);
+
+        // The PDF is still there when no app opens it, so the report says what it doesn't have.
+        m_printer->setOpener([](const QString &) { return false; });
+        const QString report = reportAfter(printSong(plain(song.id)));
+        QVERIFY2(report.startsWith("No app opened the PDF.") && report.endsWith(note), qPrintable(report));
+    }
+
+    // The words of a deleted song can't print, and only the operator is told.
+    void missingWordsAreNamed()
+    {
+        const Song song = addSong("Joy");
+        const Service sunday = addService("Sunday", {song});
+        QVERIFY(SongStore(*m_songs->library()).remove(song.id).ok);
+        QVERIFY(printService(plain(sunday.id), true));
+        QTRY_VERIFY(!m_printer->running());
+        QCOMPARE(m_printer->status(), SheetPrinter::Status::Done);
+        QCOMPARE(m_printer->report(), "Some things aren't in the PDF:\n\"Joy\": it isn't in the library");
+        QVERIFY(printService(plain(sunday.id), false));
+        QTRY_VERIFY(!m_printer->running());
+        QCOMPARE(m_printer->report(), QString());
     }
 
     void pdfsOlderThanADayAreDeleted()
@@ -255,12 +272,17 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly));
             QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-3600 * hours), QFileDevice::FileModificationTime));
         }
-        QVERIFY(m_printer->printSong(plain(addSong("Joy").id)));
+        QVERIFY(printSong(plain(addSong("Joy").id)));
         QTRY_VERIFY(!m_printer->running());
         QCOMPARE(folder.entryList(QDir::Files | QDir::Hidden), (QStringList{"Joy.pdf", "New.pdf"}));
     }
 
 private:
+    bool printSong(const QString &id) { return m_printer->print(SheetPrinter::Kind::Song, id, false); }
+    bool printService(const QString &id, bool withWords)
+    {
+        return m_printer->print(SheetPrinter::Kind::Service, id, withWords);
+    }
     Song addSong(const QString &title)
     {
         Song song;
