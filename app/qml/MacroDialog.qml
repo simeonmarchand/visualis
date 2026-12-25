@@ -17,6 +17,7 @@ VDialog {
     property string macroId: ""
     // As Macros.steps has them. Replaced whole on each edit, so bindings on it update.
     property var steps: []
+    property string typedProblem: ""
     readonly property var choices: InputMappings.commands.filter(c => c.step)
     readonly property string problem: Macros.problem(nameField.text, steps)
 
@@ -25,35 +26,51 @@ VDialog {
         macroId = id
         steps = saved.steps ?? []
         nameField.text = saved.name ?? ""
+        typedProblem = ""
         Macros.clearReport()
         open()
         nameField.selectAll()
         nameField.forceActiveFocus()
     }
 
+    // Takes a number or a key still being typed before a click on another control acts. On a Mac the click leaves
+    // the focus in the field.
+    function finishTyping() {
+        typedProblem = ""
+        if (stepList.activeFocus && stepList.Window.activeFocusItem instanceof TextInput)
+            nameField.forceActiveFocus()
+    }
     function setStep(index: int, step: var) {
         steps = steps.map((s, i) => i === index ? step : s)
     }
     // A command of the same kind, such as Hide Prop after Show Prop, keeps the argument, as in a mapping row.
     function setCommand(index: int, command: var) {
+        finishTyping()
         const before = choices.find(c => c.name === steps[index].command)
         const argument = before?.argument === command.argument ? steps[index].argument : CommandItems.first(command.argument)
         setStep(index, { command: command.name, argument: argument, known: true })
     }
     function moveStep(index: int, by: int) {
+        finishTyping()
         const next = steps.slice()
         next.splice(index + by, 0, next.splice(index, 1)[0])
         steps = next
     }
     function removeStep(index: int) {
+        finishTyping()
         steps = steps.filter((s, i) => i !== index)
     }
     function addStep() {
+        finishTyping()
         steps = steps.concat([{ command: "", known: true }])
         Qt.callLater(() => stepList.positionViewAtEnd())
     }
 
     function save() {
+        // If a typed number had to change, the operator sees what would be saved before it is.
+        finishTyping()
+        if (typedProblem !== "")
+            return
         if (macroId === "" ? Macros.add(nameField.text, steps) : Macros.edit(macroId, nameField.text, steps))
             accept()
     }
@@ -140,6 +157,7 @@ VDialog {
                     namePrefix: "macro"
                     index: row.index
                     picker: backgroundPicker
+                    onTypedTextChanged: problem => dialog.typedProblem = problem + " Check the step, then save."
                     onEdited: argument => dialog.setStep(row.index, Object.assign({}, row.step, { argument: argument }))
                 }
                 VIconButton {
@@ -180,8 +198,9 @@ VDialog {
             Label {
                 objectName: "macroProblem"
                 Layout.fillWidth: true
-                text: Macros.report !== "" ? Macros.report : dialog.problem !== "" ? "To save, " + dialog.problem + "." : ""
-                color: Macros.report !== "" ? Theme.warning : Theme.textTertiary
+                readonly property string warning: dialog.typedProblem !== "" ? dialog.typedProblem : Macros.report
+                text: warning !== "" ? warning : dialog.problem !== "" ? "To save, " + dialog.problem + "." : ""
+                color: warning !== "" ? Theme.warning : Theme.textTertiary
                 font: Theme.fontCaption
                 wrapMode: Text.WordWrap
             }

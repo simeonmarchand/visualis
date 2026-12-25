@@ -114,6 +114,10 @@ private slots:
         QCOMPARE(live.background().background, BackgroundRef::solid("#102030"));
         QVERIFY(runCommand(live, "set_background", text(asset)));
         QCOMPARE(live.background().background.mediaAsset(), asset);
+        QVERIFY2(!runCommand(live, "set_background", text(asset)), "it's the background already");
+        live.clearBackground();
+        QVERIFY2(runCommand(live, "set_background", text(asset)), "it shows the cleared one again");
+        QVERIFY(!live.backgroundCleared());
         QVERIFY(!runCommand(live, "set_background", text(missing)));
         QVERIFY(!runCommand(live, "set_background", "blue-ish"));
         QVERIFY2(!runCommand(live, "set_background"), "clear_background empties the layer");

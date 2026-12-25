@@ -84,8 +84,10 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg, QList
         return live.stepBackground(SequenceStep::Next);
     if (name == "prev_background")
         return live.stepBackground(SequenceStep::Previous);
-    if (name == "set_background")
-        return !arg.toString().isEmpty() && live.pickBackground(arg.toString());
+    if (name == "set_background") {
+        const BackgroundLayer before = live.storedBackground();
+        return !arg.toString().isEmpty() && live.pickBackground(arg.toString()) && live.storedBackground() != before;
+    }
     if (name == "clear_all") {
         live.clearAll();
         return true;

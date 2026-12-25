@@ -5,6 +5,7 @@
 #include "live/macros.h"
 #include "live/props.h"
 #include "live/savedliststore.h"
+#include "live/stagemessages.h"
 #include "operatorharness.h"
 #include "output/stagelayout.h"
 
@@ -120,18 +121,21 @@ private slots:
     {
         QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
         QVERIFY(add("Sermon", {step("show_prop", propId()), step("next_slide")}));
-        QStringList lines;
-        logLines = &lines;
-        const QtMessageHandler before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &c, const QString &line) {
-            if (logLines && c.category == QLatin1StringView("visualis.commands"))
-                *logLines << line;
-        });
-        m_commands->run("run_macro", id(0));
-        qInstallMessageHandler(before);
-        logLines = nullptr;
-        QCOMPARE(lines, (QStringList{"Run Macro (Sermon) (run_macro " + id(0) + ")",
+        QCOMPARE(logged("run_macro", id(0)), (QStringList{"Run Macro (Sermon) (run_macro " + id(0) + ")",
                                      "  1. Show Prop (Giving) (show_prop " + propId() + ")",
                                      "  2. Next Slide (next_slide) (nothing to do)"}));
+    }
+
+    // Its name is its text, which can name a person, so the log file gets only the id (#355).
+    void theLogLeavesOutAStageMessagesText()
+    {
+        auto *messages = singleton<StageMessages>("StageMessages");
+        QVERIFY(messages->add("Parent of Sam to room 4", 0));
+        const QString message = messages->data(messages->index(0), StageMessages::IdRole).toString();
+        QVERIFY(add("Call", {step("show_stage_message", message)}));
+        QCOMPARE(logged("run_macro", id(0)), (QStringList{"Run Macro (Call) (run_macro " + id(0) + ")",
+                                                         "  1. Show Stage Message (show_stage_message " + message + ")"}));
+        QCOMPARE(m_items->text("show_stage_message", message), "Show Stage Message (Parent of Sam to room 4)");
     }
 
     void settingsPicksTheFirstSavedItem()
@@ -150,6 +154,7 @@ private slots:
         QCOMPARE(argument(), id(1));
         QVERIFY(mappings->runs("run_macro", id(1)));
         QVERIFY(!mappings->runs("run_macro", id(0)));
+        QVERIFY(mappings->runs("run_macro", "{" + id(1).toUpper() + "}"));   // the same id, written another way
         // Deleting the macro leaves the row, which says so.
         QVERIFY(m_macros->remove(id(1)));
         QCOMPARE(m_items->text("run_macro", argument()), "Run Macro (a macro that's no longer in the library)");
@@ -221,6 +226,37 @@ private slots:
         QTRY_COMPARE(m_macros->rowCount(), 1);
         QCOMPARE(m_macros->macros()[0].steps, (QList<MacroStep>{{"set_background", "#000000"}, {"show_prop", propId()},
                                                                 {"goto_slide", 0}, {"show_black"}}));
+    }
+
+    // On a Mac a click on a button leaves the focus in the field, so the dialog takes what was typed itself.
+    void savingTakesWhatIsStillBeingTyped()
+    {
+        QVERIFY(add("Jump", {step("goto_slide", 0), step("goto_group", "A"), step("show_black")}));
+        QQuickWindow *window = railWindow();
+        QVERIFY(pickFromRowMenu(window, "macro", 1, 0, "macroEdit"));
+        QTRY_VERIFY(shown(window, "macroSave"));
+        const auto type = [window](QQuickItem *field, const char *keys) {
+            click(window, field);
+            QTRY_VERIFY(field->hasActiveFocus());
+            QMetaObject::invokeMethod(field, "selectAll");
+            for (const char *key = keys; *key; ++key)
+                QTest::keyClick(window, *key);
+        };
+        const auto number = [window](int row) { return findItem(item(window, "macroArgument" + QString::number(row)), "valueInput"); };
+        // Past the limit: the operator sees what would be saved first.
+        type(number(0), "5000");
+        click(window, "macroSave");
+        QVERIFY(dialogOpen(window));
+        QVERIFY2(item(window, "macroProblem")->property("text").toString().contains("5000"),
+                 qPrintable(item(window, "macroProblem")->property("text").toString()));
+        QCOMPARE(number(0)->property("text").toString(), "999");
+
+        type(number(0), "7");
+        click(window, "macroStepDown0");   // the typed number goes with its step
+        type(item(window, "macroGroupKey0"), "c");
+        click(window, "macroSave");
+        QTRY_VERIFY(!dialogOpen(window));
+        QCOMPARE(m_macros->macros()[0].steps, (QList<MacroStep>{{"goto_group", "C"}, {"goto_slide", 6}, {"show_black"}}));
     }
 
     // At 20 steps the list scrolls, and the buttons stay in the window.
@@ -335,6 +371,21 @@ private:
     }
 
     static inline QStringList *logLines = nullptr;
+
+    // Runs the command and returns what the app log says about it.
+    QStringList logged(const QString &command, const QVariant &argument)
+    {
+        QStringList lines;
+        logLines = &lines;
+        const QtMessageHandler before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &c, const QString &line) {
+            if (logLines && c.category == QLatin1StringView("visualis.commands"))
+                *logLines << line;
+        });
+        m_commands->run(command, argument);
+        qInstallMessageHandler(before);
+        logLines = nullptr;
+        return lines;
+    }
 
     template <typename T>
     T *singleton(const char *name) const { return m_engine->singletonInstance<T *>("Visualis.Ui", name); }

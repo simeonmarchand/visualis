@@ -33,8 +33,10 @@ bool Commands::runFrom(const QString &origin, const QString &name, const QVarian
     const bool ok = visualis::runCommand(*live, name, arg, &steps);
     const auto *items = engine->singletonInstance<CommandItems *>("Visualis.Ui", "CommandItems");
     // The command as the cue log shows it, followed by the stored form for grepping.
+    // A stage message's name is its text, which can name a person, so the log file gets only its id (#355).
     const auto described = [items](const QString &command, const QVariant &argument) {
-        QString text = items ? items->text(command, argument) : visualis::commandText(command, argument);
+        const bool named = items && visualis::commandArgument(command) != visualis::CommandArgument::StageMessage;
+        QString text = named ? items->text(command, argument) : visualis::commandText(command, argument);
         if (!visualis::commandTitle(command).isEmpty())
             text += QStringLiteral(" (%1)").arg(visualis::commandCode(command, argument));
         return text;

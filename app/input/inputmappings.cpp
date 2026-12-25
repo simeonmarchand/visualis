@@ -286,11 +286,12 @@ QString InputMappings::describe(const QString &command, const QVariant &argument
     return m_items ? m_items->text(command, argument) : commandText(command, argument);
 }
 
-bool InputMappings::runs(const QString &command, const QString &argument) const
+bool InputMappings::runs(const QString &command, const QString &item) const
 {
-    return std::ranges::any_of(m_profiles, [&](const MappingProfile &p) {
+    const QUuid id = QUuid::fromString(item);
+    return !id.isNull() && std::ranges::any_of(m_profiles, [&](const MappingProfile &p) {
         return std::ranges::any_of(p.mappings, [&](const Mapping &m) {
-            return m.command == command && m.argument.toString() == argument;
+            return m.command == command && QUuid::fromString(m.argument.toString()) == id;
         });
     });
 }

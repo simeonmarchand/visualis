@@ -20,6 +20,8 @@ RowLayout {
     required property BackgroundPicker picker
 
     signal edited(argument: var)
+    // What was typed can't be used, as VStepper's typedTextChanged tells the operator.
+    signal typedTextChanged(problem: string)
 
     readonly property bool isNumber: kind === "slide" || kind === "item"
     readonly property bool isSavedItem: CommandItems.isSavedItem(kind)
@@ -34,6 +36,7 @@ RowLayout {
         to: 999
         value: (typeof root.argument === "number" ? root.argument : 0) + 1
         onValueEdited: value => root.edited(value - 1)
+        onTypedTextChanged: problem => root.typedTextChanged(problem)
     }
     TextField {
         objectName: root.namePrefix + "GroupKey" + root.index
@@ -50,6 +53,13 @@ RowLayout {
             if (text.toUpperCase() !== root.argument)
                 root.edited(text.toUpperCase())
             text = Qt.binding(() => root.argumentText)
+        }
+        // editingFinished isn't sent for an empty field, so it shows the key it still has.
+        onActiveFocusChanged: {
+            if (activeFocus || acceptableInput)
+                return
+            text = Qt.binding(() => root.argumentText)
+            root.typedTextChanged("A group's hot key was left empty.")
         }
     }
     VComboBox {

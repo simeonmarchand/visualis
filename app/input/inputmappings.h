@@ -106,8 +106,9 @@ public:
     // command resets an argument the new command doesn't take and supplies one it needs.
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
 
-    // Whether a row of any profile runs the command with this argument, so deleting a macro can ask first.
-    Q_INVOKABLE bool runs(const QString &command, const QString &argument) const;
+    // Whether a row of any profile runs the command with the saved item that has this id. Deleting a macro asks
+    // first if one does.
+    Q_INVOKABLE bool runs(const QString &command, const QString &item) const;
 
     // A slide's hot key (#532) is a key row of the active profile that runs goto_song_slide for
     // the slide. slideHotKey returns the row's key, or "" for none. setSlideHotKey sets the row's

@@ -208,17 +208,43 @@ private slots:
         QCOMPARE(m_live->background().background, BackgroundRef::solid("#112233"));
     }
 
-    // Clear All, then a background that won't load: the cleared one doesn't come back.
+    // What a macro cleared stays cleared when its new background won't load, as when the commands run one by one.
+    void aFailedBackgroundLeavesWhatTheMacroCleared_data()
+    {
+        QTest::addColumn<bool>("loading");   // another pick is still loading when the steps run
+        QTest::addColumn<QStringList>("steps");
+        QTest::newRow("clear, then set") << false << QStringList{"clear_all", "set_background"};
+        QTest::newRow("set, then clear") << false << QStringList{"set_background", "clear_background"};
+        QTest::newRow("next, then clear") << false << QStringList{"next_background", "clear_background"};
+        QTest::newRow("clear, then set, during a load") << true << QStringList{"clear_all", "set_background"};
+        QTest::newRow("set, then clear, during a load") << true << QStringList{"set_background", "clear_background"};
+    }
+
     void aFailedBackgroundLeavesWhatTheMacroCleared()
     {
-        const QUuid a = still("a", 0), b = still("b", 0);
-        pick(a, {});
-        runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "Start",
-                                .steps = {{"clear_all"}, {"set_background", b.toString(QUuid::WithoutBraces)}}});
-        QVERIFY(!m_live->backgroundCleared());
-        fail("b");
-        QCOMPARE(wanted(), a);
-        QVERIFY(m_live->backgroundCleared());
+        QFETCH(bool, loading);
+        QFETCH(QStringList, steps);
+        for (const bool asMacro : {false, true}) {
+            cleanupFixture();
+            initFixture();
+            const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);
+            pick(a, playlist({a, c}));
+            if (loading)
+                QVERIFY(m_live->pickBackground(b.toString()));
+            Macro macro{.id = QUuid::createUuid(), .name = "Start"};
+            for (const QString &command : steps)
+                macro.steps << MacroStep{command, command == "set_background" ? c.toString(QUuid::WithoutBraces) : QVariant()};
+            if (asMacro) {
+                runMacro(*m_live, macro);
+            } else {
+                for (const MacroStep &step : macro.steps)
+                    runCommand(*m_live, step.command, step.argument);
+            }
+            QCOMPARE(wanted(), c);
+            fail("c");
+            QCOMPARE(wanted(), a);
+            QVERIFY2(m_live->backgroundCleared(), asMacro ? "macro" : "one by one");
+        }
     }
 
     // A step taken while the run's next file loads counts from that file.
