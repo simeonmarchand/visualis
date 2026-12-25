@@ -214,40 +214,54 @@ QList<MediaAsset> MediaStore::list() const
     return out;
 }
 
-MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
+std::optional<MediaStore::UsedBy> MediaStore::usedBy(const QUuid &id) const
 {
-    UsedBy out;
-    QSqlQuery q(m_library.database());
-    q.prepare(QStringLiteral("SELECT s.title FROM service s WHERE s.default_background = :id OR EXISTS ("
+    const auto names = [&](const QString &sql) -> std::optional<QStringList> {
+        QSqlQuery q(m_library.database());
+        if (!q.prepare(sql))
+            return std::nullopt;
+        q.bindValue(":id", key(id));
+        if (!q.exec())
+            return std::nullopt;
+        QStringList out;
+        while (q.next())
+            out << q.value(0).toString();
+        if (q.lastError().isValid())   // a read that stopped part way
+            return std::nullopt;
+        return out;
+    };
+    const std::optional<QStringList> services =
+        names(QStringLiteral("SELECT s.title FROM service s WHERE s.default_background = :id OR EXISTS ("
                              " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND ("
                              "  (i.kind = 'media' AND i.ref_id = :id) OR %1 = :id))"
                              " ORDER BY s.date DESC, s.title").arg(jsonBackgroundIdOf(QStringLiteral("i.overrides"))));
-    q.bindValue(":id", key(id));
-    q.exec();
-    while (q.next())
-        out.services << q.value(0).toString();
-    q.prepare("SELECT s.title FROM song s WHERE s.default_background = :id OR s.artwork = :id OR EXISTS ("
-              " SELECT 1 FROM song_group g WHERE g.song_id = s.id AND g.default_background = :id)"
-              " ORDER BY s.title COLLATE NOCASE");
-    q.bindValue(":id", key(id));
-    q.exec();
-    while (q.next())
-        out.songs << q.value(0).toString();
-    q.prepare(QStringLiteral("SELECT name FROM template WHERE %1 = :id ORDER BY name COLLATE NOCASE")
+    // This searches slide overrides as text because parsing every slide's JSON on the GUI thread is
+    // slower. A stray match only adds a song to the warning. LIKE ignores case and finds a braced id,
+    // as QUuid::fromString does.
+    const std::optional<QStringList> songs =
+        names(QStringLiteral("SELECT s.title FROM song s WHERE s.default_background = :id OR s.artwork = :id OR EXISTS ("
+                             " SELECT 1 FROM song_group g WHERE g.song_id = s.id"
+                             "  AND (g.default_background = :id OR g.slide_overrides LIKE '%' || :id || '%'))"
+                             " ORDER BY s.title COLLATE NOCASE"));
+    const std::optional<QStringList> templates =
+        names(QStringLiteral("SELECT name FROM template WHERE %1 = :id ORDER BY name COLLATE NOCASE")
                   .arg(jsonBackgroundIdOf(QStringLiteral("body"))));
-    q.bindValue(":id", key(id));
-    q.exec();
-    while (q.next())
-        out.templates << q.value(0).toString();
-    for (const Prop &prop : loadSavedList(m_library, savedProps()).items) {
+    const SavedList<Prop> props = loadSavedList(m_library, savedProps());
+    const SavedList<Macro> macros = loadSavedList(m_library, savedMacros());
+    const Library::SettingRead logo = m_library.readSetting(kChurchLogoSetting);
+    if (!services || !songs || !templates || !props.error.isEmpty() || !macros.error.isEmpty() || !logo.error.isEmpty())
+        return std::nullopt;
+
+    UsedBy out{.services = *services, .songs = *songs, .templates = *templates};
+    for (const Prop &prop : props.items) {
         if (prop.kind == PropKind::Picture && prop.media == id)
             out.props << prop.name;
     }
-    for (const Macro &macro : loadSavedList(m_library, savedMacros()).items) {
+    for (const Macro &macro : macros.items) {
         if (!id.isNull() && std::ranges::any_of(macro.steps, [&id](const MacroStep &s) { return s.backgroundAsset() == id; }))
             out.macros << macro.name;
     }
-    out.churchLogo = !id.isNull() && QUuid::fromString(m_library.setting(kChurchLogoSetting)) == id;
+    out.churchLogo = !id.isNull() && QUuid::fromString(logo.value) == id;
     return out;
 }
 
@@ -258,7 +272,7 @@ bool MediaStore::isReferenced(const QString &file) const
     q.prepare("SELECT 1 FROM media_asset WHERE file = :file"
               " UNION ALL SELECT 1 FROM presentation_slide WHERE file = :file LIMIT 1");
     q.bindValue(":file", file);
-    return q.exec() && q.next();
+    return !q.exec() || q.next() || q.lastError().isValid();
 }
 
 std::optional<QSet<QString>> MediaStore::contentHashes() const

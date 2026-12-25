@@ -516,21 +516,23 @@ void MediaLibrary::finishImport()
     emit importFinished();
 }
 
-QStringList MediaLibrary::usedBy(const QString &id) const
+QVariant MediaLibrary::usedBy(const QString &id) const
 {
     if (!m_store)
         return {};
-    const MediaStore::UsedBy used = m_store->usedBy(QUuid::fromString(id));
-    QStringList out = used.services;
-    for (const QString &song : used.songs)
+    const std::optional<MediaStore::UsedBy> used = m_store->usedBy(QUuid::fromString(id));
+    if (!used)
+        return {};
+    QStringList out = used->services;
+    for (const QString &song : used->songs)
         out << tr("the song \u201c%1\u201d").arg(song);
-    for (const QString &tmpl : used.templates)
+    for (const QString &tmpl : used->templates)
         out << tr("the template \u201c%1\u201d").arg(tmpl);
-    for (const QString &prop : used.props)
+    for (const QString &prop : used->props)
         out << tr("the prop \u201c%1\u201d").arg(prop);
-    for (const QString &macro : used.macros)
+    for (const QString &macro : used->macros)
         out << tr("the macro \u201c%1\u201d").arg(macro);
-    if (used.churchLogo)
+    if (used->churchLogo)
         out << tr("the church logo");
     return out;
 }

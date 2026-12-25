@@ -1,5 +1,6 @@
 #include "operatorharness.h"
 
+#include "input/inputmappings.h"
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/mediaplaylists.h"
@@ -12,6 +13,7 @@
 #include <QQmlProperty>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSqlQuery>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -396,6 +398,47 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, dove), Q_ARG(QString, "Dove.png")));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(!popupItem(dialog, "mediaDeletePlaylists")->isVisible());
+    }
+
+    // #607. A failed read must not look as if nothing uses the file. Delete still works.
+    void theDeleteDialogSaysWhenItCouldntCheck()
+    {
+        const QString cross = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QVERIFY(QSqlQuery(m_songs->library()->database()).exec("DROP TABLE template"));
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, cross), Q_ARG(QString, "Cross.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QObject *text = popupItem(dialog, "mediaDeleteText");
+        QCOMPARE(text->property("text").toString(),
+                 QStringLiteral("Visualis couldn't check what uses it. If something does, nothing will show in its place."));
+        QCOMPARE(text->property("tone").toString(), QStringLiteral("danger"));
+        snapshot(window, "media-delete-unchecked");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(media()->assets().isEmpty());
+    }
+
+    // #607. A key or a MIDI cue can set a file as the background. A profile another computer uses counts too.
+    void theDeleteDialogNamesAKeyOrMidiCue()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(mappings->setRow(mappings->addMidiRow(), {{"command", "set_background"}, {"argument", cross}}));
+        QVERIFY(mappings->addProfile() > 0);   // the new profile is active and has no such row
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, cross), Q_ARG(QString, "Cross.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QObject *text = popupItem(dialog, "mediaDeleteText");
+        QCOMPARE(text->property("text").toString(),
+                 QStringLiteral("It's used by a key or a MIDI cue. Nothing will show in its place."));
+        QCOMPARE(text->property("tone").toString(), QStringLiteral("danger"));
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, dove), Q_ARG(QString, "Dove.png")));
+        QCOMPARE(text->property("text").toString(), QStringLiteral("It's removed from the library."));
+        QCOMPARE(text->property("tone").toString(), QStringLiteral("neutral"));
     }
 
     // An import in the media pane adds the files to the open playlist.

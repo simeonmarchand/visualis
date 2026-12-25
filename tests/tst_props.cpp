@@ -85,7 +85,7 @@ private slots:
         const auto role = [this](Props::Role r) { return m_props->data(m_props->index(0), r); };
         QVERIFY(role(Props::ProblemRole).toString().isEmpty());
         QVERIFY(!role(Props::FileRole).toUrl().isEmpty());
-        QCOMPARE(media()->usedBy(asset), QStringList{QStringLiteral("the prop \u201cLogo\u201d")});
+        QCOMPARE(media()->usedBy(asset).toStringList(), QStringList{QStringLiteral("the prop \u201cLogo\u201d")});
 
         m_live->props()->toggle(m_props->props()[0].id);
         QVERIFY(m_live->props()->drawsSomething());
