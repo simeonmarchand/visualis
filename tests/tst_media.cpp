@@ -668,6 +668,99 @@ private slots:
         QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
     }
 
+    // #607: a slide's own background counts, even when the song uses the file nowhere else.
+    void usedByCountsASlidesOwnBackground()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Sunrise.png");
+        MediaAsset b = asset("Snow.png");
+        QVERIFY(media.save(a).ok && media.save(b).ok);
+        SongStore songs(*library);
+        Song used;
+        used.title = "Amazing Grace";
+        used.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"Amazing grace", "I once was lost"}}};
+        used.groups[0].fitSlideOverrides();
+        overrides::setBackground(used.groups[0].slideOverrides[1], BackgroundRef::media(a.id));
+        Song other;
+        other.title = "Holy, Holy, Holy";
+        other.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"Holy, holy, holy"}}};
+        other.groups[0].fitSlideOverrides();
+        overrides::setBackground(other.groups[0].slideOverrides[0], BackgroundRef::media(b.id));
+        QVERIFY(songs.save(used).ok && songs.save(other).ok);
+
+        QCOMPARE(media.usedBy(a.id).songs, QStringList{"Amazing Grace"});
+    }
+
+    void usedByListsASongOnceHoweverOftenItUsesTheFile()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Sunrise.png");
+        QVERIFY(media.save(a).ok);
+        const BackgroundRef background = BackgroundRef::media(a.id);
+        Song s;
+        s.title = "Amazing Grace";
+        s.defaultBackground = background;
+        s.artwork = a.id;
+        for (const char *label : {"Verse 1", "Verse 2"}) {
+            Group g{QUuid::createUuid(), label, "", {"Amazing grace", "I once was lost"}};
+            g.defaultBackground = background;
+            g.fitSlideOverrides();
+            for (QJsonObject &o : g.slideOverrides)
+                overrides::setBackground(o, background);
+            s.groups << g;
+        }
+        QVERIFY(SongStore(*library).save(s).ok);
+
+        QCOMPARE(media.usedBy(a.id).songs, QStringList{"Amazing Grace"});
+    }
+
+    // Slide overrides damaged by hand or by another tool don't hide the other songs, or the same
+    // song's other uses.
+    void usedByReadsPastDamagedSlideOverrides_data()
+    {
+        QTest::addColumn<QString>("stored");
+        QTest::newRow("empty") << "";
+        QTest::newRow("not JSON") << "[{\"background\":";
+        QTest::newRow("an object") << "{\"background\":\"x\"}";
+        QTest::newRow("elements that aren't objects") << "[1, null, \"x\", [\"y\"], {\"background\": {\"z\": 1}}]";
+    }
+
+    void usedByReadsPastDamagedSlideOverrides()
+    {
+        QFETCH(QString, stored);
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Sunrise.png");
+        QVERIFY(media.save(a).ok);
+        SongStore songs(*library);
+        const auto save = [&](const QString &title) {
+            Song s;
+            s.title = title;
+            for (const char *label : {"Verse 1", "Verse 2"}) {
+                Group g{QUuid::createUuid(), label, "", {"Words"}};
+                g.fitSlideOverrides();
+                s.groups << g;
+            }
+            overrides::setBackground(s.groups[1].slideOverrides[0], BackgroundRef::media(a.id));
+            return songs.save(s).ok ? s.groups[0].id : QUuid();
+        };
+        const QUuid damaged = save("Amazing Grace");
+        QVERIFY(!damaged.isNull() && !save("Be Thou My Vision").isNull());
+        QSqlQuery q(library->database());
+        q.prepare("UPDATE song_group SET slide_overrides = ? WHERE id = ?");
+        q.addBindValue(stored);
+        q.addBindValue(damaged.toString(QUuid::WithoutBraces));
+        QVERIFY(q.exec());
+        QCOMPARE(q.numRowsAffected(), 1);
+
+        QCOMPARE(media.usedBy(a.id).songs, (QStringList{"Amazing Grace", "Be Thou My Vision"}));
+    }
+
     // #535: a template's background counts as a use, so deleting it asks first.
     void usedByCountsATemplatesBackground()
     {
@@ -773,6 +866,13 @@ private slots:
         s.items << item;
         QVERIFY(ServiceStore(*library).save(s).ok);
         QCOMPARE(media.usedBy(a.id).services, QStringList{"Advent"});
+
+        Song song;
+        song.title = "Amazing Grace";
+        song.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"Amazing grace"}}};
+        song.groups[0].slideOverrides = {item.overrides};
+        QVERIFY(SongStore(*library).save(song).ok);
+        QCOMPARE(media.usedBy(a.id).songs, QStringList{"Amazing Grace"});
     }
 
     void removeDeletesTheRowFileAndThumbnail()

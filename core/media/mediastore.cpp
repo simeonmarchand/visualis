@@ -226,8 +226,12 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
     q.exec();
     while (q.next())
         out.services << q.value(0).toString();
+    // Slide overrides are searched as text, because this runs on the GUI thread and parsing every slide's
+    // JSON took about three times as long with 5,000 songs. An override holds an asset's id only as its
+    // background, and LIKE ignores case, as QUuid::fromString does.
     q.prepare("SELECT s.title FROM song s WHERE s.default_background = :id OR s.artwork = :id OR EXISTS ("
-              " SELECT 1 FROM song_group g WHERE g.song_id = s.id AND g.default_background = :id)"
+              " SELECT 1 FROM song_group g WHERE g.song_id = s.id"
+              "  AND (g.default_background = :id OR g.slide_overrides LIKE '%' || :id || '%'))"
               " ORDER BY s.title COLLATE NOCASE");
     q.bindValue(":id", key(id));
     q.exec();
