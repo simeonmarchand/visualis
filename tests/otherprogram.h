@@ -51,6 +51,15 @@ private:
     QString m_name;
 };
 
+// Takes the library out of WAL mode, so that another program's lock blocks reads (holdExclusiveLock) or a
+// reader blocks writes.
+[[nodiscard]] inline bool useRollbackJournal(const visualis::Library &library)
+{
+    QSqlQuery q(library.database());
+    return q.exec(QStringLiteral("PRAGMA journal_mode = DELETE")) && q.next()
+        && q.value(0).toString().compare(QLatin1String("delete"), Qt::CaseInsensitive) == 0;
+}
+
 // Fails unless `ms` shows that nothing waited on another program's lock. `ms` is an
 // elapsed time or the longest stall. A write that waited would take the whole busy timeout
 // (#90). Reads `ms` once, so the printed time is the one that failed. This is a macro because

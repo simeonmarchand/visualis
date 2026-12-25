@@ -7,12 +7,14 @@
 #include <QFile>
 #include <QRegularExpression>
 #include <QSqlDatabase>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "childprocess.h"
 #include "otherprogram.h"
+#include "unreadabletable.h"
 
 using visualis::Library;
 using visualis::Migration;
@@ -532,6 +534,20 @@ private slots:
         QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
     }
 
+    // A read in WAL mode can also be busy while another process recovers the log, with an extended code.
+    void everyBusyCodeCounts()
+    {
+        const auto busy = [](const QString &code) {
+            return Library::isBusy(QSqlError({}, {}, QSqlError::StatementError, code));
+        };
+        QVERIFY(busy("5"));      // SQLITE_BUSY
+        QVERIFY(busy("261"));    // SQLITE_BUSY_RECOVERY
+        QVERIFY(busy("517"));    // SQLITE_BUSY_SNAPSHOT
+        QVERIFY(!busy("1"));     // SQLITE_ERROR
+        QVERIFY(!busy("2067"));  // SQLITE_CONSTRAINT_UNIQUE
+        QVERIFY(!busy(QString()));
+    }
+
     // Code that writes back what it read must tell a setting that isn't there from one it couldn't read,
     // and a read worth trying again from one that isn't (#610).
     void readingASettingNowSaysWhyItFailed()
@@ -544,9 +560,7 @@ private slots:
         const Library::SettingRead missing = r.library->readSettingNow("church.city");
         QVERIFY(missing.value.isEmpty() && missing.error.isEmpty() && !missing.busy);
 
-        QSqlQuery mode(r.library->database());
-        QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
-        mode.finish();
+        QVERIFY(useRollbackJournal(*r.library));
         {
             OtherProgram other(tmp.path());
             QVERIFY(other.holdExclusiveLock());
@@ -560,7 +574,7 @@ private slots:
         QCOMPARE(r.library->readSettingNow("church.name").value, "Grace Church");
         QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
 
-        QVERIFY(QSqlQuery(r.library->database()).exec("ALTER TABLE setting RENAME TO unreadable"));
+        QVERIFY(UnreadableTable(r.library->database(), "setting").hide());
         const Library::SettingRead unreadable = r.library->readSettingNow("church.name");
         QVERIFY(!unreadable.error.isEmpty());
         QVERIFY(!unreadable.busy);

@@ -471,27 +471,33 @@ QString Library::setting(const QString &key, const QString &fallback) const
     return q.exec() && q.next() ? q.value(0).toString() : fallback;
 }
 
-static bool isBusy(const QSqlError &error)
+bool Library::isBusy(const QSqlError &error)
 {
-    return error.nativeErrorCode() == QLatin1String("5");   // SQLITE_BUSY
+    // The low byte of an extended code is the primary one, so this also matches SQLITE_BUSY_RECOVERY.
+    return (error.nativeErrorCode().toInt() & 0xff) == 5;   // SQLITE_BUSY
+}
+
+static Library::SettingRead failedRead(const QSqlError &error)
+{
+    return {{}, error.text(), Library::isBusy(error)};
 }
 
 static Library::SettingRead readSettingFrom(QSqlDatabase db, const QString &key, bool wait)
 {
     QSqlQuery q(db);
     // prepare() fails, not exec(), when the table can't be read.
-    bool done = q.prepare("SELECT value FROM setting WHERE key = ?");
-    if (done) {
-        q.addBindValue(key);
-        if (wait)
-            done = q.exec();
-        else if (const Library::WriteNow read = Library::writeNow(db, q); !read.ok())
-            return {{}, read.error, read.busy()};
+    if (!q.prepare("SELECT value FROM setting WHERE key = ?"))
+        return failedRead(q.lastError());
+    q.addBindValue(key);
+    if (wait) {
+        if (!q.exec())
+            return failedRead(q.lastError());
+    } else if (const Library::WriteNow read = Library::writeNow(db, q); !read.ok()) {
+        return {{}, read.error, read.busy()};
     }
-    if (done && q.next())
+    if (q.next())
         return {q.value(0).toString(), {}};
-    const QSqlError error = q.lastError();
-    return error.isValid() ? Library::SettingRead{{}, error.text(), isBusy(error)} : Library::SettingRead{};
+    return q.lastError().isValid() ? failedRead(q.lastError()) : Library::SettingRead{};
 }
 
 Library::SettingRead Library::readSetting(const QString &key) const

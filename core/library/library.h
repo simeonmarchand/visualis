@@ -7,6 +7,8 @@
 #include <optional>
 #include <vector>
 
+class QSqlError;
+
 class QLockFile;
 class QSqlQuery;
 
@@ -83,6 +85,8 @@ public:
         bool busy() const { return outcome == Outcome::Busy; }
     };
     static WriteNow writeNow(QSqlDatabase db, QSqlQuery &query);
+    // Whether a query failed only because of another program's lock.
+    static bool isBusy(const QSqlError &error);
 
     ~Library();
     Library(const Library &) = delete;
