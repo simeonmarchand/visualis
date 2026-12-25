@@ -33,43 +33,36 @@ VDialog {
         nameField.forceActiveFocus()
     }
 
-    // Takes a number or a key still being typed before a click on another control acts. On a Mac the click leaves
-    // the focus in the field.
-    function finishTyping() {
-        typedProblem = ""
-        if (stepList.activeFocus && stepList.Window.activeFocusItem instanceof TextInput)
-            nameField.forceActiveFocus()
-    }
     function setStep(index: int, step: var) {
         steps = steps.map((s, i) => i === index ? step : s)
     }
     // Changing to a command of the same kind, such as Show Prop to Hide Prop, keeps the argument. A mapping row does
     // the same.
     function setCommand(index: int, command: var) {
-        finishTyping()
+        form.finishTyping()
         const before = choices.find(c => c.name === steps[index].command)
         const argument = before?.argument === command.argument ? steps[index].argument : CommandItems.first(command.argument)
         setStep(index, { command: command.name, argument: argument, known: true })
     }
     function moveStep(index: int, by: int) {
-        finishTyping()
+        form.finishTyping()
         const next = steps.slice()
         next.splice(index + by, 0, next.splice(index, 1)[0])
         steps = next
     }
     function removeStep(index: int) {
-        finishTyping()
+        form.finishTyping()
         steps = steps.filter((s, i) => i !== index)
     }
     function addStep() {
-        finishTyping()
+        form.finishTyping()
         steps = steps.concat([{ command: "", known: true }])
         Qt.callLater(() => stepList.positionViewAtEnd())
     }
 
     function save() {
         // If a typed number had to change, the operator sees what would be saved before it is.
-        finishTyping()
+        form.finishTyping()
         if (typedProblem !== "")
             return
         if (macroId === "" ? Macros.add(nameField.text, steps) : Macros.edit(macroId, nameField.text, steps))
@@ -84,7 +77,16 @@ VDialog {
     }
 
     contentItem: ColumnLayout {
+        id: form
         spacing: Theme.md
+
+        // Takes a number or a key still being typed before a click on another control acts. On a Mac the click
+        // leaves the focus in the field.
+        function finishTyping() {
+            dialog.typedProblem = ""
+            if (stepList.activeFocus && Window.activeFocusItem instanceof TextInput)
+                nameField.forceActiveFocus()
+        }
 
         TextField {
             id: nameField
