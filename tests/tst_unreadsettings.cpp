@@ -16,9 +16,11 @@
 #include <QQmlApplicationEngine>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <functional>
 #include <memory>
 
 using namespace visualis;
@@ -243,6 +245,187 @@ private slots:
         QCOMPARE(m_groups->readProblem(), QString());
     }
 
+    // #612. Start Over keeps the damaged text and brings back the built-in list. The operator can then edit it.
+    void startingOverKeepsTheDamagedText_data() { bothLists(); }
+    void startingOverKeepsTheDamagedText()
+    {
+        const Guarded list = guarded();
+        QVERIFY(damage(list, "{oops"));
+        QVERIFY2(list.startOver(), qPrintable(list.report()));
+        QCOMPARE(keptCopies(list), QStringList{"{oops"});
+        QVERIFY(!list.damaged());
+        QCOMPARE(list.problem(), QString());
+        QCOMPARE(list.report(), QString());
+        QVERIFY(list.isBuiltIn());
+
+        QVERIFY2(list.edit(), qPrintable(list.report()));
+        QVERIFY(!list.isBuiltIn());
+        QVERIFY(m_songs->openLibrary(m_folder));   // the edit was saved, and the library reads it back
+        QCOMPARE(list.problem(), QString());
+        QVERIFY(!list.isBuiltIn());
+        QCOMPARE(keptCopies(list), QStringList{"{oops"});
+    }
+
+    // #612. Each kept copy has its own dated key, so a later Start Over doesn't overwrite an earlier copy.
+    void everyStartOverKeepsItsCopy_data() { bothLists(); }
+    void everyStartOverKeepsItsCopy()
+    {
+        const Guarded list = guarded();
+        for (const char *text : {"{first", "{second", "{third"}) {
+            QVERIFY(damage(list, text));
+            QVERIFY2(list.startOver(), qPrintable(list.report()));
+            const QDateTime kept = QDateTime::currentDateTime();
+            QTRY_VERIFY(QDateTime::currentDateTime() > kept);   // two copies in one millisecond would have the same key
+        }
+        QCOMPARE(keptCopies(list), QStringList({"{first", "{second", "{third"}));
+    }
+
+    // #612. A list is also damaged if none of its entries can be used. The entries stay in the kept copy, and
+    // the first edit doesn't bring them back.
+    void startingOverDropsTheUnusableEntries()
+    {
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipped a group with no name"));
+        const QString stored = R"([{"title": "Spoken Word"}])";
+        const Guarded list = groupList();
+        QVERIFY(damage(list, stored));
+        QVERIFY(list.startOver());
+        QVERIFY(list.edit());
+        QVERIFY(!m_songs->library()->setting("group_list").contains("Spoken Word"));
+        QCOMPARE(keptCopies(list), QStringList{stored});
+    }
+
+    // #612. If either write fails, the library keeps neither.
+    void aFailedStartOverChangesNothing_data()
+    {
+        QTest::addColumn<QString>("listName");
+        QTest::addColumn<QString>("failing");
+        for (const char *name : {"mappings", "groups"}) {
+            QTest::addRow("%s, keeping the copy", name) << name << "NEW.key LIKE '%.damaged.%'";
+            QTest::addRow("%s, saving the built-in list", name) << name << "NEW.key NOT LIKE '%.damaged.%'";
+        }
+    }
+    void aFailedStartOverChangesNothing()
+    {
+        QFETCH(QString, failing);
+        const Guarded list = guarded();
+        QVERIFY(damage(list, "{oops"));
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER fail BEFORE INSERT ON setting WHEN " + failing
+                       + " BEGIN SELECT RAISE(ABORT, 'disk trouble'); END"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't (copy|save) setting.*disk trouble"));
+        QVERIFY(!list.startOver());
+        QVERIFY2(list.report().contains("disk trouble"), qPrintable(list.report()));
+        QVERIFY(list.damaged());
+        QCOMPARE(m_songs->library()->setting(list.key), "{oops");
+        QCOMPARE(keptCopies(list), QStringList());
+
+        QVERIFY(q.exec("DROP TRIGGER fail"));
+        QVERIFY(list.startOver());
+        QCOMPARE(keptCopies(list), QStringList{"{oops"});
+    }
+
+    // #612. If another program holds the lock, Start Over fails at once and changes nothing.
+    void startingOverDoesntWaitForALock_data() { bothLists(); }
+    void startingOverDoesntWaitForALock()
+    {
+        const Guarded list = guarded();
+        QVERIFY(damage(list, "{oops"));
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!list.startOver());
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        QVERIFY2(list.report().contains("in use by another program"), qPrintable(list.report()));
+        QVERIFY(list.damaged());
+        QVERIFY(other.releaseLock());
+        QCOMPARE(m_songs->library()->setting(list.key), "{oops");
+        QVERIFY(list.startOver());
+    }
+
+    // #612. If a read failed or the library was busy, the operator's own list is probably fine.
+    void onlyDamageCanBeStartedOver_data() { bothLists(); }
+    void onlyDamageCanBeStartedOver()
+    {
+        const Guarded list = guarded();
+        QVERIFY(list.edit());
+        const QString own = m_songs->library()->setting(list.key);
+        const auto refused = [&] { return !list.startOver() && list.report().contains("isn't damaged"); };
+        QVERIFY(refused());   // a good list
+        QVERIFY(!list.isBuiltIn());
+
+        UnreadableTable settings(m_songs->library()->database(), "setting");
+        QVERIFY(settings.hide());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        list.reload();
+        QVERIFY(!list.problem().isEmpty());
+        QVERIFY(settings.restore());
+        QVERIFY(refused());
+
+        QVERIFY(useRollbackJournal(*m_songs->library()));
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdExclusiveLock());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read.*in use"));
+        list.reload();
+        QVERIFY(refused());
+        QVERIFY(other.releaseLock());
+        QVERIFY(refused());   // before the retry has read it
+
+        QCOMPARE(m_songs->library()->setting(list.key), own);
+        QCOMPARE(keptCopies(list), QStringList());
+    }
+
+    // #612. Another program repaired the list after the pane showed it as damaged.
+    void aListThatCanBeReadAgainIsntReplaced_data() { bothLists(); }
+    void aListThatCanBeReadAgainIsntReplaced()
+    {
+        const Guarded list = guarded();
+        QVERIFY(list.edit());
+        const QString own = m_songs->library()->setting(list.key);
+        QVERIFY(damage(list, "{oops"));
+        QVERIFY(m_songs->library()->setSetting(list.key, own).ok());
+        QVERIFY(!list.startOver());
+        QVERIFY2(list.report().contains("changed in the meantime"), qPrintable(list.report()));
+        QCOMPARE(list.problem(), QString());
+        QVERIFY(!list.isBuiltIn());
+        QCOMPARE(m_songs->library()->setting(list.key), own);
+        QCOMPARE(keptCopies(list), QStringList());
+    }
+
+    // #612. The operator agreed to replace only the text that was shown as damaged, not any other text.
+    void otherDamageIsntReplacedUntilAskedAgain_data() { bothLists(); }
+    void otherDamageIsntReplacedUntilAskedAgain()
+    {
+        const Guarded list = guarded();
+        QVERIFY(damage(list, "{oops"));
+        QVERIFY(m_songs->library()->setSetting(list.key, "{else").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read.*damaged"));
+        QVERIFY(!list.startOver());
+        QVERIFY2(list.report().contains("changed in the meantime"), qPrintable(list.report()));
+        QVERIFY(list.damaged());
+        QCOMPARE(m_songs->library()->setting(list.key), "{else");
+        QCOMPARE(keptCopies(list), QStringList());
+
+        QVERIFY(list.startOver());
+        QCOMPARE(keptCopies(list), QStringList{"{else"});
+    }
+
+    // #612. The default profile is then the only profile. This computer's saved pick doesn't change, so a
+    // restored backup opens on the operator's own profile again.
+    void startingOverKeepsThisComputersPick()
+    {
+        QVERIFY(m_mappings->addProfile() >= 0);
+        const QString own = m_songs->library()->setting("input_mappings");
+        QVERIFY(damage(mappingList(), "{oops"));
+        QVERIFY(m_mappings->startOver());
+        QCOMPARE(m_mappings->activeIndex(), 0);
+        QCOMPARE(m_mappings->profileNames().size(), 1);
+
+        QVERIFY(m_songs->library()->setSetting("input_mappings", own).ok());   // as a restored backup would
+        m_mappings->reload();
+        QCOMPARE(m_mappings->activeIndex(), 1);
+    }
+
     // #611. The app doesn't treat a logo that it can't read as a logo that was never set.
     void anUnreadLogoSaysWhyAndANewPickReplacesIt()
     {
@@ -423,6 +606,79 @@ private slots:
     }
 
 private:
+    // One of the two lists that GuardedSetting protects, so that a test can run on both.
+    struct Guarded {
+        QString key;
+        std::function<void()> reload;
+        std::function<bool()> startOver;
+        std::function<bool()> edit;        // makes the list differ from the built-in one
+        std::function<bool()> isBuiltIn;
+        std::function<bool()> damaged;
+        std::function<QString()> problem;
+        std::function<QString()> report;
+    };
+
+    Guarded mappingList()
+    {
+        return {"input_mappings",
+                [this] { m_mappings->reload(); },
+                [this] { return m_mappings->startOver(); },
+                [this] { return m_mappings->removeRow(0); },
+                [this] { return m_mappings->profiles() == MappingProfiles{defaultProfile()}; },
+                [this] { return m_mappings->damaged(); },
+                [this] { return m_mappings->readProblem(); },
+                [this] { return m_mappings->report(); }};
+    }
+
+    Guarded groupList()
+    {
+        return {"group_list",
+                [this] { m_groups->reload(); },
+                [this] { return m_groups->startOver(); },
+                [this] { return m_groups->remove(0); },
+                [this] { return m_groups->groups() == builtInGroups(); },
+                [this] { return m_groups->damaged(); },
+                [this] { return m_groups->readProblem(); },
+                [this] { return m_groups->report(); }};
+    }
+
+    static void bothLists()
+    {
+        QTest::addColumn<QString>("listName");
+        QTest::newRow("mappings") << "mappings";
+        QTest::newRow("groups") << "groups";
+    }
+
+    // The list that the data row names.
+    Guarded guarded()
+    {
+        QFETCH(QString, listName);
+        return listName == "mappings" ? mappingList() : groupList();
+    }
+
+    bool damage(const Guarded &list, const QString &text)
+    {
+        if (!m_songs->library()->setSetting(list.key, text).ok())
+            return false;
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read.*damaged"));
+        list.reload();
+        return list.damaged() && list.isBuiltIn();
+    }
+
+    // The damaged texts that were kept for the list, oldest first. Each key ends in a date and a time, such as
+    // "2026-12-25 10:42:07.315".
+    QStringList keptCopies(const Guarded &list)
+    {
+        QStringList texts;
+        QSqlQuery q(m_songs->library()->database());
+        q.prepare("SELECT value FROM setting WHERE key LIKE ? ORDER BY key");
+        q.addBindValue(list.key + ".damaged.____-__-__ __:__:__.___");
+        q.exec();
+        while (q.next())
+            texts << q.value(0).toString();
+        return texts;
+    }
+
     // Makes a service list while another program has the library locked, as can happen when the app starts.
     // "Sunday" was open last time, but the app can't read that yet. The lock is gone when this returns, before
     // the retry.

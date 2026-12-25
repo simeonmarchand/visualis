@@ -351,6 +351,13 @@ bool InputMappings::write(const MappingProfiles &next)
     return true;
 }
 
+bool InputMappings::startOver()
+{
+    const QString error = m_setting.startOver(library(), profilesToJson({defaultProfile()}));
+    reload();
+    return error.isEmpty() || refuse(QStringLiteral("Nothing was replaced: %1.").arg(error));
+}
+
 int InputMappings::appendProfile(MappingProfile profile, const QString &baseName)
 {
     const QStringList names = profileNames();
