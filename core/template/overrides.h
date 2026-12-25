@@ -10,6 +10,7 @@
 #include <QString>
 #include <QStringList>
 #include <QUuid>
+#include <QVariantMap>
 
 #include <optional>
 #include <utility>
@@ -49,6 +50,12 @@
 //    (#602). The times are stored here and not on the slides, because a deck's slides have no overrides of
 //    their own, and a song's overrides apply in every service. Omitted when no slide has its own time.
 //    A key can name a slide the item doesn't have now. It has no effect, and is kept in case the slide comes back.
+//  - "macros": {"<slideKey()>": {"id": "<uuid>", "name": "Sermon Start"}} on a service item (#604). The slide
+//    with that key runs this saved macro when it's taken live. The macro is stored here for the same reasons as a
+//    slide's own time. It isn't in "advance", because a slide needs no slide timer to run a macro. "name" is the
+//    macro's name when it was chosen. The menu shows it when the library has no macro with that id. "macros" is
+//    omitted when no slide runs a macro. It isn't style, so resetAll keeps it. As in "advance", a key can name a
+//    slide the item doesn't have now. It has no effect, and is kept in case the slide comes back.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -133,8 +140,23 @@ std::optional<int> ownSlideSeconds(const QJsonObject &overrides, const QString &
 // `seconds` must be valid (validAdvanceSeconds). Nullopt makes the slide follow the item's timer again.
 // Does nothing if the item has no timer.
 void setOwnSlideSeconds(QJsonObject &overrides, const QString &slideKey, std::optional<int> seconds);
-// Copies the settings that change how an item runs but change nothing on screen: the planned length and
-// the slide timer. If `from` doesn't have a setting, this removes it from `to`.
+// Names an entry of one of the library's saved lists, such as a slide label or a macro. It's stored as
+// {"id", "name"}.
+struct NamedRef {
+    QUuid id;
+    QString name;   // the entry's name when it was chosen, to show when the list has no such entry
+    bool operator==(const NamedRef &) const = default;
+};
+// Returns the reference for QML, as {id, name}, or {} for none.
+QVariantMap toVariantMap(const std::optional<NamedRef> &ref);
+
+// Returns the saved macro that the slide `slideKey` of a service item runs (#604). Returns nothing if the slide
+// runs no macro, or if the stored entry has no id.
+std::optional<NamedRef> slideMacro(const QJsonObject &overrides, const QString &slideKey);
+// `macro` must have an id. Nullopt removes the slide's macro.
+void setSlideMacro(QJsonObject &overrides, const QString &slideKey, const std::optional<NamedRef> &macro);
+// Copies the settings that change how an item runs but change nothing on screen: the planned length, the
+// slide timer and the slides' macros. If `from` doesn't have a setting, this removes it from `to`.
 void takeRunSettings(QJsonObject &to, const QJsonObject &from);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).
@@ -149,21 +171,15 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes);
 // that come from elsewhere, such as a deck's (#346).
 QString notesWithinLimit(const QString &notes);
 
-// A slide's label (#405), as the slide stores it.
-struct SlideLabelRef {
-    QUuid id;
-    QString name;   // the label's name when it was set
-    bool operator==(const SlideLabelRef &) const = default;
-};
 // Returns a label's name as it is stored, which is trimmed. Returns nothing when the name is empty or
 // longer than kMaxSlideLabelNameLength.
 std::optional<QString> slideLabelName(const QString &name);
-// Returns nothing if the slide has no label, or if the label has no id or no name. A name longer than
-// kMaxSlideLabelNameLength is cut.
-std::optional<SlideLabelRef> slideLabel(const QJsonObject &overrides);
+// Returns a slide's label (#405). Returns nothing if the slide has no label, or if the label has no id or no
+// name. Cuts a name longer than kMaxSlideLabelNameLength.
+std::optional<NamedRef> slideLabel(const QJsonObject &overrides);
 // Nullopt removes the label. Returns an error string and leaves `overrides` unchanged when the label has
 // no id, or its name is empty or too long.
-QString setSlideLabel(QJsonObject &overrides, const std::optional<SlideLabelRef> &label);
+QString setSlideLabel(QJsonObject &overrides, const std::optional<NamedRef> &label);
 
 // Whether a slide can set its own text for `region` (#504). Only a fixed-text box added to the
 // template can take it.

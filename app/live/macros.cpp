@@ -1,6 +1,7 @@
 #include "live/macros.h"
 
 #include "live/commands.h"
+#include "service/servicestore.h"
 
 #include <QQmlEngine>
 
@@ -95,4 +96,13 @@ bool Macros::edit(const QString &id, const QString &name, const QVariantList &st
     MacroList next = items();
     next[row] = edited(next[row], name, steps);
     return usable(next[row]) && commit(next);
+}
+
+QVariant Macros::usedBy(const QString &id) const
+{
+    Library *library = this->library();
+    if (!library)
+        return {};
+    const std::optional<QStringList> titles = ServiceStore(*library).usingMacro(QUuid::fromString(id));
+    return titles ? QVariant(*titles) : QVariant();
 }

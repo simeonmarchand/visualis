@@ -8,6 +8,7 @@
 #include "live/stagemessages.h"
 #include "operatorharness.h"
 #include "output/stagelayout.h"
+#include "unreadabletable.h"
 
 #include <QQmlContext>
 #include <QQmlProperty>
@@ -124,6 +125,18 @@ private slots:
         QCOMPARE(logged("run_macro", id(0)), (QStringList{"Run Macro (Sermon) (run_macro " + id(0) + ")",
                                      "  1. Show Prop (Giving) (show_prop " + propId() + ")",
                                      "  2. Next Slide (next_slide) (nothing to do)"}));
+    }
+
+    void theLogNamesTheMacroASlideRan()
+    {
+        QVERIFY(add("Sermon", {step("show_black"), step("uncover"), step("uncover")}));
+        const QString sunday = deckSongAndText();
+        const QString key = m_services->slidesFor(0)[1].toMap()["itemSlideKey"].toString();
+        QVERIFY(m_services->setSlideMacro(sunday, itemField(0, "id"), {key}, id(0), "Sermon"));
+        QCOMPARE(logged([&] { m_services->goLive(0, 1); }),
+                 (QStringList{"A slide: Run Macro (Sermon) (run_macro " + id(0) + ")",
+                              "  1. Show Black (show_black)", "  2. Remove Black or Logo (uncover)",
+                              "  3. Remove Black or Logo (uncover) (nothing to do)"}));
     }
 
     // Its name is its text, which can name a person, so the log file gets only the id (#355).
@@ -321,6 +334,128 @@ private slots:
         QTRY_COMPARE(m_macros->rowCount(), 0);
     }
 
+    // A slide in a service can run a macro when it goes live (#604). tst_slidemacro tests when it runs.
+    void theSlideMenuChoosesAMacro()
+    {
+        QVERIFY(add("Sermon Start", {step("set_background", "#112233"), step("show_black")}));
+        QVERIFY(add("Giving", {step("uncover")}));
+        deckSongAndText();
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, "serviceViewGrid");
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *submenu = window->findChild<QObject *>("showSlideMenuMacro");
+        QVERIFY(menu && submenu);
+        rightClick(window, serviceTile(window, 0, 1));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(submenu->property("offered").toBool() && submenu->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(submenu, "open"));
+        QTRY_VERIFY(submenu->property("opened").toBool());
+        QVERIFY(popupItem(submenu, "slideMacroNone")->property("chosen").toBool());
+        saveSnapshot(window, "slide-menu");
+        click(window, popupItem(submenu, "slideMacro_" + id(0)));
+        QTRY_COMPARE(slideMacro(0, 1), id(0));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        const auto badge = [&](int slide, const QString &row = QStringLiteral("serviceTile")) {
+            return findItem(serviceTile(window, 0, slide, row), "slideMacroBadge");
+        };
+        QTRY_VERIFY(badge(1)->property("active").toBool());
+        QCOMPARE(badge(1)->property("message").toString(), "Macro: Sermon Start");
+        QVERIFY(!badge(0)->property("active").toBool());
+        saveSnapshot(window, "grid");
+        for (const char *view : {"List", "Text"}) {
+            click(window, QStringLiteral("serviceView%1").arg(QLatin1String(view)));
+            QTRY_VERIFY(badge(1, QStringLiteral("service%1Row").arg(QLatin1String(view)))->property("active").toBool());
+            saveSnapshot(window, QString::fromLatin1(view).toLower());
+        }
+        click(window, "serviceViewGrid");
+
+        // Taking the slide live runs the macro, and the macro's row in the rail shows the run.
+        QVERIFY(m_services->goLive(0, 0));
+        QVERIFY(!shown(window, "macroResult0"));
+        QVERIFY(m_services->goLive(0, 1));
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+        QCOMPARE(item(window, "macroResult0")->property("text").toString(), "Ran");
+        QVERIFY(!shown(window, "macroResult1"));
+
+        // The menu and the icon still show a deleted macro's name.
+        QVERIFY(m_macros->remove(id(0)));
+        QTRY_COMPARE(badge(1)->property("message").toString(), "Macro: Sermon Start (missing)");
+        rightClick(window, serviceTile(window, 0, 1));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(submenu, "open"));
+        QTRY_VERIFY(submenu->property("opened").toBool());
+        saveSnapshot(window, "slide-menu-missing");
+        click(window, popupItem(submenu, "slideMacroNone"));
+        QTRY_COMPARE(slideMacro(0, 1), QString());
+        QTRY_VERIFY(!badge(1)->property("active").toBool());
+    }
+
+    // The menu changes the item that was right-clicked, so every selected slide must be in that item.
+    void selectedSlidesOfOneItemGetOneMacro()
+    {
+        QVERIFY(add("Sermon Start", {step("show_black")}));
+        QVERIFY(add("Giving", {step("uncover")}));
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, "serviceViewGrid");
+        const QString key = m_services->slidesFor(0)[0].toMap()["itemSlideKey"].toString();
+        QVERIFY(m_services->setSlideMacro(m_services->openId(), itemField(0, "id"), {key}, id(0), "Sermon Start"));
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *submenu = window->findChild<QObject *>("showSlideMenuMacro");
+        const auto select = [&](int itemIndex, int slide) {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, centre(serviceTile(window, itemIndex, slide)));
+            return QTest::qWaitFor([&] { return serviceTile(window, itemIndex, slide)->property("inSelection").toBool(); });
+        };
+        QVERIFY(select(0, 0) && select(0, 2));
+        rightClick(window, serviceTile(window, 0, 2));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(submenu->property("title").toString(), "Run Macro (mixed)");
+        QVERIFY(QMetaObject::invokeMethod(submenu, "open"));
+        QTRY_VERIFY(submenu->property("opened").toBool());
+        click(window, popupItem(submenu, "slideMacro_" + id(1)));
+        QTRY_COMPARE(slideMacro(0, 2), id(1));
+        QCOMPARE(slideMacro(0, 0), id(1));
+        QCOMPARE(slideMacro(0, 1), QString());
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QVERIFY(select(1, 0));
+        rightClick(window, serviceTile(window, 0, 2));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(submenu->property("offered").toBool() && !submenu->property("enabled").toBool());
+    }
+
+    void deletingAsksWhenASlideRunsIt()
+    {
+        QVERIFY(add("Sermon Start", {step("show_black")}));
+        const QString sunday = deckSongAndText();
+        const QString key = m_services->slidesFor(0)[1].toMap()["itemSlideKey"].toString();
+        QVERIFY(m_services->setSlideMacro(sunday, itemField(0, "id"), {key}, id(0), "Sermon Start"));
+        QCOMPARE(m_macros->usedBy(id(0)), QVariant(QStringList{"Sunday"}));
+        QQuickWindow *window = activeOperatorWindow();
+        window->resize(1500, 1800);
+        QTest::qWait(0);
+        QVERIFY(pickFromRowMenu(window, "macro", 1, 0, "macroDelete"));
+        QTRY_VERIFY(dialogOpen(window));
+        QCOMPARE(m_macros->rowCount(), 1);
+        QObject *dialog = window->findChild<QObject *>("macroDeleteDialog");
+        const auto text = [&] { return dialog->property("contentItem").value<QQuickItem *>()->property("text").toString(); };
+        QCOMPARE(text(), "It's used by Sunday. Slides still go live, and nothing runs in its place.");
+        saveSnapshot(window, "delete");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialogOpen(window));
+
+        // A failed read must not look as if no slide runs the macro.
+        UnreadableTable services(m_songs->library()->database(), "service_item");
+        QVERIFY(services.hide());
+        QVERIFY(!m_macros->usedBy(id(0)).isValid());
+        QVERIFY(pickFromRowMenu(window, "macro", 1, 0, "macroDelete"));
+        QTRY_VERIFY(dialogOpen(window));
+        QVERIFY2(text().contains("couldn't check"), qPrintable(text()));
+        QVERIFY(services.restore());
+        QMetaObject::invokeMethod(dialog, "accept");
+        QTRY_COMPARE(m_macros->rowCount(), 0);
+    }
+
     // Settings > Mappings and the dialog use the same field for a command's argument.
     void aMappingRowPicksTheMacro()
     {
@@ -394,13 +529,19 @@ private:
     // Runs the command and returns what the app log says about it.
     QStringList logged(const QString &command, const QVariant &argument)
     {
+        return logged([&] { m_commands->run(command, argument); });
+    }
+    // Runs `act` and returns what the app log says about its commands.
+    static QStringList logged(const std::function<void()> &act)
+    {
         QStringList lines;
         logLines = &lines;
         const QtMessageHandler before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &c, const QString &line) {
             if (logLines && c.category == QLatin1StringView("visualis.commands"))
                 *logLines << line;
         });
-        m_commands->run(command, argument);
+        act();
+        QCoreApplication::sendPostedEvents();   // a slide's macro is logged after the outputs hear of the slide
         qInstallMessageHandler(before);
         logLines = nullptr;
         return lines;
@@ -411,6 +552,11 @@ private:
     static QVariantMap step(const QString &command, const QVariant &argument = {})
     {
         return {{"command", command}, {"argument", argument}};
+    }
+    // Returns the id of the macro that the slide runs, or "".
+    QString slideMacro(int itemIndex, int slide) const
+    {
+        return m_services->slidesFor(itemIndex)[slide].toMap()["macro"].toMap()["id"].toString();
     }
     bool add(const QString &name, const QVariantList &steps) { return m_macros->add(name, steps); }
     QString id(int row) const { return m_macros->macros()[row].id.toString(QUuid::WithoutBraces); }

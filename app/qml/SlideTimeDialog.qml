@@ -9,7 +9,7 @@ LengthDialog {
     title: "Time on Screen"
     namePrefix: "slideTime"
 
-    // The value of ShowSlideMenu's `timed` when the dialog opened.
+    // The value of ShowSlideMenu's `itemSlides` when the dialog opened.
     property var target: null
     readonly property int count: target?.keys.length ?? 0
 

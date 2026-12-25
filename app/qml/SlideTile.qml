@@ -26,6 +26,7 @@ Item {
     property var slideLabel: ({})   // see SlideHeaderRow
     // The slide's own time, if it has one in its item's slide timer (#602), such as "0:20".
     property string ownTime: ""
+    property var macro: ({})   // see SlideMacroBadge
     property bool isCurrent: false
     property bool isNext: false
     // In the song editor (#95): picked for styling, and how many template properties it overrides.
@@ -316,5 +317,13 @@ Item {
         anchors.bottom: parent.bottom
         anchors.margins: Theme.xs + 2
         content: tile.content
+    }
+    // The preview's other marks are along its bottom edge.
+    SlideMacroBadge {
+        objectName: "slideMacroBadge"
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.xs + 2
+        y: tile.headerHeight + Theme.xs + 2
+        macro: tile.macro
     }
 }

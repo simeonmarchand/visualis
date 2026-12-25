@@ -41,6 +41,9 @@ public:
 
     Q_INVOKABLE bool add(const QString &name, const QVariantList &steps);
     Q_INVOKABLE bool edit(const QString &id, const QString &name, const QVariantList &steps);
+    // Returns the titles of the services with a slide that runs the macro (#604), from ServiceStore::usingMacro.
+    // Returns undefined when the titles couldn't be read.
+    Q_INVOKABLE QVariant usedBy(const QString &id) const;
     // Tells the dialog why a macro with these values can't be saved. Returns "" if it can.
     Q_INVOKABLE static QString problem(const QString &name, const QVariantList &steps);
 

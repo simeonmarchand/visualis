@@ -21,6 +21,7 @@ Rectangle {
     property bool groupStart: false
     property var slideLabel: ({})
     property string ownTime: ""
+    property var macro: ({})
     property bool isCurrent: false
     property bool isNext: false
     // The first slide of the item the operator picked in the sidebar (#512).
@@ -95,6 +96,7 @@ Rectangle {
             groupStart: row.groupStart
             slideLabel: row.slideLabel
             ownTime: row.ownTime
+            macro: row.macro
             isCurrent: row.isCurrent
             isNext: row.isNext
             isSelected: row.isSelected
@@ -135,6 +137,12 @@ Rectangle {
                 monospace: true
                 iconName: "clock"
                 text: row.ownTime
+            }
+            SlideMacroBadge {
+                objectName: "slideMacroBadge"
+                visible: active
+                filled: false
+                macro: row.macro
             }
             CutTextBadge {
                 objectName: "cutTextBadge"

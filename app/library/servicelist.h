@@ -294,6 +294,12 @@ public:
     // Never waits for another program's lock.
     Q_INVOKABLE bool setSlideTime(const QString &serviceId, const QString &itemId, const QStringList &slideKeys,
                                   int seconds);
+    // Makes the item's slides `slideKeys` run the saved macro `macroId` when they're taken live (#604). The keys
+    // are the same as for setSlideTime. The item stores `macroName`, and the menu shows it when the library no
+    // longer has the macro. A `macroId` of "" removes the slides' macro. Refuses a key that names no slide of the
+    // item. Doesn't run the macro, even when one of the slides is live. Never waits for another program's lock.
+    Q_INVOKABLE bool setSlideMacro(const QString &serviceId, const QString &itemId, const QStringList &slideKeys,
+                                   const QString &macroId, const QString &macroName);
     // The item's background in this service (#99), "" for none of its own (songs and text
     // only), and the default of the service it names, whether or not it is open (#466). Each is
     // an asset id or a color "#RRGGBB" (#399). Anything else is refused, and the refusal goes in
@@ -388,8 +394,10 @@ public:
     // `duration` is the item's duration. When the tile draws no background, every field is empty.
     // On a slide of a song item's stored song, `songId` is the song and `slideKey` names the slide
     // in the same format as SongEditor's slide keys. Both are "" on other slides (isStoredSongSlide).
-    // `itemSlideKey` names any slide in the item, for setSlideTime. `ownSeconds` is the slide's own time
-    // (#602), or 0 if it has none. `ownTime` is that time as the tile shows it, or "".
+    // `itemSlideKey` names any slide in the item, for setSlideTime and setSlideMacro. `ownSeconds` is the
+    // slide's own time (#602), or 0 if it has none. `ownTime` is that time as the tile shows it, or "".
+    // `macro` is the macro that the slide runs (#604), as {id, name}, or {} for none. The name is the one the
+    // macro had when it was chosen.
     Q_INVOKABLE QVariantList slidesFor(int index) const;
     // Ignores an id the open service doesn't have.
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
@@ -489,6 +497,12 @@ private:
     // nothing, or empty to save.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
+    // Changes a setting that the item stores per slide. Calls applyToOpenItem, which runs `edit` on the item's
+    // overrides for each of `slideKeys`. Refuses when there are no keys, or when a key names no slide that the
+    // item has now. `refusal` can refuse the item first, as `edit` does for applyToOpenItem.
+    bool editSlides(const QUuid &itemId, const QStringList &slideKeys,
+                    const std::function<void(QJsonObject &overrides, const QString &slideKey)> &edit, const QString &busy,
+                    const std::function<QString(const QJsonObject &overrides)> &refusal = {});
     // Calls applyToOpenItem for an item of `kind` in the open service `serviceId`. It refuses an
     // item of any other kind and reports `wrongKind`. `edit` returns a refusal the same way the
     // edit passed to applyToOpenItem does.

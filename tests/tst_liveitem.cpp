@@ -1157,7 +1157,7 @@ private slots:
     {
         Song song = sample();
         song.groups[0].fitSlideOverrides();
-        const overrides::SlideLabelRef label{QUuid::createUuid(), QStringLiteral("Repeat")};
+        const overrides::NamedRef label{QUuid::createUuid(), QStringLiteral("Repeat")};
         QCOMPARE(overrides::setSlideLabel(song.groups[0].slideOverrides[0], label), QString());
         ServiceItem item;
         item.id = QUuid::createUuid();

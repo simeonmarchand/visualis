@@ -12,13 +12,7 @@ StageList {
     emptyText: "Save a few commands, such as a background, a stage layout and a timer, then run them all with one click."
     dialogOpen: macroDialog.visible
     onEditRequested: id => macroDialog.openFor(id)
-    onDeleteRequested: id => {
-        const mapped = InputMappings.runs("run_macro", id)
-        if (mapped === false)
-            Macros.remove(id)
-        else
-            deleteDialog.ask(id, mapped === undefined)
-    }
+    onDeleteRequested: id => deleteDialog.ask(id)
 
     function addMacro() {
         macroDialog.openFor("")
@@ -30,26 +24,34 @@ StageList {
         id: deleteDialog
         objectName: "macroDeleteDialog"
         property string macroId: ""
-        property bool unchecked: false   // the mappings couldn't be read
+        property var users: []           // what runs the macro, as far as it could check
+        property bool unchecked: false   // the services or the mappings couldn't be read
 
         duringService: true
 
-        function ask(id: string, unchecked: bool) {
+        // Asks only if something runs the macro, or if the check failed.
+        function ask(id: string) {
+            const services = Macros.usedBy(id)
+            const mapped = InputMappings.runs("run_macro", id)
             macroId = id
-            deleteDialog.unchecked = unchecked
+            users = (services ?? []).concat(mapped ? ["a key or a MIDI cue"] : [])
+            unchecked = services === undefined || mapped === undefined
+            if (users.length === 0 && !unchecked) {
+                Macros.remove(id)
+                return
+            }
             title = "Delete \"" + Macros.fields(id).name + "\"?"
             open()
         }
 
         onAccepted: Macros.remove(macroId)
 
-        contentItem: VCallout {
-            tone: "danger"
-            icon: "alert-triangle"
+        contentItem: UsageCallout {
             objectName: "macroDeleteText"
-            text: deleteDialog.unchecked
-                  ? "Visualis couldn't check whether a key or a MIDI cue runs it. If one does, the row stays in Settings > Mappings and does nothing."
-                  : "A key or a MIDI cue runs it. The row stays in Settings > Mappings and does nothing."
+            users: deleteDialog.users
+            unchecked: deleteDialog.unchecked
+            consequence: "Slides still go live, and nothing runs in its place."
+            unusedText: ""
         }
     }
 
@@ -60,8 +62,13 @@ StageList {
         required property var steps
         // Names what the library no longer has, such as a deleted prop. The other steps still run.
         readonly property string whyNot: CommandItems.revision >= 0 ? CommandItems.firstBrokenStep(macroId) : ""
-        // Shows what the last click did, for a short time.
+        // Shows what the last run did, for a short time.
         property string result: ""
+
+        function showResult(did: bool) {
+            result = did ? "Ran" : "Nothing to do"
+            resultShown.restart()
+        }
 
         list: root
         itemId: macroId
@@ -70,8 +77,16 @@ StageList {
             if (secondClick.running)   // a double click runs it once
                 return
             secondClick.start()
-            result = Commands.run("run_macro", macroId) ? "Ran" : "Nothing to do"
-            resultShown.restart()
+            showResult(Commands.run("run_macro", macroId))
+        }
+
+        // This also shows a run that a slide started as it went live (#604).
+        Connections {
+            target: LiveState
+            function onSlideMacroRan(macroId: string, did: bool) {
+                if (macroId === row.macroId)
+                    row.showResult(did)
+            }
         }
 
         Timer {

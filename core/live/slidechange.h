@@ -40,7 +40,7 @@ struct SlideSettings {
     std::optional<Transition> transition;   // none without slides
     bool transitionMixed = false;
     bool transitionOverridden = false;   // by any of the slides
-    std::optional<overrides::SlideLabelRef> label;
+    std::optional<overrides::NamedRef> label;
     // This is set if the ids differ. Slides labelled before and after a rename store different names, but
     // show the same one.
     bool labelMixed = false;
