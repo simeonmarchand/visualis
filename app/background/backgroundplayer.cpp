@@ -262,23 +262,42 @@ void BackgroundPlayer::layerChanged()
     const BackgroundLayer &layer = m_live->storedBackground();
     const Transition drawn = m_live->background().transition;
     const bool newBackground = layer.background != m_wanted;
-    const bool replacesFront = newBackground && layer.background != m_slots[m_front]->layer.background;
+    // The operator cleared the layer, then picked its background again (#605). While that background is
+    // pending, this un-clears the layer as a new pick does. During a hold the layer stays cleared until
+    // the hold ends.
+    const bool pickUnclears = !newBackground && m_cleared && !layer.cleared && !layer.shownAgain;
+    const bool pickedAgain = pickUnclears && m_pending && !holdingClear();
+    const bool picked = newBackground || pickedAgain;
+    // A macro can pick, clear and show in one go. The Show came last, so the front one shows meanwhile.
+    const bool replacesFront = picked && !layer.shownAgain
+                               && layer.background != m_slots[m_front]->layer.background;
     const bool startsHold = replacesFront && m_cleared && !layer.cleared && (heard(0) || heard(1));
-    // A new pick gets a fresh decision. Any other call leaves a hold as it is.
-    const bool hold = newBackground ? startsHold : holdingClear();
+    // A pick makes a new decision. Any other call leaves a hold as it is.
+    const bool hold = picked ? startsHold : holdingClear();
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
     // A macro can clear the background and pick another, in either order, before this runs. The one on
-    // screen then stays cleared if the pick fails.
+    // screen then stays cleared if the pick fails, unless the macro then showed the background again.
     const int clears = m_live->history().background;
     if (std::exchange(m_clears, clears) != clears && (newBackground || m_pending))
-        m_frontCleared = true;
+        m_frontCleared = !layer.shownAgain;
+    // The layer's background was still changing in while the layer was cleared, and is picked again (#605).
+    // The old one mustn't show through now, so the picture jumps to the end. A heard video's sound ramps.
+    if (pickUnclears && !m_pending && changing()) {
+        if (audible(m_front) || heard(1 - m_front))
+            rampChange();
+        else
+            finishChange();
+    }
     if (startsHold && !holdingClear())
         holdClear();
-    if (!hold)
+    if (!hold) {
         applyClear(layer, drawn, replacesFront);
-    // Every slide change calls this. Only a different background changes anything.
-    if (newBackground) {
+        if (layer.shownAgain)
+            showFront();   // a macro cleared and showed, which leaves m_cleared as it was
+    }
+    // Every slide change calls this. Only a pick changes anything.
+    if (picked) {
         m_wanted = layer.background;
         play(layer.background, layer.transition, drawn, hold);
     }
@@ -310,11 +329,8 @@ void BackgroundPlayer::applyClear(const BackgroundLayer &layer, const Transition
         if (!replacesFront)
             m_frontCleared = m_cleared;
         // Shown again after a failed pick over it was put back cleared: it was left hidden.
-        Slot &front = *m_slots[m_front];
-        if (!m_cleared && !replacesFront && !front.layer.background.isNull() && front.opacity == 0 && !changing()) {
-            front.opacity = 1;
-            emit slotsChanged();
-        }
+        if (!m_cleared && !replacesFront)
+            showFront();
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
         // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
@@ -351,6 +367,15 @@ void BackgroundPlayer::hideFront()
     }
 }
 
+void BackgroundPlayer::showFront()
+{
+    Slot &front = *m_slots[m_front];
+    if (!front.layer.background.isNull() && front.opacity == 0 && !changing()) {
+        front.opacity = 1;
+        emit slotsChanged();
+    }
+}
+
 void BackgroundPlayer::holdClear()
 {
     m_clearFade.stop();
@@ -375,8 +400,12 @@ void BackgroundPlayer::releaseClear()
         m_change.stop();
         endChange();
     }
-    hideFront();   // even if the operator cleared the layer again meanwhile
-    applyClear(m_live->storedBackground(), m_live->background().transition, true);
+    // The cleared background stays hidden, even if the operator cleared the layer again meanwhile. Only a
+    // Show brings it back (#605).
+    const BackgroundLayer &layer = m_live->storedBackground();
+    if (!layer.shownAgain)
+        hideFront();
+    applyClear(layer, m_live->background().transition, !layer.shownAgain);
     takeLayer();
     applyAudio();
     loadWaitingPick();
@@ -385,6 +414,10 @@ void BackgroundPlayer::releaseClear()
 void BackgroundPlayer::play(const BackgroundRef &background, const Transition &own, const Transition &drawn,
                             bool afterClear)
 {
+    // The same background was picked again (#605). Its load continues, unless it must wait for the
+    // cleared layer's sound.
+    if (!afterClear && loading() && m_pending->background == background)
+        return;
     // While the layer is cleared, a change under way goes on unseen, so the cleared background
     // stays the one in front.
     if (!m_cleared)
@@ -454,6 +487,7 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
     BackgroundLayer old = front.layer;
     old.cleared = m_frontCleared;
     old.forceFade = false;
+    old.shownAgain = false;
     // In a playlist, a paused still stays paused. A pause pressed while the failed pick loaded also
     // stays, or the run would continue after the operator stopped it (#574).
     const bool stopped = !old.playlist.isNull() && (old.paused || m_live->storedBackground().paused);
@@ -575,6 +609,11 @@ void BackgroundPlayer::endChangeForPick()
         finishChange();
         return;
     }
+    rampChange();
+}
+
+void BackgroundPlayer::rampChange()
+{
     if (m_changeKind == TransitionKind::Cut)
         return;   // already ramping
     // Each slot's sound continues from its current level. The old slot's sound falls from its

@@ -517,6 +517,7 @@ void LiveState::showBackground()
         return;
     m_background.cleared = false;
     m_background.forceFade = false;
+    m_background.shownAgain = true;
     sendChanged();
 }
 
@@ -526,6 +527,7 @@ bool LiveState::fadeBackground()
         return false;
     m_background.cleared = !m_background.cleared;
     m_background.forceFade = true;
+    m_background.shownAgain = !m_background.cleared;
     sendChanged();
     return true;
 }
@@ -752,6 +754,7 @@ void LiveState::clearBackground()
         return;
     m_background.cleared = true;
     m_background.forceFade = false;
+    m_background.shownAgain = false;
     sendChanged();
 }
 
@@ -773,6 +776,7 @@ void LiveState::clearAll()
         if (!m_background.cleared)
             m_background.forceFade = false;
         m_background.cleared = true;
+        m_background.shownAgain = false;
         sendChanged();
     }
     emit allCleared();
