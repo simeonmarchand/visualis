@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <optional>
 
 namespace visualis {
@@ -39,6 +38,13 @@ RegionLayout::RegionLayout(const RegionStyle &style, QSizeF outputSize)
     m_font.setCapitalization(QFont::Capitalization(style.fontCapitalization()));
     // The output bases letter spacing on the size that the text would have before it shrinks.
     m_font.setLetterSpacing(QFont::AbsoluteSpacing, pixelSize(style.maxSize) * style.letterSpacing);
+}
+
+RegionLayout RegionLayout::asText(const RegionStyle &style, QSizeF outputSize)
+{
+    RegionLayout layout(style, outputSize);
+    layout.m_font.setFamily(style.fontFamily);
+    return layout;
 }
 
 int RegionLayout::pixelSize(double size) const
@@ -88,6 +94,15 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
         height += lastLine * (1 - m_lineHeight);
     const bool tooWide = widest > area.width();
     return {!tooWide && height <= area.height(), lines == 1 && tooWide, lines};
+}
+
+int largestThat(const std::function<bool(int)> &suits, int size, int tooLarge)
+{
+    while (tooLarge - size > 1) {
+        const int middle = (size + tooLarge) / 2;
+        (suits(middle) ? size : tooLarge) = middle;
+    }
+    return size;
 }
 
 namespace {
@@ -181,13 +196,12 @@ class RegionText
 {
 public:
     RegionText(const ContentRegion &region, QSizeF outputSize)
-        : m_layout(region.style, outputSize),
+        : m_layout(RegionLayout::asText(region.style, outputSize)),
           m_alignment(Qt::Alignment(region.style.horizontalAlignment()) | Qt::Alignment(region.style.verticalAlignment())),
           m_full(m_layout.pixelSize(region.style.maxSize)),
           // Text.Fit starts from the full size, so a smallest size above the full size has no effect.
           m_smallest(std::min(m_layout.pixelSize(region.style.minSize), m_full))
     {
-        m_layout.setFontFamily(region.style.fontFamily);   // Text takes "" as a family of its own, not as the app's font
         if (region.styled)
             m_marked = readStyled(region.text);
         else
@@ -195,7 +209,7 @@ public:
         // Text doesn't draw an empty line after a break at the very end.
         if (m_marked.text.endsWith(QChar(QChar::LineSeparator)))
             m_marked.text.chop(1);
-        if (!region.styled)
+        if (!region.styled && region.style.isList())
             m_layout.setMarkers(listMarkers(region.style.list, m_marked.text));
     }
 
@@ -224,7 +238,7 @@ public:
     {
         if (!hasRoom() || drawnAt(size).fits)
             return size;
-        return largestThat([](const RegionLayout::Drawn &d) { return d.fits; }, std::min(m_smallest, size), size);
+        return largestThat([&](int s) { return drawnAt(s).fits; }, std::min(m_smallest, size), size);
     }
     // Returns the largest size at which the text fits in no more lines than at the full size. Returns nullopt
     // if it doesn't fit at the full size.
@@ -235,22 +249,14 @@ public:
             return std::nullopt;
         if (m_marked.text.trimmed().isEmpty())
             return m_full;
-        return largestThat([&](const RegionLayout::Drawn &d) { return d.fits && d.lines <= atFull.lines; }, m_full,
-                           std::max(m_full, int(std::ceil(area().height()))) + 1);
+        const auto suits = [&](int size) {
+            const RegionLayout::Drawn drawn = drawnAt(size);
+            return drawn.fits && drawn.lines <= atFull.lines;
+        };
+        return largestThat(suits, m_full, std::max(m_full, int(std::ceil(area().height()))) + 1);
     }
 
 private:
-    // Returns the largest size at which `suits` is true, starting at `size` and stopping before `tooLarge`.
-    // Returns `size` if there is none.
-    int largestThat(const std::function<bool(const RegionLayout::Drawn &)> &suits, int size, int tooLarge) const
-    {
-        while (tooLarge - size > 1) {
-            const int middle = (size + tooLarge) / 2;
-            (suits(drawnAt(middle)) ? size : tooLarge) = middle;
-        }
-        return size;
-    }
-
     RegionLayout m_layout;
     Qt::Alignment m_alignment;
     int m_full;
@@ -323,6 +329,8 @@ QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int start
 
 bool textIsCut(const ContentRegion &region, QSize outputSize)
 {
+    if (region.scrolls())
+        return false;   // all of it comes past
     const RegionText text(region, outputSize);
     if (!text.hasRoom())
         return !region.text.isEmpty();

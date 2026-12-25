@@ -248,6 +248,7 @@ TextRegion newRegion(const Template &tmpl, RegionSource source)
     r.style.minSize = std::min(r.style.minSize, r.style.maxSize);
     r.style.growToFit = false;
     r.style.list = TextList::None;
+    r.style.scroll = {};
     return r;
 }
 
@@ -258,7 +259,7 @@ bool canShowSource(TemplateKind kind, RegionSource source)
     return source == RegionSource::FixedText;
 }
 
-bool canShowList(const Template &tmpl, const TextRegion &region)
+bool showsPlainText(const Template &tmpl, const TextRegion &region)
 {
     if (tmpl.kind == TemplateKind::Stage)
         return false;
@@ -651,6 +652,7 @@ TextRegion creditRegion(const Template &tmpl)
     s.minSize = 0.016;
     s.growToFit = false;
     s.list = TextList::None;
+    s.scroll = {};
     s.weight = 400;
     s.vAlign = VAlign::Bottom;
     s.lineHeight = 1.0;

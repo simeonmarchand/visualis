@@ -34,10 +34,18 @@ Item {
     // Read atomically with its cleared flag on LiveState.changed so binding order never flashes
     // a previously cleared slide when a routed-away slide goes live (#387).
     property string liveLayer: "content"
+    // True while something opaque, such as black or a test pattern, covers this view. Scrolling text then requests no
+    // frames (#599). The text's position comes from the clock, so it is correct in the first frame after the cover goes.
+    property bool covered: false
+    // Whether this view is drawn. If an effect draws the view, as a stage box's shadow does, the effect hides the view
+    // itself. The view's owner then sets this from outside the effect.
+    property bool onScreen: visible
     // Optional route filter for the lower-third layer (#387): "main", "livestream", or "" for all.
     property string outputRole: ""
 
     property contentRegion blank
+    readonly property var noPasses: ({})
+    property scrollPass noPass
     // The main region's text showing now, or fading in; empty when the text is cleared or
     // there's no slide.
     readonly property string text: root.incomingText()
@@ -55,7 +63,8 @@ Item {
     // opacity the slide going out had when it began.
     property layerTransition changeTransition
     property real progress: 1
-    property alias changing: change.running   // while a fade, dip or push draws
+    // True while a fade, dip or push draws, or while text scrolls.
+    readonly property bool changing: change.running || scrollClock.active
     property real outFrom: 0
 
     // Functions, not bindings, so sync() always reads what `content` and LiveState hold now.
@@ -97,6 +106,13 @@ Item {
             order: regions[id].order
         })).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
     }
+    // The passes of the live scrolling text by region id, from TextScroll (#599). Each layer keeps its own passes, so the
+    // text of an outgoing slide keeps moving from its current position. If a slide has no scrolling text, this doesn't
+    // call TextScroll.
+    function scrollPasses(): var {
+        return root.showsLive && !root.isCleared() && root.activeContent().scrolls
+            ? TextScroll.passes(root.liveLayer) : root.noPasses
+    }
     // Whether two regions lists draw the same, styles included, so a restyle that changes
     // nothing doesn't rebuild the regions' items.
     function sameRegions(a: var, b: var): bool {
@@ -126,6 +142,7 @@ Item {
             root.revealPending = false   // back to the slide on screen before the next one loaded
             shown.textStyle = region.style   // a template edit: restyle in place
             shown.textOrder = region.order
+            shown.passes = root.scrollPasses()
             if (!root.sameRegions(shown.others, others))
                 shown.others = others
             return
@@ -135,7 +152,7 @@ Item {
         // A Next during a change finds the old slide still going out. It leaves at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
-        incoming.show(text, region, others, key, image)
+        incoming.show(text, region, others, key, image, root.scrollPasses())
         root.revealPending = true
         root.reveal()
     }
@@ -182,6 +199,15 @@ Item {
             root.sync()
         }
     }
+    // The audience output's shape changed, so the length of each pass changed. This also listens while the view is
+    // covered, but not when the only text that scrolls is an earlier slide's.
+    Connections {
+        target: (root.showingA || root.revealPending) && layerA.scrolls
+                || (!root.showingA || root.revealPending) && layerB.scrolls ? TextScroll : null
+        function onOutputChanged() {
+            root.sync()
+        }
+    }
     onContentChanged: if (!root.showsLive) sync()
     onClearedChanged: if (!root.showsLive) sync()
     onShowsLiveChanged: sync()
@@ -191,7 +217,7 @@ Item {
     Component.onCompleted: {
         const others = otherRegions()
         layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others, incomingImage()),
-                    incomingImage())
+                    incomingImage(), scrollPasses())
         root.completed = true
     }
 
@@ -205,6 +231,13 @@ Item {
     }
     onProgressChanged: drawChange(progress)
 
+    // Both layers use one clock, so text that stays from one slide to the next doesn't jump.
+    Loader {
+        id: scrollClock
+        active: layerA.moving || layerB.moving
+        sourceComponent: ScrollClock {}
+    }
+
     // Draws one region's text in the region's frame and style, over its box, with the text's shadow.
     component RegionText: Item {
         id: slot
@@ -214,6 +247,8 @@ Item {
         property regionStyle textStyle
         property bool styled
         property real textOpacity
+        property scrollPass pass
+        property real scrollTime
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
             ? frameOverride : textStyle.frame
@@ -222,9 +257,12 @@ Item {
         // the size that fits, so Qt sizes the tags from it (#592). Text that grows starts at the size that
         // fills the box (#402). A list starts at the size that fits beside that size's indent (#600).
         readonly property int startPixelSize: styled || textStyle.growToFit || isList
-            ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
+            ? RegionFit.pixelSize(wrappedText, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
             : targetPixelSize
         readonly property bool isList: textStyle.isList && text !== ""
+        // ScrollingText draws text that scrolls (#599), and `words` draws the rest.
+        readonly property bool scrolls: textStyle.scroll.enabled && RegionFit.scrolls(text, textStyle, styled)
+        readonly property string wrappedText: scrolls ? "" : text
         // The indent comes from the starting size. If it came from the size that Text.Fit chose, the indent
         // and that size would depend on each other.
         readonly property int listIndent: isList
@@ -242,7 +280,7 @@ Item {
             dim: slot.textOpacity
             hasContent: slot.text !== ""
             // The bars use the size that Text.Fit chose.
-            bars: slot.textStyle.fill.enabled && slot.textStyle.fill.lines
+            bars: slot.textStyle.fill.enabled && slot.textStyle.fill.lines && !slot.scrolls
                 ? RegionFit.lineBars(slot.text, slot.textStyle, slot.styled, slot.activeFrame,
                                      Qt.size(slot.width, slot.height), slot.startPixelSize,
                                      words.fontInfo.pixelSize) : null
@@ -252,10 +290,10 @@ Item {
 
             Text {
                 id: words
-                objectName: slot.textName
+                objectName: slot.scrolls ? "" : slot.textName
                 anchors.fill: parent
                 anchors.leftMargin: slot.listIndent
-                text: slot.text
+                text: slot.wrappedText
                 opacity: box.contentOpacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
                 verticalAlignment: slot.textStyle.verticalAlignment
@@ -293,6 +331,21 @@ Item {
                                                     words.fontInfo.pixelSize)
                 }
             }
+
+            Loader {
+                anchors.fill: parent
+                active: slot.scrolls
+                sourceComponent: ScrollingText {
+                    textName: slot.textName
+                    opacity: box.contentOpacity
+                    line: RegionFit.scrollLine(slot.text, slot.textStyle, slot.activeFrame, Qt.size(slot.width, slot.height))
+                    textStyle: slot.textStyle
+                    letterSpacing: slot.targetPixelSize * slot.textStyle.letterSpacing
+                    pass: slot.pass
+                    moves: root.showsLive
+                    time: slot.scrollTime
+                }
+            }
         }
     }
 
@@ -309,6 +362,12 @@ Item {
         property var others: []
         property string textKey
         property url image
+        property var passes: root.noPasses
+        readonly property bool scrolls: Object.keys(passes).length > 0
+        // Whether that text scrolls where someone can see it. The window's items stay visible while the window is hidden.
+        readonly property bool moving: scrolls && lyricOpacity > 0 && root.onScreen && !root.covered
+                                       && (root.Window.window?.visible ?? false)
+        readonly property real scrollTime: moving ? (scrollClock.item as ScrollClock)?.time ?? 0 : 0
         property real lyricOpacity
         property real shift   // across the output, in output widths, while a push moves it
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
@@ -320,8 +379,9 @@ Item {
 
         onReadyChanged: root.reveal()
 
-        function show(main: string, region: contentRegion, regions: var, key: string, image: url) {
+        function show(main: string, region: contentRegion, regions: var, key: string, image: url, passes: var) {
             textLayer.text = ""   // so the search for the text's size runs once, not at each property
+            textLayer.passes = passes
             textLayer.textStyle = region.style
             textLayer.textOrder = region.order
             textLayer.styled = region.styled
@@ -351,6 +411,8 @@ Item {
             textStyle: textLayer.textStyle
             styled: textLayer.styled
             textOpacity: textLayer.lyricOpacity
+            pass: textLayer.passes.main ?? root.noPass
+            scrollTime: textLayer.scrollTime
             frameOverride: textLayer.frameOverride
         }
 
@@ -364,6 +426,8 @@ Item {
                 textStyle: modelData.style
                 styled: modelData.styled
                 textOpacity: textLayer.lyricOpacity
+                pass: textLayer.passes[modelData.id] ?? root.noPass
+                scrollTime: textLayer.scrollTime
             }
         }
     }

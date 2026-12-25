@@ -62,6 +62,8 @@ qt_add_qml_module(visualis_ui
         qml/AudienceLyrics.qml
         qml/BoxShape.qml
         qml/ListMarkers.qml
+        qml/ScrollingText.qml
+        qml/ScrollClock.qml
         qml/TypedListMarkers.qml
         qml/RegionBox.qml
         qml/ShadowEffect.qml
@@ -213,6 +215,7 @@ qt_add_qml_module(visualis_ui
         output/outputcontent.h output/outputcontent.cpp
         output/regionlayout.h output/regionlayout.cpp
         output/textlist.h output/textlist.cpp
+        output/scrollline.h output/scrollline.cpp
         output/lineplacement.h output/lineplacement.cpp
         output/regionfit.h output/regionfit.cpp
         output/propbox.h output/propbox.cpp
@@ -239,6 +242,7 @@ qt_add_qml_module(visualis_ui
         live/stagetimers.h live/stagetimers.cpp
         live/slidetimer.h live/slidetimer.cpp
         live/countdown.h live/countdown.cpp
+        live/textscroll.h live/textscroll.cpp
         live/slidelabels.h live/slidelabels.cpp
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp

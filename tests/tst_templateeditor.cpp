@@ -972,6 +972,7 @@ private slots:
         QTest::newRow("underline") << QByteArray("{'underline': true}");
         QTest::newRow("strikeout") << QByteArray("{'strikeout': true}");
         QTest::newRow("capitalization") << QByteArray("{'capitalization': 'all_caps'}");
+        QTest::newRow("scroll") << QByteArray("{'scroll': {'direction': 'left', 'speed': 0.2}}");
         QTest::newRow("list") << QByteArray("{'list': 'number'}");
         QTest::newRow("letterSpacing") << QByteArray("{'letterSpacing': 0.1}");
         QTest::newRow("justify") << QByteArray("{'align': 'justify'}");
@@ -1055,23 +1056,28 @@ private slots:
         QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
     }
 
-    // A passage is styled text and never shows markers (#600). A style pasted onto its box can still have a list.
-    // The preview then draws the box as the outputs do.
+    // A passage is styled text and never shows markers (#600) or scrolls (#599). A style pasted onto its box can still
+    // contain both settings. The preview then draws the box as the outputs do.
     void aPassageBoxShowsNoListInThePreview()
     {
         m_editor->create("Ours");
-        QVERIFY(m_editor->listOffered());
+        QVERIFY(m_editor->plainTextBox());
         m_editor->setStyle(map("{'list': 'number'}"));
         QCOMPARE(m_editor->preview().regions.value("main").style.list, TextList::Number);
         m_editor->copyStyle();
 
+        m_editor->setStyle(map("{'scroll': {'direction': 'left'}}"));
+        QVERIFY(m_editor->preview().regions.value("main").style.scroll.enabled());
+        m_editor->copyStyle();
+
         m_editor->create("Readings", "scripture");
-        QVERIFY(!m_editor->listOffered());
+        QVERIFY(!m_editor->plainTextBox());
         m_editor->pasteStyle();
         QCOMPARE(m_editor->style().value("list").toString(), QStringLiteral("number"));
         QCOMPARE(m_editor->preview().regions.value("main").style.list, TextList::None);
+        QVERIFY(!m_editor->preview().regions.value("main").style.scroll.enabled());
         const QString added = m_editor->addRegion("fixed_text");
-        QVERIFY(m_editor->listOffered());
+        QVERIFY(m_editor->plainTextBox());
         m_editor->setStyle(map("{'list': 'bullet'}"));
         QCOMPARE(m_editor->preview().regions.value(added).style.list, TextList::Bullet);
     }

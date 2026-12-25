@@ -431,6 +431,7 @@ InspectorFrame {
 
             BoxStylePanel {
                 id: boxStylePanel
+                scrolls: objectTextPanel.scrolls
                 width: parent.width
                 style: inspector.session.slideStyle
                 overridden: inspector.session.overriddenProperties

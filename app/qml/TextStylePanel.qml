@@ -34,8 +34,14 @@ ColumnLayout {
     property string scaling: "shrink"
     // False for a stage template, whose text never grows (#402).
     property bool growthOffered: true
-    // False for a box that never draws a list's markers (#600): a stage box, or a box that shows a passage.
-    property bool listOffered: true
+    // False for a box that never draws a list's markers (#600) and never scrolls (#599). Such a box is a stage box or a
+    // box that shows a passage.
+    property bool plainTextBox: true
+    // Scrolling text is one line at its largest size, so the list, the scaling, the line height and the horizontal
+    // alignment have no effect on it. These settings keep their values.
+    readonly property bool scrolls: plainTextBox && (style?.scroll?.direction ?? "none") !== "none"
+    readonly property bool scrollOverridden: ["scroll.direction", "scroll.speed"].some(p => panel.overridden.includes(p))
+    readonly property bool scrollMixed: ["scroll.direction", "scroll.speed"].some(p => panel.mixed.includes(p))
 
     property bool outlineExpanded: false
     property bool shadowExpanded: false
@@ -292,6 +298,7 @@ ColumnLayout {
                         }
 
                         VInspectorRow {
+                            enabled: !panel.scrolls
                             Layout.fillWidth: true
                             label: "Line Height"
                             labelWidth: 82
@@ -369,8 +376,8 @@ ColumnLayout {
     // A marker before each line (#600).
     VInspectorRow {
         objectName: "listRow"
-        visible: panel.listOffered
-        enabled: panel.editable
+        visible: panel.plainTextBox
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         label: "List"
         labelWidth: 74
@@ -392,6 +399,75 @@ ColumnLayout {
             currentIndex: Math.max(0, indexOfValue(panel.style.list ?? "none"))
             onActivated: panel.edited("list", currentValue)
         }
+    }
+
+    // Text that moves through its box as one line (#599).
+    VInspectorRow {
+        objectName: "scrollRow"
+        visible: panel.plainTextBox
+        enabled: panel.editable
+        Layout.fillWidth: true
+        label: "Scroll"
+        labelWidth: 74
+        overridden: panel.scrollOverridden
+        mixed: panel.scrollMixed
+        resetObjectName: "reset_scroll"
+        onResetRequested: panel.resetRequested("scroll")
+
+        VComboBox {
+            objectName: "scrollChoice"
+            Layout.fillWidth: true
+            textRole: "text"
+            valueRole: "value"
+            model: [
+                { text: "Off", value: "none" },
+                { text: "Left", value: "left" },
+                { text: "Right", value: "right" }
+            ]
+            currentIndex: Math.max(0, indexOfValue(panel.style.scroll?.direction ?? "none"))
+            onActivated: panel.edited("scroll.direction", currentValue)
+        }
+    }
+
+    VInspectorRow {
+        objectName: "scrollSpeedRow"
+        visible: panel.scrolls
+        enabled: panel.editable
+        Layout.fillWidth: true
+        label: "Speed"
+        labelWidth: 74
+        showReset: false
+
+        VSlider {
+            objectName: "scrollSpeedSlider"
+            Layout.fillWidth: true
+            from: 0.02
+            to: 0.5
+            value: panel.style.scroll?.speed ?? 0.1
+            onMoved: panel.edited("scroll.speed", Math.round(value * 100) / 100)
+
+            HoverHandler { id: speedHover }
+            VTooltip {
+                visible: speedHover.hovered
+                text: "How much of the output's width the text moves each second"
+            }
+        }
+        Label {
+            text: Math.round((panel.style.scroll?.speed ?? 0.1) * 100) + "%/s"
+            font: Theme.fontMonoCaption
+            color: Theme.textSecondary
+            Layout.preferredWidth: 42
+        }
+    }
+
+    Label {
+        objectName: "scrollHint"
+        Layout.fillWidth: true
+        visible: panel.scrolls
+        text: "Moves on the live outputs."
+        wrapMode: Text.WordWrap
+        font: Theme.fontCaption
+        color: Theme.textSecondary
     }
 
     Label {
@@ -436,7 +512,7 @@ ColumnLayout {
 
     // Scaling (Shrink to Fit, Fixed or Fill the Box). A choice can change minSize and growToFit.
     VInspectorRow {
-        enabled: panel.editable
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         label: "Scaling"
         labelWidth: 74
@@ -460,7 +536,7 @@ ColumnLayout {
     }
 
     VInspectorRow {
-        enabled: panel.editable
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         visible: panel.scaling !== "fixed"
         label: "Min Size"
@@ -487,7 +563,7 @@ ColumnLayout {
 
     // Horizontal alignment segmented bar (Left | Center | Right | Justify).
     VInspectorRow {
-        enabled: panel.editable
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         label: "Align"
         labelWidth: 74
@@ -498,6 +574,7 @@ ColumnLayout {
 
         VSegmentedControl {
             objectName: "textHAlignControl"
+            opacity: panel.scrolls ? Theme.disabledOpacity : 1   // the bar doesn't dim itself
             Layout.fillWidth: true
             compact: true
             segmentFocusPolicy: Qt.NoFocus

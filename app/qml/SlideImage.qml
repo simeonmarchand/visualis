@@ -32,11 +32,17 @@ Item {
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
     // AudienceLyrics.outputAspect, for a preview whose shape isn't exactly the output's.
     property real outputAspect: width / height
+    // True while the output that draws this covers it, as a test pattern does. AudienceLyrics.covered explains why.
+    property bool outputCovered: false
+    // Works like AudienceLyrics.onScreen.
+    property bool onScreen: visible
+    readonly property bool audienceOff: mirrorsAudience && OutputController.turnedOff.includes("audience")
+    readonly property bool covered: outputCovered || liveCover.up || audienceOff
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
-    // Returns whether a text layer's fade, dip or push draws now, for the performance statistics (#425).
-    // It's a function, so nothing evaluates it while they're off.
+    // Returns whether a text layer is drawing a fade, dip or push, or is scrolling text, for the performance statistics
+    // (#425). It's a function, so nothing evaluates it while they're off.
     function textChanging(): bool {
         return lyrics.changing || ((lowerThird.item as AudienceLyrics)?.changing ?? false)
     }
@@ -83,6 +89,8 @@ Item {
         showsLive: root.mirrorsAudience
         frameOverride: root.frameOverride
         outputAspect: root.outputAspect
+        covered: root.covered
+        onScreen: root.onScreen
     }
 
     // Lower-third layer (#385), above the content layer and below the cover.
@@ -96,6 +104,8 @@ Item {
             liveLayer: "lowerThird"
             outputRole: "main"
             outputAspect: root.outputAspect
+            covered: root.covered
+            onScreen: root.onScreen
             showsLive: true
             showsImage: false
         }
@@ -109,6 +119,7 @@ Item {
 
     // The cover is live state, so the next slide uncovers it.
     LiveCover {
+        id: liveCover
         objectName: "liveCover"
         anchors.fill: parent
         shown: root.mirrorsAudience
@@ -118,6 +129,6 @@ Item {
         objectName: "audienceOff"
         anchors.fill: parent
         color: "black"
-        visible: root.mirrorsAudience && OutputController.turnedOff.includes("audience")
+        visible: root.audienceOff
     }
 }
