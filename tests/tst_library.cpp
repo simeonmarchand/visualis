@@ -480,6 +480,26 @@ private slots:
         QVERIFY(!w.error.isEmpty());
     }
 
+    // #612: a damaged setting is kept byte for byte, even if its text isn't valid UTF-8.
+    void copySettingKeepsTheBytesAndNeverOverwrites()
+    {
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        QSqlQuery q(r.library->database());
+        QVERIFY(q.exec("INSERT INTO setting (key, value) VALUES ('list', CAST(x'7BFF00FE' AS TEXT))"));
+        QVERIFY(r.library->copySetting("list", "kept").ok());
+        const auto keptBytes = [&] {
+            return q.exec("SELECT hex(value) FROM setting WHERE key = 'kept'") && q.next() ? q.value(0).toString() : QString();
+        };
+        QCOMPARE(keptBytes(), "7BFF00FE");
+
+        QVERIFY(r.library->setSetting("list", "other").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't copy setting list"));
+        QVERIFY(!r.library->copySetting("list", "kept").ok());
+        QCOMPARE(keptBytes(), "7BFF00FE");
+    }
+
     // #133: setSetting runs on the GUI thread (e.g. ServiceList::openService), so it never
     // waits on another program's write lock.
     void setSettingDoesNotWaitForALockHeldElsewhere()
