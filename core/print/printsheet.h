@@ -1,8 +1,7 @@
 #pragma once
 
-#include "live/liveitem.h"
+#include "live/rendereditem.h"
 #include "media/mediaresolve.h"
-#include "scripture/expansion.h"
 #include "service/service.h"
 
 #include <QList>
@@ -54,14 +53,11 @@ struct PrintSheet {
     QList<PrintRow> rows;    // a service's order; empty for a song
     QString total;           // the planned lengths added up; empty when no item has one
     QList<PrintWords> words;
+    // The rest is for the operator and isn't on the page.
+    QStringList problems;    // the items whose words are missing or cut short, and why; only with the words
+    QList<QUuid> songs;      // the library songs it was made from
 
     bool operator==(const PrintSheet &) const = default;
-};
-
-// A service item as ServiceList renders it. `reading` is empty unless the item is a reading.
-struct RenderedItem {
-    LiveItem live;
-    ScriptureExpansion reading;
 };
 
 // `items` has one entry for each of the service's items, in order. `media` gives the videos' lengths.

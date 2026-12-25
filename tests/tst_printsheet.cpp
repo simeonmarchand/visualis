@@ -1,5 +1,6 @@
 #include "print/printsheet.h"
 #include "scripture/itempassage.h"
+#include "song/songlimits.h"
 #include "template/overrides.h"
 #include "template/template.h"
 
@@ -45,6 +46,14 @@ struct John3 : VerseSource {
     {
         const auto v = [&](int n, const QString &text) { return Verse{"JHN", 3, n, n, false, text, text, false}; };
         const QString suffix = translation == "KJV" ? QString() : ' ' + translation;
+        if (ranges.first().startChapter != 3)
+            return {{}, "John has no such chapter"};
+        if (!ranges.first().startVerse) {   // the whole chapter: longer than a reading can be
+            PassageResult whole{Passage{translation, ranges, {}}, {}};
+            for (int n = 1; n <= kMaxScriptureVerses + 1; ++n)
+                whole.passage.verses << v(n, "word");
+            return whole;
+        }
         return {Passage{translation, ranges,
                         {v(16, "For God so loved the world, that he gave" + suffix), v(17, "For God sent" + suffix)}},
                 {}};
@@ -139,7 +148,7 @@ private slots:
     {
         TestService s;
         s.service.date = {};
-        QCOMPARE(s.sheet(true), (PrintSheet{"Sunday Morning", {}, {}, {}, {}}));
+        QCOMPARE(s.sheet(true), (PrintSheet{.title = "Sunday Morning"}));
     }
 
     void plannedLengthsAreListedAndAddedUp()
@@ -419,6 +428,61 @@ private slots:
         QCOMPARE(sheet.words.value(0).detail, "Order: Verse 1, Chorus, Verse 2");
         QCOMPARE(sheet.words.value(0).blocks.size(), 3);
         QVERIFY(sheet.words.value(0).notPlayed.isEmpty());
+    }
+
+    // The sheet shows only their titles, so the operator is told.
+    void itemsWithoutTheirWordsAreNamed()
+    {
+        TestService s;
+        s.addSong(joy());
+        Song tooLong = joy();
+        tooLong.title = "Long song";
+        tooLong.groups[0].slides = QStringList(songlimits::kSlidesPerGroup + 1, "line");
+        s.addSong(tooLong);
+        s.add(item(ServiceItem::Kind::Song, "Gone"));
+        ServiceItem unlinked = item(ServiceItem::Kind::Placeholder, "From the plan");   // a plan's song, not linked yet
+        unlinked.importSnapshot = {{"itemType", "song"}, {"song", QJsonObject{{"id", "7"}, {"title", "From the plan"}}}};
+        s.add(unlinked);
+        s.add(item(ServiceItem::Kind::Placeholder, "Deleted"));   // what a deleted song leaves in a service
+        s.addReading("Not a chapter", "John 40");
+        s.addReading("Whole chapter", "John 3");
+        ServiceItem note = item(ServiceItem::Kind::Placeholder, "Offering");   // these have no words to miss
+        note.importSnapshot = {{"itemType", "item"}, {"title", "Offering"}};
+        s.add(note);
+        s.add(item(ServiceItem::Kind::Presentation, "Deleted deck"));
+        s.add(item(ServiceItem::Kind::Header, "End"));
+
+        QCOMPARE(s.sheet().problems, QStringList());
+        const PrintSheet sheet = s.sheet(true);
+        const QStringList problems = sheet.problems;
+        QCOMPARE(problems.size(), 6);
+        QVERIFY2(problems[0].startsWith("\"Long song\": too many slides"), qPrintable(problems[0]));
+        QCOMPARE(problems[1], "\"Gone\": it isn't in the library");
+        QCOMPARE(problems[2], "\"From the plan\": it isn't in the library");
+        QCOMPARE(problems[3], "\"Deleted\": it isn't in the library");
+        QCOMPARE(problems[4], "\"Not a chapter\": John 40 can't be shown: John has no such chapter");
+        QCOMPARE(problems[5], "\"Whole chapter\": John 3 is 401 verses long, so only the first 400 show.");
+        QCOMPARE(sheet.words.size(), 2);
+        QCOMPARE(sheet.words[1].blocks.size(), 400);
+    }
+
+    // A fallback translation is on the page by name, so no words are missing.
+    void aReadingInItsFallbackTranslationIsntAProblem()
+    {
+        TestService s;
+        s.addReading("John 3:16-17", "John 3:16-17");
+        s.items[0].expansion.warnings << "John 3:16-17 shows in KJV: no such translation: NLT";
+        QCOMPARE(s.sheet(true).problems, QStringList());
+    }
+
+    void theSheetKnowsItsSongs()
+    {
+        TestService s;
+        const Song song = joy();
+        s.addSong(song);
+        s.add(item(ServiceItem::Kind::Text, "Welcome"));
+        QCOMPARE(s.sheet().songs, QList<QUuid>{song.id});
+        QCOMPARE(songPrintSheet(liveSong(song, {}, templateSet({}), {})).songs, QList<QUuid>{song.id});
     }
 
     void notesAndDescriptionsAreNowhereOnTheSheet()

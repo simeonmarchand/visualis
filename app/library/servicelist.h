@@ -3,10 +3,10 @@
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "live/preservicecheck.h"
+#include "live/rendereditem.h"
 #include "media/mediaresolve.h"
 #include "presentation/decksource.h"
 #include "presentation/presentation.h"
-#include "print/printsheet.h"
 #include "scripture/expansion.h"
 #include "service/service.h"
 #include "service/servicestore.h"
@@ -250,18 +250,11 @@ public:
     // it out. Refused, with `report` saying why, over itempassage's caps.
     Q_INVOKABLE bool setReadingPastedText(const QString &serviceId, const QString &itemId, const QString &abbrev,
                                           const QString &text);
-    // A reading as stored, what it expands to (its verses, translation and warnings), and its
-    // slides as the grid has them (#206).
-    struct Reading {
-        visualis::ServiceItem item;
-        visualis::ScriptureExpansion expansion;
-        visualis::LiveItem live;
-    };
     // Reading `itemId` of the open service, for the passage editor; none for another kind.
-    std::optional<Reading> reading(const QUuid &itemId) const;
+    std::optional<visualis::RenderedItem> reading(const QUuid &itemId) const;
     // A reading expanded and rendered with the library's templates, the same way the service's
     // readings are. It also works for a reading in no service (#416).
-    Reading expandReading(const visualis::ServiceItem &item) const;
+    visualis::RenderedItem expandReading(const visualis::ServiceItem &item) const;
     // A service as stored and its items as they would go live, for printing (#432). It doesn't have to
     // be open. Returns none if it isn't in the library.
     struct RenderedService {
@@ -509,7 +502,7 @@ private:
     // A presentation item's deck goes in `decks` when the item names one (#347).
     std::optional<visualis::Song> songFor(const visualis::ServiceItem &item, QList<visualis::DeckSource> *decks = nullptr) const;
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
-    Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
+    visualis::RenderedItem expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
     // not wait on another program's lock. If that lock is held, the report is `busy`. `edit`
     // returns false to save nothing. If the service is open, its view refreshes. If LiveState
@@ -544,9 +537,10 @@ private:
     QUuid runningServiceId() const;
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
-    // Renders one item. A presentation item's deck goes in `decks`, as songFor puts it.
-    visualis::RenderedItem renderItem(const visualis::ServiceItem &item, const visualis::TemplateSet &templates,
-                                      QList<visualis::DeckSource> *decks = nullptr) const;
+    // Renders the service's items from the library. A presentation item's deck goes in `decks`, as songFor
+    // puts it.
+    QList<visualis::RenderedItem> renderItems(const visualis::Service &service,
+                                              QList<visualis::DeckSource> *decks = nullptr) const;
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service,
                                              QList<visualis::DeckSource> *decks = nullptr) const;
     void startPreflight();

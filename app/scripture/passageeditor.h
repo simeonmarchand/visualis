@@ -113,7 +113,7 @@ private:
     bool m_stale = false;   // a reload was skipped while inactive
     QUuid m_itemId;
     // As stored, expanded and rendered; none when it isn't a reading of the open service.
-    std::optional<ServiceList::Reading> m_reading;
+    std::optional<visualis::RenderedItem> m_reading;
     QVariantList m_slides;
     QStringList m_selected;   // slide keys
     QString m_regionId;

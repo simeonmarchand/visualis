@@ -580,7 +580,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                        return v.book == r.book && v.chapter == r.startChapter
                               && qMax(v.verse, v.verseEnd) >= *r.startVerse;
                    }))
-                out.warnings << QStringLiteral("%1 starts past the end of %2 in every translation shown, so none of "
+                out.leftOut << QStringLiteral("%1 starts past the end of %2 in every translation shown, so none of "
                                                "%2 shows.")
                                     .arg(formatReference({r}),
                                          formatReference({VerseRange{r.book, r.startChapter, {}, r.startChapter, {}}}));
@@ -591,11 +591,13 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     const qsizetype cap = layout == PassageLayout::Alternating ? kMaxScriptureVerses / columns.size()
                                                                  : kMaxScriptureVerses;
     if (passages[0].verses.size() > cap) {
-        out.warnings << QStringLiteral("%1 is %2 verses long, so only the first %3 show.")
+        out.leftOut << QStringLiteral("%1 is %2 verses long, so only the first %3 show.")
                             .arg(reference).arg(passages[0].verses.size()).arg(cap);
         for (Passage &p : passages)
             p.verses.resize(cap);
     }
+
+    out.warnings << out.leftOut;
 
     SongBuilder b{options, measure, {}, GroupMaker(item.id), {}};
     b.split.maxSize = mainStyle.maxSize;

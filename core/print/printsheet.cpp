@@ -5,6 +5,7 @@
 #include "scripture/reference.h"
 #include "service/servicetotals.h"
 #include "song/songlimits.h"
+#include "song/songmatch.h"
 #include "template/overrides.h"
 
 #include <QSet>
@@ -19,81 +20,6 @@ const QString kSeparator = QStringLiteral(" · ");
 
 const QString kUnlabelled = QStringLiteral("Slides");   // as in Edit's strip
 
-// The groups' labels, one for each step that plays. A step without a label reads "Slides", unless no
-// step has one: the list is then empty.
-QStringList playedLabels(const QList<LiveSlide> &slides)
-{
-    QStringList labels;
-    bool labelled = false;
-    int step = -1;
-    for (const LiveSlide &s : slides) {
-        if (s.slide.step == step)
-            continue;
-        step = s.slide.step;
-        const QString label = s.slide.groupLabel.simplified();
-        labelled = labelled || !label.isEmpty();
-        labels << (label.isEmpty() ? kUnlabelled : label);
-    }
-    return labelled ? labels : QStringList();
-}
-
-QString playedOrder(const QList<LiveSlide> &slides)
-{
-    return playedLabels(slides).join(QStringLiteral(", "));
-}
-
-QString songDetail(const LiveItem &live)
-{
-    QStringList parts{playedOrder(live.slides)};
-    if (const QString key = live.source->importSnapshot.value(QStringLiteral("key")).toString().simplified(); !key.isEmpty())
-        parts << QStringLiteral("Key: ") + key;
-    parts.removeAll(QString());
-    return parts.join(kSeparator);
-}
-
-// The first translation that shows, whose verses and attribution are printed.
-QString printedTranslation(const ScriptureExpansion &reading)
-{
-    const auto shows = std::ranges::find_if(reading.translations, [](const QString &t) { return !t.isEmpty(); });
-    return shows == reading.translations.cend() ? QString() : *shows;
-}
-
-QString readingDetail(const RenderedItem &item)
-{
-    const QString title = item.live.source->title, reference = readingReference(*item.live.source);
-    const std::optional<ScriptureMention> mention = findScriptureReference(title);
-    const bool inTitle = title.trimmed() == reference.trimmed() || sameVerses(title, reference)
-                         || (mention && sameVerses(mention->reference, reference));
-    QStringList parts{inTitle ? QString() : shownReference(reference), printedTranslation(item.reading)};
-    parts.removeAll(QString());
-    return parts.join(kSeparator);
-}
-
-QString itemDetail(const RenderedItem &item, const MediaSnapshot &media)
-{
-    switch (item.live.source->kind) {
-    case ServiceItem::Kind::Song:
-        return songDetail(item.live);
-    case ServiceItem::Kind::Scripture:
-        return readingDetail(item);
-    case ServiceItem::Kind::Presentation: {
-        const qsizetype slides = item.live.slides.size();
-        return slides == 0   ? QString()
-               : slides == 1 ? QStringLiteral("1 slide")
-                             : QStringLiteral("%1 slides").arg(slides);
-    }
-    case ServiceItem::Kind::Media: {
-        const qint64 length = runningTime(*item.live.source, media).value_or(0);
-        return length > 0 ? durationText(length) : QString();
-    }
-    case ServiceItem::Kind::Header:
-    case ServiceItem::Kind::Text:
-    case ServiceItem::Kind::Placeholder:
-        break;
-    }
-    return {};
-}
-
 // `text` with '\n' for every kind of line break, and no blank lines around it.
 QString plainLines(QString text)
 {
@@ -107,36 +33,112 @@ QString plainLines(QString text)
     return lines.join(u'\n');
 }
 
-void addSlideText(PrintBlock &block, const QString &slideText)
+// Adds a slide's words to those of its group.
+void addSlideText(QString &words, const QString &slideText)
 {
     const QString text = plainLines(slideText);
     if (!text.isEmpty())
-        block.text += (block.text.isEmpty() ? QString() : QStringLiteral("\n")) + text;
+        words += (words.isEmpty() ? QString() : QStringLiteral("\n")) + text;
+}
+
+// A group where it plays. Its label is empty only if no step has one; otherwise a group without a label
+// reads "Slides".
+struct PlayedStep {
+    QUuid groupId;
+    QString label;
+    QString text;
+};
+
+QList<PlayedStep> playedSteps(const QList<LiveSlide> &slides)
+{
+    QList<PlayedStep> steps;
+    for (qsizetype i = 0; i < slides.size(); ++i) {
+        if (startsGroup(slides, i))
+            steps << PlayedStep{slides[i].slide.groupId, slides[i].slide.groupLabel.simplified(), {}};
+        addSlideText(steps.last().text, slides[i].slide.text);
+    }
+    if (std::ranges::any_of(steps, [](const PlayedStep &s) { return !s.label.isEmpty(); })) {
+        for (PlayedStep &step : steps) {
+            if (step.label.isEmpty())
+                step.label = kUnlabelled;
+        }
+    }
+    return steps;
+}
+
+// "Verse 1, Chorus, Verse 2, Chorus", or "" when no step has a label.
+QString orderText(const QList<PlayedStep> &steps)
+{
+    QStringList labels;
+    for (const PlayedStep &step : steps)
+        labels << step.label;
+    labels.removeAll(QString());
+    return labels.join(QStringLiteral(", "));
 }
 
 // Each group once, where it is first played. A group without words isn't listed.
-QList<PrintBlock> playedBlocks(const QList<LiveSlide> &slides)
+QList<PrintBlock> blocksOf(const QList<PlayedStep> &steps)
 {
-    const bool labelled = !playedLabels(slides).isEmpty();
     QList<PrintBlock> blocks;
     QSet<QUuid> printed;
-    int step = -1;
-    bool repeat = false;
-    for (const LiveSlide &s : slides) {
-        if (s.slide.step != step) {
-            step = s.slide.step;
-            repeat = printed.contains(s.slide.groupId);
-            printed.insert(s.slide.groupId);
-            if (!repeat) {
-                const QString label = s.slide.groupLabel.simplified();
-                blocks << PrintBlock{label.isEmpty() && labelled ? kUnlabelled : label, {}};
-            }
-        }
-        if (!repeat)
-            addSlideText(blocks.last(), s.slide.text);
+    for (const PlayedStep &step : steps) {
+        if (!step.text.isEmpty() && !printed.contains(step.groupId))
+            blocks << PrintBlock{step.label, step.text};
+        printed.insert(step.groupId);
     }
-    blocks.removeIf([](const PrintBlock &b) { return b.text.isEmpty(); });
     return blocks;
+}
+
+QString songDetail(const LiveItem &live)
+{
+    QStringList parts{orderText(playedSteps(live.slides))};
+    if (const QString key = live.source->importSnapshot.value(QStringLiteral("key")).toString().simplified(); !key.isEmpty())
+        parts << QStringLiteral("Key: ") + key;
+    parts.removeAll(QString());
+    return parts.join(kSeparator);
+}
+
+// The first translation that shows, whose verses and attribution are printed.
+QString printedTranslation(const ScriptureExpansion &expansion)
+{
+    const auto shows = std::ranges::find_if(expansion.translations, [](const QString &t) { return !t.isEmpty(); });
+    return shows == expansion.translations.cend() ? QString() : *shows;
+}
+
+QString readingDetail(const RenderedItem &item)
+{
+    const QString title = item.item().title, reference = readingReference(item.item());
+    const std::optional<ScriptureMention> mention = findScriptureReference(title);
+    const bool inTitle = title.trimmed() == reference.trimmed() || sameVerses(title, reference)
+                         || (mention && sameVerses(mention->reference, reference));
+    QStringList parts{inTitle ? QString() : shownReference(reference), printedTranslation(item.expansion)};
+    parts.removeAll(QString());
+    return parts.join(kSeparator);
+}
+
+QString itemDetail(const RenderedItem &item, const MediaSnapshot &media)
+{
+    switch (item.item().kind) {
+    case ServiceItem::Kind::Song:
+        return songDetail(item.live);
+    case ServiceItem::Kind::Scripture:
+        return readingDetail(item);
+    case ServiceItem::Kind::Presentation: {
+        const qsizetype slides = item.live.slides.size();
+        return slides == 0   ? QString()
+               : slides == 1 ? QStringLiteral("1 slide")
+                             : QStringLiteral("%1 slides").arg(slides);
+    }
+    case ServiceItem::Kind::Media: {
+        const qint64 length = runningTime(item.item(), media).value_or(0);
+        return length > 0 ? durationText(length) : QString();
+    }
+    case ServiceItem::Kind::Header:
+    case ServiceItem::Kind::Text:
+    case ServiceItem::Kind::Placeholder:
+        break;
+    }
+    return {};
 }
 
 // The groups of a library song that `slides` doesn't play, in display order.
@@ -155,7 +157,7 @@ QList<PrintBlock> blocksNotPlayed(const LiveItem &live)
             const QJsonObject slide = group.slideOverride(i);
             // liveItem ignores overrides over the limit, so that slide isn't disabled.
             if (slideOverrideTooLarge(slide) || overrides::slideEnabled(slide))
-                addSlideText(block, group.slides[i]);
+                addSlideText(block.text, group.slides[i]);
         }
         if (!block.text.isEmpty())
             blocks << block;
@@ -165,10 +167,11 @@ QList<PrintBlock> blocksNotPlayed(const LiveItem &live)
 
 PrintWords songWords(const LiveItem &live)
 {
+    const QList<PlayedStep> steps = playedSteps(live.slides);
     PrintWords words;
-    if (const QString order = playedOrder(live.slides); !order.isEmpty())
+    if (const QString order = orderText(steps); !order.isEmpty())
         words.detail = QStringLiteral("Order: ") + order;
-    words.blocks = playedBlocks(live.slides);
+    words.blocks = blocksOf(steps);
     words.credits = creditLine(live.song.title, live.song.credits, live.ccliLicense).split(u'\n', Qt::SkipEmptyParts);
     return words;
 }
@@ -191,19 +194,19 @@ QList<PrintBlock> verseBlocks(const QList<ReadingVerse> &verses)
 PrintWords itemWords(const RenderedItem &item)
 {
     PrintWords words;
-    switch (item.live.source->kind) {
+    switch (item.item().kind) {
     case ServiceItem::Kind::Song:
         words = songWords(item.live);
         break;
     case ServiceItem::Kind::Scripture:
         words.detail = readingDetail(item);
-        words.blocks = verseBlocks(item.reading.verses);
+        words.blocks = verseBlocks(item.expansion.verses);
         // Some translations' attribution is only the abbreviation, which `detail` already has.
-        if (item.reading.attribution.trimmed() != printedTranslation(item.reading))
-            words.credits = item.reading.attribution.split(u'\n', Qt::SkipEmptyParts);
+        if (item.expansion.attribution.trimmed() != printedTranslation(item.expansion))
+            words.credits = item.expansion.attribution.split(u'\n', Qt::SkipEmptyParts);
         break;
     case ServiceItem::Kind::Text:
-        words.blocks = playedBlocks(item.live.slides);
+        words.blocks = blocksOf(playedSteps(item.live.slides));
         break;
     case ServiceItem::Kind::Header:
     case ServiceItem::Kind::Presentation:
@@ -211,8 +214,30 @@ PrintWords itemWords(const RenderedItem &item)
     case ServiceItem::Kind::Placeholder:
         break;
     }
-    words.title = item.live.source->title;
+    words.title = item.item().title;
     return words;
+}
+
+// Why some or all of an item's words aren't on the sheet, or "" when none are missing.
+QString missingWords(const RenderedItem &item)
+{
+    const QString notInLibrary = QStringLiteral("it isn't in the library");
+    switch (item.item().kind) {
+    case ServiceItem::Kind::Song:
+        return item.live.notInLibrary ? notInLibrary : item.live.error;
+    case ServiceItem::Kind::Scripture:
+        return (item.expansion.song ? item.expansion.leftOut : item.expansion.warnings).join(u' ');
+    case ServiceItem::Kind::Placeholder:
+        // A song from the plan that isn't linked, or what a deleted song leaves. A deleted presentation
+        // leaves the same.
+        return item.live.notInLibrary || snapshotSong(item.item().importSnapshot) ? notInLibrary : QString();
+    case ServiceItem::Kind::Header:
+    case ServiceItem::Kind::Presentation:
+    case ServiceItem::Kind::Media:
+    case ServiceItem::Kind::Text:
+        break;
+    }
+    return {};
 }
 
 } // namespace
@@ -227,7 +252,7 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
     int number = 0;
     qint64 total = 0;
     for (const RenderedItem &item : items) {
-        const ServiceItem &source = *item.live.source;
+        const ServiceItem &source = item.item();
         if (source.kind == ServiceItem::Kind::Header) {
             sheet.rows << PrintRow{.heading = true, .title = source.title};
             continue;
@@ -238,8 +263,12 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
                                .title = source.title,
                                .detail = itemDetail(item, media),
                                .length = planned > 0 ? durationText(planned * 1000LL) : QString()};
+        if (source.kind == ServiceItem::Kind::Song)
+            sheet.songs << source.ref;
         if (!withWords)
             continue;
+        if (const QString why = missingWords(item); !why.isEmpty())
+            sheet.problems << QStringLiteral("\"%1\": %2").arg(source.title, why);
         if (const PrintWords words = itemWords(item); !words.blocks.isEmpty())
             sheet.words << words;
     }
@@ -252,7 +281,7 @@ PrintSheet songPrintSheet(const LiveItem &song)
 {
     PrintWords words = songWords(song);
     words.notPlayed = blocksNotPlayed(song);
-    return PrintSheet{.title = song.song.title, .words = {words}};
+    return PrintSheet{.title = song.song.title, .words = {words}, .songs = {song.song.id}};
 }
 
 } // namespace visualis
