@@ -704,6 +704,7 @@ private slots:
         QVERIFY(backup->backUpNow());
         QTRY_VERIFY(!backup->running());
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));   // the pane asks only while Settings is in front
 
         QQuickItem *restoreButton = nullptr;
         QTRY_VERIFY((restoreButton = findItem(settings->contentItem(), "restoreBackup0")) && restoreButton->isEnabled());
@@ -5503,47 +5504,108 @@ private slots:
         QVERIFY(key == "group_list" ? groups->remove(0) : mappings->removeRow(0));
     }
 
-    // #612. The question left open in Settings would stop Esc and Return, so it closes when the operator goes back
-    // to the operator window or closes Settings.
-    void anUnansweredStartOverDoesntStopTheKeys_data()
+    // #614. A dialog left open in Settings doesn't block the output keys once the operator is back in the
+    // operator window. The app cancels its own dialogs, and nothing they ask about happens. The system's
+    // folder picker stays open, and the output keys still work.
+    void aDialogLeftOpenInSettingsDoesntStopTheKeys_data()
     {
         QTest::addColumn<QString>("tab");
-        QTest::addColumn<QString>("key");
-        QTest::addColumn<bool>("closeSettings");
-        QTest::newRow("mappings, going back") << "Mappings" << "input_mappings" << false;
-        QTest::newRow("groups, closing Settings") << "Groups" << "group_list" << true;
+        QTest::addColumn<QString>("paneName");
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QString>("dialogName");
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("question") << "Mappings" << "mappingsPane" << "deleteMappingProfile" << "deleteProfileDialog" << true;
+        QTest::newRow("name") << "Mappings" << "mappingsPane" << "renameMappingProfile" << "renameProfileDialog" << true;
+        QTest::newRow("start over") << "Groups" << "groupsPane" << "startOver" << "startOverDialog" << true;
+        QTest::newRow("background picker") << "General" << "generalPane" << "chooseLogo" << "logoPicker" << true;
+        QTest::newRow("folder picker") << "General" << "generalPane" << "addSearchFolder" << "searchFolderDialog" << false;
     }
-    void anUnansweredStartOverDoesntStopTheKeys()
+    void aDialogLeftOpenInSettingsDoesntStopTheKeys()
     {
         QFETCH(QString, tab);
-        QFETCH(QString, key);
-        QFETCH(bool, closeSettings);
+        QFETCH(QString, paneName);
+        QFETCH(QString, button);
+        QFETCH(QString, dialogName);
+        QFETCH(bool, closes);
         QQuickWindow *window = serviceOperatorWindow();
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        mappings->addProfile();   // the last profile can't be deleted
+        const QStringList profiles = mappings->profileNames();
+        // Start Over shows only for a damaged list.
+        QVERIFY(m_songs->library()->setSetting("group_list", "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary")->reload();
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, tab)));
         QVERIFY(QTest::qWaitForWindowActive(settings));
-        QVERIFY(m_songs->library()->setSetting(key, "{oops").ok());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
-        if (key == "group_list")
-            m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary")->reload();
-        else
-            m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings")->reload();
-        QQuickItem *pane = findItem(settings->contentItem(), tab == "Groups" ? "groupsPane" : "mappingsPane");
-        auto *dialog = pane->findChild<QObject *>("startOverDialog");
-        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "startOver"), "clicked"));
-        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *pane = findItem(settings->contentItem(), paneName);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, button), "clicked"));
+        auto *dialog = pane->findChild<QObject *>(dialogName);
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
 
-        if (closeSettings)
-            settings->close();
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(liveKeysWork(window));
+        QCOMPARE(dialog->property("visible").toBool(), !closes);
+        QCOMPARE(mappings->profileNames(), profiles);
+        QCOMPARE(m_songs->library()->setting("group_list"), "{oops");
+    }
+
+    // #614. Going back to the operator window cancels the restore question.
+    void theRestoreQuestionDoesntStopTheKeys()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QTemporaryDir folder;
+        const QString path = backUpTo(folder.path());
+        auto *restore = m_engine->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *dialog = settings->findChild<QObject *>("restoreConfirm");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QVERIFY(restore->inspect(path));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(liveKeysWork(window));
+        QVERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(restore->confirmation(), QString());
+        QVERIFY(!restore->running());
+    }
+
+    // #614. If the operator leaves the Backup tab before the pane has read the backup, the pane doesn't ask.
+    // It says that nothing was restored.
+    void aBackupReadAfterTheOperatorLeftIsntAskedAbout_data()
+    {
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<bool>("goBack");
+        QTest::newRow("another tab") << "Groups" << false;
+        QTest::newRow("another window") << "Backup" << true;
+    }
+    void aBackupReadAfterTheOperatorLeftIsntAskedAbout()
+    {
+        QFETCH(QString, tab);
+        QFETCH(bool, goBack);
+        QQuickWindow *window = serviceOperatorWindow();
+        QTemporaryDir folder;
+        const QString path = backUpTo(folder.path());
+        auto *restore = m_engine->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, tab)));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        if (goBack) {
+            window->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(window));
+        }
+        QVERIFY(restore->inspect(path));
+        QTRY_VERIFY(!restore->running());
+
+        QVERIFY(!settings->findChild<QObject *>("restoreConfirm")->property("visible").toBool());
         QVERIFY(!dialogOpen(window));
-        QTest::keyClick(window, Qt::Key_Return);
-        QCOMPARE(m_live->itemIndex(), 0);
-        QTest::keyClick(window, Qt::Key_Escape);
-        QVERIFY(m_live->textCleared() && m_live->backgroundCleared());
-        QCOMPARE(m_songs->library()->setting(key), "{oops");
+        QCOMPARE(restore->confirmation(), QString());
+        const QString report = findItem(settings->contentItem(), "restoreReport")->property("text").toString();
+        QVERIFY2(report.contains("Nothing was restored"), qPrintable(report));
     }
 
     // #610. The church's own list replaces the built-in one while the color dialog is open or a field has the
@@ -6101,6 +6163,16 @@ private slots:
     }
 
 private:
+    // Backs up the open library to `folder` and returns the backup's path.
+    QString backUpTo(const QString &folder)
+    {
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        if (!backup->setFolder(QUrl::fromLocalFile(folder)) || !QTest::qWaitFor([backup] { return backup->canBackUp(); })
+            || !backup->backUpNow() || !QTest::qWaitFor([backup] { return !backup->running() && !backup->backups().isEmpty(); }))
+            qFatal("the test library wasn't backed up");
+        return backup->backups().first().toMap().value("path").toString();
+    }
+
     using OperatorHarness::item;   // beside item(int) above
 
     bool waitForImport()

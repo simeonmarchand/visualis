@@ -81,6 +81,19 @@ private slots:
         QVERIFY(!m_restore->restore());
     }
 
+    // #614. If the operator has left when the Backup pane has a question to ask, the pane cancels the restore.
+    void cancellingUnaskedSaysThatNothingWasRestored()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        connect(m_restore.get(), &LibraryRestore::confirmationChanged, this, [this] { m_restore->cancelUnasked(); });
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->running());
+        QVERIFY(m_restore->confirmation().isEmpty());
+        QVERIFY2(m_restore->report().contains("Nothing was restored"), qPrintable(m_restore->report()));
+        QVERIFY(!m_restore->failed());
+        QVERIFY(m_restore->canRestore());
+    }
+
     void restoringReplacesTheOpenLibrary()
     {
         const QString backup = backUpAnotherLibrary({"Amazing Grace"});

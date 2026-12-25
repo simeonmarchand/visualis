@@ -178,12 +178,12 @@ bool LibraryRestore::inspect(const QString &backup)
             if (!summary.ok()) {
                 end(tr("This backup can't be restored: %1").arg(sentence(summary.error)), true);
             } else if (library) {
+                end({}, false);   // before setPending(), which can lead to cancelUnasked() and its report
                 setPending(Pending{backup, summary, summary.libraryId == visualis::backupLibraryId(*library),
                                    visualis::countLibrary(*library), false, library->folder()});
-                end({}, false);
             } else if (isUnopenableRecoverable()) {
-                setPending(Pending{backup, summary, false, {}, true, m_songs->attemptedFolder()});
                 end({}, false);
+                setPending(Pending{backup, summary, false, {}, true, m_songs->attemptedFolder()});
             } else {
                 end(tr("The library closed while the backup was read. Choose the backup again."), true);
             }
@@ -224,6 +224,14 @@ bool LibraryRestore::restore()
 void LibraryRestore::cancel()
 {
     setPending(std::nullopt);
+}
+
+void LibraryRestore::cancelUnasked()
+{
+    if (!m_pending)
+        return;
+    setPending(std::nullopt);
+    end(tr("Nothing was restored, because the Backup tab of Settings wasn't in front. Click Restore… again."), false);
 }
 
 void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreResult &result)

@@ -103,7 +103,11 @@ ComboBox {
 
         // While the popup is open, Main ignores the output keys, so the Esc that closes the popup
         // doesn't clear the screen (#449).
-        CountsAsOpen { open: popupBox.visible }
+        CountsAsOpen {
+            open: popupBox.visible
+            window: combo.Window.window
+            onLeftOpen: popupBox.close()   // picks nothing
+        }
         // The popup closes on the first click of a double-click on an entry, so the second click
         // would land on whatever is under it, such as a slide tile (#490).
         SecondClickGuard { popup: popupBox }

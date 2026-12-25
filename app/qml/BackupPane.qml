@@ -227,13 +227,18 @@ ScrollView {
         onRejected: LibraryRestore.cancel()
     }
 
+    // The pane reads the backup in the background, so the operator may have left before it has a question to
+    // ask. The question would then open over another tab, or behind the operator window, where it would block
+    // the output keys (#614).
     Connections {
         target: LibraryRestore
         function onConfirmationChanged() {
-            if (LibraryRestore.confirmation !== "")
+            if (LibraryRestore.confirmation === "")
+                restoreConfirm.close()
+            else if (pane.visible && pane.Window.active)
                 restoreConfirm.open()
             else
-                restoreConfirm.close()
+                LibraryRestore.cancelUnasked()
         }
     }
 
