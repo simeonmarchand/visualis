@@ -17,6 +17,8 @@ struct ExportItem {
     QUuid id;
     QString title;   // as the operator saw it, to name the item in an error if it's gone
 };
+// "service", "song", "presentation" or "template".
+QString kindName(ExportItem::Kind kind);
 
 // The ids of an item and everything it uses, directly or through another item.
 struct ItemNeeds {

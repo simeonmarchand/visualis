@@ -437,6 +437,15 @@ ApplicationWindow {
             root.bringForward()
             exportLibraryFolderDialog.open()
         }
+        // Every library has the built-in templates, so there is nothing to export for one.
+        canExportTemplate: root.mode === "theme" && themeView.templateEditor.templateId !== ""
+                           && !themeView.templateEditor.builtIn
+        onExportTemplateRequested: {
+            root.bringForward()
+            themeView.commitPending()   // an edit still being typed belongs in the export
+            const editor = themeView.templateEditor
+            exportItemFolderDialog.ask(LibraryExporter.Template, editor.templateId, editor.name)
+        }
         onImportLibraryRequested: {
             root.bringForward()
             importLibraryFolderDialog.open()
@@ -511,6 +520,26 @@ ApplicationWindow {
         title: "Choose where to export the library"
         onAccepted: {
             if (LibraryExporter.exportTo(selectedFolder))
+                exportLibraryDialog.open()
+        }
+    }
+    // The Export… of one service, song, presentation or template (#430). It keeps the item it was opened
+    // for, because the selection can change while the operator picks a folder.
+    FolderDialog {
+        id: exportItemFolderDialog
+        objectName: "exportItemFolderDialog"
+        property int kind: LibraryExporter.Service
+        property string itemId: ""
+        property string itemTitle: ""
+        function ask(kind: int, itemId: string, itemTitle: string) {
+            exportItemFolderDialog.kind = kind
+            exportItemFolderDialog.itemId = itemId
+            exportItemFolderDialog.itemTitle = itemTitle
+            open()
+        }
+        title: "Choose where to export \"" + itemTitle + "\""
+        onAccepted: {
+            if (LibraryExporter.exportItem(kind, itemId, itemTitle, selectedFolder))
                 exportLibraryDialog.open()
         }
     }
@@ -695,6 +724,7 @@ ApplicationWindow {
                 }
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
+                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
             }
 
             StackLayout {

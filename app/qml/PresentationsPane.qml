@@ -6,7 +6,7 @@ import Visualis.Ui
 
 // The library's presentations as a grid, one tile per deck showing its first slide (#491). The
 // sidebar's filter filters the grid. The operator drags a tile into the service, or right-clicks
-// it to add it there or delete it. A deck that no service shows is marked Unused, and one
+// it to add it there, export it or delete it. A deck that no service shows is marked Unused, and one
 // button deletes all the Unused decks.
 ColumnLayout {
     id: pane
@@ -15,6 +15,9 @@ ColumnLayout {
     // True while a tile is being dragged. The sidebar then keeps this pane shown beneath the
     // service, because hiding the pane would cancel the drag.
     property bool dragging: false
+
+    // A presentation's Export… (#430).
+    signal exportRequested(string presentationId, string title)
 
     GridView {
         id: grid
@@ -134,6 +137,12 @@ ColumnLayout {
             text: tileMenu.addToServiceText
             enabled: tileMenu.serviceId !== ""
             onTriggered: ServiceList.addStoredPresentation(tileMenu.serviceId, tileMenu.presentationId, -1)
+        }
+        VMenuItem {
+            objectName: "exportPresentation"
+            text: "Export…"
+            enabled: !LibraryExporter.running
+            onTriggered: pane.exportRequested(tileMenu.presentationId, tileMenu.presentationTitle)
         }
         VMenuItem {
             objectName: "deletePresentation"

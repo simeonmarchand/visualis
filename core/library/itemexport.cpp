@@ -150,6 +150,17 @@ void ItemWalk::needMedia(const QUuid &id, const QString &whose, const QString &w
 
 } // namespace
 
+QString kindName(ExportItem::Kind kind)
+{
+    switch (kind) {
+    case ExportItem::Kind::Service: return QStringLiteral("service");
+    case ExportItem::Kind::Song: return QStringLiteral("song");
+    case ExportItem::Kind::Presentation: return QStringLiteral("presentation");
+    case ExportItem::Kind::Template: return QStringLiteral("template");
+    }
+    Q_UNREACHABLE_RETURN(QString());
+}
+
 ItemNeeds itemNeeds(Library &library, const ExportItem &item)
 {
     ItemNeeds needs;
@@ -159,28 +170,16 @@ ItemNeeds itemNeeds(Library &library, const ExportItem &item)
         return needs;
     }
     bool found = false;
-    QString kind;
     switch (item.kind) {
-    case ExportItem::Kind::Service:
-        kind = QStringLiteral("service");
-        found = walk.addService(item.id);
-        break;
-    case ExportItem::Kind::Song:
-        kind = QStringLiteral("song");
-        found = walk.addSong(item.id);
-        break;
-    case ExportItem::Kind::Presentation:
-        kind = QStringLiteral("presentation");
-        found = walk.addPresentation(item.id);
-        break;
-    case ExportItem::Kind::Template:
-        kind = QStringLiteral("template");
-        // A built-in template loads too, but every library has it, so there is nothing to export.
-        found = !isBuiltInTemplate(item.id) && walk.addTemplate(item.id);
-        break;
+    case ExportItem::Kind::Service: found = walk.addService(item.id); break;
+    case ExportItem::Kind::Song: found = walk.addSong(item.id); break;
+    case ExportItem::Kind::Presentation: found = walk.addPresentation(item.id); break;
+    // A built-in template loads too, but every library has it, so there is nothing to export.
+    case ExportItem::Kind::Template: found = !isBuiltInTemplate(item.id) && walk.addTemplate(item.id); break;
     }
     if (!found)
-        needs.error = QStringLiteral("the %1 \"%2\" is no longer in the library, or can't be read").arg(kind, item.title);
+        needs.error = QStringLiteral("the %1 \"%2\" is no longer in the library, or can't be read")
+                          .arg(kindName(item.kind), item.title);
     return needs;
 }
 

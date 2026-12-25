@@ -18,6 +18,7 @@ ColumnLayout {
     signal planningCenterSettingsRequested()
     signal serviceCreated()   // by New service…, which also opened it
     signal preserviceCheckRequested()   // the open service's Pre-service check… (#354)
+    signal exportRequested(string serviceId, string title)   // a service's Export… (#430)
 
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
@@ -669,6 +670,12 @@ ColumnLayout {
             }
         }
         VMenuSeparator {}
+        VMenuItem {
+            objectName: "exportService"
+            text: "Export…"
+            enabled: serviceMenu.forService && !LibraryExporter.running
+            onTriggered: pane.exportRequested(serviceMenu.serviceId, serviceMenu.serviceTitle)
+        }
         VMenuItem {
             objectName: "deleteService"
             text: "Delete…"
