@@ -759,6 +759,20 @@ private slots:
         QCOMPARE(whole->sourceStamp, deck.sourceStamp);
     }
 
+    // The library's list of presentations also counts the services that show each one.
+    void anItemMissingFromTheLibrarysListFailsTheExport()
+    {
+        TestLibrary lib;
+        const Presentation deck = lib.addPresentation("Sermon", {"slide"});
+        QVERIFY(QSqlQuery(lib.library->database()).exec("DROP TABLE service_item"));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(deck), out.path());
+
+        QCOMPARE(result.error, QStringLiteral("1 presentation couldn't be read from the library"));
+        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
     void anEmptyLibraryExportsJustTheManifestAndTheBuiltInLabels()
     {
         TestLibrary lib;

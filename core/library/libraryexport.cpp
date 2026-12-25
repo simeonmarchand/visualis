@@ -121,12 +121,19 @@ QString writeLibraryLists(Library &library, const QDir &out, LibraryExportResult
     return {};
 }
 
-// The entries of `all` whose ids are in the `ids` set of `needs`, or all of them when there is no `needs`.
+// The entries of `all` whose ids are in the `ids` set of `result.needs`. Without needs, every entry. A
+// store's list leaves out what it can't read, so ids that `all` lacks go into the problems. `what` is the
+// word for one entry.
 template <typename Entry>
-QList<Entry> needed(QList<Entry> all, const std::optional<ItemNeeds> &needs, const QSet<QUuid> ItemNeeds::*ids)
+QList<Entry> needed(QList<Entry> all, LibraryExportResult &result, const QSet<QUuid> ItemNeeds::*ids, const QString &what)
 {
-    if (needs)
-        all.removeIf([&](const Entry &entry) { return !((*needs).*ids).contains(entry.id); });
+    if (!result.needs)
+        return all;
+    const QSet<QUuid> &wanted = (*result.needs).*ids;
+    all.removeIf([&](const Entry &entry) { return !wanted.contains(entry.id); });
+    if (const qsizetype missing = wanted.size() - all.size(); missing > 0)
+        result.problems << QStringLiteral("%1 %2 couldn't be read from the library")
+                               .arg(missing).arg(missing == 1 ? what : what + u's');
     return all;
 }
 
@@ -193,7 +200,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
 
     SongStore songs(library);
     const SongExportReport songReport =
-        exportSongs(songs, needed(songs.list(), needs, &ItemNeeds::songs), out.filePath(kSongs), stop);
+        exportSongs(songs, needed(songs.list(), result, &ItemNeeds::songs, QStringLiteral("song")), out.filePath(kSongs), stop);
     if (songReport.cancelled)
         return cancel();
     result.songs = int(songReport.written.size());
@@ -204,7 +211,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
 
     const ServiceStore services(library);
     result.services = writeAll<ServiceSummary, Service>(
-        needed(services.list(), needs, &ItemNeeds::services), out.filePath(kServices), kServiceSuffix,
+        needed(services.list(), result, &ItemNeeds::services, QStringLiteral("service")), out.filePath(kServices), kServiceSuffix,
         QStringLiteral("Service"),
         [](const ServiceSummary &s) { return serviceFileTitle(s.date, s.title); },
         [&](const ServiceSummary &s) { return services.load(s.id); }, serviceToJson, result.problems, stop);
@@ -214,7 +221,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return fail(result.problems.last());
 
     const TemplateStore templates(library);
-    QList<TemplateSummary> own = needed(templates.list(), needs, &ItemNeeds::templates);
+    QList<TemplateSummary> own = needed(templates.list(), result, &ItemNeeds::templates, QStringLiteral("template"));
     own.removeIf([](const TemplateSummary &t) { return t.builtIn; });
     result.templates = writeAll<TemplateSummary, Template>(
         own, out.filePath(kTemplates), kTemplateSuffix,
@@ -250,7 +257,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
 
     const PresentationStore presentations(library);
     result.presentations = writeAll<PresentationStore::Summary, Presentation>(
-        needed(presentations.list(), needs, &ItemNeeds::presentations), out.filePath(kPresentations), kPresentationSuffix,
+        needed(presentations.list(), result, &ItemNeeds::presentations, QStringLiteral("presentation")),
+        out.filePath(kPresentations), kPresentationSuffix,
         QStringLiteral("Presentation"),
         [](const PresentationStore::Summary &p) { return p.title; },
         [&](const PresentationStore::Summary &p) {
@@ -272,7 +280,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (itemMissing(ExportItem::Kind::Presentation, result.presentations))
         return fail(result.problems.last());
 
-    const QList<MediaAsset> assets = needed(MediaStore(library).list(), needs, &ItemNeeds::media);
+    const QList<MediaAsset> assets =
+        needed(MediaStore(library).list(), result, &ItemNeeds::media, QStringLiteral("media file"));
     for (const MediaAsset &asset : assets)
         needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
     if (!writeSynced(out.filePath(kMediaList), mediaAssetsToJson(assets)))
