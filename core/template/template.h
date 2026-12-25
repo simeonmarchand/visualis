@@ -27,6 +27,8 @@ enum class TemplateKind { Lyrics, Scripture, Title, LowerThird, Stage };
 enum class HAlign { Left, Center, Right, Justify };
 enum class VAlign { Top, Center, Bottom };
 enum class Capitalization { None, AllCaps, TitleCase };
+// The marker before each line of a text box: none, a bullet, or a number that counts up from 1 (#600).
+enum class TextList { None, Bullet, Number };
 
 struct Shadow {
     Q_GADGET
@@ -109,6 +111,7 @@ struct RegionStyle {
     Q_PROPERTY(bool strikeout MEMBER strikeout)
     // As QFont::Capitalization (0 MixedCase, 1 AllUppercase, 4 Capitalize), which QML's Text takes.
     Q_PROPERTY(int capitalization READ fontCapitalization)
+    Q_PROPERTY(bool isList READ isList)
     Q_PROPERTY(double letterSpacing MEMBER letterSpacing)
     Q_PROPERTY(double opacity MEMBER opacity)
     Q_PROPERTY(QString color MEMBER color)
@@ -141,6 +144,8 @@ public:
     bool underline = false;
     bool strikeout = false;
     Capitalization capitalization = Capitalization::None;
+    // The markers are never part of the text. Styled text and stage regions ignore this.
+    TextList list = TextList::None;
     double letterSpacing = 0.0;     // em / fraction of font size (-0.2 to 0.5)
     double opacity = 1.0;           // 0–1
     QString color = QStringLiteral("#ffffff");
@@ -166,6 +171,7 @@ public:
     int horizontalAlignment() const;
     int verticalAlignment() const;
     int fontCapitalization() const;
+    bool isList() const { return list != TextList::None; }
     double boxPadding() const;
     // Clears the rotation and the flips.
     void setUpright();
@@ -437,6 +443,9 @@ TextRegion newRegion(const Template &tmpl, RegionSource source);
 // Whether a box in a template of `kind` can show `source`. A stage box can show any source this
 // version knows. Other kinds show the slide in "main", so an added box shows only FixedText.
 bool canShowSource(TemplateKind kind, RegionSource source);
+// Whether `region` of `tmpl` can show a list's markers (#600). A stage box never does. In a scripture template, only
+// a fixed-text box does, because the other boxes show the passage, which is styled text.
+bool canShowList(const Template &tmpl, const TextRegion &region);
 // Whether `tmpl` can't lose region `id`. Every kind except stage needs "main", the region where
 // songs, readings and text items draw their text. Without "main", chooseTemplate falls back to
 // the built-in template.

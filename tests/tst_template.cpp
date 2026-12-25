@@ -47,6 +47,7 @@ Template sample()
     a.underline = true;
     a.strikeout = true;
     a.capitalization = Capitalization::AllCaps;
+    a.list = TextList::Number;
     a.letterSpacing = 0.12;
     a.opacity = 0.85;
     a.color = QStringLiteral("#80ffcc00");
@@ -64,6 +65,7 @@ Template sample()
     RegionStyle b;
     b.frame = QRectF(0.1, 0.9, 0.5, 0.05);
     b.capitalization = Capitalization::TitleCase;
+    b.list = TextList::Bullet;
     b.hAlign = HAlign::Right;
     b.vAlign = VAlign::Top;
     t.regions << TextRegion{"title", "Title", a, {}} << TextRegion{"subtitle", "Subtitle", b, {}};
@@ -534,6 +536,11 @@ private slots:
         QVERIFY(!newRegion(t, RegionSource::FixedText).style.growToFit);
         t.regions[0].style.growToFit = false;
 
+        // It starts with no list (#600).
+        t.regions[0].style.list = TextList::Number;
+        QCOMPARE(newRegion(t, RegionSource::FixedText).style.list, TextList::None);
+        t.regions[0].style.list = TextList::None;
+
         // A template with no main region gives the plain style.
         Template bare = t;
         bare.regions.clear();
@@ -882,6 +889,33 @@ private slots:
         }
     }
 
+    // A template saved before #600 has no "list" key, and its boxes are no lists. Neither are the built-in ones.
+    void aTemplateWithoutTheListKeyHasNoLists()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{{"id", "main"}}}}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].style.list, TextList::None);
+        for (const Template &t : builtInTemplates()) {
+            for (const TextRegion &region : t.regions)
+                QCOMPARE(region.style.list, TextList::None);
+        }
+    }
+
+    // Files store the list by name (#600).
+    void theListIsStoredByName()
+    {
+        const std::pair<TextList, const char *> names[]{{TextList::None, "none"}, {TextList::Bullet, "bullet"},
+                                                        {TextList::Number, "number"}};
+        for (const auto &[list, name] : names) {
+            RegionStyle style;
+            style.list = list;
+            QCOMPARE(regionStyleToJson(style).value("list"), QJsonValue(name));
+            QStringList warnings;
+            QCOMPARE(applyRegionProperties({}, {{"list", name}}, "main", &warnings).list, list);
+            QCOMPARE(warnings, QStringList());
+        }
+    }
+
     // The Scaling control's three choices (#402).
     void textScalingIsReadFromTheStyle()
     {
@@ -985,6 +1019,7 @@ private slots:
         QTest::newRow("rotation not a number") << "rotation" << QJsonValue("left") << "rotation";
         QTest::newRow("fill behind the lines") << "fill" << QJsonValue(QJsonObject{{"lines", "yes"}}) << "fill.lines";
         QTest::newRow("text that grows") << "growToFit" << QJsonValue(1) << "growToFit";
+        QTest::newRow("an unknown list") << "list" << QJsonValue("letters") << "list";
         QTest::newRow("flip across") << "flipH" << QJsonValue(1) << "flipH";
         QTest::newRow("flip down") << "flipV" << QJsonValue("yes") << "flipV";
     }
@@ -1153,8 +1188,10 @@ private slots:
         t.regions[0].style.flipH = true;
         t.regions[0].style.flipV = true;
         t.regions[0].style.growToFit = true;
+        t.regions[0].style.list = TextList::Bullet;
         const TextRegion credit = creditRegion(t);
         QVERIFY(!credit.style.growToFit);
+        QCOMPARE(credit.style.list, TextList::None);
         QCOMPARE(credit.style.rotation, 0.0);
         QVERIFY(!credit.style.flipH && !credit.style.flipV);
         QCOMPARE(credit.style.fill, BoxFill{});

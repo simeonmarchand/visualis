@@ -338,6 +338,25 @@ private slots:
         QCOMPARE(*effectiveStyle(t, "main", o), expected);
     }
 
+    // A slide can make its text a list, or turn off the list that its template sets (#600).
+    void listOverrides()
+    {
+        Template t = builtInLyricsTemplate();
+        QJsonObject o;
+        QCOMPARE(overrides::setProperty(o, "main", "list", "number"), QString());
+        const QJsonObject valid = o;
+        QVERIFY(!overrides::setProperty(o, "main", "list", "letters").isEmpty());
+        QCOMPARE(o, valid);
+        QCOMPARE(overrides::overriddenProperties(o, "main"), QStringList{"list"});
+        RegionStyle expected = t.region("main")->style;
+        expected.list = TextList::Number;
+        QCOMPARE(*effectiveStyle(t, "main", o), expected);
+
+        t.region("main")->style.list = TextList::Bullet;
+        QCOMPARE(overrides::setProperty(o, "main", "list", "none"), QString());
+        QCOMPARE(effectiveStyle(t, "main", o)->list, TextList::None);
+    }
+
     // A slide's Scaling choice is stored only where it differs from the template. A slide can turn off the
     // growth that its template sets, and turning it on again removes the override (#402).
     void aScalingChoiceOverridesOnlyWhatDiffers()
