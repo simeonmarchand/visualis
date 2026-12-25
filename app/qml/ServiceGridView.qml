@@ -155,7 +155,9 @@ ListView {
     property Item dropTile: null         // the tile that a file is dragged over
     property Item busyHeader: null       // the header whose Arrangements bar has a name or a drag in progress
     // The operator scrolled away from where the live slide last brought the list: with the wheel, the
-    // trackpad or the scroll bar, or by picking an item or a command that shows another row.
+    // trackpad or the scroll bar, or by picking an item or a command that shows another row. An item
+    // they add or link counts too when the list scrolls to it: the list stays there until they take a
+    // slide live.
     property bool scrolled: false
     onContentYChanged: {
         if (moving || ScrollBar.vertical.pressed)

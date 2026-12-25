@@ -202,7 +202,7 @@ A clock on the item's header shows that the item has a slide timer. Point at the
 - To continue after you clear the text, click a slide.
 - If you set the background to **None**, it stays off while the slides move, unless a slide has its own background. The service's default background comes back when you go to a slide yourself.
 - **Next item** starts the next item in the service. That item moves on its own only if it has its own slide timer. At the end of the service, the last slide stays up. If you then add an item after it, the right rail shows "Paused" until you click play or go to a slide.
-- Once you scroll Show or pick another item, slides that move on their own leave Show where it is until you go to a slide yourself.
+- Once you scroll Show or pick another item, slides that move on their own leave Show where it is until you go to a slide yourself. The same happens when you add or link an item and Show scrolls to it.
 - To remove the slide timer, open **Slide timer…** again and click **No Slide Timer**.
 
 ## Transitions
