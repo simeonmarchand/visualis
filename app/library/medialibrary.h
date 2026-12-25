@@ -105,9 +105,9 @@ public:
     // given. An entry is the reason the file couldn't be restored, or empty if it was restored.
     QStringList restoreFiles(const QList<RestoreCopy> &copies);
 
-    // Adds a reason why an asset can't be deleted now (empty: it can), asked before every delete. The
-    // background player says when it's showing or loading it (#126 review), and the live state when a
-    // prop that's up shows it (#376).
+    // Adds a check that runs before every delete. It gives the reason an asset can't be deleted now, or an
+    // empty string if it can. The background player reports when it's showing or loading the asset
+    // (#126 review), and the live state reports when a prop that's up shows it (#376).
     void addInUse(std::function<QString(const QUuid &)> why) { m_inUse << std::move(why); }
 
     // How long a finished file waits for another program to let go of the library before

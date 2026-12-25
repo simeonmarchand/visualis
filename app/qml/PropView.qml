@@ -3,7 +3,7 @@ import QtQuick
 import Visualis.Ui
 
 // One prop (#376) at its place on the output, for the audience's PropsLayer and the dialog's preview. It
-// fills the output's area and draws what it's given. A picture that isn't there or won't load draws nothing.
+// fills the output's area and draws the prop it's given. A picture that is missing or won't load draws nothing.
 Item {
     id: root
 
@@ -11,7 +11,7 @@ Item {
     // The width / height of the output that this view stands for, as in AudienceLyrics.
     property real outputAspect: width / height
 
-    // AudienceLyrics draws the words as it draws a slide's, so they look the same in both.
+    // AudienceLyrics draws both these words and a slide's, so they look the same.
     Loader {
         anchors.fill: parent
         active: !root.live.isPicture
@@ -23,8 +23,8 @@ Item {
         }
     }
 
-    // Decoded off the GUI thread, no larger than it's drawn. A new size or picture keeps the old one until it
-    // has loaded, so an edit doesn't blink.
+    // The picture is decoded off the GUI thread. After a change of size or picture, the old one stays until the
+    // new one has loaded, so an edit doesn't flicker.
     Image {
         id: picture
         objectName: "propPicture"
@@ -36,8 +36,14 @@ Item {
         height: frame.height * root.height
         visible: root.live.isPicture && status !== Image.Error
         source: root.live.picture
-        sourceSize: Qt.size(Math.ceil(root.width * root.live.size * Screen.devicePixelRatio),
-                            Math.ceil(root.height * Screen.devicePixelRatio))
+        // A phone's photo can be stored sideways (EXIF). sourceSize applies before the turn, so it's a square that
+        // holds the drawn picture either way up.
+        autoTransform: true
+        readonly property int longestSide: Math.ceil(Math.max(root.width * root.live.size, root.height)
+                                                     * Screen.devicePixelRatio)
+        sourceSize: Qt.size(longestSide, longestSide)
+        // The frame has the picture's shape on the output. The view can have another shape, as in the rail.
+        fillMode: Image.PreserveAspectFit
         asynchronous: true
         retainWhileLoading: true
         mipmap: true

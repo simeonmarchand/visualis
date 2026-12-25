@@ -12,7 +12,7 @@ using namespace visualis;
 namespace {
 
 constexpr double kMargin = 0.03;
-// Of the output's height.
+// Fractions of the output's height.
 constexpr double kFillPadding = 0.015;
 constexpr double kFillRadius = 0.01;
 constexpr double kSmallestText = 0.015;
@@ -84,7 +84,7 @@ Content PropBox::words(const LiveProp &live, qreal outputAspect)
         widest = std::max(widest, line.naturalTextWidth());
         height = bottom;
     });
-    // Text measures in whole pixels at its own size, so the box has a little room to spare. Without it, a
+    // Text measures in whole pixels at its own size, so the box is slightly larger than the text. Otherwise a
     // smaller view could wrap a line that fits here.
     const double padding = 2 * std::round(output.height() * style.boxPadding());
     const QSizeF box((widest * 1.01 + 2 + padding) / output.width(), (height + 2 + padding) / output.height());

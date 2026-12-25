@@ -210,7 +210,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
     }
 
-    // A prop (#376) isn't part of the slide, so taking one off is no clear to wait for.
+    // A prop (#376) isn't part of the slide, so taking one off doesn't count as a clear to wait for.
     void aPropNeitherHoldsItUpNorStartsIt()
     {
         const Prop hello{.id = QUuid::createUuid(), .name = "Hello", .text = "Hello"};

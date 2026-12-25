@@ -114,13 +114,15 @@ QString AirQuestions::whatsOn(const QStringList &roles) const
     if (roles.contains("audience") && audienceCover(live) == LiveState::Cover::Logo)
         return QStringLiteral("the logo");
     // A lower third that goes only to the livestream isn't what the audience sees.
-    const LiveMark::State slide = LiveMark::uncoveredStateOf(live);
-    const bool slideShows = roles == QStringList{"audience"} ? slide == LiveMark::Live : slide != LiveMark::Cleared;
-    if (slideShows && !live.songTitle().isEmpty())
+    const bool audienceOnly = roles == QStringList{"audience"};
+    const auto shows = [audienceOnly](LiveMark::State state) {
+        return audienceOnly ? state == LiveMark::Live : state != LiveMark::Cleared;
+    };
+    if (shows(LiveMark::uncoveredStateOf(live)) && !live.songTitle().isEmpty())
         return QStringLiteral("\"%1\"").arg(live.songTitle());
     if (!live.backgroundCleared() && !live.background().background.isNull())
         return QStringLiteral("a background");
-    if (LiveMark::uncoveredLayersStateOf(live) != LiveMark::Cleared)   // left up by an earlier slide
+    if (shows(LiveMark::uncoveredLayersStateOf(live)))   // left up by an earlier slide
         return QStringLiteral("text");
     if (std::ranges::any_of(roles, [this](const QString &role) { return m_content.showsProps(role); })) {
         return live.props()->count() == 1 ? QStringLiteral("the prop \"%1\"").arg(live.props()->live().first().prop.name)

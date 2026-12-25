@@ -48,7 +48,7 @@ LiveMark::State layersMark(const LiveState &live)
     return streams || slide == LiveMark::Stream ? LiveMark::Stream : LiveMark::Cleared;
 }
 
-// The mark for everything that's on, the props too, ignoring any cover.
+// The mark for everything that's on, including the props, ignoring any cover.
 LiveMark::State outputMark(const LiveState &live)
 {
     return audienceDrawsProps(live) ? LiveMark::Live : layersMark(live);

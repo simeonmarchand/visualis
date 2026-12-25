@@ -1,3 +1,4 @@
+#include "exifjpeg.h"
 #include "fakevideo.h"
 #include "outputharness.h"
 #include "live/livestate.h"
@@ -18,6 +19,7 @@
 #include "library/templatelibrary.h"
 #include "template/overrides.h"
 
+#include <QBuffer>
 #include <QElapsedTimer>
 #include <QFont>
 #include <QFontInfo>
@@ -2038,7 +2040,7 @@ private slots:
         QTRY_VERIFY(streamLt->isVisible());
     }
 
-    // Props (#376) draw over the slide, each at its place, in the list's order, and only on the audience.
+    // Props (#376) draw over the slide, each at its place, in the list's order, and only on the audience output.
     void propsShowOverTheSlideOnTheAudienceOnly()
     {
         livestreamLook()->setKeyed(true);
@@ -2052,7 +2054,8 @@ private slots:
             t.regions[0].style.shadow.enabled = false;   // the offscreen platform doesn't draw text with a shadow
         }), 0);
 
-        // The square is 384 px wide in the corner, 32 px from its edges. The wide one, 768 by 384 px, covers its bottom.
+        // The square is 384 px wide in the corner, 32 px from its edges. The wide prop, 768 by 384 px, covers
+        // the square's bottom.
         const Prop square = pictureProp(Qt::red, {200, 200}, PropPlace::TopLeft, 0.2);
         Prop wide = pictureProp(Qt::blue, {400, 200}, PropPlace::Left, 0.4);
         Prop words{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE\nto 12345", .color = "#FFFFFF",
@@ -2075,7 +2078,7 @@ private slots:
         QCOMPARE(text->property("text").toString(), words.text);
         QCOMPARE(text->property("lineCount").toInt(), 2);
         QCOMPARE(pixelSize(text), 54);
-        // The box fits its words: it ends at the margin and the letters nearly fill it.
+        // The box fits its words. It ends at the margin, and the letters nearly fill it.
         const QQuickItem *fill = findItem(audience, "propAFill");
         QVERIFY(fill);
         const QRectF box = fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height()));
@@ -2141,7 +2144,7 @@ private slots:
         QCOMPARE(status.count(), 0);
         QCOMPARE(textChanged.count(), 0);
 
-        // Another prop going up leaves it alone too.
+        // Putting another prop up doesn't change it either.
         m_live->props()->toggle(words.id);
         m_live->props()->toggle(words.id);
         QVERIFY(picture);
@@ -2167,7 +2170,40 @@ private slots:
         QVERIFY(isMostly(w->grabWindow(), Qt::black));
     }
 
-    // The stage's mirror of the audience shows the props. Its pictures of the slides don't.
+    // A phone stores a photo taken upright as a sideways picture with a tag that says to turn it (EXIF). The
+    // prop shows it upright, in its own shape, with a pixel of the file for each of the output's.
+    void aTurnedPhotoIsUprightAndSharp()
+    {
+        QImage sideways(1600, 800, QImage::Format_RGB32);   // turned clockwise, its left half is the top
+        sideways.fill(Qt::red);
+        for (int y = 0; y < 800; ++y)
+            std::fill_n(reinterpret_cast<QRgb *>(sideways.scanLine(y)) + 800, 800, qRgb(0, 0, 255));
+        QByteArray jpg;
+        QBuffer buffer(&jpg);
+        QVERIFY(buffer.open(QIODevice::WriteOnly) && sideways.save(&buffer, "JPG", 95));
+        QFile file(m_files.filePath("photo.jpg"));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(withOrientation(jpg, 6)) > 0);
+        file.close();
+
+        QQuickWindow *w = output("audience");
+        const Prop photo{.id = QUuid::createUuid(), .name = "Photo", .kind = PropKind::Picture,
+                         .media = addMedia(MediaAsset::Kind::Image, file.fileName()), .place = PropPlace::Center, .size = 0.2};
+        m_live->props()->setSaved({photo});
+        m_live->props()->toggle(photo.id);
+        // 384 px wide and 768 px high, so from x 768 and y 156.
+        QTRY_VERIFY(matches(w->grabWindow().pixelColor(960, 250), Qt::red));
+        const QImage shot = w->grabWindow();
+        QVERIFY(matches(shot.pixelColor(780, 170), Qt::red));
+        QVERIFY(matches(shot.pixelColor(1140, 910), Qt::blue));
+        QVERIFY(matches(shot.pixelColor(960, 830), Qt::blue));
+        QVERIFY(matches(shot.pixelColor(755, 250), Qt::black));
+        QVERIFY(matches(shot.pixelColor(960, 145), Qt::black));
+        const QQuickItem *picture = findItem(w, "propPicture");
+        QVERIFY2(picture->implicitWidth() >= 384 && picture->implicitHeight() >= 768,
+                 qPrintable(QStringLiteral("%1 x %2").arg(picture->implicitWidth()).arg(picture->implicitHeight())));
+    }
+
+    // The stage's mirror of the audience shows the props. The stage's pictures of the slides don't.
     void theStagesMirrorShowsTheProps()
     {
         saveImageTemplate();

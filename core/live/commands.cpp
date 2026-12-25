@@ -181,7 +181,7 @@ CommandArgument commandArgument(const QString &name)
     return c ? c->argument : CommandArgument::None;
 }
 
-// No default, so the compiler warns about a new kind until it's placed here.
+// This has no default, so the compiler warns about a new kind until it's placed here.
 bool settingsCanSet(CommandArgument kind)
 {
     switch (kind) {

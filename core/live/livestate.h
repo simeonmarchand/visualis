@@ -294,7 +294,7 @@ public:
     StageMessageState *stageMessage() const { return m_stageMessage; }
     // The stage timer (#372). It's separate from the layers too.
     StageTimerState *stageTimer() const { return m_stageTimer; }
-    // The props over the slides (#376). Of everything here, only clearAll() touches them.
+    // The props over the slides (#376). Of everything here, only clearAll() changes them.
     PropState *props() const { return m_props; }
 
     // The service item whose time is running (#562), for the stage only. The time starts when the

@@ -3,6 +3,7 @@
 #include "operatorharness.h"
 
 #include <QImage>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlProperty>
 #include <QSignalSpy>
@@ -144,7 +145,7 @@ private slots:
         QTRY_VERIFY(!findItem(item(window, "audiencePreview"), "propsLayer"));
     }
 
-    // With every layer cleared, a prop still counts as something to clear.
+    // When every layer is cleared, a prop still counts as something to clear.
     void theRailClearsTheProps()
     {
         QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
@@ -165,7 +166,7 @@ private slots:
         QTRY_COMPARE(m_live->props()->count(), 0);
     }
 
-    // The narrowest rail has room for the two buttons' words, lit or not.
+    // The narrowest rail has room for the two buttons' words, whether or not the buttons are lit.
     void theClearButtonsFitTheNarrowestRail()
     {
         QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
@@ -253,7 +254,7 @@ private slots:
         click(window, "propSave");
         QTRY_COMPARE(m_live->props()->live()[0].prop.place, PropPlace::TopLeft);
 
-        // Opened for another prop, the dialog marks that one's place.
+        // When the dialog opens for another prop, it marks that prop's place.
         QTRY_VERIFY(!dialogOpen(window));
         click(window, "addProp");
         QTRY_VERIFY(item(window, "propPlace8")->property("checked").toBool());
@@ -272,7 +273,7 @@ private slots:
         QVERIFY(pickFromMenu(window, 0, "propDelete"));
         QTRY_COMPARE(names(), QStringList{"Welcome"});
 
-        // One that's up asks first.
+        // For a prop that's up, the app asks first.
         m_live->props()->toggle(m_props->props()[0].id);
         QVERIFY(pickFromMenu(window, 0, "propDelete"));
         auto *dialog = window->findChild<QObject *>("propDeleteDialog");
@@ -282,6 +283,46 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QTRY_COMPARE(m_props->rowCount(), 0);
         QCOMPARE(m_live->props()->count(), 0);
+    }
+
+    // The delete question comes up during a service, so the slide keys keep working and Return cancels (#580).
+    // It closes when the prop comes off.
+    void theDeleteQuestionLeavesTheSlideKeysAlone()
+    {
+        QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
+        QQuickWindow *window = railWindow();
+        m_live->props()->toggle(m_props->props()[0].id);
+        QVERIFY(pickFromMenu(window, 0, "propDelete"));
+        auto *dialog = window->findChild<QObject *>("propDeleteDialog");
+        QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QVERIFY(dialog->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_props->rowCount(), 1);
+
+        QVERIFY(pickFromMenu(window, 0, "propDelete"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        m_live->props()->clear();
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_props->rowCount(), 1);
+    }
+
+    // The rail's picture is always 16:9. For an audience output of another shape, a prop's picture keeps its own.
+    void aPictureKeepsItsShapeInAViewOfAnotherShape()
+    {
+        const QString asset = importLogo();   // 300 x 200
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nPropView { width: 1600; height: 900; outputAspect: 4 / 3 }", QUrl());
+        const std::unique_ptr<QObject> view(component.create());
+        QVERIFY2(view, qPrintable(component.errorString()));
+        view->setProperty("live", QVariant::fromValue(m_props->draft({{"picture", true}, {"media", asset}, {"size", 0.4}})));
+        const auto *picture = view->findChild<QQuickItem *>("propPicture");
+        QVERIFY(picture);
+        QTRY_VERIFY(picture->property("paintedWidth").toReal() > 0 && picture->implicitWidth() > 0);
+        const double shape = picture->property("paintedWidth").toReal() / picture->property("paintedHeight").toReal();
+        QVERIFY2(qAbs(shape - 1.5) < 0.01, qPrintable(QString::number(shape)));
     }
 
     void aRowSaysWhyItsPictureDoesntShow()
@@ -304,7 +345,7 @@ private:
     }
     QString id(int row) const { return m_props->data(m_props->index(row), Props::IdRole).toString(); }
 
-    // Imports a blue disc on a transparent ground, and returns its id.
+    // Imports a blue disc on a transparent background, and returns its id.
     QString importLogo()
     {
         QImage image(300, 200, QImage::Format_ARGB32);

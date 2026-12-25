@@ -1,5 +1,6 @@
 #include "fakevideo.h"
 #include "background/backgroundplayer.h"
+#include "library/librarybackup.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
@@ -65,7 +66,7 @@ struct Room
     {
         outputs.assign("livestream", outputs.displays().constLast().toMap().value("ref").toString());
     }
-    // Needs an open library.
+    // This needs an open library.
     void mirrorTheAudienceOnTheStage()
     {
         Template t = builtInStageTemplate();
@@ -203,7 +204,7 @@ private slots:
         QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while a stage message is on screen?"));
     }
 
-    // A stage layout with a mirror of the audience shows the props, for as long as the audience does.
+    // A stage layout with a mirror of the audience shows the props for as long as the audience output does.
     void theStagesMirrorCountsForAProp()
     {
         QTemporaryDir dir;
@@ -251,6 +252,38 @@ private slots:
         QVERIFY(room.live.show(item));
         QVERIFY2(room.questions.audienceOffMessage().startsWith("A background is on screen."),
                  qPrintable(room.questions.audienceOffMessage()));
+    }
+
+    // The same with a prop (#376) in place of the background, for both questions.
+    void aLivestreamOnlyLowerThirdIsntWhatTheAudienceSees()
+    {
+        Room room;
+        LiveItem item = taken(joy());
+        for (LiveSlide &s : item.slides) {
+            s.lowerThird = std::exchange(s.content, std::nullopt);
+            s.lowerThird->route = LowerThirdRoute::Livestream;
+        }
+        QVERIFY(room.live.show(item));
+        room.outputs.setTurnedOff("stage", true);
+        QVERIFY(!room.asks());
+        room.putUpAProp();
+        QVERIFY2(room.questions.audienceOffMessage().startsWith("The prop \"Giving\" is on screen."),
+                 qPrintable(room.questions.audienceOffMessage()));
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+    }
+
+    // Backups, restores and library changes wait while the audience sees a prop.
+    void aPropAloneMakesTheServiceLive()
+    {
+        Room room;
+        QVERIFY(!serviceIsLive(room.live, room.outputs));
+        room.putUpAProp();
+        QVERIFY(serviceIsLive(room.live, room.outputs));
+        room.live.props()->clear();
+        const Prop gone{.id = QUuid::createUuid(), .name = "Gone", .kind = PropKind::Picture, .media = QUuid::createUuid()};
+        room.live.props()->setSaved({gone});
+        room.live.props()->toggle(gone.id);
+        QVERIFY(!serviceIsLive(room.live, room.outputs));   // its picture isn't there, so it draws nothing
     }
 
     // Under black the audience sees nothing, but the stage still shows the slide.

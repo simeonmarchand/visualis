@@ -22,7 +22,7 @@ inline constexpr int kMaxPropTextLength = 500;
 inline constexpr double kDefaultPropTextSize = 0.06;
 inline constexpr double kDefaultPropPictureSize = 0.15;
 
-// One prop in the library's saved list (GLOSSARY.md "Prop", #376): a picture or a few words that the
+// One prop in the library's saved list (GLOSSARY.md "Prop", #376). It is a picture or a few words that the
 // operator puts on the audience's screen, over every slide.
 struct Prop {
     QUuid id;
@@ -35,8 +35,8 @@ struct Prop {
     QUuid media;         // a picture prop's image in the media library
     PropPlace place = PropPlace::BottomRight;
     double size = kDefaultPropTextSize;   // the letters' share of the output's height, or the picture's of its width
-    // What this version doesn't use from the stored entry, so saving the list keeps it: fields it
-    // doesn't know, and a color, place or size it can't use.
+    // The parts of the stored entry that this version can't use, kept so that saving the list doesn't lose
+    // them: unknown fields, and a color, place or size that isn't valid here.
     QJsonObject extra;
 
     // Takes everything but the id from `to`. A stored value that this version can't use stays stored
@@ -58,12 +58,12 @@ struct PropSizes {
 };
 PropSizes propSizes(PropKind kind);
 
-// Why the prop can't be saved, for the operator, or "". It needs a name, and words or a picture.
+// Tells the operator why the prop can't be saved, or "" if it can. A prop needs a name, and words or a picture.
 QString propProblem(const Prop &prop);
 
 // One prop as a JSON object plus its `extra`. The crash journal uses this format too.
 QJsonObject propToJson(const Prop &prop);
-// Returns nothing for a prop that propProblem refuses or of an unknown kind. A color, place or size
+// Returns nothing for a prop that propProblem refuses or whose kind is unknown. A color, place or size
 // that can't be used reads as the default. `problem` says what was wrong.
 std::optional<Prop> propFromJson(const QJsonValue &json, QString *problem);
 

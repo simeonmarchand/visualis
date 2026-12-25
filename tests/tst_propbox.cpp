@@ -25,7 +25,7 @@ private slots:
         QTest::addColumn<int>("place");
         QTest::addColumn<double>("aspect");
         QTest::addColumn<QPointF>("at");
-        // A box of 0.2 by 0.1. The margin is 3 % of the shorter side: on 16:9, 0.03 of the height and
+        // A box of 0.2 by 0.1. The margin is 3 % of the shorter side. On 16:9, that is 0.03 of the height and
         // 0.016875 of the width.
         const double wide = 16.0 / 9, old = 4.0 / 3, tall = 9.0 / 16;
         QTest::newRow("16:9 top left") << int(PropPlace::TopLeft) << wide << QPointF(0.016875, 0.03);
@@ -61,7 +61,7 @@ private slots:
     {
         // Size is a share of the width. On 16:9, a square picture 0.18 wide is 0.32 high.
         QVERIFY(closeTo(propPictureFrame(PropPlace::TopLeft, 0.18, 1, 16.0 / 9), {0.016875, 0.03, 0.18, 0.32}));
-        // A tall one is as large as the space allows, not cut.
+        // A tall picture is as large as the space allows, and isn't cut.
         QVERIFY(closeTo(propPictureFrame(PropPlace::Center, 0.9, 0.5, 1), {0.265, 0.03, 0.47, 0.94}));
         QVERIFY(propPictureFrame(PropPlace::Center, 0.9, 0, 1).isEmpty());   // a picture not loaded yet
     }
@@ -80,7 +80,7 @@ private slots:
         QVERIFY(two.height() > one.height() * 1.5);
         for (const QRectF &f : {one, two})
             QVERIFY2(qAbs(f.right() - 0.983125) < 1e-6 && qAbs(f.bottom() - 0.97) < 1e-6, qPrintable(QDebug::toString(f)));
-        // Words too long for one line wrap, and too many of them get the whole output less the margin.
+        // Words too long for one line wrap. Too many words get the whole output less the margin.
         const QRectF wrapped = frame(QString("word ").repeated(30).trimmed(), PropPlace::Top, 9.0 / 16);
         QVERIFY(wrapped.width() <= 0.94 && wrapped.height() > one.height() * 1.5);
         const QRectF full = frame(QString("word ").repeated(90).trimmed(), PropPlace::Center, wide, 0.3);

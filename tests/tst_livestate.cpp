@@ -956,7 +956,7 @@ private slots:
         QVERIFY(runCommand(live, "clear_all"));
         QCOMPARE(live.props()->count(), 0);
 
-        // Also when every layer is already cleared, which clearAll returns early for.
+        // This also holds when every layer is already cleared, a case where clearAll returns early.
         live.props()->toggle(giving.id);
         int upWhenAllCleared = -1;
         connect(&live, &LiveState::allCleared, this, [&] { upWhenAllCleared = live.props()->count(); });

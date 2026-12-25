@@ -131,7 +131,7 @@ void PropState::applyEdit(const Prop &prop)
     if (row < 0)
         return;
     LiveProp now = liveProp(prop, m_check);
-    // The same picture stays as it was found: another library may be open by now.
+    // The same picture stays as it was found, because another library may be open by now.
     if (now.isPicture() && now.picture.isEmpty() && prop.media == m_live[row].prop.media)
         now.picture = m_live[row].picture;
     if (now == m_live[row])
@@ -155,7 +155,7 @@ void PropState::restore(const PropList &props)
 
 bool PropState::drawsSomething() const
 {
-    return std::ranges::any_of(m_live, [](const LiveProp &p) { return !p.isPicture() || !p.picture.isEmpty(); });
+    return std::ranges::any_of(m_live, &LiveProp::drawsSomething);
 }
 
 QStringList PropState::upIds() const

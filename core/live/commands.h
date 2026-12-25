@@ -30,6 +30,8 @@ class LiveState;
 //   mute_background (#506, see LiveState::toggleBackgroundMuted),
 //   next_background, prev_background (#423, step through the playlist the background was started
 //              from; see LiveState::stepBackground),
+//   toggle_prop (arg: the prop's id in the saved list; puts it up or takes it off), clear_props (#376, see
+//              PropState),
 //   show_stage_message (arg: the message's id in the saved list), clear_stage_message (#373),
 //   start_stage_timer (arg: the timer's id in the saved list), pause_stage_timer (pauses or resumes),
 //              restart_stage_timer, clear_stage_timer (#372, see StageTimerState),

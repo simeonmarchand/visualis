@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Adds a prop (#376), or edits the one whose id openFor() gets, with a preview of it on a 16:9 output.
+// Adds a prop (#376), or edits the one whose id openFor() gets. It previews the prop on a 16:9 output.
 // Nothing here reaches the audience's screen until Save. If a save fails, the dialog stays open and says why.
 VDialog {
     id: dialog
@@ -15,7 +15,7 @@ VDialog {
     preferredWidth: 640
 
     property string propId: ""
-    // The fields the controls below hold themselves. The name and the words are in their text fields.
+    // The fields that the controls below hold themselves. The name and the words are in their text fields.
     property bool picture: false
     property string color: "#FFFFFF"
     property bool bold: false
@@ -52,7 +52,7 @@ VDialog {
         nameField.forceActiveFocus()
     }
 
-    // A picture's size is a share of the width and the words' of the height, so it starts over.
+    // A picture's size is a share of the width and the words' size is a share of the height, so it resets.
     function setPicture(on: bool) {
         if (on === picture)
             return
@@ -256,7 +256,7 @@ VDialog {
                 Layout.alignment: Qt.AlignTop
                 spacing: Theme.md
 
-                // A checkerboard, so a transparent picture and white or black words all show.
+                // A checkerboard, so that a transparent picture, white words and black words are all visible.
                 Rectangle {
                     Layout.preferredWidth: 288
                     Layout.preferredHeight: 162

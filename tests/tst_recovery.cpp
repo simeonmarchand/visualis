@@ -195,7 +195,7 @@ private slots:
         QVERIFY(!recovery.message().contains("stage message"));
     }
 
-    // Props (#376) come back with a slide and alone, and the banner names them.
+    // Props (#376) are restored both with a slide and on their own, and the banner names them.
     void afterACrashThePropsComeBack()
     {
         const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
@@ -1172,6 +1172,23 @@ private slots:
             QCOMPARE(live.stageTimer()->live().isNull(), !timer);
             s.song = repeated(500, 1000);   // next, with a song too big to bring back
         }
+    }
+
+    // A prop whose picture is gone (#376) comes back, but the audience sees nothing of it.
+    void theBannerCountsOnlyPropsThatShow()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        const Prop gone{.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = QUuid::createUuid()};
+        const auto banner = [this](const PropList &props) {
+            LiveSnapshot s;
+            s.savedAt = QDateTime::currentDateTimeUtc();
+            s.props = props;
+            LiveState live;
+            Recovery recovery;
+            return writeJournal(m_path, s) && recovery.start(m_path, &live) ? recovery.message() : QString();
+        };
+        QVERIFY2(banner({giving, gone}).contains("Back on a prop as of"), qPrintable(banner({giving, gone})));
+        QVERIFY2(banner({gone}).contains("Back on a prop (its picture is missing) as of"), qPrintable(banner({gone})));
     }
 
     // A timer that can't be correct isn't put on the stage. If the journal has nothing else in it,

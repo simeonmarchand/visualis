@@ -32,6 +32,9 @@ StageList {
         objectName: "propDeleteDialog"
         property string propId: ""
 
+        duringService: true
+        needed: LiveState.props.upIds.includes(propId)
+
         function ask(id: string) {
             propId = id
             title = "Delete \"" + Props.fields(id).name + "\"?"
@@ -53,9 +56,9 @@ StageList {
         required property string name
         required property bool picture
         required property url file
-        // The row's `text` and the model's are both the words.
+        // The row's `text` and the model's `text` are both the words.
         required text
-        // The picture's file is gone, or this row couldn't load it, so the outputs can't either.
+        // The picture's file is gone, or this row couldn't load it, so the outputs can't load it either.
         required property string pictureProblem
         readonly property string whyNot: pictureProblem !== "" ? pictureProblem
                                        : thumbnail.status === Image.Error ? "Its picture can't be loaded." : ""
@@ -78,6 +81,7 @@ StageList {
             source: row.file
             sourceSize: Qt.size(56, 40)
             fillMode: Image.PreserveAspectFit
+            autoTransform: true
             asynchronous: true
         }
         ColumnLayout {

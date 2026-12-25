@@ -4,8 +4,8 @@ import Visualis.Ui
 
 // The props that are up (#376), in the list's order with the first at the bottom. The audience output and
 // the right rail's live picture both draw this, above the lower third and below the cover. Nothing here
-// follows the slide, so a slide going live never touches the props. They go up and come off with a cut.
-// With none up, nothing is created.
+// depends on the slide, so a slide going live never changes the props. They appear and disappear with a cut.
+// When no props are up, nothing is created.
 Loader {
     id: root
 

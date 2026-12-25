@@ -11,14 +11,16 @@
 #include <QLoggingCategory>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcRecovery, "visualis.recovery")
 
 namespace {
 
-// The text the operator reads after `s` was restored into `live`. `others` names what came back that
-// isn't a layer, such as "the stage message", because the rail that shows it may be hidden. `refusal` is
+// The text the operator reads after `s` was restored into `live`. `others` names the restored things that
+// aren't layers, such as "the stage message", because the rail that shows them may be hidden. `refusal` is
 // why the live item wasn't restored, or "".
 QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, const QStringList &others, const QString &refusal)
 {
@@ -125,8 +127,12 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             if (live->stageTimer()->restore(s.stageTimer))
                 others << QStringLiteral("the stage timer");
             live->props()->restore(s.props);
-            if (const qsizetype props = s.props.size(); props > 0)
-                others << (props == 1 ? QStringLiteral("a prop") : QStringLiteral("%1 props").arg(props));
+            const QList<LiveProp> &props = live->props()->live();
+            if (const qsizetype shown = std::ranges::count_if(props, &LiveProp::drawsSomething); shown > 0)
+                others << (shown == 1 ? QStringLiteral("a prop") : QStringLiteral("%1 props").arg(shown));
+            else if (!props.isEmpty())
+                others << (props.size() == 1 ? QStringLiteral("a prop (its picture is missing)")
+                                             : QStringLiteral("%1 props (their pictures are missing)").arg(props.size()));
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
                 // What the cover hid stays hidden: black, which one press takes down (#360).

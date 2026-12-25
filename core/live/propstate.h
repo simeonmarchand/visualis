@@ -24,22 +24,24 @@ public:
     QString name() const { return prop.name; }
     bool isPicture() const { return prop.kind == PropKind::Picture; }
     double size() const { return prop.size; }
+    // A picture that isn't there draws nothing.
+    bool drawsSomething() const { return !isPicture() || !picture.isEmpty(); }
     QUrl pictureUrl() const { return picture.isEmpty() ? QUrl() : QUrl::fromLocalFile(picture); }
     bool operator==(const LiveProp &) const = default;
 };
 
-// Looks for a picture prop's image. It's ok only for a still image that's there. Otherwise `message` says
-// why the prop draws nothing, for the operator.
+// Looks for a picture prop's image. The result is ok only for a still image that exists. Otherwise `message`
+// tells the operator why the prop draws nothing.
 MediaCheck checkPropPicture(const Prop &prop, const MediaCheckFn &check);
 // The prop as the outputs draw it, with its picture's path from `check`.
 LiveProp liveProp(Prop prop, const MediaCheckFn &check);
 
-// The props that are up (#376), over every slide on the audience's screen. LiveState owns it but keeps
-// it separate from the layers: a slide, an item or a service going live never touches it, and only the
+// The props that are up (#376), over every slide on the audience's screen. LiveState owns this but keeps
+// it separate from the layers. A slide, an item or a service going live never changes it. Only the
 // operator puts a prop up. LiveState::clearAll clears it. Changes emit only its own changed().
 //
-// It's a list model, so the outputs keep the items of the props that stay when another one goes up or
-// comes off. Each row's `live` role is its LiveProp. The first row draws at the bottom.
+// It's a list model, so when a prop goes up or comes off, the outputs keep the items of the other
+// props. Each row's `live` role is its LiveProp. The first row draws at the bottom.
 class PropState : public QAbstractListModel
 {
     Q_OBJECT
@@ -55,9 +57,9 @@ public:
     // The library's saved list, which toggle() picks from. The props that are up take its order.
     // It changes nothing else about them, for the reason StageMessageState::setSaved gives.
     void setSaved(const PropList &saved);
-    // How a picture is found in the media library when its prop goes up. Without one, no picture is.
+    // How to find a picture in the media library when its prop goes up. If this isn't set, no picture is found.
     void setMediaCheck(MediaCheckFn check) { m_check = std::move(check); }
-    // Looks again for the pictures that weren't there. One that was found stays, also when another
+    // Looks again for the pictures that were missing. A picture that was found stays, even when another
     // library opens that doesn't have it.
     void recheckPictures();
 
@@ -72,7 +74,7 @@ public:
     void restore(const PropList &props);
 
     const QList<LiveProp> &live() const { return m_live; }
-    // Whether any prop that's up draws something. A picture that isn't there doesn't.
+    // Whether any prop that's up draws something. A prop whose picture is missing doesn't.
     bool drawsSomething() const;
     QStringList upIds() const;
     int count() const { return int(m_live.size()); }
@@ -86,7 +88,7 @@ signals:
 
 private:
     qsizetype rowOf(const QUuid &id) const;
-    // The prop's place in the saved list. One that isn't in it comes last.
+    // The prop's place in the saved list. A prop that isn't in the list comes last.
     qsizetype savedRow(const QUuid &id) const;
 
     PropList m_saved;
@@ -94,7 +96,7 @@ private:
     MediaCheckFn m_check;
 };
 
-// Why the asset can't be deleted, for the operator: a prop that's up shows it. Otherwise "".
+// Tells the operator that the asset can't be deleted because a prop that's up shows it. Otherwise "".
 QString whyPropsUse(const PropState &props, const QUuid &asset);
 
 } // namespace visualis

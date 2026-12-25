@@ -13,7 +13,7 @@ class QQmlEngine;
 // The library's saved props (#376). LiveState holds the props that are up, and livestateqml.h passes it
 // this list.
 //
-// QML names a prop's fields as its roles do: propId, name, picture (true for a picture, false for words),
+// QML uses the role names for a prop's fields: propId, name, picture (true for a picture, false for words),
 // text, color, bold, fill, media (the picture's asset id), place (0 to 8, by row from the top left) and size.
 class Props
 #ifdef Q_MOC_RUN
@@ -45,9 +45,9 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // Adds a prop with these fields. The ones left out have their defaults.
+    // Adds a prop with these fields. Fields left out get their defaults.
     Q_INVOKABLE bool add(const QVariantMap &fields);
-    // Changes these fields of the prop. The ones left out stay.
+    // Changes these fields of the prop. Fields left out keep their values.
     Q_INVOKABLE bool edit(const QString &id, const QVariantMap &fields);
     Q_INVOKABLE bool remove(const QString &id) override;
 
@@ -57,12 +57,12 @@ public:
     Q_INVOKABLE static QVariantMap sizes(bool picture);
 
 signals:
-    // The operator edited or deleted the prop here. Another library's version of it isn't an edit.
+    // The operator edited or deleted the prop here. Another library's version of it doesn't count as an edit.
     void propEdited(const visualis::Prop &prop);
     void propRemoved(const QUuid &id);
 
 private:
-    // How a picture is found in the open library.
+    // How to find a picture in the open library.
     visualis::MediaCheckFn mediaCheck() const;
     // Reports why the prop can't be saved, and returns false.
     bool usable(const visualis::Prop &prop);

@@ -367,7 +367,7 @@ private slots:
         QCOMPARE(importLibrary(folder, *fresh.library).imported.slideLabels, 0);
     }
 
-    // Props (#376) import by id. A picture the library already has under another id is found.
+    // Props (#376) import by id. The import finds a picture that the library already has under another id.
     void propsTheLibraryLacksAreAdded()
     {
         TestLibrary from;
