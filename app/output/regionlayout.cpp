@@ -69,12 +69,13 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
 {
     QTextLayout layout(text);
     prepare(layout, pixelSize, formats, asOutput);
+    const QSizeF area = linesArea(pixelSize);
 
     double height = 0;
     double lastLine = 0;
     double widest = 0;
     int lines = 0;
-    const bool allFit = layOutLines(layout, [&](const QTextLine &line, double bottom) {
+    const bool allFit = layOutLines(layout, area, [&](const QTextLine &line, double bottom) {
         height = bottom;
         lastLine = line.height();
         widest = std::max(widest, line.naturalTextWidth());
@@ -85,8 +86,8 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
     // Text.Fit counts the last line's full height when lineHeight is below 1.
     if (asOutput && m_lineHeight < 1)
         height += lastLine * (1 - m_lineHeight);
-    const bool tooWide = widest > m_area.width();
-    return {!tooWide && height <= m_area.height(), lines == 1 && tooWide, lines};
+    const bool tooWide = widest > area.width();
+    return {!tooWide && height <= area.height(), lines == 1 && tooWide, lines};
 }
 
 namespace {
@@ -194,6 +195,8 @@ public:
         // Text doesn't draw an empty line after a break at the very end.
         if (m_marked.text.endsWith(QChar(QChar::LineSeparator)))
             m_marked.text.chop(1);
+        if (!region.styled)
+            m_layout.setMarkers(listMarkers(region.style.list, m_marked.text));
     }
 
     QSizeF area() const { return m_layout.area(); }
@@ -204,16 +207,17 @@ public:
         return m_layout.draw(m_marked.text, pixelSize, m_marked.formatsAt(pixelSize), true);
     }
 
-    QList<QRectF> linesAt(int startSize, int pixelSize) const
+    int indentAt(int startSize) const { return m_layout.indent(startSize); }
+    QList<PlacedLine> linesAt(int startSize, int pixelSize) const
     {
         return hasRoom() ? placedLines(m_layout, m_alignment, m_marked.text, m_marked.formatsAt(pixelSize), startSize, pixelSize)
-                         : QList<QRectF>();
+                         : QList<PlacedLine>();
     }
     // Returns the size at which text that doesn't grow starts, for fittedPixelSize.
     int startSize() const
     {
-        // Text.Fit shrinks text without size tags.
-        return m_marked.hasSizeTags() ? largestThatFits(m_full) : m_full;
+        // Text.Fit shrinks text that has no size tags, but it doesn't shrink a list's indent.
+        return m_marked.hasSizeTags() || !m_layout.markers().isEmpty() ? largestThatFits(m_full) : m_full;
     }
     // Returns the largest size up to `size` at which the text fits, or the smallest size if none does.
     int largestThatFits(int size) const
@@ -276,7 +280,26 @@ int fittedPixelSize(const ContentRegion &region, QSizeF outputSize)
 
 QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize)
 {
-    return RegionText(region, outputSize).linesAt(startSize, pixelSize);
+    QList<QRectF> lines;
+    for (const PlacedLine &line : RegionText(region, outputSize).linesAt(startSize, pixelSize))
+        lines << line.rect;
+    return lines;
+}
+
+int drawnIndent(const ContentRegion &region, QSizeF outputSize, int startSize)
+{
+    return RegionText(region, outputSize).indentAt(startSize);
+}
+
+QList<PlacedMarker> drawnMarkers(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize)
+{
+    const RegionText text(region, outputSize);
+    QList<PlacedMarker> markers;
+    for (const PlacedLine &line : text.linesAt(startSize, pixelSize)) {
+        if (line.marker)
+            markers << *line.marker;
+    }
+    return markers;
 }
 
 QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize)
@@ -287,9 +310,13 @@ QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int start
     // The whole pixels inside the box. The allowance is for a width such as 959.9999.
     const QRect inside(0, 0, int(box.width() + 0.01), int(box.height() + 0.01));
     QList<QRectF> bars;
-    for (const QRectF &line : text.linesAt(startSize, pixelSize)) {
-        if (line.width() > 0)
-            bars << QRectF(line.adjusted(0, 0, 2 * padding, 2 * padding).toAlignedRect() & inside);
+    for (const PlacedLine &line : text.linesAt(startSize, pixelSize)) {
+        if (line.rect.width() <= 0)
+            continue;
+        QRectF bar = line.rect;
+        if (line.marker)
+            bar.setLeft(std::min(bar.left(), line.marker->x));
+        bars << QRectF(bar.adjusted(0, 0, 2 * padding, 2 * padding).toAlignedRect() & inside);
     }
     return bars;
 }

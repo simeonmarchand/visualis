@@ -182,6 +182,7 @@ private:
 const QStringList kHAligns = {"left", "center", "right", "justify"};
 const QStringList kVAligns = {"top", "center", "bottom"};
 const QStringList kCapitalizations = {"none", "all_caps", "title_case"};
+const QStringList kTextLists = {"none", "bullet", "number"};
 
 // `known` laid over `kept`, recursing into objects both have, so unknown keys at any depth
 // survive a write.
@@ -271,6 +272,7 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"underline", s.underline},
         {"strikeout", s.strikeout},
         {"capitalization", kCapitalizations.value(int(s.capitalization))},
+        {"list", kTextLists.value(int(s.list))},
         {"letterSpacing", s.letterSpacing},
         {"opacity", s.opacity},
         {"color", s.color},
@@ -316,6 +318,7 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
     r.boolean("underline", s.underline);
     r.boolean("strikeout", s.strikeout);
     r.choice("capitalization", kCapitalizations, s.capitalization);
+    r.choice("list", kTextLists, s.list);
     r.number("letterSpacing", -0.2, 0.5, s.letterSpacing);
     r.number("opacity", 0, 1, s.opacity);
     r.color("color", s.color);

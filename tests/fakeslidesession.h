@@ -5,6 +5,8 @@
 #include "template/boxgeometry.h"
 #include "template/templatejson.h"
 
+#include <functional>
+
 namespace visualis {
 
 // A document like a passage, with one group of two slides over a three-region template. It records the
@@ -77,6 +79,16 @@ public:
         for (TextRegion &r : m_template.regions) {
             if (r.id == id)
                 r.style.rotation = rotation;
+        }
+        emit changed();
+        emit selectionChanged();
+    }
+
+    void restyleRegion(const QString &id, const std::function<void(RegionStyle &)> &edit)
+    {
+        for (TextRegion &r : m_template.regions) {
+            if (r.id == id)
+                edit(r.style);
         }
         emit changed();
         emit selectionChanged();

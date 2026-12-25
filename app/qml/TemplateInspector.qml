@@ -503,6 +503,7 @@ InspectorFrame {
                 // A built-in's look can still be copied.
                 editable: !inspector.editor.builtIn
                 growthOffered: !inspector.stageKind
+                listOffered: inspector.editor.listOffered
                 refHeight: inspector.refHeight
                 // A name being typed goes to the box it was typed for.
                 onRegionChosen: id => inspector.boxPicked(id)

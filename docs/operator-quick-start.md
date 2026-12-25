@@ -57,6 +57,15 @@ A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows
 - To label several slides at once, press ⌘A in Show mode first. See "All keys" below.
 - To change the list, open Settings (⌘,) and choose **Labels**, or choose **Edit labels…** in the menu. You can add, rename, color, move and delete labels. A new name or color shows on every slide with that label. If you delete a label, its slides keep the name but lose the color.
 
+### Bulleted and numbered lists
+
+Visualis can put a bullet or a number before each line of a text box. Use this for sermon points or announcements.
+
+- To make a list, select one or more slides in Edit mode and open the **Slide** tab, or click the text box and open the **Text** tab. Set **List** to **Bullets** or **Numbers**. To make every slide of a template a list, set **List** in Theme mode.
+- Type each point on its own line. Don't type the bullet or number. With **Align** set to left, the extra lines of a long point align with the text of its first line, not with the marker. An empty line gets no marker and doesn't use up a number.
+- Each slide's numbers start at 1. If you split a slide, the second slide also starts at 1.
+- Bible passages and the stage's own text boxes don't show lists.
+
 ## Clearing the screen
 
 Each button is in the right rail under the preview. The keys work in Show mode.

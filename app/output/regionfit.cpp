@@ -24,3 +24,21 @@ QList<QRectF> RegionFit::lineBars(const QString &text, const visualis::RegionSty
 {
     return visualis::lineBars(regionOf(text, style, styled, frame), outputSize, startSize, pixelSize);
 }
+
+int RegionFit::drawnIndent(const QString &text, const visualis::RegionStyle &style, bool styled, const QRectF &frame,
+                           QSizeF outputSize, int startSize)
+{
+    return visualis::drawnIndent(regionOf(text, style, styled, frame), outputSize, startSize);
+}
+
+QList<visualis::PlacedMarker> RegionFit::drawnMarkers(const QString &text, const visualis::RegionStyle &style, bool styled,
+                                                      const QRectF &frame, QSizeF outputSize, int startSize, int pixelSize)
+{
+    return visualis::drawnMarkers(regionOf(text, style, styled, frame), outputSize, startSize, pixelSize);
+}
+
+visualis::TypedList RegionFit::typedList(const QString &text, const visualis::RegionStyle &style, const QFont &font,
+                                         double width)
+{
+    return visualis::typedList(style.list, text, font, width);
+}

@@ -972,6 +972,7 @@ private slots:
         QTest::newRow("underline") << QByteArray("{'underline': true}");
         QTest::newRow("strikeout") << QByteArray("{'strikeout': true}");
         QTest::newRow("capitalization") << QByteArray("{'capitalization': 'all_caps'}");
+        QTest::newRow("list") << QByteArray("{'list': 'number'}");
         QTest::newRow("letterSpacing") << QByteArray("{'letterSpacing': 0.1}");
         QTest::newRow("justify") << QByteArray("{'align': 'justify'}");
         QTest::newRow("opacity") << QByteArray("{'opacity': 0.5}");
@@ -1052,6 +1053,27 @@ private slots:
         m_editor->pasteStyle();
         QVERIFY(!m_editor->error().isEmpty());
         QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
+    }
+
+    // A passage is styled text and never shows markers (#600). A style pasted onto its box can still have a list.
+    // The preview then draws the box as the outputs do.
+    void aPassageBoxShowsNoListInThePreview()
+    {
+        m_editor->create("Ours");
+        QVERIFY(m_editor->listOffered());
+        m_editor->setStyle(map("{'list': 'number'}"));
+        QCOMPARE(m_editor->preview().regions.value("main").style.list, TextList::Number);
+        m_editor->copyStyle();
+
+        m_editor->create("Readings", "scripture");
+        QVERIFY(!m_editor->listOffered());
+        m_editor->pasteStyle();
+        QCOMPARE(m_editor->style().value("list").toString(), QStringLiteral("number"));
+        QCOMPARE(m_editor->preview().regions.value("main").style.list, TextList::None);
+        const QString added = m_editor->addRegion("fixed_text");
+        QVERIFY(m_editor->listOffered());
+        m_editor->setStyle(map("{'list': 'bullet'}"));
+        QCOMPARE(m_editor->preview().regions.value(added).style.list, TextList::Bullet);
     }
 
     // The text size control. A fixed size keeps minSize equal to maxSize, and shrink to fit keeps

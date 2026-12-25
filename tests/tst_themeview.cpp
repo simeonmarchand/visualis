@@ -525,6 +525,12 @@ private slots:
         QMetaObject::invokeMethod(caps, "activated", Q_ARG(int, 1));
         QCOMPARE(m_editor->style().value("capitalization").toString(), QStringLiteral("all_caps"));
 
+        QQuickItem *list = themeItem("listChoice");   // #600
+        QVERIFY(list);
+        list->setProperty("currentIndex", 2);
+        QMetaObject::invokeMethod(list, "activated", Q_ARG(int, 2));
+        QCOMPARE(m_editor->style().value("list").toString(), QStringLiteral("number"));
+
         QQuickItem *align = themeItem("textHAlignControl");
         QVERIFY(align);
         QMetaObject::invokeMethod(align, "activated", Q_ARG(int, 3));
@@ -572,6 +578,24 @@ private slots:
         openTab(2);
         QCOMPARE(themeItem("textScalingChoice")->property("count").toInt(), 2);
         QCOMPARE(themeItem("textScalingChoice")->property("currentIndex").toInt(), 0);
+    }
+
+    // The List row shows only for a box that can draw markers (#600).
+    void theListRowFollowsTheSelectedBox()
+    {
+        QVERIFY(openThemeView());
+        m_editor->create("Ours");
+        openTab(2);
+        QVERIFY(themeItem("listRow")->isVisible());
+        m_editor->create("Readings", "scripture");
+        QTRY_VERIFY(!themeItem("listRow")->isVisible());
+        m_editor->addRegion("fixed_text");
+        QTRY_VERIFY(themeItem("listRow")->isVisible());
+        m_editor->create("Band", "stage");
+        QTRY_VERIFY(!themeItem("listRow")->isVisible());
+        openTab(0);
+        QTRY_VERIFY(themeItem("stageSize")->isVisible());   // a stage template's own rows (#437)
+        QVERIFY(themeItem("stageBackgroundSwatch")->isVisible());
     }
 
     // Escape mid-drag puts the frame back and leaves the template as it was.
