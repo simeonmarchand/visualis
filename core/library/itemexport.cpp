@@ -14,31 +14,25 @@ namespace visualis {
 
 namespace {
 
-// Follows the references from one item. Every place where an item refers to a template or a media
-// asset is in three lists. Update all three when you add one: this class, LibraryImportWriter's
-// remapping (libraryimport.cpp) and MediaStore::usedBy.
+// Follows the references from one item to templates, media assets and other items. A new place that
+// refers to a media asset also goes into LibraryImportWriter's remapping (libraryimport.cpp) and
+// MediaStore::usedBy, which don't follow templates. usedBy leaves out a slide's own background (#607).
 class ItemWalk
 {
 public:
-    ItemWalk(Library &library, ItemNeeds &needs)
-        : m_library(library), m_needs(needs), m_media(MediaStore(library).ids())
+    // `media` has every asset in the library.
+    ItemWalk(Library &library, const QSet<QUuid> &media, ItemNeeds &needs)
+        : m_library(library), m_media(media), m_needs(needs)
     {
     }
 
-    // Each returns false when the library doesn't have the item or can't read it.
-    bool addService(const QUuid &id);
-    bool addSong(const QUuid &id);
-    bool addPresentation(const QUuid &id);
-    bool addTemplate(const QUuid &id);
-    bool mediaListRead() const { return m_media.has_value(); }
+    // Each returns the item's title, or nothing when the library doesn't have the item or can't read it.
+    std::optional<QString> addService(const QUuid &id);
+    std::optional<QString> addSong(const QUuid &id);
+    std::optional<QString> addPresentation(const QUuid &id);
+    std::optional<QString> addTemplate(const QUuid &id);
 
 private:
-    // The first item added is the one being exported, and it names the folder.
-    void nameFolder(const QString &kind, const QString &title)
-    {
-        if (m_needs.folderName.isEmpty())
-            m_needs.folderName = QStringLiteral("Visualis %1 %2").arg(kind, fileNameStem(title));
-    }
     void needTemplate(const QUuid &id, const QString &whose);
     void needMedia(const QUuid &id, const QString &whose, const QString &what);
     void needBackground(const BackgroundRef &background, const QString &whose)
@@ -52,21 +46,19 @@ private:
     }
     void gone(const QString &whose, const QString &what)
     {
-        m_needs.problems << QStringLiteral("%1: %2 is no longer in the library").arg(whose, what);
+        m_needs.problems << QStringLiteral("%1: %2 is no longer in the library, or can't be read").arg(whose, what);
     }
 
     Library &m_library;
+    const QSet<QUuid> &m_media;
     ItemNeeds &m_needs;
-    const std::optional<QSet<QUuid>> m_media;   // every asset in the library
 };
 
-bool ItemWalk::addService(const QUuid &id)
+std::optional<QString> ItemWalk::addService(const QUuid &id)
 {
     const std::optional<Service> service = ServiceStore(m_library).load(id);
     if (!service)
-        return false;
-    // Most services share a title, so the name has the date too.
-    nameFolder(QStringLiteral("Service"), service->date.toString(Qt::ISODate) + u' ' + service->title);
+        return std::nullopt;
     m_needs.services.insert(id);
     const QString whose = QStringLiteral("Service \"%1\"").arg(service->title);
     needBackground(service->defaultBackground, whose);
@@ -82,17 +74,16 @@ bool ItemWalk::addService(const QUuid &id)
             needMedia(item.ref, whoseItem, shown);
         needOverrides(item.overrides, whoseItem);
     }
-    return true;
+    return serviceFileTitle(service->date, service->title);
 }
 
-bool ItemWalk::addSong(const QUuid &id)
+std::optional<QString> ItemWalk::addSong(const QUuid &id)
 {
-    if (m_needs.songs.contains(id))
-        return true;
     const std::optional<Song> song = SongStore(m_library).load(id);
     if (!song)
-        return false;
-    nameFolder(QStringLiteral("Song"), song->title);
+        return std::nullopt;
+    if (m_needs.songs.contains(id))
+        return song->title;
     m_needs.songs.insert(id);
     const QString whose = QStringLiteral("Song \"%1\"").arg(song->title);
     needTemplate(song->defaultTemplate, whose);
@@ -104,32 +95,30 @@ bool ItemWalk::addSong(const QUuid &id)
         for (qsizetype i = 0; i < group.slideOverrides.size(); ++i)
             needOverrides(group.slideOverrides[i], QStringLiteral("%1, slide %2").arg(whoseGroup).arg(i + 1));
     }
-    return true;
+    return song->title;
 }
 
-bool ItemWalk::addPresentation(const QUuid &id)
+std::optional<QString> ItemWalk::addPresentation(const QUuid &id)
 {
-    if (m_needs.presentations.contains(id))
-        return true;
     const std::optional<Presentation> presentation = PresentationStore(m_library).load(id);
     if (!presentation)
-        return false;
-    nameFolder(QStringLiteral("Presentation"), presentation->title);
+        return std::nullopt;
+    if (m_needs.presentations.contains(id))
+        return presentation->title;
     m_needs.presentations.insert(id);
-    return true;
+    return presentation->title;
 }
 
-bool ItemWalk::addTemplate(const QUuid &id)
+std::optional<QString> ItemWalk::addTemplate(const QUuid &id)
 {
-    if (m_needs.templates.contains(id))
-        return true;
     const std::optional<Template> tmpl = TemplateStore(m_library).load(id);
     if (!tmpl)
-        return false;
-    nameFolder(QStringLiteral("Template"), tmpl->name);
+        return std::nullopt;
+    if (m_needs.templates.contains(id))
+        return tmpl->name;
     m_needs.templates.insert(id);
     needBackground(tmpl->background, QStringLiteral("Template \"%1\"").arg(tmpl->name));
-    return true;
+    return tmpl->name;
 }
 
 void ItemWalk::needTemplate(const QUuid &id, const QString &whose)
@@ -142,7 +131,7 @@ void ItemWalk::needMedia(const QUuid &id, const QString &whose, const QString &w
 {
     if (id.isNull())
         return;
-    if (m_media && m_media->contains(id))
+    if (m_media.contains(id))
         m_needs.media.insert(id);
     else
         gone(whose, what);
@@ -164,23 +153,35 @@ QString kindName(ExportItem::Kind kind)
 ItemNeeds itemNeeds(Library &library, const ExportItem &item)
 {
     ItemNeeds needs;
-    ItemWalk walk(library, needs);
-    if (!walk.mediaListRead()) {
+    const std::optional<QSet<QUuid>> media = MediaStore(library).ids();
+    if (!media) {
         needs.error = QStringLiteral("couldn't read the library's list of media");
         return needs;
     }
-    bool found = false;
+    ItemWalk walk(library, *media, needs);
+    std::optional<QString> title;
     switch (item.kind) {
-    case ExportItem::Kind::Service: found = walk.addService(item.id); break;
-    case ExportItem::Kind::Song: found = walk.addSong(item.id); break;
-    case ExportItem::Kind::Presentation: found = walk.addPresentation(item.id); break;
-    // A built-in template loads too, but every library has it, so there is nothing to export.
-    case ExportItem::Kind::Template: found = !isBuiltInTemplate(item.id) && walk.addTemplate(item.id); break;
+    case ExportItem::Kind::Service: title = walk.addService(item.id); break;
+    case ExportItem::Kind::Song: title = walk.addSong(item.id); break;
+    case ExportItem::Kind::Presentation: title = walk.addPresentation(item.id); break;
+    case ExportItem::Kind::Template:
+        // A built-in template loads too, but every library has it, so there is nothing to export.
+        if (!isBuiltInTemplate(item.id))
+            title = walk.addTemplate(item.id);
+        break;
     }
-    if (!found)
+    const QString kind = kindName(item.kind);
+    if (title)
+        needs.folderName = QStringLiteral("Visualis %1 %2").arg(kind.first(1).toUpper() + kind.sliced(1), fileNameStem(*title));
+    else
         needs.error = QStringLiteral("the %1 \"%2\" is no longer in the library, or can't be read")
-                          .arg(kindName(item.kind), item.title);
+                          .arg(kind, item.title);
     return needs;
+}
+
+QString serviceFileTitle(const QDate &date, const QString &title)
+{
+    return date.isValid() ? date.toString(Qt::ISODate) + u' ' + title : title;
 }
 
 } // namespace visualis

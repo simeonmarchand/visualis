@@ -86,13 +86,15 @@ struct LibraryExportResult {
     // a saved list that this version can't read are here too, with a line that says they are in the export
     // as stored.
     QStringList problems;
+    std::optional<ItemNeeds> needs;   // for a single item's export; empty when the whole library was exported
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 
 // Exports the library whose database is `databasePath` and media folder `mediaFolder` into a new
 // folder inside `parentFolder`. It reads a snapshot of the database, so the library stays open and
 // writable while it runs. A failed or cancelled export removes what it wrote. Safe to call from
-// any thread. With `only`, it exports that item and what it uses, and nothing else.
+// any thread. With `only`, it exports that item and what it uses, and nothing else. It then fails if it
+// can't write the item itself.
 LibraryExportResult exportLibrary(const QString &databasePath, const QString &mediaFolder,
                                   const QString &parentFolder, const QDateTime &now,
                                   const std::atomic_bool *stop = nullptr,

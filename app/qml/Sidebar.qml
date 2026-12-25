@@ -34,7 +34,7 @@ ColumnLayout {
     signal serviceCreated()                    // as ServicePane's
     signal planningCenterSettingsRequested()   // as ServicePane's
     signal preserviceCheckRequested()          // as ServicePane's
-    // Export… in a service's, song's or presentation's menu (#430). `kind` is a LibraryExporter.ItemKind.
+    // Export… in a service's, song's or presentation's menu (#430). `kind` is an ExportItem.Kind.
     signal exportRequested(int kind, string itemId, string title)
 
     component SidebarTab: AbstractButton {
@@ -187,7 +187,7 @@ ColumnLayout {
                 anchors.fill: parent
                 onSongPicked: leftRail.songPicked()
                 onSongDeleteAccepted: songId => leftRail.songDeleteAccepted(songId)
-                onExportRequested: (songId, title) => leftRail.exportRequested(LibraryExporter.Song, songId, title)
+                onExportRequested: (songId, title) => leftRail.exportRequested(ExportItem.Song, songId, title)
                 onSongCreated: songId => {
                     leftRail.tab = "songs"   // File > New Song… works from any tab (#558)
                     leftRail.songCreated(songId)
@@ -238,7 +238,7 @@ ColumnLayout {
                         anchors.fill: parent
                         visible: leftRail.mediaKind === "presentations" || dragging
                         onExportRequested: (presentationId, title) =>
-                            leftRail.exportRequested(LibraryExporter.Presentation, presentationId, title)
+                            leftRail.exportRequested(ExportItem.Presentation, presentationId, title)
                     }
                 }
             }
@@ -346,7 +346,7 @@ ColumnLayout {
                     onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()
                     onPreserviceCheckRequested: leftRail.preserviceCheckRequested()
                     onServiceCreated: leftRail.serviceCreated()
-                    onExportRequested: (serviceId, title) => leftRail.exportRequested(LibraryExporter.Service, serviceId, title)
+                    onExportRequested: (serviceId, title) => leftRail.exportRequested(ExportItem.Service, serviceId, title)
                     itemFilter: filterField.text
                 }
             }

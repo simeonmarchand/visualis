@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QDate>
+#include <QObject>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -12,7 +14,12 @@ class Library;
 // The one item that a single export (#430) is for. The export has the library export's format
 // (libraryexport.h), limited to the item and what it uses.
 struct ExportItem {
+    Q_GADGET
+
+public:
     enum class Kind { Service, Song, Presentation, Template };
+    Q_ENUM(Kind)
+
     Kind kind = Kind::Service;
     QUuid id;
     QString title;   // as the operator saw it, to name the item in an error if it's gone
@@ -33,5 +40,8 @@ struct ItemNeeds {
     QStringList problems;
 };
 ItemNeeds itemNeeds(Library &library, const ExportItem &item);
+
+// What an export calls a service. Most services share a title, so the date comes first.
+QString serviceFileTitle(const QDate &date, const QString &title);
 
 } // namespace visualis

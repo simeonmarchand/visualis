@@ -442,9 +442,8 @@ ApplicationWindow {
                            && !themeView.templateEditor.builtIn
         onExportTemplateRequested: {
             root.bringForward()
-            themeView.commitPending()   // an edit still being typed belongs in the export
             const editor = themeView.templateEditor
-            exportItemFolderDialog.ask(LibraryExporter.Template, editor.templateId, editor.name)
+            exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
         }
         onImportLibraryRequested: {
             root.bringForward()
@@ -528,7 +527,7 @@ ApplicationWindow {
     FolderDialog {
         id: exportItemFolderDialog
         objectName: "exportItemFolderDialog"
-        property int kind: LibraryExporter.Service
+        property int kind: ExportItem.Service
         property string itemId: ""
         property string itemTitle: ""
         function ask(kind: int, itemId: string, itemTitle: string) {

@@ -1,10 +1,13 @@
 #pragma once
 
+#include "library/itemexport.h"
 #include "library/libraryworker.h"
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QUrl>
+#include <QUuid>
 #include <QtQml/qqmlregistration.h>
 
 #include <memory>
@@ -15,8 +18,14 @@ class QQmlEngine;
 class SongLibrary;
 
 namespace visualis {
-struct ExportItem;
 struct LibraryExportResult;
+}
+
+// Gives QML the kinds, as in `ExportItem.Song`.
+namespace ExportItemForeign {
+Q_NAMESPACE
+QML_FOREIGN_NAMESPACE(visualis::ExportItem)
+QML_NAMED_ELEMENT(ExportItem)
 }
 
 // Exports the open library to a folder the operator picks, from File > Export Library… (#352,
@@ -29,9 +38,9 @@ class LibraryExporter : public QObject
     QML_SINGLETON
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool running READ running NOTIFY statusChanged)
-    // What the running or last export is of: "library", or the item's kind, such as "song".
-    Q_PROPERTY(QString what READ what NOTIFY statusChanged)
-    // A summary of the last export for the operator. Empty before the first export.
+    // For the dialog, such as "Exporting the song" or "Song exported".
+    Q_PROPERTY(QString title READ title NOTIFY reportChanged)
+    // What the running export is doing, or a summary of the last one. Empty before the first export.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The absolute path of the last export's folder. Empty unless that export succeeded.
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
@@ -40,8 +49,6 @@ public:
     // Idle before the first export, then the outcome of the last one.
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
-    enum class ItemKind { Service, Song, Presentation, Template };
-    Q_ENUM(ItemKind)
 
     explicit LibraryExporter(SongLibrary *songs, QObject *parent = nullptr);
     ~LibraryExporter() override;
@@ -52,7 +59,8 @@ public:
     Q_INVOKABLE bool exportTo(const QUrl &folder);
     // The same for the item `id` and what it uses. `title` names the item in the report if it has been
     // deleted meanwhile.
-    Q_INVOKABLE bool exportItem(ItemKind kind, const QString &id, const QString &title, const QUrl &folder);
+    Q_INVOKABLE bool exportItem(visualis::ExportItem::Kind kind, const QString &id, const QString &title,
+                                const QUrl &folder);
     // Stops the running export, which then removes what it wrote.
     Q_INVOKABLE void cancel();
     // Opens the last export's folder in Finder.
@@ -60,7 +68,7 @@ public:
 
     Status status() const { return m_status; }
     bool running() const { return m_status == Status::Running; }
-    QString what() const { return m_what; }
+    QString title() const { return m_title; }
     QString report() const { return m_report; }
     QString folder() const { return m_folder; }
 
@@ -79,8 +87,9 @@ private:
     std::unique_ptr<LibraryWorker> m_worker;
     std::shared_ptr<visualis::LibraryExportResult> m_result;   // written by the worker
     Status m_status = Status::Idle;
-    QString m_what = QStringLiteral("library");
-    bool m_oneItem = false;   // the running or last export is of one item, not the library
+    std::optional<visualis::ExportItem::Kind> m_kind;   // of the running or last export; empty for the library
+    QHash<QUuid, QString> m_unsaved;   // SongLibrary::unsavedEdits, when the export started
+    QString m_title;
     QString m_report;
     QString m_folder;
     LibraryWorker::Job m_beforeExport;

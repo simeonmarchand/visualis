@@ -95,6 +95,32 @@ int writeAll(const QList<Summary> &summaries, const QString &folder, const QStri
     return count;
 }
 
+// Writes the library's own lists. Returns why it couldn't write one, or an empty string.
+QString writeLibraryLists(Library &library, const QDir &out, LibraryExportResult &result)
+{
+    if (!writeSavedList(library, savedStageMessages(), out.filePath(kStageMessages), result.stageMessages, result.problems))
+        return QStringLiteral("couldn't write the stage messages");
+    if (!writeSavedList(library, savedProps(), out.filePath(kProps), result.props, result.problems))
+        return QStringLiteral("couldn't write the props");
+    if (!writeSavedList(library, savedMacros(), out.filePath(kMacros), result.macros, result.problems))
+        return QStringLiteral("couldn't write the macros");
+    if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
+        return QStringLiteral("couldn't write the stage timers");
+    if (!writeSavedList(library, savedSlideLabels(), out.filePath(kSlideLabels), result.slideLabels, result.problems))
+        return QStringLiteral("couldn't write the slide labels");
+    if (!writeList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
+                   result.problems))
+        return QStringLiteral("couldn't write the song usage entries");
+    // A playlist can still list a file that was deleted from the library (mediaplaylist.h).
+    SavedList<MediaPlaylist> playlists = loadSavedList(library, savedMediaPlaylists());
+    const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
+    for (MediaPlaylist &playlist : playlists.items)
+        playlist.keepOnly(known);
+    if (!writeList(savedMediaPlaylists(), playlists, out.filePath(kMediaPlaylists), result.mediaPlaylists, result.problems))
+        return QStringLiteral("couldn't write the media playlists");
+    return {};
+}
+
 // The entries of `all` whose ids are in the `ids` set of `needs`, or all of them when there is no `needs`.
 template <typename Entry>
 QList<Entry> needed(QList<Entry> all, const std::optional<ItemNeeds> &needs, const QSet<QUuid> ItemNeeds::*ids)
@@ -146,13 +172,18 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
-    std::optional<ItemNeeds> needs;   // none: export everything
+    const std::optional<ItemNeeds> &needs = result.needs;   // empty: export everything
     if (only) {
-        needs = itemNeeds(library, *only);
+        result.needs = itemNeeds(library, *only);
         if (!needs->error.isEmpty())
             return fail(needs->error);
         result.problems = needs->problems;
     }
+    // Whether the item that the export is for wasn't written, when `written` of its kind were. The last
+    // problem then says why.
+    auto itemMissing = [&](ExportItem::Kind kind, int written) {
+        return only && only->kind == kind && written == 0;
+    };
     StagedFolder staged(parentFolder, (needs ? needs->folderName : QStringLiteral("Visualis Library")) + u' '
                                           + now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
     if (!staged.error().isEmpty())
@@ -167,16 +198,19 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     result.songs = int(songReport.written.size());
     for (const auto &[title, error] : songReport.failed)
         result.problems << QStringLiteral("Song \"%1\": %2").arg(title, error);
+    if (itemMissing(ExportItem::Kind::Song, result.songs))
+        return fail(result.problems.last());
 
     const ServiceStore services(library);
     result.services = writeAll<ServiceSummary, Service>(
         needed(services.list(), needs, &ItemNeeds::services), out.filePath(kServices), kServiceSuffix,
         QStringLiteral("Service"),
-        // Most services share a title, so the date comes first.
-        [](const ServiceSummary &s) { return s.date.isValid() ? s.date.toString(Qt::ISODate) + u' ' + s.title : s.title; },
+        [](const ServiceSummary &s) { return serviceFileTitle(s.date, s.title); },
         [&](const ServiceSummary &s) { return services.load(s.id); }, serviceToJson, result.problems, stop);
     if (stopped())
         return cancel();
+    if (itemMissing(ExportItem::Kind::Service, result.services))
+        return fail(result.problems.last());
 
     const TemplateStore templates(library);
     QList<TemplateSummary> own = needed(templates.list(), needs, &ItemNeeds::templates);
@@ -187,22 +221,13 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         [&](const TemplateSummary &t) { return templates.load(t.id); }, templateToJson, result.problems, stop);
     if (stopped())
         return cancel();
+    if (itemMissing(ExportItem::Kind::Template, result.templates))
+        return fail(result.problems.last());
 
-    // The saved lists belong to the library, not to an item in it.
-    if (!only) {
-        if (!writeSavedList(library, savedStageMessages(), out.filePath(kStageMessages), result.stageMessages, result.problems))
-            return fail(QStringLiteral("couldn't write the stage messages"));
-        if (!writeSavedList(library, savedProps(), out.filePath(kProps), result.props, result.problems))
-            return fail(QStringLiteral("couldn't write the props"));
-        if (!writeSavedList(library, savedMacros(), out.filePath(kMacros), result.macros, result.problems))
-            return fail(QStringLiteral("couldn't write the macros"));
-        if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
-            return fail(QStringLiteral("couldn't write the stage timers"));
-        if (!writeSavedList(library, savedSlideLabels(), out.filePath(kSlideLabels), result.slideLabels, result.problems))
-            return fail(QStringLiteral("couldn't write the slide labels"));
-        if (!writeList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
-                       result.problems))
-            return fail(QStringLiteral("couldn't write the song usage entries"));
+    // The lists belong to the library, not to an item in it.
+    if (!needs) {
+        if (const QString error = writeLibraryLists(library, out, result); !error.isEmpty())
+            return fail(error);
     }
 
     // The media files to copy, each listed once, with the items that use them, for the report.
@@ -232,21 +257,16 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
             for (int i = 0; i < p.slides.size(); ++i)
                 needFile(p.slides[i].file, QStringLiteral("Presentation \"%1\", slide %2").arg(p.title).arg(i + 1));
         });
+    if (stopped())
+        return cancel();
+    if (itemMissing(ExportItem::Kind::Presentation, result.presentations))
+        return fail(result.problems.last());
 
     const QList<MediaAsset> assets = needed(MediaStore(library).list(), needs, &ItemNeeds::media);
     for (const MediaAsset &asset : assets)
         needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
     if (!writeSynced(out.filePath(kMediaList), mediaAssetsToJson(assets)))
         return fail(QStringLiteral("couldn't write the list of media"));
-    if (!only) {
-        // A playlist can still list a file that was deleted from the library (mediaplaylist.h).
-        SavedList<MediaPlaylist> playlists = loadSavedList(library, savedMediaPlaylists());
-        const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
-        for (MediaPlaylist &playlist : playlists.items)
-            playlist.keepOnly(known);
-        if (!writeList(savedMediaPlaylists(), playlists, out.filePath(kMediaPlaylists), result.mediaPlaylists, result.problems))
-            return fail(QStringLiteral("couldn't write the media playlists"));
-    }
     if (stopped())
         return cancel();
 

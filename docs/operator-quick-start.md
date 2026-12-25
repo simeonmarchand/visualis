@@ -342,8 +342,9 @@ You can export one service, song, presentation or template, with everything it n
 3. On the other Mac, choose **File > Import Library…** and pick that new folder.
 
 - If the other Mac already has an item, the import leaves it as it is. So if you change a song and export it again, the other Mac keeps its old version.
-- A reading's Bible text isn't in the export. The other Mac needs the same translation set up, or the reading shows its fallback translation.
-- Props, macros, stage messages, stage timers, media playlists and song usage records stay behind. To move those too, choose **File > Export Library…**.
+- Bible text that you pasted into a reading goes with it. Other Bible text isn't in the export, so the other Mac needs the same translation set up, or the reading shows its fallback translation.
+- Typing in Reflow that waits because the song is live isn't in the export. The report names the song. Apply the typing and export the song again.
+- Props, macros, stage messages, stage timers, media playlists, slide labels and song usage records stay behind. A slide keeps its label's name but not its color. To move those too, choose **File > Export Library…**.
 
 ## When something goes wrong
 

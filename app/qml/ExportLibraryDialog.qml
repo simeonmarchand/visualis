@@ -6,16 +6,12 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // File > Export Library… (#352), or the Export… of one item (#430), shows the export running and
-// what it did. Main asks for the folder first. An export is a readable copy that an import (#540) adds to any library. A
-// backup is what a restore puts back in the library's place.
+// what it did. Main asks for the folder first. An export is a readable copy that an import (#540)
+// adds to any library. A backup is what a restore puts back in the library's place.
 VDialog {
     id: dialog
     readonly property int status: LibraryExporter.status
-    readonly property string what: LibraryExporter.what   // "library", or the item's kind
-    title: status === LibraryExporter.Running ? "Exporting the " + what
-           : status === LibraryExporter.Failed ? "Export failed"
-           : status === LibraryExporter.Cancelled ? "Export cancelled"
-           : what.charAt(0).toUpperCase() + what.slice(1) + " exported"
+    title: LibraryExporter.title
     iconName: status === LibraryExporter.Failed ? "alert-circle" : "folder"
     iconColor: status === LibraryExporter.Failed ? Theme.warning : Theme.accent
     preferredWidth: 520
@@ -32,9 +28,7 @@ VDialog {
             id: reportText
             objectName: "exportLibraryReport"
             width: dialog.availableWidth
-            text: !LibraryExporter.running ? LibraryExporter.report
-                  : dialog.what === "library" ? "Writing songs, services, templates, presentations and media. You can keep working meanwhile."
-                  : "Writing the " + dialog.what + " and what it uses. You can keep working meanwhile."
+            text: LibraryExporter.report
             font: Theme.fontBody
             color: Theme.textSecondary
             wrapMode: Text.WordWrap

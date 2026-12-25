@@ -113,6 +113,10 @@ void TemplateEditor::componentComplete()
             if (m_pending)
                 held->append(m_tmpl.name);
         });
+        connect(m_library, &TemplateLibrary::unsavedEditsWanted, this, [this](QHash<QUuid, QString> *unsaved) {
+            if (m_pending)
+                unsaved->insert(m_tmpl.id, QStringLiteral("Template \"%1\"").arg(m_tmpl.name));
+        });
     }
     follow();
 }
