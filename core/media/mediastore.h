@@ -72,7 +72,9 @@ public:
         }
         bool operator==(const UsedBy &) const = default;
     };
-    UsedBy usedBy(const QUuid &id) const;
+    // Returns nothing when a read failed, or when the saved props or macros are damaged. A caller must not
+    // take that for an unused asset.
+    std::optional<UsedBy> usedBy(const QUuid &id) const;
     // Deletes the asset's row, then its file and thumbnail if no other row uses them.
     Result remove(const QUuid &id);
     // Whether any asset row or presentation slide row stores this file. The path is relative to

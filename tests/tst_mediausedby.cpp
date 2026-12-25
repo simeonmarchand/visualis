@@ -88,8 +88,8 @@ private slots:
         QVERIFY(ServiceStore(*m_library).save(s).ok);
         const QUuid unused = saveImage("Cross.png");
 
-        QCOMPARE(m_media->usedBy(m_file).services, QStringList{"Sunday"});
-        QVERIFY(m_media->usedBy(unused).isEmpty());
+        QCOMPARE(m_media->usedBy(m_file).value().services, QStringList{"Sunday"});
+        QVERIFY(m_media->usedBy(unused).value().isEmpty());
     }
 
     // #99: a background set as a default or an override counts too: deleting it would leave
@@ -123,7 +123,7 @@ private slots:
         QVERIFY(saveSong("Be Thou My Vision", {verse}));
         QVERIFY(saveSong("Holy, Holy, Holy", {}));
 
-        QCOMPARE(m_media->usedBy(m_file), (MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
+        QCOMPARE(m_media->usedBy(m_file), std::optional(MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
     }
 
     // #607: a slide's own background counts, even when the song uses the file nowhere else.
@@ -136,7 +136,7 @@ private slots:
         overrides::setBackground(other.slideOverrides[0], BackgroundRef::media(saveImage("Snow.png")));
         QVERIFY(saveSong("Holy, Holy, Holy", {other}));
 
-        QCOMPARE(m_media->usedBy(m_file).songs, QStringList{"Amazing Grace"});
+        QCOMPARE(m_media->usedBy(m_file).value().songs, QStringList{"Amazing Grace"});
     }
 
     void listsASongOnceHoweverOftenItUsesTheFile()
@@ -155,7 +155,7 @@ private slots:
         }
         QVERIFY(SongStore(*m_library).save(s).ok);
 
-        QCOMPARE(m_media->usedBy(m_file).songs, QStringList{"Amazing Grace"});
+        QCOMPARE(m_media->usedBy(m_file).value().songs, QStringList{"Amazing Grace"});
     }
 
     // Slide overrides damaged by hand or by another tool don't hide the other songs, or the same
@@ -185,7 +185,7 @@ private slots:
         QVERIFY(q.exec());
         QCOMPARE(q.numRowsAffected(), 1);
 
-        QCOMPARE(m_media->usedBy(m_file).songs, (QStringList{"Amazing Grace", "Be Thou My Vision"}));
+        QCOMPARE(m_media->usedBy(m_file).value().songs, (QStringList{"Amazing Grace", "Be Thou My Vision"}));
     }
 
     // #535: a template's background counts as a use, so deleting it asks first.
@@ -202,7 +202,7 @@ private slots:
         colored.background = BackgroundRef::solid("#000080");
         QVERIFY(templates.save(christmas).ok && templates.save(colored).ok);
 
-        QCOMPARE(m_media->usedBy(m_file), (MediaStore::UsedBy{{}, {}, {"Christmas"}}));
+        QCOMPARE(m_media->usedBy(m_file), std::optional(MediaStore::UsedBy{{}, {}, {"Christmas"}}));
     }
 
     void countsAMacrosBackground()
@@ -211,8 +211,8 @@ private slots:
         const MacroList macros{{.id = QUuid::createUuid(), .name = "Sermon", .steps = {{"show_black"}, {"set_background", id}, {"set_background", id}}},
                                {.id = QUuid::createUuid(), .name = "Other", .steps = {{"set_background", "#112233"}, {"show_prop", id}}}};
         QVERIFY(m_library->setSetting(kMacrosSetting, savedListToJson(savedMacros(), macros)).ok());
-        QCOMPARE(m_media->usedBy(m_file).macros, QStringList{"Sermon"});
-        QVERIFY(!m_media->usedBy(m_file).isEmpty());
+        QCOMPARE(m_media->usedBy(m_file).value().macros, QStringList{"Sermon"});
+        QVERIFY(!m_media->usedBy(m_file).value().isEmpty());
     }
 
     void countsAPropsPicture()
@@ -222,8 +222,8 @@ private slots:
                              {.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE", .media = m_file},
                              {.id = QUuid::createUuid(), .name = "Other", .kind = PropKind::Picture, .media = QUuid::createUuid()}};
         QVERIFY(m_library->setSetting(kPropsSetting, savedListToJson(savedProps(), props)).ok());
-        QCOMPARE(m_media->usedBy(m_file).props, QStringList{"Corner logo"});
-        QVERIFY(!m_media->usedBy(m_file).isEmpty());
+        QCOMPARE(m_media->usedBy(m_file).value().props, QStringList{"Corner logo"});
+        QVERIFY(!m_media->usedBy(m_file).value().isEmpty());
     }
 
     // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
@@ -234,7 +234,7 @@ private slots:
         s.artwork = m_file;
         QVERIFY(SongStore(*m_library).save(s).ok);
 
-        QCOMPARE(m_media->usedBy(m_file).songs, QStringList{"How Great Is Our God"});
+        QCOMPARE(m_media->usedBy(m_file).value().songs, QStringList{"How Great Is Our God"});
     }
 
     // #360. The church logo counts as a use, so deleting its image asks first.
@@ -243,9 +243,9 @@ private slots:
         const QUuid other = saveImage("Other.png");
         QVERIFY(m_library->setSetting(kChurchLogoSetting, m_file.toString(QUuid::WithoutBraces)).ok());
 
-        QVERIFY(m_media->usedBy(m_file).churchLogo);
-        QVERIFY(!m_media->usedBy(m_file).isEmpty());
-        QVERIFY(!m_media->usedBy(other).churchLogo);
+        QVERIFY(m_media->usedBy(m_file).value().churchLogo);
+        QVERIFY(!m_media->usedBy(m_file).value().isEmpty());
+        QVERIFY(!m_media->usedBy(other).value().churchLogo);
     }
 
     // PR #127 review: an override written by hand or another tool may brace or capitalize
@@ -267,7 +267,37 @@ private slots:
         verse.slideOverrides = {byHand};
         QVERIFY(saveSong("Amazing Grace", {verse}));
 
-        QCOMPARE(m_media->usedBy(m_file), (MediaStore::UsedBy{{"Advent"}, {"Amazing Grace"}}));
+        QCOMPARE(m_media->usedBy(m_file), std::optional(MediaStore::UsedBy{{"Advent"}, {"Amazing Grace"}}));
+    }
+
+    // A failed read doesn't mean that nothing uses the file.
+    void aFailedReadIsntAnUnusedFile_data()
+    {
+        QTest::addColumn<QString>("table");
+        for (const char *table : {"service", "service_item", "song", "song_group", "template", "setting"})
+            QTest::newRow(table) << table;
+    }
+
+    void aFailedReadIsntAnUnusedFile()
+    {
+        QFETCH(QString, table);
+        QCOMPARE(m_media->usedBy(m_file), std::optional(MediaStore::UsedBy{}));
+        QVERIFY(QSqlQuery(m_library->database()).exec("DROP TABLE " + table));
+        QCOMPARE(m_media->usedBy(m_file), std::nullopt);
+    }
+
+    void aDamagedPropOrMacroListIsntAnUnusedFile_data()
+    {
+        QTest::addColumn<QString>("setting");
+        QTest::newRow("props") << kPropsSetting;
+        QTest::newRow("macros") << kMacrosSetting;
+    }
+
+    void aDamagedPropOrMacroListIsntAnUnusedFile()
+    {
+        QFETCH(QString, setting);
+        QVERIFY(m_library->setSetting(setting, "[{").ok());
+        QCOMPARE(m_media->usedBy(m_file), std::nullopt);
     }
 };
 

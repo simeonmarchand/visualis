@@ -7,14 +7,15 @@ import Visualis.Ui
 
 // Always asks: deleting removes the file from the library. When a service or song uses the
 // asset (as a media item, a background, or a default), it says which, since nothing will
-// show in its place. It also names the playlists the file is in (#419), without a warning.
+// show in its place. When it couldn't check, it says so. It also names the playlists the file
+// is in (#419), without a warning.
 DeleteConfirm {
     id: deleteDialog
     objectName: "mediaDeleteDialog"
 
     property string assetId: ""
     property string assetName: ""
-    property var users: []
+    property var users: []   // undefined when the library couldn't be read
     property list<string> playlists: []
 
     function ask(id: string, name: string) {
@@ -35,9 +36,11 @@ DeleteConfirm {
         VCallout {
             objectName: "mediaDeleteText"
             Layout.fillWidth: true
-            tone: deleteDialog.users.length > 0 ? "danger" : "neutral"
-            icon: deleteDialog.users.length > 0 ? "alert-triangle" : ""
-            text: deleteDialog.users.length === 0
+            tone: deleteDialog.users?.length === 0 ? "neutral" : "danger"
+            icon: deleteDialog.users?.length === 0 ? "" : "alert-triangle"
+            text: deleteDialog.users === undefined
+                  ? "Visualis couldn't check what uses it. If something does, nothing will show in its place."
+                  : deleteDialog.users.length === 0
                   ? "It's removed from the library."
                   : "It's used by " + deleteDialog.users.join(", ") + ". Nothing will show in its place."
         }
