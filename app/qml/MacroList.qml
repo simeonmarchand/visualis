@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import Visualis.Ui
 
 // The saved macros in the right rail (#428). Clicking one runs its steps.
@@ -79,28 +78,11 @@ StageList {
             onTriggered: row.result = ""
         }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 0
-
-            Text {
-                Layout.fillWidth: true
-                text: row.name
-                textFormat: Text.PlainText
-                font.pixelSize: Theme.fontSizeCaption
-                color: Theme.textPrimary
-                elide: Text.ElideRight
-            }
-            Text {
-                objectName: "macroNote" + row.index
-                Layout.fillWidth: true
-                text: row.whyNot !== "" ? row.whyNot : row.steps.map(s => s.title).join(", ")
-                textFormat: Text.PlainText
-                font: Theme.fontCaption
-                color: row.whyNot !== "" ? Theme.warning : Theme.textTertiary
-                wrapMode: row.whyNot !== "" ? Text.Wrap : Text.NoWrap
-                elide: row.whyNot !== "" ? Text.ElideNone : Text.ElideRight
-            }
+        StageRowText {
+            title: row.name
+            noteName: "macroNote" + row.index
+            note: row.steps.map(s => s.title).join(", ")
+            warning: row.whyNot
         }
         VBadge {
             objectName: "macroResult" + row.index

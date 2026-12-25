@@ -77,6 +77,7 @@ qt_add_qml_module(visualis_ui
         qml/OutputSettings.qml
         qml/StageList.qml
         qml/StageRow.qml
+        qml/StageRowText.qml
         qml/MacroList.qml
         qml/MacroDialog.qml
         qml/CommandArgumentField.qml

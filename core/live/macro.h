@@ -52,8 +52,9 @@ struct StepRun {
     bool did = false;   // false when the step had nothing to do or can't run
 };
 
-// Runs every step in order. The outputs hear of the result once, after the last step, so they never draw a
-// state between two steps (LiveState::Batch). A step with nothing to do doesn't stop the others.
+// Runs every step in order, in one turn of the event loop, so the outputs never draw a state between two steps.
+// LiveState sends changed() once, after the last step (LiveState::Batch), so a slide or background changed twice
+// makes one transition. A step with nothing to do doesn't stop the others.
 QList<StepRun> runMacro(LiveState &live, const Macro &macro);
 
 // The step as the operator reads it, such as "Go to Slide 3".

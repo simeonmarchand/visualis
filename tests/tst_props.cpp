@@ -334,6 +334,7 @@ private slots:
         QTRY_VERIFY(item(window, "propNote0")->isVisible());
         QVERIFY(!item(window, "propNote0")->property("text").toString().isEmpty());
         QCOMPARE(item(window, "propUp0")->property("text").toString(), "Not showing");
+        saveSnapshot(window, "rail-problem");
     }
 
 private:
