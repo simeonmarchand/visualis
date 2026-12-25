@@ -1067,7 +1067,7 @@ private slots:
         saveImageTemplate();
         m_live->show(libraryItem(sample()), 1);
         QQuickWindow *stage = output("stage");
-        findItem(stage, "stageDisplay")->setProperty("slideAspect", 4.0 / 3.0);   // OutputController's is tst_outputdisplays
+        findItem(stage, "stageView")->setProperty("slideAspect", 4.0 / 3.0);   // OutputController's is tst_outputdisplays
         QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
         const QRectF image = sceneRect(stage, "stageImage_now");
         QCOMPARE(qRound(image.width() * 3), qRound(image.height() * 4));

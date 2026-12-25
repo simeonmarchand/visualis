@@ -750,6 +750,30 @@ void TemplateEditor::setBackgroundColor(const QString &color)
     edited(QStringLiteral("backgroundColor"));
 }
 
+void TemplateEditor::setStageShape(const QString &shape)
+{
+    if (!requireStage(QStringLiteral("Only stage templates have a size.")))
+        return;
+    const std::optional<StageShape> next = shape.isEmpty() ? StageShape{} : stageShapeFromName(shape);
+    if (!next) {
+        setProblems({QStringLiteral("\"%1\" isn't a size for a stage layout.").arg(shape.left(40))}, {});
+        emit templateChanged();   // the menu goes back
+        return;
+    }
+    if (m_tmpl.stageShape == *next)
+        return;
+    m_tmpl.stageShape = *next;
+    edited();
+}
+
+QVariantList TemplateEditor::stageShapes()
+{
+    QVariantList list{QVariantMap{{"shape", QString()}, {"name", QStringLiteral("Stage screen")}}};
+    for (const char *shape : {"16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"})
+        list.append(QVariantMap{{"shape", shape}, {"name", shape}});
+    return list;
+}
+
 void TemplateEditor::setBackgroundId(const QString &id)
 {
     if (!requireNotStage(QStringLiteral("A stage template has a background color instead.")))

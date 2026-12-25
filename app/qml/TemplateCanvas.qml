@@ -224,7 +224,8 @@ EditorCanvas {
         commit: canvas.editor.dragFrame
         snapEnabled: canvas.guidesVisible
         aspectLocked: canvas.aspectLocked
-        dragKey: canvas.editor.templateId + "|" + canvas.editor.regionId
+        // Include the shape, because the pixels dragged so far are a different share of a canvas of another shape.
+        dragKey: canvas.editor.templateId + "|" + canvas.editor.regionId + "|" + canvas.aspect
         minimumSize: 0   // on a stage box's outline, whatever its size
         enabled: !canvas.editor.builtIn
         moveEnabled: !canvas.stageKind

@@ -52,8 +52,8 @@ QVariantMap roleMap(const Role &r)
     return {{"role", r.role}, {"title", r.title}, {"takesFreeDisplay", r.takesFreeDisplay}, {"offShows", r.offShows}};
 }
 const QString kNotConnected = QStringLiteral("its display isn't connected");
-// The audience's last shape, kept for the next launch (#509).
-const QString kAspectKey = QStringLiteral("outputs/audience-aspect");
+// The shape of the output's last display. It is saved for the next launch (#509, #437).
+QString aspectKey(const QString &role) { return "outputs/" + role + "-aspect"; }
 
 // About 2 s with no display change: long enough to ride out a monitor that reconnects
 // every second after wake (#4), short enough that a replug feels prompt.
@@ -99,14 +99,13 @@ OutputController::OutputController(QObject *parent)
 {
     QSettings settings;
     for (const QString &role : kRoles) {
-        m_aspects[role] = 16.0 / 9.0;
+        const qreal aspect = settings.value(aspectKey(role)).toReal();
+        m_aspects[role] = std::isfinite(aspect) && aspect > 0 ? aspect : 16.0 / 9.0;
         const QString key = settings.value("outputs/" + role).toString();
         if (!key.isEmpty())
             m_choices[role] = {key, settings.value("outputs/" + role + "-position").toPoint()};
     }
     m_confirmedIdentical = settings.value("outputs/confirmed-identical").toStringList();
-    if (const qreal aspect = settings.value(kAspectKey).toReal(); std::isfinite(aspect) && aspect > 0)
-        m_aspects["audience"] = aspect;
 
     connect(&m_settle, &DisplaySettle::settlingChanged, this, [this](bool settling) {
         qCInfo(lcOutput) << (settling ? "displays settling" : "displays settled");
@@ -480,8 +479,8 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
     window->setGeometry((*it)->geometry());
     if (const QRect g = (*it)->geometry(); !g.isEmpty()) {
         const qreal aspect = qreal(g.width()) / g.height();
-        if (role == QLatin1String("audience") && aspect != audienceAspect())
-            QSettings().setValue(kAspectKey, aspect);
+        if (aspect != m_aspects.value(role).toReal())
+            QSettings().setValue(aspectKey(role), aspect);
         m_aspects[role] = aspect;
     }
     window->show();
