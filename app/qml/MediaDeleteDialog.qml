@@ -16,7 +16,7 @@ DeleteConfirm {
     property string assetId: ""
     property string assetName: ""
     property var users: []           // what uses the asset, as far as it could check
-    property bool unchecked: false   // the library or the mappings couldn't be read
+    property bool unchecked: false   // the library, the mappings or the playlists couldn't be read
     property list<string> playlists: []
 
     function ask(id: string, name: string) {
@@ -24,7 +24,7 @@ DeleteConfirm {
         assetName = name
         const used = MediaLibrary.usedBy(assetId)
         const mapped = InputMappings.runs("set_background", assetId)
-        unchecked = used === undefined || mapped === undefined
+        unchecked = used === undefined || mapped === undefined || MediaPlaylists.readError !== ""
         users = (used ?? []).concat(mapped ? ["a key or a MIDI cue"] : [])
         playlists = MediaPlaylists.namesWith(assetId)
         open()
