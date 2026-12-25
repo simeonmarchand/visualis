@@ -11,4 +11,10 @@ MediaProbe probeVideo(const QString &)
     return out;
 }
 
+QImage videoFrame(const QString &, const QSize &, QString &problem)
+{
+    problem = QStringLiteral("a picture of a video needs macOS");
+    return {};
+}
+
 } // namespace visualis
