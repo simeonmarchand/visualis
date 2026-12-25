@@ -42,21 +42,10 @@ Dialog {
 
     // Left open in a side window, the dialog would stop the live keys, and nothing in the operator
     // window would say why. It's rejected, not only closed, so that onRejected runs.
-    readonly property SideWindow sideWindow: parent?.Window.window as SideWindow
-    function cancelInSideWindow() {
-        if (sideWindow && visible)
-            reject()
-    }
     Connections {
         target: OpenDialogs
-        function onCancelUnattended() { dialog.cancelInSideWindow() }
-    }
-    Connections {
-        target: dialog.sideWindow
-        function onVisibleChanged() {
-            if (!dialog.sideWindow.visible)
-                dialog.cancelInSideWindow()
-        }
+        enabled: dialog.visible && dialog.parent?.Window.window instanceof SideWindow
+        function onCancelUnattended() { dialog.reject() }
     }
 
     Overlay.modal: Rectangle {

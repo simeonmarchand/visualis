@@ -235,8 +235,8 @@ ApplicationWindow {
     // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so these
     // keys don't work from an output. The live keys do.
     readonly property bool editCommandsEnabled: active && !dialogOpen
-    // A colour picker left open would block the output keys (#442), so going back to a window the
-    // keys drive cancels it. Changing mode does too, for a picker that never took the focus.
+    // A colour picker (#442) or a dialog in Settings (#614) left open would block the output keys, so going
+    // back to a window the keys drive cancels it. Changing mode does too, for a picker that never took the focus.
     // Going back also ends MIDI learn mode (#382), so a Learn left on in Settings can't take a live cue.
     // Switching to Ableton to send the cue doesn't end it.
     onKeysWindowActiveChanged: {

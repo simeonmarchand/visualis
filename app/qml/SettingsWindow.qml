@@ -24,7 +24,7 @@ SideWindow {
     // would empty what's being typed.
     onVisibleChanged: {
         if (!visible) {
-            displaysPane.settingsClosed()
+            TestPattern.stop()   // closing Settings ends a test pattern (#426)
             return
         }
         searchField.clear()
@@ -198,7 +198,6 @@ SideWindow {
                 enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             DisplaysPane {
-                id: displaysPane
                 onOutputWindowRequested: role => settingsWindow.outputWindowRequested(role)
                 enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }

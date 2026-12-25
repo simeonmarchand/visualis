@@ -1,4 +1,5 @@
 import QtQuick
+import Visualis.Ui
 
 // A window that opens alongside the operator window, for Settings or an output in a window (#424). Either
 // this window or the operator window can be in front.
@@ -14,6 +15,9 @@ Window {
 
     // An independent window, not one tied to the operator window.
     transientParent: null
+
+    // A dialog left open in a closed window would stop the live keys (#614).
+    onVisibleChanged: if (!visible) OpenDialogs.cancelUnattended()
 
     // Opens the window, or brings it to the front as it is.
     function bringForward() {

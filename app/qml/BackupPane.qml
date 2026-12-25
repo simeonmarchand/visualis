@@ -227,21 +227,17 @@ ScrollView {
         onRejected: LibraryRestore.cancel()
     }
 
-    // The backup is read in the background, so the operator may have gone back to the operator window by the
-    // time there's something to ask. The question then waits until Settings is in front again (#614).
-    readonly property bool settingsInFront: Window.window?.active ?? false
-    onSettingsInFrontChanged: askToRestore()
-    function askToRestore() {
-        if (settingsInFront && LibraryRestore.confirmation !== "")
-            restoreConfirm.open()
-    }
+    // The backup is read in the background, so the operator may have left by the time there's something to
+    // ask. Settings would then ask behind the operator window and stop the live keys, or over another tab (#614).
     Connections {
         target: LibraryRestore
         function onConfirmationChanged() {
             if (LibraryRestore.confirmation === "")
                 restoreConfirm.close()
+            else if (pane.visible && pane.Window.active)
+                restoreConfirm.open()
             else
-                pane.askToRestore()
+                LibraryRestore.cancelUnasked()
         }
     }
 

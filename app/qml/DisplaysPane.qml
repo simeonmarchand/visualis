@@ -19,11 +19,6 @@ ScrollView {
 
     signal outputWindowRequested(string role)
 
-    // Closing Settings ends a test pattern (#426).
-    function settingsClosed() {
-        TestPattern.stop()
-    }
-
     // Puts the pattern up. If it would hide something live, asks first.
     function pickPattern(kind: int, role: string) {
         patternQuestion.message = TestPattern.question(kind, role)
