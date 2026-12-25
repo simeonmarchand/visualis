@@ -128,6 +128,7 @@ private slots:
         TextRegion mirror{"mirror", "Mirror", RegionStyle{}, {}};
         mirror.style.frame = QRectF(0, 0, 0.5, 0.5);
         mirror.source = RegionSource::AudienceOutput;
+        mirror.style.shadow.enabled = true;   // the shadow effect then draws the mirror and hides it
         TextRegion slide{"slide", "Slide", RegionStyle{}, {}};
         slide.style.frame = QRectF(0.5, 0.5, 0.5, 0.5);
         slide.source = RegionSource::CurrentSlideImage;
@@ -155,6 +156,11 @@ private slots:
         QCOMPARE(line(audience)->x(), hidden);
         preview()->choose({});
         QTRY_VERIFY(gap(audience) < 0.01);
+
+        // Nor does it in a collapsed rail.
+        QVERIFY(lyrics->property("changing").toBool());
+        click(window, item(window, "toggleRightRail"));
+        QTRY_VERIFY(!lyrics->property("changing").toBool());
     }
 
     // While the audience output has no display, Edit and Theme keep the shape of its last one, as the tiles do

@@ -37,6 +37,9 @@ Item {
     // True while something opaque, such as black or a test pattern, covers this view. Scrolling text then requests no
     // frames (#599). The text's position comes from the clock, so it is correct in the first frame after the cover goes.
     property bool covered: false
+    // Whether this view is drawn. If an effect draws the view, as a stage box's shadow does, the effect hides the view
+    // itself. The view's owner then sets this from outside the effect.
+    property bool onScreen: visible
     // Optional route filter for the lower-third layer (#387): "main", "livestream", or "" for all.
     property string outputRole: ""
 
@@ -196,9 +199,11 @@ Item {
             root.sync()
         }
     }
-    // The audience output's shape changed, so the length of each pass changed.
+    // The audience output's shape changed, so the length of each pass changed. This also listens while the view is
+    // covered, but not when the only text that scrolls is an earlier slide's.
     Connections {
-        target: scrollClock.active ? TextScroll : null
+        target: (root.showingA || root.revealPending) && layerA.scrolls
+                || (!root.showingA || root.revealPending) && layerB.scrolls ? TextScroll : null
         function onOutputChanged() {
             root.sync()
         }
@@ -358,9 +363,9 @@ Item {
         property string textKey
         property url image
         property var passes: root.noPasses
-        // Whether the layer's text scrolls where someone can see it. The window's items stay visible while the window
-        // is hidden.
-        readonly property bool moving: Object.keys(passes).length > 0 && visible && !root.covered
+        readonly property bool scrolls: Object.keys(passes).length > 0
+        // Whether that text scrolls where someone can see it. The window's items stay visible while the window is hidden.
+        readonly property bool moving: scrolls && lyricOpacity > 0 && root.onScreen && !root.covered
                                        && (root.Window.window?.visible ?? false)
         readonly property real scrollTime: moving ? (scrollClock.item as ScrollClock)?.time ?? 0 : 0
         property real lyricOpacity

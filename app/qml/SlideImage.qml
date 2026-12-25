@@ -34,7 +34,10 @@ Item {
     property real outputAspect: width / height
     // True while the output that draws this covers it, as a test pattern does. AudienceLyrics.covered explains why.
     property bool outputCovered: false
-    readonly property bool covered: outputCovered || liveCover.visible || audienceOff.visible
+    // Works like AudienceLyrics.onScreen.
+    property bool onScreen: visible
+    readonly property bool audienceOff: mirrorsAudience && OutputController.turnedOff.includes("audience")
+    readonly property bool covered: outputCovered || liveCover.up || audienceOff
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
@@ -87,6 +90,7 @@ Item {
         frameOverride: root.frameOverride
         outputAspect: root.outputAspect
         covered: root.covered
+        onScreen: root.onScreen
     }
 
     // Lower-third layer (#385), above the content layer and below the cover.
@@ -101,6 +105,7 @@ Item {
             outputRole: "main"
             outputAspect: root.outputAspect
             covered: root.covered
+            onScreen: root.onScreen
             showsLive: true
             showsImage: false
         }
@@ -121,10 +126,9 @@ Item {
     }
 
     Rectangle {
-        id: audienceOff
         objectName: "audienceOff"
         anchors.fill: parent
         color: "black"
-        visible: root.mirrorsAudience && OutputController.turnedOff.includes("audience")
+        visible: root.audienceOff
     }
 }

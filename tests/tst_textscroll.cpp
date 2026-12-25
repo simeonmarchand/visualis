@@ -678,21 +678,26 @@ private slots:
     {
         QTest::addColumn<QString>("role");
         QTest::addColumn<QString>("hiding");
+        QTest::addColumn<bool>("shadowedMirror");
         for (const char *role : {"audience", "livestream", "stage"}) {
             for (const char *hiding : {"black", "logo", "off", "test pattern", "hidden window"})
-                QTest::addRow("%s, %s", role, hiding) << role << hiding;
+                QTest::addRow("%s, %s", role, hiding) << role << hiding << false;
         }
-        QTest::newRow("stage, the audience is off") << "stage" << "audience off";
+        QTest::newRow("stage, the audience is off") << "stage" << "audience off" << false;
+        // The shadow effect draws the whole mirror then, and hides the mirror itself.
+        for (const char *hiding : {"black", "logo", "off", "test pattern", "hidden window", "audience off"})
+            QTest::addRow("stage, a mirror with a shadow, %s", hiding) << "stage" << hiding << true;
     }
 
     void hiddenTextStopsAndComesBackInStep()
     {
         QFETCH(QString, role);
         QFETCH(QString, hiding);
+        QFETCH(bool, shadowedMirror);
         startLive();
         openLibrary();
         if (role == "stage")
-            chooseMirrorStage();
+            chooseMirrorStage(shadowedMirror);
         if (role == "livestream")
             livestreamLook()->setShowsLyrics(true);
         QQuickWindow *w = output(role);
@@ -745,6 +750,46 @@ private slots:
         const double phase = phaseOf(line());   // before any frame is drawn
         const ScrollPass pass = livePass();
         QVERIFY2(phase > pass.phaseAt(from) - 1e-6 && phase < pass.phaseAt(clockNow()) + 1e-6, qPrintable(QString::number(phase)));
+    }
+
+    // The audience moves to a display of another shape while something covers the text.
+    void aCoveredViewHearsAboutANewShape()
+    {
+        startLive();
+        QQuickWindow *w = output("audience");
+        m_live->show(notices({"Lunch at noon", "Choir at one"}, plainTicker()), 0);
+        m_shift += 3000;
+        QTRY_VERIFY(isInStep(lineIn(w), livePass()));
+        auto *pattern = m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
+        pattern->choose(TestPattern::White, "audience");
+        const double ms = livePass().ms;
+        m_scroll->setOutputAspect(4.0 / 3);
+        QVERIFY(livePass().ms > ms * 1.02);
+        m_shift += 60'000;   // so that the old length would give another place
+        const qint64 from = clockNow();
+        pattern->choose(TestPattern::None, "audience");
+        const double phase = phaseIn(w);
+        QVERIFY2(phase > livePass().phaseAt(from) - 1e-6 && phase < livePass().phaseAt(clockNow()) + 1e-6,
+                 qPrintable(QString::number(phase)));
+    }
+
+    // Text that doesn't scroll has nothing to hear from TextScroll, also right after text that did.
+    void onlyScrollingTextListensToTextScroll()
+    {
+        startLive();
+        QQuickWindow *w = output("audience");
+        const auto listeners = [&] {
+            int count = 0;
+            for (const QObject *o : w->findChildren<QObject *>())
+                count += o->inherits("QQmlConnections") && o->property("target").value<QObject *>() == m_scroll;
+            return count;
+        };
+        m_live->show(notices({"Lunch"}, plainBox()), 0);
+        QCOMPARE(listeners(), 0);
+        m_live->show(notices({"Choir"}, plainTicker()), 0);
+        QCOMPARE(listeners(), 1);
+        m_live->show(notices({"Lunch"}, plainBox()), 0);
+        QCOMPARE(listeners(), 0);
     }
 
     void aCutShowsOnlyTheNextLine()
@@ -910,7 +955,7 @@ private:
     }
 
     // Shows a stage template that mirrors the audience on the whole stage output.
-    void chooseMirrorStage()
+    void chooseMirrorStage(bool shadow)
     {
         Template stage;
         stage.id = QUuid::createUuid();
@@ -918,6 +963,7 @@ private:
         stage.kind = TemplateKind::Stage;
         TextRegion mirror{QStringLiteral("mirror"), QStringLiteral("Mirror"), RegionStyle{}, {}};
         mirror.source = RegionSource::AudienceOutput;
+        mirror.style.shadow.enabled = shadow;
         stage.regions = {mirror};
         QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(stage).ok);
         stageLayout()->choose(stage.id.toString(QUuid::WithoutBraces));

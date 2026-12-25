@@ -92,6 +92,7 @@ StageRegions {
             mirrorsAudience: true
             liveBackground: true
             outputCovered: root.outputCovered
+            onScreen: root.visible   // the mirror's own box can hide it to draw its shadow
         }
     }
 }
