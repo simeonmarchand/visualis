@@ -39,7 +39,7 @@ struct PrintWords {
     QString detail;              // "Order: Verse 1, Chorus", "John 3:16 · KJV"; may be empty
     QList<PrintBlock> blocks;    // each group once, in the order it is first played
     QList<PrintBlock> notPlayed; // a library song's groups that its default arrangement leaves out
-    QStringList credits;         // creditLine()'s lines, or the reading's attribution
+    QStringList credits;         // creditLine()'s lines, or the reading's attribution unless `detail` already says it
 
     bool operator==(const PrintWords &) const = default;
 };

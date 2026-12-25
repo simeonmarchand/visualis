@@ -57,6 +57,7 @@ struct TestService {
     QList<RenderedItem> items;
     MediaSnapshot media;
     QString license;
+    QString notice = " <notice> & \"more\"";   // each translation's attribution, after its abbreviation
 
     TestService()
     {
@@ -86,7 +87,7 @@ struct TestService {
         i.body = reference;
         QList<QList<ScriptureTranslation>> shown;
         for (const QString &t : translations)
-            shown << QList<ScriptureTranslation>{{t, t + " <notice> & \"more\""}};
+            shown << QList<ScriptureTranslation>{{t, t + notice}};
         John3 source;
         // Two lines of twenty characters, so a long verse is cut across slides.
         const BudgetTextMeasure measure(20, 2, 0.1);
@@ -347,6 +348,16 @@ private slots:
                                                            {{}, "17 For God sent"}},
                                                           {},
                                                           {"KJV <notice> & \"more\""}}}));
+    }
+
+    void anAttributionThatIsOnlyTheAbbreviationPrintsOnce()
+    {
+        TestService s;
+        s.notice.clear();
+        s.addReading("John 3:16-17", "John 3:16-17");
+        const PrintWords words = s.sheet(true).words.value(0);
+        QCOMPARE(words.detail, "KJV");
+        QCOMPARE(words.credits, QStringList());
     }
 
     void aReadingInTwoTranslationsPrintsTheFirst_data()

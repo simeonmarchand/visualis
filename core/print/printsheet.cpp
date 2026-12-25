@@ -198,7 +198,9 @@ PrintWords itemWords(const RenderedItem &item)
     case ServiceItem::Kind::Scripture:
         words.detail = readingDetail(item);
         words.blocks = verseBlocks(item.reading.verses);
-        words.credits = item.reading.attribution.split(u'\n', Qt::SkipEmptyParts);
+        // Some translations' attribution is only the abbreviation, which `detail` already has.
+        if (item.reading.attribution.trimmed() != printedTranslation(item.reading))
+            words.credits = item.reading.attribution.split(u'\n', Qt::SkipEmptyParts);
         break;
     case ServiceItem::Kind::Text:
         words.blocks = playedBlocks(item.live.slides);

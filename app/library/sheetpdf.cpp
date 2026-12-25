@@ -122,7 +122,7 @@ void addRows(SheetBuilder &out, const PrintSheet &sheet)
     }
     if (!sheet.total.isEmpty()) {
         out.start({.bold = true, .above = 4}, SheetBuilder::Columns::Row);
-        out.add(u'\t' + QCoreApplication::translate("SheetPrinter", "Total") + u'\t' + sheet.total);
+        out.add(u'\t' + QCoreApplication::translate("SheetPrinter", "Planned total") + u'\t' + sheet.total);
     }
 }
 

@@ -78,7 +78,7 @@ private slots:
         QString text = out.doc->toPlainText();
         text.replace(QChar(QChar::LineSeparator), u'\n');
         for (const char *part : {"Sunday <b>Morning</b>", "Sunday, 27 December 2026", "Worship", "Joy & <i>peace</i>",
-                                 "Verse 1, Chorus", "5:00", "Total", "1:05:00", "Order: Verse 1, Chorus",
+                                 "Verse 1, Chorus", "5:00", "Planned total", "1:05:00", "Order: Verse 1, Chorus",
                                  "Joy to the world\nLet earth receive", "Not in this order", "Bridge\nRepeat",
                                  "Joy — Isaac Watts\nPublic Domain"})
             QVERIFY2(text.contains(QString::fromUtf8(part)), part);
@@ -120,7 +120,7 @@ private slots:
         };
         check("1\tJoy", "Joy", "5:00", "Verse 1, Chorus");
         check("12\tPeace", "Peace", "4:30", "Verse 1");
-        check("\tTotal", "Total", "9:30", {});
+        check("\tPlanned total", "Planned total", "9:30", {});
     }
 
     void aSongStartsOnTheFirstPage()
