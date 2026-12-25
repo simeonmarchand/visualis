@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The live background, stage layout switcher (#396), props (#376), stage messages (#373), and Templates…. The rail
+// The live background, stage layout switcher (#396), props (#376), stage messages (#373), macros (#428), and Templates…. The rail
 // keeps these for use during a service. Displays and Still scaling are set up once per room, so they
 // are in Settings (#261), as are Planning Center and Bibles (#260).
 // The background alert is in the banners above the panes, so collapsing the rail never hides it.
@@ -291,6 +291,24 @@ ColumnLayout {
 
         StageMessageList {
             id: stageMessageList
+            Layout.fillWidth: true
+        }
+    }
+
+    SettingsCard {
+        title: "Macros"
+        iconName: "layers"
+        headerExtra: VIconButton {
+            objectName: "addMacro"
+            iconName: "plus"
+            tooltipText: "New macro"
+            focusPolicy: Qt.NoFocus
+            enabled: SongLibrary.error === ""
+            onClicked: macroList.addMacro()
+        }
+
+        MacroList {
+            id: macroList
             Layout.fillWidth: true
         }
     }

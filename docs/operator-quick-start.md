@@ -249,6 +249,17 @@ A prop is a picture or a few words that stay on the audience's screen while the 
 
 Props show only on the audience output and in pictures of it, such as the preview and the audience box in a stage template. The livestream output doesn't show them.
 
+## Macros
+
+A macro runs several commands with one click, key or MIDI cue. For example, "Sermon Start" can set the background, change the stage layout, start a stage timer and show the logo prop. Your saved macros are in the right rail, under **Macros**.
+
+- To save a macro, click **+** and name it. Click **Add Step** for each command, up to 20. The screens don't change while you make or edit a macro.
+- To run a macro, click it. Visualis applies the steps in list order, and they all reach the screen together. It skips any step that has nothing to do. The macro's row briefly says **Ran** or **Nothing to do**.
+- A macro sets things and never toggles them. Its steps include **Show Black** and **Remove Black or Logo**, but not **Black**. Running a macro again gives the same result, unless it has a Next, Previous or **Go to Group** step. **Go to Group** goes to the next group with that key, such as Verse 2 after Verse 1.
+- To run a macro from a key or a MIDI cue, open Settings, then Mappings. Add a row, choose **Run Macro**, and pick the macro.
+- To edit, move or delete a macro, click **…** or right-click the macro. If a key or MIDI cue runs the macro, Visualis asks you to confirm before deleting it.
+- If a step names something you deleted, such as a prop, the macro's row says so. The other steps still run.
+
 ## Transitions
 
 Each template sets one transition for its text and one for its background. Both are a cut unless someone changed them in Theme mode.

@@ -179,6 +179,77 @@ private slots:
         QCOMPARE(m_player->showing().mediaAsset(), d);
     }
 
+    // In a macro (#428), the player and the run get the signal for both steps only at the end.
+    void twoStepsInAMacroAddUp()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0), d = still("d", 0);
+        pick(a, playlist({a, b, c, d}));
+        const Macro macro{.id = QUuid::createUuid(), .name = "Two On", .steps = {{"next_background"}, {"next_background"}}};
+        m_live->setMacros({macro});
+        QVERIFY(runCommand(*m_live, "run_macro", macro.id.toString()));
+        QCOMPARE(wanted(), c);
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        fail("c");
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), d);   // the run still knows which way the steps went
+        ready("d");
+        QCOMPARE(m_player->showing().mediaAsset(), d);
+    }
+
+    // The run gets the signal for the new background only at the end of the macro, but the step counts from it.
+    void aStepAfterABackgroundFromNoPlaylistDoesNothing()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0);
+        pick(a, playlist({a, b}));
+        const QList<StepRun> ran = runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "Blue",
+                                                           .steps = {{"set_background", "#112233"}, {"next_background"}}});
+        QVERIFY(ran[0].did);
+        QVERIFY(!ran[1].did);
+        QCOMPARE(m_live->background().background, BackgroundRef::solid("#112233"));
+    }
+
+    // What a macro cleared stays cleared when its new background won't load, as when the commands run one by one.
+    void aFailedBackgroundLeavesWhatTheMacroCleared_data()
+    {
+        QTest::addColumn<QString>("loading");   // the file still loading when the steps run, or ""
+        QTest::addColumn<QStringList>("steps");
+        QTest::newRow("clear, then set") << QString("") << QStringList{"clear_all", "set_background"};
+        QTest::newRow("set, then clear") << QString("") << QStringList{"set_background", "clear_background"};
+        QTest::newRow("next, then clear") << QString("") << QStringList{"next_background", "clear_background"};
+        QTest::newRow("clear, then set, during a load") << QString("b") << QStringList{"clear_all", "set_background"};
+        QTest::newRow("set, then clear, during a load") << QString("b") << QStringList{"set_background", "clear_background"};
+        QTest::newRow("clear, then set the one loading") << QString("c") << QStringList{"clear_all", "set_background"};
+    }
+
+    void aFailedBackgroundLeavesWhatTheMacroCleared()
+    {
+        QFETCH(QString, loading);
+        QFETCH(QStringList, steps);
+        for (const bool asMacro : {false, true}) {
+            if (loading == "c" && !asMacro)
+                continue;   // one by one, the second pick of a loading file shows the old one again (#605)
+            cleanupFixture();
+            initFixture();
+            const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);
+            pick(a, playlist({a, c}));
+            if (!loading.isEmpty())
+                QVERIFY(m_live->pickBackground((loading == "b" ? b : c).toString()));
+            Macro macro{.id = QUuid::createUuid(), .name = "Start"};
+            for (const QString &command : steps)
+                macro.steps << MacroStep{command, command == "set_background" ? c.toString(QUuid::WithoutBraces) : QVariant()};
+            if (asMacro) {
+                runMacro(*m_live, macro);
+            } else {
+                for (const MacroStep &step : macro.steps)
+                    runCommand(*m_live, step.command, step.argument);
+            }
+            QCOMPARE(wanted(), c);
+            fail("c");
+            QCOMPARE(wanted(), a);
+            QVERIFY2(m_live->backgroundCleared(), asMacro ? "macro" : "one by one");
+        }
+    }
+
     // A step taken while the run's next file loads counts from that file.
     void aStepWhileTheRunLoadsGoesOneFurther()
     {

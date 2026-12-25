@@ -36,6 +36,11 @@ ColumnLayout {
         onActivated: InputMappings.cancelLearn()
     }
 
+    BackgroundPicker {
+        id: backgroundPicker
+        objectName: "mappingBackgroundPicker"
+    }
+
     NameDialog {
         id: renameDialog
         objectName: "renameProfileDialog"
@@ -310,31 +315,15 @@ ColumnLayout {
                             currentIndex = Qt.binding(() => shown())
                         }
                     }
-                    // Shown counting from 1, as the operator numbers slides and items.
-                    VStepper {
-                        objectName: "mappingArgument" + row.index
-                        visible: row.pass === "" && (row.argumentKind === "slide" || row.argumentKind === "item")
-                        Layout.preferredWidth: 90
-                        from: 1
-                        to: 999
-                        value: (typeof row.argument === "number" ? row.argument : 0) + 1
-                        onValueEdited: value => row.set({ argument: value - 1 })
-                    }
-                    TextField {
-                        objectName: "mappingGroupKey" + row.index
-                        visible: row.argumentKind === "group"
-                        Layout.preferredWidth: 56
-                        horizontalAlignment: Text.AlignHCenter
-                        text: typeof row.argument === "string" ? row.argument : ""
-                        maximumLength: 1
-                        validator: RegularExpressionValidator {
-                            regularExpression: /[A-Za-z]/
-                        }
-                        onEditingFinished: {
-                            if (text.toUpperCase() !== row.argument)
-                                row.set({ argument: text.toUpperCase() })
-                            text = Qt.binding(() => typeof row.argument === "string" ? row.argument : "")
-                        }
+                    CommandArgumentField {
+                        Layout.fillWidth: isSavedItem || kind === "background"
+                        visible: row.pass === "" && row.argumentKind !== "song_slide"
+                        kind: row.argumentKind
+                        argument: row.argument
+                        namePrefix: "mapping"
+                        index: row.index
+                        picker: backgroundPicker
+                        onEdited: argument => row.set({ argument: argument })
                     }
                     // The slide's menu in Show sets a slide's hot key (#532), so this pane only names the slide.
                     Label {

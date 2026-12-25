@@ -1,6 +1,7 @@
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
 #include "library/library.h"
+#include "live/macro.h"
 #include "live/prop.h"
 #include "live/savedliststore.h"
 #include "live/slidelabel.h"
@@ -235,6 +236,23 @@ private slots:
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.props, 2);
         QCOMPARE(savedListFromJson(savedProps(), QString::fromUtf8(readAll(result.folder + "/props.json"))).items, props);
+    }
+
+    void macrosAreWrittenInOneFile()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult none = lib.exportTo(out.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QVERIFY(!QFile::exists(none.folder + "/macros.json"));
+
+        const MacroList macros{{.id = QUuid::createUuid(), .name = "Sermon", .steps = {{"show_black"}, {"goto_slide", 2}}}};
+        QVERIFY(lib.library->setSetting(kMacrosSetting, savedListToJson(savedMacros(), macros)).ok());
+        QTemporaryDir second;
+        const LibraryExportResult result = lib.exportTo(second.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.macros, 1);
+        QCOMPARE(savedListFromJson(savedMacros(), QString::fromUtf8(readAll(result.folder + "/macros.json"))).items, macros);
     }
 
     void stageTimersAreWrittenInOneFile()

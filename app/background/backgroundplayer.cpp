@@ -11,6 +11,7 @@
 #include <QSettings>
 
 #include <algorithm>
+#include <utility>
 
 using namespace visualis;
 
@@ -267,6 +268,11 @@ void BackgroundPlayer::layerChanged()
     const bool hold = newBackground ? startsHold : holdingClear();
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
+    // A macro can clear the background and pick another, in either order, before this runs. The one on
+    // screen then stays cleared if the pick fails.
+    const int clears = m_live->history().background;
+    if (std::exchange(m_clears, clears) != clears && (newBackground || m_pending))
+        m_frontCleared = true;
     if (startsHold && !holdingClear())
         holdClear();
     if (!hold)

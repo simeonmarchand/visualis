@@ -22,6 +22,7 @@ namespace visualis {
 //   stage-messages.json           the saved stage messages (#373), see live/stagemessage.h. Left out
 //                                 when there are none.
 //   props.json                    the saved props (#376), see live/prop.h. Left out when there are none.
+//   macros.json                   the saved macros (#428), see live/macro.h. Left out when there are none.
 //   stage-timers.json             the saved stage timers (#372), see live/stagetimer.h. Left out when
 //                                 there are none.
 //   slide-labels.json             the slide labels (#405), see live/slidelabel.h. It has the built-in
@@ -43,6 +44,7 @@ inline constexpr char kMediaList[] = "media.json";
 inline constexpr char kMediaPlaylists[] = "media-playlists.json";
 inline constexpr char kStageMessages[] = "stage-messages.json";
 inline constexpr char kProps[] = "props.json";
+inline constexpr char kMacros[] = "macros.json";
 inline constexpr char kStageTimers[] = "stage-timers.json";
 inline constexpr char kSlideLabels[] = "slide-labels.json";
 inline constexpr char kSongUsage[] = "song-usage.json";
@@ -68,6 +70,7 @@ struct LibraryExportResult {
     int mediaPlaylists = 0;
     int stageMessages = 0;
     int props = 0;
+    int macros = 0;
     int stageTimers = 0;
     int slideLabels = 0;
     int songUsage = 0;    // song usage entries

@@ -1,7 +1,9 @@
 #include "live/commandsqml.h"
 
+#include "live/commanditems.h"
 #include "live/commands.h"
 #include "live/livestate.h"
+#include "live/macro.h"
 #include "output/outputcontroller.h"
 
 #include <QLoggingCategory>
@@ -27,11 +29,19 @@ bool Commands::runFrom(const QString &origin, const QString &name, const QVarian
         return false;
     if (auto *outputs = engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController"))
         outputs->markCommand(name);
-    const bool ok = visualis::runCommand(*live, name, arg);
+    QList<visualis::StepRun> steps;
+    const bool ok = visualis::runCommand(*live, name, arg, &steps);
+    const auto *items = engine->singletonInstance<CommandItems *>("Visualis.Ui", "CommandItems");
     // The command as the cue log shows it, followed by the stored form for grepping.
-    QString line = visualis::commandText(name, arg);
-    if (!visualis::commandTitle(name).isEmpty())
-        line += QStringLiteral(" (%1)").arg(visualis::commandCode(name, arg));
+    // A stage message's name is its text, which can name a person, so the log file gets only its id (#355).
+    const auto described = [items](const QString &command, const QVariant &argument) {
+        const bool named = items && visualis::commandArgument(command) != visualis::CommandArgument::StageMessage;
+        QString text = named ? items->text(command, argument) : visualis::commandText(command, argument);
+        if (!visualis::commandTitle(command).isEmpty())
+            text += QStringLiteral(" (%1)").arg(visualis::commandCode(command, argument));
+        return text;
+    };
+    QString line = described(name, arg);
     if (!origin.isEmpty())
         line = origin + QStringLiteral(": ") + line;
     if (!ok)
@@ -40,5 +50,10 @@ bool Commands::runFrom(const QString &origin, const QString &name, const QVarian
         qCInfo(lcCommands).noquote() << line;
     else
         qCWarning(lcCommands).noquote() << line;
+    for (qsizetype i = 0; i < steps.size(); ++i) {
+        const auto &[step, did] = steps[i];
+        qCInfo(lcCommands).noquote() << QStringLiteral("  %1. %2%3").arg(QString::number(i + 1), described(step.command, step.argument),
+                                                                         did ? QString() : QStringLiteral(" (nothing to do)"));
+    }
     return ok;
 }

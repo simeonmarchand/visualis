@@ -1,4 +1,5 @@
 #include "library/library.h"
+#include "live/macro.h"
 #include "live/prop.h"
 #include "media/backgroundref.h"
 #include "media/mediafiles.h"
@@ -687,6 +688,21 @@ private slots:
         QVERIFY(templates.save(christmas).ok && templates.save(colored).ok);
 
         QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{}, {}, {"Christmas"}}));
+    }
+
+    void usedByCountsAMacrosBackground()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Sermon.png", MediaAsset::Kind::Image);
+        QVERIFY(media.save(a).ok);
+        const QString id = a.id.toString(QUuid::WithoutBraces);
+        const MacroList macros{{.id = QUuid::createUuid(), .name = "Sermon", .steps = {{"show_black"}, {"set_background", id}, {"set_background", id}}},
+                               {.id = QUuid::createUuid(), .name = "Other", .steps = {{"set_background", "#112233"}, {"show_prop", id}}}};
+        QVERIFY(library->setSetting(kMacrosSetting, savedListToJson(savedMacros(), macros)).ok());
+        QCOMPARE(media.usedBy(a.id).macros, QStringList{"Sermon"});
+        QVERIFY(!media.usedBy(a.id).isEmpty());
     }
 
     void usedByCountsAPropsPicture()
