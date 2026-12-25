@@ -593,6 +593,9 @@ private slots:
         QTRY_VERIFY(themeItem("listRow")->isVisible());
         m_editor->create("Band", "stage");
         QTRY_VERIFY(!themeItem("listRow")->isVisible());
+        openTab(0);
+        QTRY_VERIFY(themeItem("stageSize")->isVisible());   // a stage template's own rows (#437)
+        QVERIFY(themeItem("stageBackgroundSwatch")->isVisible());
     }
 
     // Escape mid-drag puts the frame back and leaves the template as it was.
