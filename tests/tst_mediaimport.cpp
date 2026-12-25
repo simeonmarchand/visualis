@@ -746,7 +746,7 @@ private slots:
         QCOMPARE(m_media->assets().size(), 1);
         const QString id = m_media->assets()[0].toMap().value("id").toString();
         const QString thumb = m_media->assets()[0].toMap().value("thumbnail").toUrl().toLocalFile();
-        QVERIFY(m_media->usedBy(id).isEmpty());
+        QCOMPARE(m_media->usedBy(id), QVariant(QStringList()));
         QVERIFY(m_media->removeAsset(id));
         QVERIFY(m_media->assets().isEmpty());
         QVERIFY(!QFile::exists(thumb));

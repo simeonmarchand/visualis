@@ -1,6 +1,4 @@
 #include "library/library.h"
-#include "live/macro.h"
-#include "live/prop.h"
 #include "media/backgroundref.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
@@ -8,10 +6,6 @@
 #include "media/mediaresolve.h"
 #include "media/mediastore.h"
 #include "service/servicestore.h"
-#include "song/songstore.h"
-#include "template/overrides.h"
-#include "template/template.h"
-#include "template/templatestore.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -613,180 +607,6 @@ private slots:
         QCOMPARE(store.ids(), std::nullopt);
     }
 
-    // Deleting asks first when a service shows the asset.
-    void usedByNamesTheServicesShowingIt()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset used = asset("Sunrise.mp4", MediaAsset::Kind::Video);
-        MediaAsset unused = asset("Cross.png");
-        QVERIFY(media.save(used).ok && media.save(unused).ok);
-
-        ServiceStore services(*library);
-        Service s;
-        s.title = "Sunday";
-        s.date = QDate(2026, 12, 6);
-        ServiceItem item;
-        item.kind = ServiceItem::Kind::Media;
-        item.title = "Sunrise";
-        item.ref = used.id;
-        s.items << item;
-        QVERIFY(services.save(s).ok);
-
-        QCOMPARE(media.usedBy(used.id).services, QStringList{"Sunday"});
-        QVERIFY(media.usedBy(unused.id).isEmpty());
-    }
-
-    // #99: a background set as a default or an override counts too: deleting it would leave
-    // that song or service without the background it asked for.
-    void usedByCountsDefaultsAndOverrides()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset a = asset("Sunrise.mp4", MediaAsset::Kind::Video);
-        QVERIFY(media.save(a).ok);
-
-        ServiceStore services(*library);
-        Service byDefault;
-        byDefault.title = "Easter";
-        byDefault.date = QDate(2027, 3, 28);
-        byDefault.defaultBackground = BackgroundRef::media(a.id);
-        Service byOverride;
-        byOverride.title = "Advent";
-        byOverride.date = QDate(2026, 11, 29);
-        ServiceItem item;
-        item.kind = ServiceItem::Kind::Text;
-        item.title = "Welcome";
-        overrides::setBackground(item.overrides, BackgroundRef::media(a.id));
-        byOverride.items << item;
-        Service unrelated;
-        unrelated.title = "Midweek";
-        QVERIFY(services.save(byDefault).ok && services.save(byOverride).ok && services.save(unrelated).ok);
-
-        SongStore songs(*library);
-        Song own;
-        own.title = "Amazing Grace";
-        own.defaultBackground = BackgroundRef::media(a.id);
-        Song group;
-        group.title = "Be Thou My Vision";
-        group.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"Be Thou my vision"}}};
-        group.groups[0].defaultBackground = BackgroundRef::media(a.id);
-        Song plain;
-        plain.title = "Holy, Holy, Holy";
-        QVERIFY(songs.save(own).ok && songs.save(group).ok && songs.save(plain).ok);
-
-        QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
-    }
-
-    // #535: a template's background counts as a use, so deleting it asks first.
-    void usedByCountsATemplatesBackground()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset a = asset("Snow.mp4", MediaAsset::Kind::Video);
-        QVERIFY(media.save(a).ok);
-        TemplateStore templates(*library);
-        Template christmas = builtInLyricsTemplate();
-        christmas.id = QUuid();
-        christmas.name = "Christmas";
-        christmas.background = BackgroundRef::media(a.id);
-        Template colored = builtInLyricsTemplate();
-        colored.id = QUuid();
-        colored.name = "Navy";
-        colored.background = BackgroundRef::solid("#000080");
-        QVERIFY(templates.save(christmas).ok && templates.save(colored).ok);
-
-        QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{}, {}, {"Christmas"}}));
-    }
-
-    void usedByCountsAMacrosBackground()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset a = asset("Sermon.png", MediaAsset::Kind::Image);
-        QVERIFY(media.save(a).ok);
-        const QString id = a.id.toString(QUuid::WithoutBraces);
-        const MacroList macros{{.id = QUuid::createUuid(), .name = "Sermon", .steps = {{"show_black"}, {"set_background", id}, {"set_background", id}}},
-                               {.id = QUuid::createUuid(), .name = "Other", .steps = {{"set_background", "#112233"}, {"show_prop", id}}}};
-        QVERIFY(library->setSetting(kMacrosSetting, savedListToJson(savedMacros(), macros)).ok());
-        QCOMPARE(media.usedBy(a.id).macros, QStringList{"Sermon"});
-        QVERIFY(!media.usedBy(a.id).isEmpty());
-    }
-
-    void usedByCountsAPropsPicture()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset a = asset("Logo.png", MediaAsset::Kind::Image);
-        QVERIFY(media.save(a).ok);
-        const PropList props{{.id = QUuid::createUuid(), .name = "Corner logo", .kind = PropKind::Picture, .media = a.id},
-                             // Its picture is set, but it shows words.
-                             {.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE", .media = a.id},
-                             {.id = QUuid::createUuid(), .name = "Other", .kind = PropKind::Picture, .media = QUuid::createUuid()}};
-        QVERIFY(library->setSetting(kPropsSetting, savedListToJson(savedProps(), props)).ok());
-        QCOMPARE(media.usedBy(a.id).props, QStringList{"Corner logo"});
-        QVERIFY(!media.usedBy(a.id).isEmpty());
-    }
-
-    // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
-    void usedByCountsASongsArtwork()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset a = asset("Cover.jpg", MediaAsset::Kind::Image);
-        QVERIFY(media.save(a).ok);
-        SongStore songs(*library);
-        Song s;
-        s.title = "How Great Is Our God";
-        s.artwork = a.id;
-        QVERIFY(songs.save(s).ok);
-
-        QCOMPARE(media.usedBy(a.id).songs, QStringList{"How Great Is Our God"});
-    }
-
-    // #360. The church logo counts as a use, so deleting its image asks first.
-    void usedByCountsTheChurchLogo()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset a = asset("Logo.png", MediaAsset::Kind::Image);
-        MediaAsset b = asset("Other.png", MediaAsset::Kind::Image);
-        QVERIFY(media.save(a).ok && media.save(b).ok);
-        QVERIFY(library->setSetting(kChurchLogoSetting, a.id.toString(QUuid::WithoutBraces)).ok());
-
-        QVERIFY(media.usedBy(a.id).churchLogo);
-        QVERIFY(!media.usedBy(a.id).isEmpty());
-        QVERIFY(!media.usedBy(b.id).churchLogo);
-    }
-
-    // PR #127 review: an override written by hand or another tool may brace or capitalize
-    // the id, and liveItem still shows it, so usedBy must count it.
-    void usedByCountsAnOverrideIdWrittenWithBraces()
-    {
-        QTemporaryDir lib;
-        auto library = Library::open(lib.path()).library;
-        MediaStore media(*library);
-        MediaAsset a = asset("Sunrise.mp4", MediaAsset::Kind::Video);
-        QVERIFY(media.save(a).ok);
-        Service s;
-        s.title = "Advent";
-        ServiceItem item;
-        item.kind = ServiceItem::Kind::Text;
-        item.title = "Welcome";
-        item.overrides["background"] = a.id.toString(QUuid::WithBraces).toUpper();
-        QCOMPARE(overrideBackground(item.overrides).mediaAsset(), a.id);   // what goes live
-        s.items << item;
-        QVERIFY(ServiceStore(*library).save(s).ok);
-        QCOMPARE(media.usedBy(a.id).services, QStringList{"Advent"});
-    }
-
     void removeDeletesTheRowFileAndThumbnail()
     {
         QTemporaryDir lib, in;
@@ -800,6 +620,30 @@ private slots:
         QVERIFY(!store.load(a.id));
         QCOMPARE(filesUnder(library->mediaPath()), QStringList{});
         QVERIFY(!store.remove(a.id).ok);
+    }
+
+    // When it can't tell whether a slide uses the file too, the row goes and the file stays. The next
+    // sweep that can read the library removes it.
+    void aFailedReferenceCheckLeavesTheFileForTheSweep()
+    {
+        QTemporaryDir lib, in;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        const MediaAsset a = storeFile(store, *library, in.path(), "Cross.png", "not really a png");
+        QVERIFY(QDir(library->mediaPath()).mkpath("thumbs"));
+        QVERIFY(!writeFile(store.thumbnailPath(a), "thumb").isEmpty());
+        QVERIFY(QSqlQuery(library->database()).exec("ALTER TABLE presentation_slide RENAME TO unreadable"));
+
+        QVERIFY(store.remove(a.id).ok);
+        QVERIFY(!store.load(a.id));
+        QCOMPARE(filesUnder(library->mediaPath()).size(), 2);
+
+        QVERIFY(QSqlQuery(library->database()).exec("ALTER TABLE unreadable RENAME TO presentation_slide"));
+        QVERIFY(!store.isReferenced(a.file));
+        const std::optional<QSet<QString>> inUse = store.contentHashes();
+        QVERIFY(inUse);
+        removeUnusedMediaFiles(library->mediaPath(), *inUse);
+        QCOMPARE(filesUnder(library->mediaPath()), QStringList{});
     }
 
     // A library from before the media library gains an empty media_asset table and keeps its

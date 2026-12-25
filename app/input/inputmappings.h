@@ -113,9 +113,9 @@ public:
     // command resets an argument the new command doesn't take and supplies one it needs.
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
 
-    // Whether a row of any profile runs the command with the saved item that has this id. Deleting a macro asks
-    // first if one does. A bool, or undefined when the profiles couldn't be read, so a dialog can tell that
-    // from an item no row runs.
+    // Whether a row of any profile runs the command with the saved item or media asset that has this id.
+    // Deleting a macro asks first if one does, and the media delete dialog says so (#607). A bool, or
+    // undefined when the profiles couldn't be read, so a dialog can tell that from an item no row runs (#610).
     Q_INVOKABLE QVariant runs(const QString &command, const QString &item) const;
 
     // A slide's hot key (#532) is a key row of the active profile that runs goto_song_slide for

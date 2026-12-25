@@ -19,7 +19,7 @@ namespace {
 // A template is named in the overrides of a service item or slide, in Song::defaultTemplate, and in a
 // reading's itempassage::referenceTemplate. Only this class lists those places.
 // If you add a new place that refers to a media asset, also add it to LibraryImportWriter's remapping
-// (libraryimport.cpp) and MediaStore::usedBy. usedBy leaves out a slide's own background (#607).
+// (libraryimport.cpp) and MediaStore::usedBy.
 class ItemWalk
 {
 public:
