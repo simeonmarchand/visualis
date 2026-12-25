@@ -141,17 +141,21 @@ QList<PresentationStore::Summary> PresentationStore::list() const
     return out;
 }
 
-QStringList PresentationStore::usedBy(const QUuid &id) const
+std::optional<QStringList> PresentationStore::usedBy(const QUuid &id) const
 {
     QStringList out;
     QSqlQuery q(m_library.database());
-    q.prepare("SELECT s.title FROM service s WHERE EXISTS ("
-              " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND i.kind = 'presentation' AND i.ref_id = ?)"
-              " ORDER BY s.date DESC, s.title");
+    if (!q.prepare("SELECT s.title FROM service s WHERE EXISTS ("
+                   " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND i.kind = 'presentation' AND i.ref_id = ?)"
+                   " ORDER BY s.date DESC, s.title"))
+        return std::nullopt;
     q.addBindValue(key(id));
-    q.exec();
+    if (!q.exec())
+        return std::nullopt;
     while (q.next())
         out << q.value(0).toString();
+    if (q.lastError().isValid())   // a read that stopped part way
+        return std::nullopt;
     return out;
 }
 

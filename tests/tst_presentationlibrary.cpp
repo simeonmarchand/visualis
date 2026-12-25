@@ -129,7 +129,7 @@ private slots:
         const QUuid sermon = addDeck("Sermon", {"one", "two"});
         const QString slide = slidePath(sermon, 0);
         QVERIFY(QFile::exists(slide));
-        QCOMPARE(presentations()->usedBy(id(sermon)), QStringList{"Sunday"});
+        QCOMPARE(presentations()->usedBy(id(sermon)).toStringList(), QStringList{"Sunday"});
 
         QVERIFY(presentations()->remove(id(sermon)));
         QCOMPARE(listed(), QStringList());

@@ -420,6 +420,18 @@ private slots:
         QCOMPARE(store.usedBy(QUuid::createUuid()), QStringList());
     }
 
+    // #609: a failed read must not look as if no service shows it.
+    void aFailedReadIsntAnUnusedPresentation()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation sermon{.title = QStringLiteral("Sermon"), .slides = {slide("one")}};
+        QCOMPARE(saveAlone(*library, sermon), QString());
+        saveServiceShowing(*library, "Sunday", QDate(2026, 12, 20), {sermon.id});
+        QVERIFY(QSqlQuery(library->database()).exec("ALTER TABLE service RENAME TO unreadable"));
+        QCOMPARE(PresentationStore(*library).usedBy(sermon.id), std::nullopt);
+    }
+
     // Deleting a presentation deletes its slides' files, unless another presentation or a
     // media asset stores the same file (#491).
     void deletingAPresentationDeletesTheSlideFilesNothingElseUses()

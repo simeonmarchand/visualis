@@ -39,8 +39,9 @@ public:
     // Returns every presentation, sorted by title without regard to case.
     QList<Summary> list() const;
     // Returns the titles of the services with an item that shows presentation `id`, newest
-    // first. The delete dialog lists them before deleting.
-    QStringList usedBy(const QUuid &id) const;
+    // first. The delete dialog lists them before deleting. Returns nothing when the read failed. A caller
+    // must not take that for an unused presentation.
+    std::optional<QStringList> usedBy(const QUuid &id) const;
 
     // `partials` holds the slides' copies in media/.partial/, in slide order. Publishes each copy
     // to its slide's file, then writes `presentation` as write() does. Runs only inside a
