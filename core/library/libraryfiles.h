@@ -123,6 +123,10 @@ private:
 // most 120 UTF-8 bytes, cut between characters, never inside one.
 QString fileNameStem(const QString &title);
 
+// Returns `stem` + `suffix`, or the first of "stem (2)suffix", "stem (3)suffix" and so on that `taken`
+// returns false for. A stem from fileNameStem leaves room for the number.
+QString freeFileName(const QString &stem, const QString &suffix, const std::function<bool(const QString &name)> &taken);
+
 // Writes the files of one export folder, such as songs or services, each named after its item's
 // title with `suffix`. A title used twice gets " (2)", ignoring case and Unicode form, as APFS
 // does. A file already in the folder is never replaced: its name gets " (n)" too. The folder is

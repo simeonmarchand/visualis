@@ -78,6 +78,15 @@ ApplicationWindow {
 
     // Edit and Reflow show readingEditor's reading, not songSession's song.
     property bool editingReading: false
+    // The item that File > Print… prints (#432). In Show it is the open service. In Edit and Reflow it is
+    // the song being edited. It is null when there is nothing to print.
+    readonly property var printTarget: {
+        if (mode === "show" && ServiceList.openId !== "")
+            return { kind: SheetPrinter.Service, id: ServiceList.openId, title: ServiceList.openTitle }
+        if ((mode === "edit" || mode === "reflow") && !editingReading && songSession.loaded)
+            return { kind: SheetPrinter.Song, id: songSession.songId, title: songSession.title }
+        return null
+    }
 
     // How the window was shown before it was minimized, so restoring keeps Zoom or full screen.
     property int restoreVisibility: Window.Windowed
@@ -445,6 +454,14 @@ ApplicationWindow {
             const editor = themeView.templateEditor
             exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
         }
+        canPrint: root.printTarget !== null
+        onPrintRequested: {
+            root.bringForward()
+            root.viewFor(root.mode).commitPending()   // so typing in a field is printed, a new title too
+            const target = root.printTarget
+            if (target)
+                printDialog.ask(target.kind, target.id, target.title)
+        }
         onImportLibraryRequested: {
             root.bringForward()
             importLibraryFolderDialog.open()
@@ -545,6 +562,10 @@ ApplicationWindow {
     SongUsageDialog {
         id: songUsageDialog
         objectName: "songUsageDialog"
+    }
+    PrintDialog {
+        id: printDialog
+        objectName: "printDialog"
     }
     ExportLibraryDialog {
         id: exportLibraryDialog
@@ -724,6 +745,7 @@ ApplicationWindow {
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
                 onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
+                onPrintRequested: (kind, itemId, title) => printDialog.ask(kind, itemId, title)
             }
 
             StackLayout {

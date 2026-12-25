@@ -65,6 +65,17 @@ private slots:
         QTRY_VERIFY(isOpen(items[1]));
     }
 
+    // #432. ⌘P prints the open service.
+    void printsKeyOpensTheDialog()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList")->createService("Sunday"));
+        QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
+        QTRY_VERIFY(window->findChild<QObject *>("printDialog")->property("opened").toBool());
+    }
+
     // #423. The Live menu's items and keys step the background through its playlist. The keys are off
     // whenever the mapped live keys are off.
     void theLiveMenuStepsTheBackground()

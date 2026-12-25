@@ -1366,7 +1366,7 @@ private slots:
 
         // Applying the reference it already shows changes nothing.
         QVERIFY(editor.setReference(QStringLiteral(" Acts 8:36 ")));
-        QVERIFY(services.reading(QUuid::fromString(id))->item.body.isEmpty());
+        QVERIFY(services.reading(QUuid::fromString(id))->item().body.isEmpty());
 
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
         QCOMPARE(editor.reference(), QStringLiteral("Acts 8:36-38"));

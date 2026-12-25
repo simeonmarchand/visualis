@@ -52,6 +52,7 @@ qt_add_library(visualis_core STATIC
     live/stagetimerstate.h live/stagetimerstate.cpp
     live/itemtiming.h live/itemtiming.cpp
     live/songusage.h live/songusage.cpp
+    live/rendereditem.h
     live/songusagereport.h live/songusagereport.cpp
     live/songusagestore.h live/songusagestore.cpp
     live/commands.h live/commands.cpp
@@ -90,6 +91,7 @@ qt_add_library(visualis_core STATIC
     service/servicejson.h service/servicejson.cpp
     service/servicetotals.h service/servicetotals.cpp
     service/itemorder.h service/itemorder.cpp
+    print/printsheet.h print/printsheet.cpp
     pco/pcoauth.h pco/pcoauth.cpp
     pco/pcotypes.h
     pco/pcojson.h pco/pcojson.cpp

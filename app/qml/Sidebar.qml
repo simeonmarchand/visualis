@@ -36,6 +36,8 @@ ColumnLayout {
     signal preserviceCheckRequested()          // as ServicePane's
     // The Export… in a service's, song's or presentation's menu (#430). `kind` is an ExportItem.Kind.
     signal exportRequested(int kind, string itemId, string title)
+    // The Print… item in a service's or a song's menu (#432). `kind` is a SheetPrinter.Kind.
+    signal printRequested(int kind, string itemId, string title)
 
     component SidebarTab: AbstractButton {
         id: sidebarTab
@@ -188,6 +190,7 @@ ColumnLayout {
                 onSongPicked: leftRail.songPicked()
                 onSongDeleteAccepted: songId => leftRail.songDeleteAccepted(songId)
                 onExportRequested: (songId, title) => leftRail.exportRequested(ExportItem.Song, songId, title)
+                onPrintRequested: (songId, title) => leftRail.printRequested(SheetPrinter.Song, songId, title)
                 onSongCreated: songId => {
                     leftRail.tab = "songs"   // File > New Song… works from any tab (#558)
                     leftRail.songCreated(songId)
@@ -347,6 +350,7 @@ ColumnLayout {
                     onPreserviceCheckRequested: leftRail.preserviceCheckRequested()
                     onServiceCreated: leftRail.serviceCreated()
                     onExportRequested: (serviceId, title) => leftRail.exportRequested(ExportItem.Service, serviceId, title)
+                    onPrintRequested: (serviceId, title) => leftRail.printRequested(SheetPrinter.Service, serviceId, title)
                     itemFilter: filterField.text
                 }
             }

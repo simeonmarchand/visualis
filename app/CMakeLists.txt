@@ -140,6 +140,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/PrintDialog.qml
         qml/SongUsageDialog.qml
         qml/ImportLibraryDialog.qml
         qml/FirstRunDialog.qml
@@ -310,6 +311,8 @@ qt_add_qml_module(visualis_ui
         library/showselection.h library/showselection.cpp
         library/songlibrary.h library/songlibrary.cpp
         library/slidesession.h
+        library/sheetpdf.h library/sheetpdf.cpp
+        library/sheetprinter.h library/sheetprinter.cpp
         library/songeditor.h library/songeditor.cpp
         library/heldtyping.h library/heldtyping.cpp
         library/heldtypingfile.h library/heldtypingfile.cpp
