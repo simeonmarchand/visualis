@@ -5,6 +5,7 @@
 #include "output/scrollline.h"
 
 #include "audiencetext.h"
+#include "outputharness.h"
 
 #include <QFontMetricsF>
 #include <QtQml/qqmlextensionplugin.h>
@@ -86,11 +87,13 @@ struct Ticker
 } // namespace
 
 // Text that scrolls through its box as one line (#599).
-class TextScrollTest : public QObject, private AudienceText
+class TextScrollTest : public QObject, private OutputHarness
 {
     Q_OBJECT
 
 private slots:
+    void cleanup() { closeOutputs(); }
+
     void theLineHoldsEveryTypedLineWithSomethingToSee_data()
     {
         QTest::addColumn<QString>("text");
@@ -355,6 +358,315 @@ private slots:
         offset = t.scroll.steer(elapsed, offset);
         QCOMPARE(elapsed + offset, double(t.clock));
     }
+
+    // The live line moves on the shared clock, in either direction.
+    void theLineMovesThroughItsBox_data()
+    {
+        QTest::addColumn<ScrollDirection>("direction");
+        QTest::newRow("left") << ScrollDirection::Left;
+        QTest::newRow("right") << ScrollDirection::Right;
+    }
+
+    void theLineMovesThroughItsBox()
+    {
+        QFETCH(ScrollDirection, direction);
+        startLive();
+        QQuickWindow *w = output("audience");
+        m_live->show(notices({"Lunch at noon"}, plainTicker(direction)), 0);
+        const double ms = livePass().ms;
+        for (const double phase : {0.1, 0.35, 0.6, 0.9}) {
+            goToPhase(phase);
+            const auto place = [&] {
+                const QQuickItem *line = lineIn(w);
+                const double box = line->parentItem()->width();
+                const double done = (direction == ScrollDirection::Left ? box - line->x() : line->x() + line->width())
+                                    / (box + line->width());
+                return done;
+            };
+            QTRY_VERIFY2(qAbs(place() - livePass().phaseAt(clockNow())) < 100 / ms, qPrintable(QString::number(place())));
+        }
+    }
+
+    // The box clips the line at its padding, also when it's turned or mirrored, and nothing is drawn outside it.
+    void theBoxClipsTheLine_data()
+    {
+        QTest::addColumn<double>("rotation");
+        QTest::addColumn<bool>("flipped");
+        QTest::newRow("upright") << 0.0 << false;
+        QTest::newRow("turned a quarter") << 90.0 << false;
+        QTest::newRow("turned") << 30.0 << false;
+        QTest::newRow("mirrored") << 0.0 << true;
+    }
+
+    void theBoxClipsTheLine()
+    {
+        QFETCH(double, rotation);
+        QFETCH(bool, flipped);
+        startLive();
+        QQuickWindow *w = output("audience");
+        RegionStyle style = plainTicker();
+        style.rotation = rotation;
+        style.flipH = flipped;
+        style.boxStroke = {true, QStringLiteral("#000000"), 0.001};   // so the padding applies
+        style.fill.padding = 0.02;
+        m_live->show(notices({QStringLiteral("HHHH ").repeated(20)}, style), 0);
+        goToPhase(0.5);   // the text is wider than the box, so it fills it
+        QTRY_VERIFY(!litPixels(w->grabWindow()).isEmpty());
+        const QImage shot = w->grabWindow();
+        const QRectF frame(0.3 * 1920, 0.3 * 1080, 0.4 * 1920, 0.2 * 1080);
+        const QRectF inside = frame.adjusted(22, 22, -22, -22);
+        QTransform upright;
+        upright.translate(frame.center().x(), frame.center().y());
+        upright.rotate(-rotation);
+        upright.translate(-frame.center().x(), -frame.center().y());
+        double left = 1e9, right = 0;
+        for (int y = 0; y < shot.height(); ++y) {
+            for (int x = 0; x < shot.width(); ++x) {
+                if (qGray(shot.pixel(x, y)) < 100)
+                    continue;
+                const QPointF p = upright.map(QPointF(x + 0.5, y + 0.5));
+                QVERIFY2(inside.adjusted(-1.5, -1.5, 1.5, 1.5).contains(p), qPrintable(QStringLiteral("%1, %2").arg(x).arg(y)));
+                left = std::min(left, p.x());
+                right = std::max(right, p.x());
+            }
+        }
+        // It reaches both sides, give or take a space.
+        QVERIFY2(left - inside.left() < 60 && inside.right() - right < 60, qPrintable(QStringLiteral("%1 %2").arg(left).arg(right)));
+    }
+
+    // Views of different sizes stay in step, and so does one that opens later.
+    void everyLiveViewShowsTheSamePlace()
+    {
+        startLive();
+        QQuickWindow *wide = output("audience");
+        m_live->show(notices({"Lunch at noon"}, plainTicker()), 0);
+        m_shift += 10 * 60 * 1000;   // ten minutes later
+        QQuickWindow *small = output("livestream");
+        livestreamLook()->setProperty("showsLyrics", true);
+        small->resize(640, 480);
+        const double ms = livePass().ms;
+        QTRY_VERIFY(lineIn(small));
+        QTRY_VERIFY2(qAbs(phaseIn(wide) - phaseIn(small)) < 60 / ms, qPrintable(QStringLiteral("%1 %2").arg(phaseIn(wide)).arg(phaseIn(small))));
+        QTRY_VERIFY(qAbs(phaseIn(wide) - livePass().phaseAt(clockNow())) < 100 / ms);
+    }
+
+    // The slide going out keeps moving on its own time, and the next one starts at the beginning.
+    void aSlideGoingOutKeepsItsPlace_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("fade") << TransitionKind::Fade;
+        QTest::newRow("dip") << TransitionKind::Dip;
+        QTest::newRow("push") << TransitionKind::Push;
+    }
+
+    void aSlideGoingOutKeepsItsPlace()
+    {
+        QFETCH(TransitionKind, kind);
+        startLive();
+        QQuickWindow *w = output("audience");
+        m_live->show(notices({"Lunch at noon", "Choir at one"}, plainTicker()), 0);
+        goToPhase(0.4);
+        QTRY_VERIFY(qAbs(phaseIn(w) - 0.4) < 0.1);
+        m_live->setOperatorTransition(LiveState::Layer::Content, Transition{kind, kLongFadeMs});
+        const ScrollPass before = livePass();
+        const bool wasA = lyricsLayer(w)->property("showingA").toBool();
+        m_live->next();
+        QQuickItem *out = findItem(w, wasA ? "lyricsA" : "lyricsB");
+        QTRY_VERIFY(phaseIn(w) > 0 && phaseIn(w) < 0.3);
+        QCOMPARE(out->property("text").toString(), QStringLiteral("Lunch at noon"));
+        const double phase = phaseOf(out);
+        QVERIFY2(qAbs(phase - before.phaseAt(clockNow())) < 100 / before.ms, qPrintable(QString::number(phase)));
+        QTRY_VERIFY(phaseOf(out) > phase);
+    }
+
+    void aCutShowsOnlyTheNextLine()
+    {
+        startLive();
+        QQuickWindow *w = output("audience");
+        m_live->show(notices({"Lunch at noon", "Choir at one"}, plainTicker()), 0);
+        goToPhase(0.4);
+        QTRY_VERIFY(qAbs(phaseIn(w) - 0.4) < 0.1);
+        m_live->next();
+        QCOMPARE(lineIn(w)->property("text").toString(), QStringLiteral("Choir at one"));
+        QVERIFY(phaseIn(w) < 0.1);
+        m_live->clearText();
+        QTRY_VERIFY(litPixels(w->grabWindow()).isEmpty());
+        QVERIFY(!textChanging(w));
+        m_shift += 2000;
+        m_live->goToSlide(1);
+        QVERIFY(lineIn(w));
+        QVERIFY(phaseIn(w) < 0.1);
+    }
+
+    // A new style takes effect on the line in place.
+    void aRestyleDoesntMoveTheLine()
+    {
+        startLive();
+        QQuickWindow *w = output("audience");
+        const QUuid song = QUuid::createUuid();
+        m_live->show(notices({"Lunch at noon"}, plainTicker(), song), 0);
+        goToPhase(0.4);
+        QTRY_VERIFY(qAbs(phaseIn(w) - 0.4) < 0.1);
+        RegionStyle fast = plainTicker(ScrollDirection::Left, 0.04);
+        fast.color = QStringLiteral("#00ff00");
+        QVERIFY(m_live->update(notices({"Lunch at noon"}, fast, song)));
+        QVERIFY(qAbs(phaseIn(w) - 0.4) < 0.1);
+        QCOMPARE(lineIn(w)->property("color").value<QColor>(), QColor(0, 255, 0));
+        QVERIFY(m_live->update(notices({"Lunch at noon"}, plainBox(), song)));
+        QCOMPARE(shownLyrics(w), QStringLiteral("Lunch at noon"));
+        QVERIFY(!textChanging(w));
+    }
+
+    // The statistics expect every frame while text scrolls (#425). Text with a shadow is drawn by the shadow effect, and
+    // its own item is hidden, but it moves too. The offscreen renderer can't draw that effect.
+    void theTextMovesWithAShadow()
+    {
+        startLive();
+        QQuickWindow *w = output("audience");
+        m_live->show(notices({"Lunch at noon"}, plainBox()), 0);
+        QVERIFY(!textChanging(w));
+        RegionStyle style = plainTicker();
+        style.shadow.enabled = true;
+        m_live->show(notices({"Choir at one"}, style), 0);
+        QVERIFY(textChanging(w));
+        QVERIFY(!lineIn(w)->isVisible());
+        const double phase = phaseIn(w);
+        QTRY_VERIFY(phaseIn(w) > phase);
+    }
+
+    void aLowerThirdScrollsOnItsOutputs()
+    {
+        startLive();
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+        m_live->show(lowerThird("Lunch at noon"), 0);
+        m_shift += 3000;
+        QQuickItem *a = nullptr, *b = nullptr;
+        QTRY_VERIFY((a = findItem(audience, "lowerThirdB")) && (b = findItem(livestream, "lowerThirdB")));
+        QTRY_VERIFY(phaseOf(a) > 0.05 && qAbs(phaseOf(a) - phaseOf(b)) < 0.02);
+        QVERIFY(textChanging(livestream));
+        m_live->goToBlack();
+        QVERIFY(!textChanging(livestream));
+    }
+
+    // A tile or a preview shows the line from its beginning, at the leading edge, and asks for no frames.
+    void aViewThatIsntLiveIsStill()
+    {
+        QQuickItem *line = drawnLine(region("Lunch at noon", plainTicker()));
+        QVERIFY(line);
+        QCOMPARE(line->x(), 0.0);
+        QCOMPARE(line->property("text").toString(), QStringLiteral("Lunch at noon"));
+        line = drawnLine(region("Lunch at noon", plainTicker(ScrollDirection::Right)));
+        QCOMPARE(line->x() + line->width(), line->parentItem()->width());
+        QVERIFY(!m_still.lyrics()->property("changing").toBool());
+        m_still.shot();
+        QSignalSpy frames(m_still.lyrics()->window(), &QQuickWindow::frameSwapped);
+        QTest::qWait(300);
+        QVERIFY2(frames.size() <= 1, qPrintable(QString::number(frames.size())));
+    }
+
+    // The size and the width of the line in C++ are the ones that the output draws.
+    void theLineIsAsWideAsTheOutputsText()
+    {
+        RegionStyle style = plainTicker();
+        style.letterSpacing = 0.1;
+        style.capitalization = Capitalization::AllCaps;
+        style.frame.setHeight(0.06);
+        const ContentRegion notice = region("Lunch at noon\nChoir at one", style);
+        const QQuickItem *line = drawnLine(notice);
+        QVERIFY(line);
+        QCOMPARE(line->property("font").value<QFont>().pixelSize(), scrollLine(notice, kWide).pixelSize);
+        QVERIFY(line->implicitHeight() <= line->parentItem()->height());
+        const double path = scrollPassMs(notice, kWide) / 1000 * 0.02 * 1920;
+        QVERIFY2(qAbs(line->width() + line->parentItem()->width() - path) < 2, qPrintable(QStringLiteral("%1 %2").arg(line->width()).arg(path)));
+    }
+
+    // A fill behind each line goes behind the whole box.
+    void aLineFillFillsTheBox()
+    {
+        startLive();
+        QQuickWindow *w = output("audience");
+        RegionStyle style = plainTicker();
+        style.fill = {true, QStringLiteral("#ffffff"), 1, 0, 0, true};
+        style.color = QStringLiteral("#000000");
+        m_live->show(notices({"Lunch"}, style), 0);
+        QTRY_COMPARE(litPixels(w->grabWindow()), QRect(576, 324, 768, 216));
+    }
+
+private:
+    static RegionStyle plainTicker(ScrollDirection direction = ScrollDirection::Left, double speed = 0.02)
+    {
+        RegionStyle style = tickerBox(direction, speed);
+        style.shadow.enabled = false;
+        style.outline.width = 0;
+        return style;
+    }
+
+    // Starts the engine with a clock that runs, and that a test can move on by raising m_shift.
+    void startLive()
+    {
+        QVERIFY(startEngine());
+        m_shift = 0;
+        m_scroll = m_engine->singletonInstance<TextScroll *>("Visualis.Ui", "TextScroll");
+        QVERIFY(m_scroll);
+        m_scroll->setClock([this] { return clockNow(); });
+    }
+    qint64 clockNow() const { return awakeMs() + m_shift; }
+    ScrollPass livePass() const { return m_scroll->passes("content").value("main").value<ScrollPass>(); }
+    void goToPhase(double phase)
+    {
+        const ScrollPass pass = livePass();
+        m_shift += qint64((phase - pass.phaseAt(double(clockNow()))) * pass.ms);
+    }
+
+    QQuickItem *lineIn(QQuickWindow *w)
+    {
+        QObject *layer = lyricsLayer(w);
+        return layer ? findItem(w, layer->property("showingA").toBool() ? "lyricsA" : "lyricsB") : nullptr;
+    }
+    // Returns the phase that a line moving to the left is drawn at.
+    static double phaseOf(const QQuickItem *line)
+    {
+        const double box = line->parentItem()->width();
+        return (box - line->x()) / (box + line->width());
+    }
+    double phaseIn(QQuickWindow *w) { return phaseOf(lineIn(w)); }
+
+    // Whether the statistics count the output's text as moving.
+    static bool textChanging(QQuickWindow *w)
+    {
+        for (const char *name : {"audienceLyrics", "audienceLowerThird", "livestreamLyrics", "livestreamLowerThird"}) {
+            QObject *layer = findItem(w, name);
+            if (layer && layer->property("changing").toBool())
+                return true;
+        }
+        return false;
+    }
+
+    // Returns the bounds of the light pixels.
+    static QRect litPixels(const QImage &shot)
+    {
+        QRect bounds;
+        for (int y = 0; y < shot.height(); ++y) {
+            for (int x = 0; x < shot.width(); ++x) {
+                if (qGray(shot.pixel(x, y)) >= 100)
+                    bounds |= QRect(x, y, 1, 1);
+            }
+        }
+        return bounds;
+    }
+
+    // Returns the line of a scrolling region in a still AudienceLyrics.
+    QQuickItem *drawnLine(const ContentRegion &r)
+    {
+        m_still.drawnItem(r, kWide);
+        const QLatin1String name(m_still.lyrics()->property("showingA").toBool() ? "lyricsA" : "lyricsB");
+        return findItem(m_still.lyrics(), name);
+    }
+
+    AudienceText m_still;   // for views that aren't live
+    TextScroll *m_scroll = nullptr;
+    qint64 m_shift = 0;
 };
 
 QTEST_MAIN(TextScrollTest)

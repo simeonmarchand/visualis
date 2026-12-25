@@ -148,6 +148,13 @@ struct BoxFillForeign
     QML_VALUE_TYPE(boxFill)
 };
 
+struct ScrollForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::Scroll)
+    QML_VALUE_TYPE(textScroll)
+};
+
 struct BoxStrokeForeign
 {
     Q_GADGET

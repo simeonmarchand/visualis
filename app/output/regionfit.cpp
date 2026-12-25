@@ -37,6 +37,17 @@ QList<visualis::PlacedMarker> RegionFit::drawnMarkers(const QString &text, const
     return visualis::drawnMarkers(regionOf(text, style, styled, frame), outputSize, startSize, pixelSize);
 }
 
+bool RegionFit::scrolls(const QString &text, const visualis::RegionStyle &style, bool styled)
+{
+    return visualis::textScrolls({text, style, styled, 0});
+}
+
+visualis::ScrollLine RegionFit::scrollLine(const QString &text, const visualis::RegionStyle &style, const QRectF &frame,
+                                           QSizeF viewSize)
+{
+    return visualis::scrollLine(regionOf(text, style, false, frame), viewSize);
+}
+
 visualis::TypedList RegionFit::typedList(const QString &text, const visualis::RegionStyle &style, const QFont &font,
                                          double width)
 {

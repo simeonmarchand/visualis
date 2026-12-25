@@ -16,10 +16,12 @@ struct ScrollLine
     QML_VALUE_TYPE(scrollLine)
     Q_PROPERTY(QString text MEMBER text)
     Q_PROPERTY(int pixelSize MEMBER pixelSize)
+    Q_PROPERTY(bool toRight MEMBER toRight)
 
 public:
     QString text;
     int pixelSize = 1;
+    bool toRight = false;   // it moves from left to right
 
     bool operator==(const ScrollLine &) const = default;
 };

@@ -38,6 +38,8 @@ Item {
     property string outputRole: ""
 
     property contentRegion blank
+    readonly property var noPasses: ({})
+    property scrollPass noPass
     // The main region's text showing now, or fading in; empty when the text is cleared or
     // there's no slide.
     readonly property string text: root.incomingText()
@@ -55,7 +57,8 @@ Item {
     // opacity the slide going out had when it began.
     property layerTransition changeTransition
     property real progress: 1
-    property alias changing: change.running   // while a fade, dip or push draws
+    // While a fade, dip or push draws, or text scrolls.
+    readonly property bool changing: change.running || layerA.moving || layerB.moving
     property real outFrom: 0
 
     // Functions, not bindings, so sync() always reads what `content` and LiveState hold now.
@@ -97,6 +100,12 @@ Item {
             order: regions[id].order
         })).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
     }
+    // The places of the live scrolling text, by region id (#599), from TextScroll. A layer keeps its own, so a slide that
+    // goes out moves on from where it was.
+    function scrollPasses(main: string, region: contentRegion, others: var): var {
+        const scrolls = (main !== "" && region.style.scroll.enabled) || others.some(r => r.style.scroll.enabled)
+        return root.showsLive && scrolls ? TextScroll.passes(root.liveLayer) : root.noPasses
+    }
     // Whether two regions lists draw the same, styles included, so a restyle that changes
     // nothing doesn't rebuild the regions' items.
     function sameRegions(a: var, b: var): bool {
@@ -126,6 +135,7 @@ Item {
             root.revealPending = false   // back to the slide on screen before the next one loaded
             shown.textStyle = region.style   // a template edit: restyle in place
             shown.textOrder = region.order
+            shown.passes = root.scrollPasses(text, region, others)
             if (!root.sameRegions(shown.others, others))
                 shown.others = others
             return
@@ -135,7 +145,7 @@ Item {
         // A Next during a change finds the old slide still going out. It leaves at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
-        incoming.show(text, region, others, key, image)
+        incoming.show(text, region, others, key, image, root.scrollPasses(text, region, others))
         root.revealPending = true
         root.reveal()
     }
@@ -191,7 +201,7 @@ Item {
     Component.onCompleted: {
         const others = otherRegions()
         layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others, incomingImage()),
-                    incomingImage())
+                    incomingImage(), scrollPasses(incomingText(), mainRegion(), others))
         root.completed = true
     }
 
@@ -214,6 +224,7 @@ Item {
         property regionStyle textStyle
         property bool styled
         property real textOpacity
+        property scrollPass pass
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
             ? frameOverride : textStyle.frame
@@ -221,10 +232,12 @@ Item {
         // Text.Fit shrinks the words but not the text in <font size> tags. Text with those tags starts at
         // the size that fits, so Qt sizes the tags from it (#592). Text that grows starts at the size that
         // fills the box (#402). A list starts at the size that fits beside that size's indent (#600).
-        readonly property int startPixelSize: styled || textStyle.growToFit || isList
+        readonly property int startPixelSize: !scrolls && (styled || textStyle.growToFit || isList)
             ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
             : targetPixelSize
         readonly property bool isList: textStyle.isList && text !== ""
+        // Text that scrolls is drawn by ScrollingText and not by `words` (#599).
+        readonly property bool scrolls: textStyle.scroll.enabled && RegionFit.scrolls(text, textStyle, styled)
         // The indent comes from the starting size. If it came from the size that Text.Fit chose, the indent
         // and that size would depend on each other.
         readonly property int listIndent: isList
@@ -242,7 +255,7 @@ Item {
             dim: slot.textOpacity
             hasContent: slot.text !== ""
             // The bars use the size that Text.Fit chose.
-            bars: slot.textStyle.fill.enabled && slot.textStyle.fill.lines
+            bars: slot.textStyle.fill.enabled && slot.textStyle.fill.lines && !slot.scrolls
                 ? RegionFit.lineBars(slot.text, slot.textStyle, slot.styled, slot.activeFrame,
                                      Qt.size(slot.width, slot.height), slot.startPixelSize,
                                      words.fontInfo.pixelSize) : null
@@ -252,10 +265,10 @@ Item {
 
             Text {
                 id: words
-                objectName: slot.textName
+                objectName: slot.scrolls ? "" : slot.textName
                 anchors.fill: parent
                 anchors.leftMargin: slot.listIndent
-                text: slot.text
+                text: slot.scrolls ? "" : slot.text
                 opacity: box.contentOpacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
                 verticalAlignment: slot.textStyle.verticalAlignment
@@ -293,6 +306,22 @@ Item {
                                                     words.fontInfo.pixelSize)
                 }
             }
+
+            Loader {
+                anchors.fill: parent
+                active: slot.scrolls
+                sourceComponent: ScrollingText {
+                    textName: slot.textName
+                    opacity: box.contentOpacity
+                    line: RegionFit.scrollLine(slot.text, slot.textStyle, slot.activeFrame, Qt.size(slot.width, slot.height))
+                    textStyle: slot.textStyle
+                    letterSpacing: slot.targetPixelSize * slot.textStyle.letterSpacing
+                    pass: slot.pass
+                    moves: root.showsLive
+                    shown: slot.visible
+                    onOutputChanged: root.sync()
+                }
+            }
         }
     }
 
@@ -309,6 +338,8 @@ Item {
         property var others: []
         property string textKey
         property url image
+        property var passes: root.noPasses
+        readonly property bool moving: visible && Object.keys(passes).length > 0
         property real lyricOpacity
         property real shift   // across the output, in output widths, while a push moves it
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
@@ -320,8 +351,9 @@ Item {
 
         onReadyChanged: root.reveal()
 
-        function show(main: string, region: contentRegion, regions: var, key: string, image: url) {
+        function show(main: string, region: contentRegion, regions: var, key: string, image: url, passes: var) {
             textLayer.text = ""   // so the search for the text's size runs once, not at each property
+            textLayer.passes = passes
             textLayer.textStyle = region.style
             textLayer.textOrder = region.order
             textLayer.styled = region.styled
@@ -351,6 +383,7 @@ Item {
             textStyle: textLayer.textStyle
             styled: textLayer.styled
             textOpacity: textLayer.lyricOpacity
+            pass: textLayer.passes.main ?? root.noPass
             frameOverride: textLayer.frameOverride
         }
 
@@ -364,6 +397,7 @@ Item {
                 textStyle: modelData.style
                 styled: modelData.styled
                 textOpacity: textLayer.lyricOpacity
+                pass: textLayer.passes[modelData.id] ?? root.noPass
             }
         }
     }

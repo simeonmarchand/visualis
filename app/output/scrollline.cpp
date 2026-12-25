@@ -42,7 +42,8 @@ ScrollLine scrollLine(const ContentRegion &region, QSizeF viewSize)
             lines << words;
     }
     const RegionLayout layout = layoutOf(region, viewSize);
-    ScrollLine out{lines.join(QString(3, QChar(0x2003))), layout.pixelSize(region.style.maxSize)};   // three em spaces
+    ScrollLine out{lines.join(QString(3, QChar(0x2003))), layout.pixelSize(region.style.maxSize),   // three em spaces
+                   region.style.scroll.direction == ScrollDirection::Right};
     const auto fits = [&](int size) { return lineSize(layout, out.text, size).height() <= layout.area().height(); };
     if (fits(out.pixelSize))
         return out;
