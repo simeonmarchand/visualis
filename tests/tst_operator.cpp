@@ -13,6 +13,7 @@
 #include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
 #include "output/outputcontroller.h"
+#include "output/outputmasks.h"
 #include "output/previewlayout.h"
 #include "output/testpattern.h"
 #include "library/servicelist.h"
@@ -107,6 +108,9 @@ private slots:
         m_engine.reset();
         // The backup tests (#350) choose a temporary folder that is deleted after they finish.
         QSettings().remove("backup");
+        // A mask (#436) would hide part of the outputs in the tests after it.
+        for (const char *role : {"audience", "stage"})
+            QSettings().remove(QStringLiteral("outputs/%1-mask").arg(role));
     }
 
     void aNewLibraryIsEmpty()
@@ -4420,6 +4424,33 @@ private slots:
         QVERIFY(pickWithMouse(window, toggle, "Audience"));
         QTRY_VERIFY(audiencePreview->isVisible());
         QTRY_VERIFY(!stageLoader->property("active").toBool());
+    }
+
+    // The rail's picture of the audience has the audience's mask (#436), so the operator can see why part of
+    // the screen is black. With nothing live, "Output Clear" stays readable.
+    void theRailShowsTheAudiencesMask()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *preview = item(window, "audiencePreview");
+        auto *masks = m_engine->singletonInstance<OutputMasks *>("Visualis.Ui", "OutputMasks");
+        masks->setShape("stage", OutputMasks::Ellipse);
+        QVERIFY(!findItem(preview, "previewMask"));
+        masks->setShape("audience", OutputMasks::Rectangle);
+        masks->setSide("audience", OutputMasks::Left, 45);
+        QVERIFY(findItem(preview, "previewMask"));
+
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#ff0000"), {}));
+        const auto colorAt = [&](double across) {
+            const QImage shot = window->grabWindow();
+            const QPointF p = preview->mapToScene(QPointF(preview->width() * across, preview->height() * 0.05));
+            return shot.pixelColor((p * shot.devicePixelRatio()).toPoint());
+        };
+        QTRY_COMPARE(colorAt(0.6), QColor(Qt::red));
+        QCOMPARE(colorAt(0.3), QColor(Qt::black));
+
+        m_live->clearAll();
+        QTRY_VERIFY(item(window, "outputClearOverlay")->isVisible());
+        QTRY_VERIFY(!findItem(preview, "previewMask"));
     }
 
     // #577: under Black or Logo, the rail's badge and preview border stop saying LIVE. Without a cover,

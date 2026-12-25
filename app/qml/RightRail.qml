@@ -185,6 +185,17 @@ Rectangle {
                             objectName: "previewCover"
                             anchors.fill: parent
                         }
+
+                        // The audience's mask (#436), as its output draws it. It stays away while nothing is
+                        // on, so "Output Clear" stays readable.
+                        Loader {
+                            anchors.fill: parent
+                            active: (rightRail.anyLive || previewCover.up) && OutputMasks.maskedRoles.includes("audience")
+                            sourceComponent: OutputMask {
+                                objectName: "previewMask"
+                                role: "audience"
+                            }
+                        }
                     }
 
                     Loader {

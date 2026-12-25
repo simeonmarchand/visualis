@@ -5,6 +5,7 @@
 #include "live/songusagestore.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
+#include "output/outputmasks.h"
 #include "output/performancestats.h"
 #include "output/stagelayout.h"
 #include "output/stagestatus.h"
@@ -643,7 +644,7 @@ private slots:
 
         QQuickItem *lyrics = findItem(pane, "livestreamLyrics");
         QVERIFY(lyrics->property("checked").toBool());
-        click(settings, lyrics);
+        QVERIFY(QMetaObject::invokeMethod(lyrics, "click"));   // it may be scrolled out of view
         QVERIFY(!look->showsLyrics());
         QVERIFY(!lyrics->property("checked").toBool());
 
@@ -742,6 +743,46 @@ private slots:
         QCOMPARE(testPattern()->coveredRoles().size(), 3);
         choose(kind, "None");
         QCOMPARE(testPattern()->kind(), TestPattern::None);
+    }
+
+    // The operator sets up a mask (#436) under its output, while watching the screen.
+    void aMaskIsSetUpOnTheDisplaysPage()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *masks = m_engine->singletonInstance<OutputMasks *>("Visualis.Ui", "OutputMasks");
+        const auto mask = [masks](const char *role) { return masks->masks().value(role).toMap(); };
+        QQuickWindow *settings = openDisplaysPage(window);
+        QQuickItem *pane = findItem(settings->contentItem(), "displaysPane");
+        QVERIFY(!findItem(pane, "livestreamMaskShape"));
+        QVERIFY(findItem(pane, "stageMaskShape"));
+        QQuickItem *shape = findItem(pane, "audienceMaskShape");
+        QQuickItem *sizes = findItem(pane, "audienceMaskSizes");
+        QVERIFY(shape && sizes);
+        QCOMPARE(shape->property("currentIndex").toInt(), 0);
+        QVERIFY(!sizes->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(shape, "activated", Q_ARG(int, 2)));
+        QCOMPARE(mask("audience").value("shape").toInt(), int(OutputMasks::RoundedRectangle));
+        QCOMPARE(shape->property("currentIndex").toInt(), 2);
+        QTRY_VERIFY(sizes->isVisible());
+        QVERIFY(findItem(window->findChild<QQuickWindow *>("audienceOutput")->contentItem(), "outputMask"));
+
+        for (const auto &[name, key, size] : {std::tuple{"Left", "left", 0.5}, std::tuple{"Right", "right", 0.5},
+                                              std::tuple{"Top", "top", 0.5}, std::tuple{"Bottom", "bottom", 0.5},
+                                              std::tuple{"Corner", "corner", 10.5}}) {
+            QQuickItem *field = findItem(pane, QStringLiteral("audienceMask") + name);
+            QVERIFY2(field && field->isVisible(), name);
+            QVERIFY(QMetaObject::invokeMethod(findItem(field, "incrementButton"), "clicked"));
+            QCOMPARE(mask("audience").value(key).toDouble(), size);
+            QCOMPARE(findItem(field, "valueInput")->property("text").toString(), QString::number(size, 'f', 1) + "%");
+        }
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "audienceMaskReset"), "clicked"));
+        QCOMPARE(mask("audience").value("left").toDouble(), 0);
+        QCOMPARE(mask("audience").value("corner").toDouble(), 10);
+
+        QVERIFY(QMetaObject::invokeMethod(shape, "activated", Q_ARG(int, 3)));   // only rounded corners have a size
+        QTRY_VERIFY(!findItem(pane, "audienceMaskCorner")->isVisible());
+        QCOMPARE(mask("stage").value("shape").toInt(), int(OutputMasks::Off));
     }
 
     // Identify is for telling displays apart, so it names the output and its display.

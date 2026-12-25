@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The Displays tab in Settings (#261). It shows the display each output is on, the output's
-// status, the stage template, and how the livestream output looks (#386). The operator sets it up
+// status, the stage template, its mask (#436), and how the livestream output looks (#386). The operator sets it up
 // once per room. The operator window's banners say when a display needs checking, and both the
 // banners and the toolbar's output pill open this tab.
 ScrollView {
@@ -221,6 +221,16 @@ ScrollView {
                             font: Theme.fontCaption
                             wrapMode: Text.WordWrap
                         }
+                    }
+                }
+
+                Loader {
+                    active: OutputMasks.masks[roleBlock.modelData.role] !== undefined
+                    visible: active
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.xs
+                    sourceComponent: OutputMaskControls {
+                        role: roleBlock.modelData.role
                     }
                 }
 

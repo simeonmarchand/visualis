@@ -60,6 +60,8 @@ visualis_add_test(tst_stageshape Qt6::Quick visualis_ui visualis_uiplugin visual
 target_include_directories(tst_stageshape PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_livestreamlook visualis_ui visualis_core)
 target_include_directories(tst_livestreamlook PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_outputmask visualis_ui visualis_core)
+target_include_directories(tst_outputmask PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_midiinputs visualis_ui visualis_core)
 target_include_directories(tst_midiinputs PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_midicuelog visualis_ui visualis_core)

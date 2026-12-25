@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Everything one output shows, including a test pattern, the color of an output that's off, and the
+// Everything one output shows, including a test pattern, its mask, the color of an output that's off, and the
 // performance statistics. The output's own window and the output in a window (#424) both draw it. It
 // shows LiveState (plan 5.2) and has no state of its own.
 Item {
@@ -73,6 +73,17 @@ Item {
             kind: TestPattern.kind
             outputName: OutputController.role(root.role).title
             displayName: root.displayName
+        }
+    }
+
+    // The mask (#436) covers everything the output draws, including a test pattern, so that the operator
+    // can line it up with one. An output without a mask has no item for it.
+    Loader {
+        anchors.fill: parent
+        active: OutputMasks.maskedRoles.includes(root.role)
+        sourceComponent: OutputMask {
+            objectName: "outputMask"
+            role: root.role
         }
     }
 
