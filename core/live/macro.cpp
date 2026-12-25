@@ -19,6 +19,11 @@ QString shapeProblem(const Macro &macro)
 
 } // namespace
 
+QUuid MacroStep::backgroundAsset() const
+{
+    return commandArgument(command) == CommandArgument::Background ? QUuid::fromString(argument.toString()) : QUuid();
+}
+
 QList<StepRun> runMacro(LiveState &live, const Macro &macro)
 {
     const LiveState::Batch batch(live);

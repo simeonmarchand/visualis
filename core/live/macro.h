@@ -24,6 +24,9 @@ struct MacroStep {
     QVariant argument;
     QJsonObject extra;   // the stored step's fields that this version doesn't know
 
+    // The media file a set_background step shows, or null for a color and for any other command.
+    QUuid backgroundAsset() const;
+
     bool operator==(const MacroStep &) const = default;
 };
 

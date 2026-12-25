@@ -24,6 +24,7 @@ QString countsText(const visualis::LibraryImportCounts &c)
              countText(c.mediaPlaylists, LibraryImporter::tr("%1 media playlist"), LibraryImporter::tr("%1 media playlists")),
              countText(c.stageMessages, LibraryImporter::tr("%1 stage message"), LibraryImporter::tr("%1 stage messages")),
              countText(c.props, LibraryImporter::tr("%1 prop"), LibraryImporter::tr("%1 props")),
+             countText(c.macros, LibraryImporter::tr("%1 macro"), LibraryImporter::tr("%1 macros")),
              countText(c.stageTimers, LibraryImporter::tr("%1 stage timer"), LibraryImporter::tr("%1 stage timers")),
              countText(c.slideLabels, LibraryImporter::tr("%1 slide label"), LibraryImporter::tr("%1 slide labels")),
              countText(c.songUsage, LibraryImporter::tr("%1 song usage entry"), LibraryImporter::tr("%1 song usage entries")));

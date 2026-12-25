@@ -1,5 +1,6 @@
 #include "media/mediastore.h"
 #include "library/library.h"
+#include "live/macro.h"
 #include "live/prop.h"
 #include "live/savedliststore.h"
 #include "media/mediafiles.h"
@@ -9,6 +10,8 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
+
+#include <algorithm>
 
 namespace visualis {
 
@@ -239,6 +242,10 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
     for (const Prop &prop : loadSavedList(m_library, savedProps()).items) {
         if (prop.kind == PropKind::Picture && prop.media == id)
             out.props << prop.name;
+    }
+    for (const Macro &macro : loadSavedList(m_library, savedMacros()).items) {
+        if (!id.isNull() && std::ranges::any_of(macro.steps, [&id](const MacroStep &s) { return s.backgroundAsset() == id; }))
+            out.macros << macro.name;
     }
     out.churchLogo = !id.isNull() && QUuid::fromString(m_library.setting(kChurchLogoSetting)) == id;
     return out;

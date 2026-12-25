@@ -28,6 +28,7 @@ QString exportReport(const visualis::LibraryExportResult &r)
                                         LibraryExporter::tr("%1 media playlists")),
                               countText(r.stageMessages, LibraryExporter::tr("%1 stage message"), LibraryExporter::tr("%1 stage messages")),
                               countText(r.props, LibraryExporter::tr("%1 prop"), LibraryExporter::tr("%1 props")),
+                              countText(r.macros, LibraryExporter::tr("%1 macro"), LibraryExporter::tr("%1 macros")),
                               countText(r.stageTimers, LibraryExporter::tr("%1 stage timer"), LibraryExporter::tr("%1 stage timers")),
                               countText(r.slideLabels, LibraryExporter::tr("%1 slide label"), LibraryExporter::tr("%1 slide labels")),
                               countText(r.songUsage, LibraryExporter::tr("%1 song usage entry"),

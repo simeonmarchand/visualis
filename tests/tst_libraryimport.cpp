@@ -2,6 +2,7 @@
 #include "library/libraryexport.h"
 #include "library/library.h"
 #include "otherprogram.h"
+#include "live/macro.h"
 #include "live/prop.h"
 #include "live/savedliststore.h"
 #include "live/slidelabel.h"
@@ -390,6 +391,34 @@ private slots:
         Prop mapped = logo;
         mapped.media = mine.id;
         QCOMPARE(loadSavedList(*to.library, savedProps()).items, (PropList{own, mapped}));
+    }
+
+    // Macros (#428) import by id. A background step follows its file to the id the library has it under.
+    void macrosTheLibraryLacksAreAdded()
+    {
+        TestLibrary from;
+        const MediaAsset art = from.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        const QString prop = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const Macro sermon{.id = QUuid::createUuid(), .name = "Sermon",
+                           .steps = {{"set_background", art.id.toString(QUuid::WithoutBraces)}, {"set_background", "#112233"},
+                                     {"show_prop", prop}}};
+        const Macro walkIn{.id = QUuid::createUuid(), .name = "Walk In", .steps = {{"clear_all"}}};
+        QVERIFY(from.library->setSetting(kMacrosSetting, savedListToJson(savedMacros(), {sermon, walkIn})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const MediaAsset mine = to.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art (mine).jpg"));
+        Macro own = walkIn;
+        own.name = "Before Church";
+        QVERIFY(to.library->setSetting(kMacrosSetting, savedListToJson(savedMacros(), {own})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.ok() && r.problems.isEmpty(), qPrintable(r.error + r.problems.join('\n')));
+        QCOMPARE(r.imported.macros, 1);
+        QCOMPARE(r.alreadyThere.macros, 1);
+        Macro mapped = sermon;
+        mapped.steps[0].argument = mine.id.toString(QUuid::WithoutBraces);
+        QCOMPARE(loadSavedList(*to.library, savedMacros()).items, (MacroList{own, mapped}));
     }
 
     // Media playlists (#419) import by id. If the library already has a playlist, it keeps its own version.
