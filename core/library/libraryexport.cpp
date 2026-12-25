@@ -139,9 +139,10 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     LibraryExportResult result;
     // Never create the chosen folder. If its drive is unplugged, creating the path would put the
     // export on the Mac's own disk.
+    const QString notThere = QStringLiteral("the folder %1 isn't there. If it's on a drive, plug the drive in.")
+                                 .arg(QDir::toNativeSeparators(parentFolder));
     if (!QFileInfo(parentFolder).isDir()) {
-        result.error = QStringLiteral("the folder %1 isn't there. If it's on a drive, plug the drive in.")
-                           .arg(QDir::toNativeSeparators(parentFolder));
+        result.error = notThere;
         return result;
     }
     auto fail = [&](const QString &error) {
@@ -187,7 +188,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     StagedFolder staged(parentFolder, (needs ? needs->folderName : QStringLiteral("Visualis Library")) + u' '
                                           + now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
     if (!staged.error().isEmpty())
-        return fail(staged.error());
+        return fail(QFileInfo(parentFolder).isDir() ? staged.error() : notThere);   // it can go away during the copy
     const QDir out(staged.path());
 
     SongStore songs(library);
@@ -296,6 +297,9 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     result.media = int(std::count_if(assets.begin(), assets.end(), [&](const MediaAsset &a) {
         return owner.contains(a.file) && !notCopied.contains(a.file);
     }));
+    // copyMedia creates its folder again if the drive went away. The files written before it are then gone.
+    if (!QFileInfo::exists(out.filePath(kMediaList)))
+        return fail(notThere);
     if (const QString staging = partialFolder(mediaOut, false); !staging.isEmpty())
         QDir().rmdir(staging);   // where copyMedia staged each file; empty now
 

@@ -95,7 +95,7 @@ QString roomError(qint64 needed, const QString &folder);
 class StagedFolder
 {
 public:
-    // Creates "<parent>/<name>.partial". The name is `stamp`, or "<stamp> 2" and so on when that
+    // Creates "<parent>/<name>.partial". It fails if `parent` doesn't exist. The name is `stamp`, or "<stamp> 2" and so on when that
     // name, or its partial folder, is taken.
     StagedFolder(const QString &parent, const QString &stamp);
     ~StagedFolder();
@@ -126,7 +126,7 @@ QString fileNameStem(const QString &title);
 // Writes the files of one export folder, such as songs or services, each named after its item's
 // title with `suffix`. A title used twice gets " (2)", ignoring case and Unicode form, as APFS
 // does. A file already in the folder is never replaced: its name gets " (n)" too. The folder is
-// created with the first file.
+// created with the first file, but the folder it's in has to exist.
 class FolderWriter
 {
 public:

@@ -11,6 +11,7 @@
 #include "media/mediafiles.h"
 #include "media/mediaplaylist.h"
 #include "media/mediastore.h"
+#include "otherprogram.h"
 #include "presentation/presentationstore.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
@@ -29,6 +30,7 @@
 #include <QScopeGuard>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QtTest>
 
 #include <memory>
@@ -679,6 +681,53 @@ private slots:
         QVERIFY(!result.ok());
         QVERIFY2(result.error.contains("Unplugged Drive"), qPrintable(result.error));
         QVERIFY(!QFileInfo::exists(missing));
+    }
+
+    // The folder's share can drop while the export reads the library. Making the path again would put the
+    // export on the Mac's own disk.
+    void aFolderThatGoesAwayMeanwhileIsntCreatedAgain_data()
+    {
+        QTest::addColumn<bool>("single");
+        QTest::newRow("Export Library…") << false;
+        QTest::newRow("one song") << true;
+    }
+    void aFolderThatGoesAwayMeanwhileIsntCreatedAgain()
+    {
+        QFETCH(bool, single);
+        TestLibrary lib;
+        const Song song = lib.addSong("Amazing Grace");
+        const QString folder = lib.dir.path(), database = lib.library->databasePath(), media = lib.library->mediaPath();
+        lib.library.reset();
+        // Another program holds the database, so the export waits in the middle of its copy.
+        OtherProgram other(folder);
+        QVERIFY(QSqlQuery(other.database()).exec("PRAGMA journal_mode = DELETE"));
+        QVERIFY(QSqlQuery(other.database()).exec("BEGIN EXCLUSIVE"));
+        QTemporaryDir out;
+        const QString share = out.filePath("Share");
+        QVERIFY(QDir().mkdir(share));
+
+        LibraryExportResult result;
+        const std::unique_ptr<QThread> worker(QThread::create([&] {
+            result = exportLibrary(database, media, share, kNow, nullptr,
+                                   single ? std::optional(exportItem(song)) : std::nullopt);
+        }));
+        worker->start();
+        QTest::qWait(500);   // past the export's first look at the folder
+        QVERIFY(worker->isRunning());
+        QVERIFY(QDir().rmdir(share));
+        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(worker->wait(20'000));
+
+        QVERIFY2(result.error.contains("isn't there"), qPrintable(result.error));
+        QVERIFY(!QFileInfo::exists(share));
+    }
+
+    void itemFilesArentWrittenIntoAFolderThatIsGone()
+    {
+        QTemporaryDir out;
+        FolderWriter writer(out.filePath("Gone/songs"), ".json");
+        QVERIFY(!writer.write("Amazing Grace", "{}").error.isEmpty());
+        QVERIFY(!QFileInfo::exists(out.filePath("Gone")));
     }
 
     void anEmptyLibraryExportsJustTheManifestAndTheBuiltInLabels()

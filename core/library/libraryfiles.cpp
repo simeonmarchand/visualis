@@ -192,7 +192,7 @@ StagedFolder::StagedFolder(const QString &parent, const QString &stamp) : m_pare
     for (int n = 2; QFileInfo::exists(dir.filePath(m_name)) || QFileInfo::exists(dir.filePath(m_name + kPartialSuffix)); ++n)
         m_name = stamp + QStringLiteral(" %1").arg(n);
     m_partial = dir.filePath(m_name + kPartialSuffix);
-    if (!QDir().mkpath(m_partial)) {
+    if (!QDir().mkdir(m_partial)) {   // not mkpath: a parent on a drive that's gone isn't created again
         m_error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(m_partial));
         m_partial.clear();
     }
@@ -237,7 +237,7 @@ QString fileNameStem(const QString &title)
 
 FolderWriter::Written FolderWriter::write(const QString &title, const QByteArray &json)
 {
-    if (!QDir().mkpath(m_folder))
+    if (!QFileInfo(m_folder).isDir() && !QDir().mkdir(m_folder))   // as in StagedFolder
         return {{}, QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(m_folder))};
     const QString stem = fileNameStem(title);
     QString name = stem + m_suffix;
