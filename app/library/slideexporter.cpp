@@ -108,12 +108,16 @@ private:
     int m_decoded = 0;
 };
 
+// Halves the time of the default compression, which takes most of an export's. The files are about half as
+// large again, and the pixels are the same.
+constexpr int kPngQuality = 80;
+
 // Writes `picture` to a new file. Returns why it couldn't, or "".
 QString writePng(const QImage &picture, const QString &path)
 {
     QByteArray png;
     QBuffer buffer(&png);
-    if (!buffer.open(QIODevice::WriteOnly) || !picture.save(&buffer, "PNG"))
+    if (!buffer.open(QIODevice::WriteOnly) || !picture.save(&buffer, "PNG", kPngQuality))
         return QStringLiteral("the picture couldn't be made");
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(png) != png.size() || !file.commit())
@@ -405,6 +409,7 @@ void SlideExporter::grabWhenReady()
     m_grabbing = true;
     // The connection keeps the grab alive until it's drawn, though its slide may have timed out by then.
     connect(grab.get(), &QQuickItemGrabResult::ready, this, [this, grab, drawing = m_drawing] {
+        QMetaObject::invokeMethod(this, [grab] {}, Qt::QueuedConnection);   // so it isn't deleted by its own signal
         if (drawing != m_drawing || !m_request)
             return;
         const bool imageMissing = m_canvas && m_canvas->property("imageFailed").toBool();
