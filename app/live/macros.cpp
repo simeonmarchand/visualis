@@ -22,6 +22,14 @@ QList<MacroStep> stepsFrom(const QVariantList &list)
     return steps;
 }
 
+// `macro` with this name and these steps.
+Macro edited(Macro macro, const QString &name, const QVariantList &steps)
+{
+    macro.name = name.trimmed();
+    macro.steps = stepsFrom(steps);
+    return macro;
+}
+
 QVariantList stepsToQml(const QList<MacroStep> &steps)
 {
     QVariantList list;
@@ -64,26 +72,27 @@ QHash<int, QByteArray> Macros::roleNames() const
 
 QString Macros::problem(const QString &name, const QVariantList &steps)
 {
-    return macroProblem({.name = name.trimmed(), .steps = stepsFrom(steps)});
+    return macroProblem(edited({}, name, steps));
 }
 
-bool Macros::usable(const QString &name, const QVariantList &steps)
+bool Macros::usable(const Macro &macro)
 {
-    const QString why = problem(name, steps);
+    const QString why = macroProblem(macro);
     return why.isEmpty() || refuse(tr("The macro can't be saved: %1.").arg(why));
 }
 
 bool Macros::add(const QString &name, const QVariantList &steps)
 {
-    const Macro macro{.id = QUuid::createUuid(), .name = name.trimmed(), .steps = stepsFrom(steps)};
-    return refresh() && usable(name, steps) && commit(items() + MacroList{macro});
+    const Macro macro = edited({.id = QUuid::createUuid()}, name, steps);
+    return refresh() && usable(macro) && commit(items() + MacroList{macro});
 }
 
 bool Macros::edit(const QString &id, const QString &name, const QVariantList &steps)
 {
     const qsizetype row = find(id);
-    return row >= 0 && usable(name, steps) && change(row, [&](Macro &macro) {
-        macro.name = name.trimmed();
-        macro.steps = stepsFrom(steps);
-    });
+    if (row < 0)
+        return false;
+    MacroList next = items();
+    next[row] = edited(next[row], name, steps);
+    return usable(next[row]) && commit(next);
 }

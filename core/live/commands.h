@@ -67,13 +67,21 @@ enum class CommandArgument {
     None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage, StageTimer, Prop, Background, StageLayout, Macro
 };
 CommandArgument commandArgument(const QString &name);
-// The kind's name in QML, such as "slide" or "stage_message"; "" for None. The other way round, an unknown name
-// is None.
-QString commandArgumentName(CommandArgument kind);
+struct ArgumentInfo {
+    CommandArgument kind;
+    QString name;       // in QML, such as "slide" or "stage_message"; "" for None
+    QString noun;       // what the operator calls the item in the library it names, or "" when it names none
+    bool isSavedItem;   // whether it's picked from one of the library's saved lists (CommandItems)
+    // Whether Settings can fill it in. It can't pick a song's slide, which the slide's own menu sets (#532). The
+    // menu in Settings offers such a command only on a row that already has it.
+    bool settable;
+};
+const ArgumentInfo &argumentInfo(CommandArgument kind);
+// The kind with this ArgumentInfo::name, or None.
 CommandArgument commandArgumentFromName(const QString &name);
-// Whether Settings can fill in an argument of this kind. It can't pick a song's slide, which the slide's own
-// menu sets (#532). The menu in Settings offers such a command only on a row that already has it.
-bool settingsCanSet(CommandArgument kind);
+// What a new mapping row or macro step starts with: slide 1, item 1, group A or black. Nothing for a song slide,
+// or for a saved item, whose list only the app knows.
+QVariant defaultArgument(CommandArgument kind);
 // Why the command can't take this argument, for the operator, or "". It doesn't check whether the library
 // has what the argument names.
 QString argumentProblem(const QString &name, const QVariant &arg);

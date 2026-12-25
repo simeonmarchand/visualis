@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// One row of a StageList, for a saved message (#373), timer (#372) or prop (#376). The caller puts the row's
+// One row of a StageList, for a saved message (#373), timer (#372), prop (#376) or macro (#428). The caller puts the row's
 // content inside it. The row adds the badge for the item that's up and the "…" button. A right-click
 // opens the same menu. The row never takes the keyboard focus, so the live keys keep working.
 AbstractButton {

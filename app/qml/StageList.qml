@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A saved list in the right rail: the stage messages (#373), the stage timers (#372) or the props (#376). It has
-// a StageRow for each item, a menu that edits, moves and deletes an item, and notes above and below.
+// A saved list in the right rail: the stage messages (#373), the stage timers (#372), the props (#376) or
+// the macros (#428). It has a StageRow for each item, a menu that edits, moves and deletes an item, and notes above and below.
 // Nothing here takes the keyboard focus, so the live keys keep working after a click.
 ColumnLayout {
     id: root

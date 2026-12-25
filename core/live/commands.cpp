@@ -222,52 +222,51 @@ CommandArgument commandArgument(const QString &name)
     return c ? c->argument : CommandArgument::None;
 }
 
-QString commandArgumentName(CommandArgument kind)
+const ArgumentInfo &argumentInfo(CommandArgument kind)
 {
-    switch (kind) {
-    case CommandArgument::SlideIndex: return QStringLiteral("slide");
-    case CommandArgument::ItemIndex: return QStringLiteral("item");
-    case CommandArgument::GroupKey: return QStringLiteral("group");
-    case CommandArgument::SongSlide: return QStringLiteral("song_slide");
-    case CommandArgument::StageMessage: return QStringLiteral("stage_message");
-    case CommandArgument::StageTimer: return QStringLiteral("stage_timer");
-    case CommandArgument::Prop: return QStringLiteral("prop");
-    case CommandArgument::Background: return QStringLiteral("background");
-    case CommandArgument::StageLayout: return QStringLiteral("stage_layout");
-    case CommandArgument::Macro: return QStringLiteral("macro");
-    case CommandArgument::None: break;
-    }
-    return {};
+    static const QList<ArgumentInfo> kinds = {
+        {CommandArgument::None, {}, {}, false, true},
+        {CommandArgument::SlideIndex, QStringLiteral("slide"), {}, false, true},
+        {CommandArgument::ItemIndex, QStringLiteral("item"), {}, false, true},
+        {CommandArgument::GroupKey, QStringLiteral("group"), {}, false, true},
+        {CommandArgument::SongSlide, QStringLiteral("song_slide"), {}, false, false},
+        {CommandArgument::StageMessage, QStringLiteral("stage_message"), QStringLiteral("stage message"), true, true},
+        {CommandArgument::StageTimer, QStringLiteral("stage_timer"), QStringLiteral("stage timer"), true, true},
+        {CommandArgument::Prop, QStringLiteral("prop"), QStringLiteral("prop"), true, true},
+        {CommandArgument::Background, QStringLiteral("background"), QStringLiteral("background"), false, true},
+        {CommandArgument::StageLayout, QStringLiteral("stage_layout"), QStringLiteral("stage layout"), true, true},
+        {CommandArgument::Macro, QStringLiteral("macro"), QStringLiteral("macro"), true, true},
+    };
+    const auto found = std::ranges::find(kinds, kind, &ArgumentInfo::kind);
+    Q_ASSERT(found != kinds.cend());   // tst_macro checks every command's kind
+    return found == kinds.cend() ? kinds.first() : *found;
 }
 
 CommandArgument commandArgumentFromName(const QString &name)
 {
-    for (const CommandInfo &c : kCommands) {
-        if (commandArgumentName(c.argument) == name)
-            return c.argument;
+    for (int kind = 0; kind <= int(CommandArgument::Macro); ++kind) {
+        if (argumentInfo(CommandArgument(kind)).name == name)
+            return CommandArgument(kind);
     }
     return CommandArgument::None;
 }
 
-// This has no default, so the compiler warns about a new kind until it's placed here.
-bool settingsCanSet(CommandArgument kind)
+QVariant defaultArgument(CommandArgument kind)
 {
     switch (kind) {
-    case CommandArgument::None:
     case CommandArgument::SlideIndex:
-    case CommandArgument::ItemIndex:
-    case CommandArgument::GroupKey:
+    case CommandArgument::ItemIndex: return 0;
+    case CommandArgument::GroupKey: return QStringLiteral("A");
+    case CommandArgument::Background: return QStringLiteral("#000000");
+    case CommandArgument::None:
+    case CommandArgument::SongSlide:
     case CommandArgument::StageMessage:
     case CommandArgument::StageTimer:
     case CommandArgument::Prop:
-    case CommandArgument::Background:
     case CommandArgument::StageLayout:
-    case CommandArgument::Macro:
-        return true;
-    case CommandArgument::SongSlide:
-        return false;
+    case CommandArgument::Macro: break;
     }
-    return false;
+    return {};
 }
 
 QString argumentProblem(const QString &name, const QVariant &arg)

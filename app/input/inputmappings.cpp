@@ -220,9 +220,11 @@ QVariantList InputMappings::keyRows() const
 QVariantList InputMappings::commands() const
 {
     QVariantList list;
-    for (const QString &name : commandNames())
-        list << QVariantMap{{"name", name}, {"title", commandTitle(name)}, {"argument", commandArgumentName(commandArgument(name))},
-                            {"settable", settingsCanSet(commandArgument(name))}, {"step", canBeStep(name)}};
+    for (const QString &name : commandNames()) {
+        const ArgumentInfo &argument = argumentInfo(commandArgument(name));
+        list << QVariantMap{{"name", name}, {"title", commandTitle(name)}, {"argument", argument.name},
+                            {"settable", argument.settable}, {"step", canBeStep(name)}};
+    }
     return list;
 }
 
@@ -511,11 +513,11 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
 
     m = fitted(m, activeProfile().mappings[row]);
     // Core doesn't know the saved items, so a command that takes one starts with the first here.
-    const QString kind = commandArgumentName(commandArgument(m.command));
-    if (const QString none = CommandItems::noneSaved(kind); m_items && !m.argument.isValid() && !none.isEmpty()) {
-        m.argument = m_items->first(kind);
+    if (const ArgumentInfo &takes = argumentInfo(commandArgument(m.command));
+        m_items && takes.isSavedItem && !m.argument.isValid()) {
+        m.argument = m_items->first(takes.name);
         if (!m.argument.isValid())
-            return refuse(none);
+            return refuse(CommandItems::noneSaved(takes.name));
     }
     return storeRow(row, m);
 }

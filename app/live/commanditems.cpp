@@ -24,23 +24,9 @@ QVariantList rowsOf(const QAbstractItemModel *model, int idRole, int nameRole)
     return rows;
 }
 
-// "prop" for a prop; "" for an argument that isn't a saved item.
-QString nounOf(CommandArgument kind)
+QString gone(const ArgumentInfo &kind)
 {
-    switch (kind) {
-    case CommandArgument::Macro: return QStringLiteral("macro");
-    case CommandArgument::Prop: return QStringLiteral("prop");
-    case CommandArgument::StageMessage: return QStringLiteral("stage message");
-    case CommandArgument::StageTimer: return QStringLiteral("stage timer");
-    case CommandArgument::StageLayout: return QStringLiteral("stage layout");
-    case CommandArgument::Background: return QStringLiteral("background");
-    case CommandArgument::None:
-    case CommandArgument::SlideIndex:
-    case CommandArgument::ItemIndex:
-    case CommandArgument::GroupKey:
-    case CommandArgument::SongSlide: break;
-    }
-    return {};
+    return CommandItems::tr("a %1 that's no longer in the library").arg(kind.noun);
 }
 
 } // namespace
@@ -78,9 +64,9 @@ CommandItems *CommandItems::create(QQmlEngine *qml, QJSEngine *)
     return new CommandItems(lists);
 }
 
-QVariantList CommandItems::items(const QString &kind) const
+QVariantList CommandItems::items(CommandArgument kind) const
 {
-    switch (commandArgumentFromName(kind)) {
+    switch (kind) {
     case CommandArgument::Macro: return rowsOf(m_lists.macros, Macros::IdRole, Macros::NameRole);
     case CommandArgument::Prop: return rowsOf(m_lists.props, Props::IdRole, Props::NameRole);
     case CommandArgument::StageMessage: return rowsOf(m_lists.messages, StageMessages::IdRole, StageMessages::TextRole);
@@ -91,22 +77,14 @@ QVariantList CommandItems::items(const QString &kind) const
             layouts << QVariantMap{{"id", entry.toMap()["id"]}, {"name", entry.toMap()["name"]}};
         return layouts;
     }
-    default: return {};
+    case CommandArgument::None:
+    case CommandArgument::SlideIndex:
+    case CommandArgument::ItemIndex:
+    case CommandArgument::GroupKey:
+    case CommandArgument::SongSlide:
+    case CommandArgument::Background: break;
     }
-}
-
-QVariant CommandItems::first(const QString &kind) const
-{
-    if (commandArgumentFromName(kind) == CommandArgument::Background)
-        return QStringLiteral("#000000");
-    const QVariantList all = items(kind);
-    return all.isEmpty() ? QVariant() : all.first().toMap()["id"];
-}
-
-QString CommandItems::noneSaved(const QString &kind)
-{
-    const QString noun = nounOf(commandArgumentFromName(kind));
-    return noun.isEmpty() ? QString() : tr("Save a %1 first, in the right rail.").arg(noun);
+    return {};
 }
 
 QString CommandItems::nameOf(CommandArgument kind, const QString &id) const
@@ -119,26 +97,45 @@ QString CommandItems::nameOf(CommandArgument kind, const QString &id) const
             return id;
         return m_lists.media ? m_lists.media->asset(id)["title"].toString() : QString();
     }
-    for (const QVariant &item : items(commandArgumentName(kind))) {
+    for (const QVariant &item : items(kind)) {
         if (QUuid::fromString(item.toMap()["id"].toString()) == QUuid::fromString(id))
             return item.toMap()["name"].toString();
     }
     return {};
 }
 
-QString CommandItems::text(const QString &command, const QVariant &argument) const
+QString CommandItems::problem(CommandArgument kind, const QString &id) const
 {
-    const CommandArgument kind = commandArgument(command);
-    if (nounOf(kind).isEmpty() || !argument.isValid())
-        return commandText(command, argument);
-    const QString name = nameOf(kind, argument.toString());
-    return QStringLiteral("%1 (%2)").arg(commandTitle(command),
-                                         name.isEmpty() ? tr("a %1 that's no longer in the library").arg(nounOf(kind)) : name);
+    const ArgumentInfo &info = argumentInfo(kind);
+    if (info.noun.isEmpty())
+        return {};
+    if (nameOf(kind, id).isEmpty())
+        return gone(info);
+    const QUuid asset = kind == CommandArgument::Background ? QUuid::fromString(id) : QUuid();
+    return asset.isNull() || !m_lists.media ? QString() : checkMedia(m_lists.media->snapshot(), asset).message;
 }
 
-QString CommandItems::problem(const QString &command, const QVariant &argument) const
+bool CommandItems::isSavedItem(const QString &kind)
 {
-    return itemProblem(commandArgumentName(commandArgument(command)), argument.toString());
+    return argumentInfo(commandArgumentFromName(kind)).isSavedItem;
+}
+
+QVariantList CommandItems::items(const QString &kind) const
+{
+    return items(commandArgumentFromName(kind));
+}
+
+QVariant CommandItems::first(const QString &kind) const
+{
+    const CommandArgument argument = commandArgumentFromName(kind);
+    const QVariantList all = items(argument);
+    return all.isEmpty() ? defaultArgument(argument) : all.first().toMap()["id"];
+}
+
+QString CommandItems::noneSaved(const QString &kind)
+{
+    const ArgumentInfo &info = argumentInfo(commandArgumentFromName(kind));
+    return info.isSavedItem ? tr("Save a %1 first, in the right rail.").arg(info.noun) : QString();
 }
 
 QString CommandItems::itemName(const QString &kind, const QString &id) const
@@ -148,16 +145,19 @@ QString CommandItems::itemName(const QString &kind, const QString &id) const
 
 QString CommandItems::itemProblem(const QString &kind, const QString &id) const
 {
-    const CommandArgument argument = commandArgumentFromName(kind);
-    if (nounOf(argument).isEmpty())
-        return {};
-    if (nameOf(argument, id).isEmpty())
-        return tr("a %1 that's no longer in the library").arg(nounOf(argument));
-    const QUuid asset = argument == CommandArgument::Background ? QUuid::fromString(id) : QUuid();
-    return asset.isNull() || !m_lists.media ? QString() : checkMedia(m_lists.media->snapshot(), asset).message;
+    return problem(commandArgumentFromName(kind), id);
 }
 
-QString CommandItems::macroProblem(const QString &macroId) const
+QString CommandItems::text(const QString &command, const QVariant &argument) const
+{
+    const ArgumentInfo &info = argumentInfo(commandArgument(command));
+    if (info.noun.isEmpty() || !argument.isValid())
+        return commandText(command, argument);
+    const QString name = nameOf(info.kind, argument.toString());
+    return QStringLiteral("%1 (%2)").arg(commandTitle(command), name.isEmpty() ? gone(info) : name);
+}
+
+QString CommandItems::firstBrokenStep(const QString &macroId) const
 {
     if (!m_lists.macros)
         return {};
@@ -167,7 +167,9 @@ QString CommandItems::macroProblem(const QString &macroId) const
         for (const MacroStep &step : macro.steps) {
             if (!canBeStep(step.command))
                 return stepText(step);
-            if (const QString why = problem(step.command, step.argument); !why.isEmpty())
+            if (const QString why = argumentProblem(step.command, step.argument); !why.isEmpty())
+                return why;
+            if (const QString why = problem(commandArgument(step.command), step.argument.toString()); !why.isEmpty())
                 return QStringLiteral("%1: %2").arg(commandTitle(step.command), why);
         }
     }

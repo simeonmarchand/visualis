@@ -80,13 +80,22 @@ private slots:
     {
         QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
         QVERIFY(add("Sermon", {step("show_prop", propId()), step("show_black")}));
-        QCOMPARE(m_items->macroProblem(id(0)), "");
+        QCOMPARE(m_items->firstBrokenStep(id(0)), "");
         const int before = m_items->revision();
         QVERIFY(m_props->remove(propId()));
         QVERIFY(m_items->revision() > before);
-        QCOMPARE(m_items->macroProblem(id(0)), "Show Prop: a prop that's no longer in the library");
+        QCOMPARE(m_items->firstBrokenStep(id(0)), "Show Prop: a prop that's no longer in the library");
         QVERIFY(m_commands->run("run_macro", id(0)));   // the other step still runs
         QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+    }
+
+    // Only a library edited by hand has a step without its argument.
+    void aMacroSaysWhichStepIsIncomplete()
+    {
+        const Macro macro{.id = QUuid::createUuid(), .name = "Sermon", .steps = {{"show_black"}, {"goto_slide"}}};
+        QVERIFY(m_songs->library()->setSetting(kMacrosSetting, savedListToJson(savedMacros(), {macro})).ok());
+        QVERIFY(m_macros->move(macro.id.toString(), -1));   // reads the list again
+        QCOMPARE(m_items->firstBrokenStep(macro.id.toString()), "Go to Slide needs a slide number.");
     }
 
     void aMacroSetsTheStageLayout()
@@ -176,6 +185,7 @@ private slots:
     void theDialogMakesAMacro()
     {
         QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
+        QVERIFY(m_props->add({{"name", "Welcome"}, {"text", "Hi"}}));
         QQuickWindow *window = railWindow();
         saveSnapshot(window, "rail-300-none");
         setRailWidth(window, 250);
@@ -193,6 +203,12 @@ private slots:
             QVERIFY(!item(window, "macroSave")->isEnabled());
             QVERIFY(choose(item(window, "macroCommand" + QString::number(i)), "name", commands[i]));
         }
+        // Another command of the same kind keeps the prop.
+        QVERIFY(choose(item(window, "macroItem0"), "name", "Welcome"));
+        QVERIFY(choose(item(window, "macroCommand0"), "name", "hide_prop"));
+        QCOMPARE(item(window, "macroItem0")->property("displayText").toString(), "Welcome");
+        QVERIFY(choose(item(window, "macroCommand0"), "name", "show_prop"));
+        QVERIFY(choose(item(window, "macroItem0"), "name", "Giving"));
         QTRY_VERIFY(item(window, "macroSave")->isEnabled());
         saveSnapshot(window, "dialog-five");
         const int slide = m_live->slideIndex();

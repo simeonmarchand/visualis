@@ -34,10 +34,11 @@ VDialog {
     function setStep(index: int, step: var) {
         steps = steps.map((s, i) => i === index ? step : s)
     }
-    // A command starts with an argument it can take, as a new mapping row does.
+    // A command of the same kind, such as Hide Prop after Show Prop, keeps the argument, as in a mapping row.
     function setCommand(index: int, command: var) {
-        const first = { slide: 0, item: 0, group: "A" }[command.argument] ?? CommandItems.first(command.argument)
-        setStep(index, { command: command.name, argument: first, known: true })
+        const before = choices.find(c => c.name === steps[index].command)
+        const argument = before?.argument === command.argument ? steps[index].argument : CommandItems.first(command.argument)
+        setStep(index, { command: command.name, argument: argument, known: true })
     }
     function moveStep(index: int, by: int) {
         const next = steps.slice()

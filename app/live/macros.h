@@ -46,5 +46,5 @@ public:
 
 private:
     // Reports why the macro can't be saved, and returns false.
-    bool usable(const QString &name, const QVariantList &steps);
+    bool usable(const visualis::Macro &macro);
 };

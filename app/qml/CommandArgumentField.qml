@@ -22,7 +22,7 @@ RowLayout {
     signal edited(argument: var)
 
     readonly property bool isNumber: kind === "slide" || kind === "item"
-    readonly property bool isSavedItem: ["prop", "stage_message", "stage_timer", "stage_layout", "macro"].includes(kind)
+    readonly property bool isSavedItem: CommandItems.isSavedItem(kind)
     readonly property string argumentText: typeof argument === "string" ? argument : ""
 
     // Shown counting from 1, as the operator numbers slides and items.

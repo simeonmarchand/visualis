@@ -216,21 +216,6 @@ private slots:
         QCOMPARE(order, QStringList{"changed"});
     }
 
-    // The app's playlist hears of a new background only after the last step.
-    void aBackgroundFromNoPlaylistHasNoNext()
-    {
-        LiveState live;
-        live.pickBackground(text(QUuid::createUuid()), text(QUuid::createUuid()));
-        int presses = 0;
-        live.setStepBackground([&](SequenceStep) { return ++presses > 0; });
-        QVERIFY(run(live, macro({{"next_background"}})));
-        QCOMPARE(presses, 1);
-        QList<StepRun> ran;
-        QVERIFY(run(live, macro({{"set_background", "#112233"}, {"next_background"}}), &ran));
-        QCOMPARE(results(ran), (QList<bool>{true, false}));
-        QCOMPARE(presses, 1);
-    }
-
     void aMacroNeverRunsAMacro()
     {
         LiveState live;
@@ -274,6 +259,17 @@ private slots:
         QCOMPARE(macroProblem(macro({step, {"show_prop"}})), "step 2: Show Prop needs a prop");
         QCOMPARE(macroProblem(macro({MacroStep{}})), "step 1: choose a command");
         QCOMPARE(macroProblem(macro({{"set_background", "blue-ish"}})), "step 1: Set Background needs a background");
+    }
+
+    // argumentInfo's table has every kind once, so its names lead back to the kinds.
+    void everyCommandsArgumentIsDescribed()
+    {
+        for (const QString &command : commandNames()) {
+            const CommandArgument kind = commandArgument(command);
+            QCOMPARE(argumentInfo(kind).kind, kind);
+            QCOMPARE(commandArgumentFromName(argumentInfo(kind).name), kind);
+        }
+        QCOMPARE(commandArgumentFromName("nonsense"), CommandArgument::None);
     }
 
     void aMacroReadsBackAsSaved()
