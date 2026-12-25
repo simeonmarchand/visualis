@@ -1,4 +1,5 @@
 #include "library/templatelibrary.h"
+#include "live/textscroll.h"
 #include "output/previewlayout.h"
 #include "output/stagelayout.h"
 #include "library/library.h"
@@ -67,6 +68,80 @@ private slots:
         QTRY_VERIFY((show = item(window, "showView")) && !outputAspects(show).isEmpty());
         for (const double aspect : outputAspects(show))
             QCOMPARE(aspect, 4.0 / 3.0);
+    }
+
+    // Scrolling text moves in the rail as on the outputs (#599), in the audience's picture and in a stage template's
+    // mirror of it. The rail draws its own copy of the audience's layers. The stage's picture of the slide is still.
+    void scrollingTextMovesInTheLivePreview()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *scroll = m_engine->singletonInstance<TextScroll *>("Visualis.Ui", "TextScroll");
+        QVERIFY(scroll);
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t.regions[0].style.scroll = {ScrollDirection::Left, 0.1};
+        Song s;
+        s.title = "Notice";
+        s.groups = {Group{QUuid::createUuid(), "Verse 1", {}, {"Lunch at noon"}}};
+        s.defaultTemplate = t.id;
+        m_live->show(liveSong(s, {}, templateSet({t}), {}), 0);
+        const auto line = [](QQuickItem *view) {
+            for (const char *name : {"lyricsA", "lyricsB"}) {
+                QQuickItem *found = findItem(view, name);
+                if (found && found->property("text").toString() == "Lunch at noon")
+                    return found;
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        // How far the line in `view` is from its place on the clock, as a share of its path.
+        const auto gap = [&](QQuickItem *view) {
+            const QQuickItem *text = line(view);
+            if (!text)
+                return 1.0;
+            const double box = text->parentItem()->width();
+            const auto pass = scroll->passes("content").value("main").value<ScrollPass>();
+            return qAbs((box - text->x()) / (box + text->width()) - pass.phaseAt(scroll->now()));
+        };
+        QQuickItem *audience = item(window, "audiencePreview");
+        QTRY_VERIFY(gap(audience) < 0.01);
+        const double x = line(audience)->x();
+        QTRY_VERIFY(line(audience)->x() < x - 5);
+        QVERIFY(gap(audience) < 0.01);
+
+        Template stage;
+        stage.id = QUuid::createUuid();
+        stage.name = "Mirror";
+        stage.kind = TemplateKind::Stage;
+        TextRegion mirror{"mirror", "Mirror", RegionStyle{}, {}};
+        mirror.style.frame = QRectF(0, 0, 0.5, 0.5);
+        mirror.source = RegionSource::AudienceOutput;
+        TextRegion slide{"slide", "Slide", RegionStyle{}, {}};
+        slide.style.frame = QRectF(0.5, 0.5, 0.5, 0.5);
+        slide.source = RegionSource::CurrentSlideImage;
+        stage.regions = {mirror, slide};
+        QVERIFY(templates()->save(stage).ok);
+        preview()->choose(stage.id.toString(QUuid::WithoutBraces));
+        QQuickItem *stageView = item(window, "stagePreviewLoader");
+        const auto picture = [&](bool mirrors) {
+            QList<QQuickItem *> left{stageView};
+            while (!left.isEmpty()) {
+                QQuickItem *next = left.takeFirst();
+                if (next->property("mirrorsAudience").isValid() && next->property("mirrorsAudience").toBool() == mirrors)
+                    return next;
+                left += next->childItems();
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        QTRY_VERIFY(picture(true) && gap(picture(true)) < 0.01);
+        QTRY_VERIFY(picture(false) && line(picture(false)));
+        QCOMPARE(line(picture(false))->x(), 0.0);
+
+        // The hidden picture doesn't move. It's in step again as soon as it shows.
+        const double hidden = line(audience)->x();
+        QTest::qWait(200);
+        QCOMPARE(line(audience)->x(), hidden);
+        preview()->choose({});
+        QTRY_VERIFY(gap(audience) < 0.01);
     }
 
     // While the audience output has no display, Edit and Theme keep the shape of its last one, as the tiles do
