@@ -333,6 +333,18 @@ If your church reports the songs it uses to CCLI, choose **File > Song Usage Rep
 - To save the list, click **Save as CSV…**. You can open the file in Numbers or Excel. It's a plain list for you to copy from, not a CCLI file format. Visualis doesn't send it anywhere.
 - Backups include these records, and so does **File > Export Library…**. To move the records to another Mac, export the library and import that folder on the other Mac. If the other Mac already has a record for the same song, service, and day, it keeps its own record. If both Macs imported the same Planning Center plan themselves, Visualis treats it as two services and a song shown on both Macs counts twice, so remove the extra uses.
 
+## Giving a service or a song to another Mac
+
+You can export one service, song, presentation or template, with everything it needs.
+
+1. In the sidebar, right-click the service, song or presentation and choose **Export…**. For a template, open it in Theme mode and choose **File > Export Template…**. The built-in templates are on every Mac, so you can't export them.
+2. Pick a folder, such as one on a USB drive. Visualis makes a new folder in it, named after the item. A service's folder has its songs, presentations, media, backgrounds and templates.
+3. On the other Mac, choose **File > Import Library…** and pick that new folder.
+
+- If the other Mac already has an item, the import leaves it as it is. So if you change a song and export it again, the other Mac keeps its old version.
+- A reading's Bible text isn't in the export. The other Mac needs the same translation set up, or the reading shows its fallback translation.
+- Props, macros, stage messages, stage timers, media playlists and song usage records stay behind. To move those too, choose **File > Export Library…**.
+
 ## When something goes wrong
 
 ### An output is black

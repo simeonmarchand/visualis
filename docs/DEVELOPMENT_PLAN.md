@@ -91,7 +91,7 @@ These exist to answer the risks in section 6. They are not features.
 - Keyboard, mouse, and clicker control; clear layers; go to black and go to logo (W9, #360).
 - MIDI input with a mapping table and a learn mode; mappings stored per profile (W10). The same table maps keyboard keys, so the operator can change shortcuts (#381).
 - Autosave, crash recovery to the last live item, and display reassignment by saved display identity (W11).
-- Manual and scheduled library backup to a folder. The File menu exports and imports songs, services, or the whole library with media (#352).
+- Manual and scheduled library backup to a folder. The File menu exports and imports the whole library with media (#352). One service, song, presentation or template can be exported with everything it needs (#430).
 - Operator preview (current, next) and a "panic" clear-all.
 - Show mode tiles look like the output. Media items show a thumbnail, duration, and play state, and slides show their background (#407). The service grid has list and text views and a thumbnail size slider (#410).
 - Settings are searchable and show the library folder (#433).
@@ -147,7 +147,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 
 **Library and files**
 - Several libraries, each holding any kind of content (D13, #431).
-- Export slides as images, templates, and bundles that carry their media (#430).
+- Export slides as images (#606).
 - Print songs and services (#432).
 
 ### 3.4 Explicitly out of scope for now
