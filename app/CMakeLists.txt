@@ -315,6 +315,7 @@ qt_add_qml_module(visualis_ui
         library/servicegridmodel.h
         library/showselection.h library/showselection.cpp
         library/songlibrary.h library/songlibrary.cpp
+        library/slidedrawer.h library/slidedrawer.cpp
         library/slideexporter.h library/slideexporter.cpp
         library/slidesession.h
         library/sheetpdf.h library/sheetpdf.cpp

@@ -1,22 +1,31 @@
 import QtQuick
 import Visualis.Ui
 
-// Draws the slide that SlideExporter is exporting (#606). It's part of the operator window, but nobody sees
-// it. It has the picture's own size, so the text is laid out as on an output of that size.
+// Draws the slide that SlideDrawer asks for, for an export of slides (#606). It's part of the operator window,
+// but nobody sees it. It has the picture's own size, so the text is laid out as on an output of that size.
 Item {
+    id: root
+    readonly property SlideDrawer drawer: SlideExporter.drawer
+
     // Not `visible: false`: Qt then leaves out parts of the picture, such as a layer's effects.
     opacity: 0
     enabled: false
 
-    SlideImage {
-        id: picture
-        objectName: "slideExportPicture"
-        width: SlideExporter.pictureSize.width
-        height: SlideExporter.pictureSize.height
-        content: SlideExporter.content
-        backgroundAsset: SlideExporter.background
-        backgroundColor: SlideExporter.backgroundColor
+    SlideExportItem {
+        id: canvas
+        width: root.drawer.pictureSize.width
+        height: root.drawer.pictureSize.height
+        loading: picture.loading
+        imageFailed: picture.imageFailed
+
+        SlideImage {
+            id: picture
+            anchors.fill: parent
+            content: root.drawer.content
+            backgroundAsset: root.drawer.background
+            backgroundColor: root.drawer.backgroundColor
+        }
     }
 
-    Component.onCompleted: SlideExporter.canvas = picture
+    Component.onCompleted: drawer.canvas = canvas
 }

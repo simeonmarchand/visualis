@@ -2,25 +2,18 @@
 
 #include "library/itemexport.h"
 #include "library/libraryworker.h"
-#include "live/liveitem.h"
+#include "library/slidedrawer.h"
 
-#include <QElapsedTimer>
-#include <QHash>
-#include <QImage>
 #include <QObject>
 #include <QPointer>
-#include <QQuickItem>
 #include <QSize>
 #include <QString>
-#include <QTimer>
 #include <QUrl>
 #include <QUuid>
-#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-#include <chrono>
+#include <functional>
 #include <memory>
-#include <optional>
 
 class MediaLibrary;
 class OutputController;
@@ -28,7 +21,6 @@ class QJSEngine;
 class QQmlEngine;
 class ServiceList;
 class SongLibrary;
-class SlideBackgroundProvider;
 
 namespace visualis {
 struct MediaSnapshot;
@@ -39,9 +31,9 @@ struct SlidePictures;
 // Slides as Images…. core's slidepictures.h lists which slides, in which order and under which names.
 //
 // A LibraryWorker does the slow parts: it decodes the backgrounds, writes the files and publishes the folder.
-// For each slide it asks this class for the picture and waits. This class gives the slide to
-// SlideExportCanvas, which draws it unseen in the operator window, and grabs it. So the output windows,
-// LiveState and BackgroundPlayer take no part in an export, and the GUI thread runs its events between slides.
+// For each slide it asks this class for the picture and waits. SlideDrawer draws the slide, unseen, in the
+// operator window. So the output windows, LiveState and BackgroundPlayer take no part in an export, and the
+// GUI thread runs its events between slides.
 class SlideExporter : public QObject
 {
     Q_OBJECT
@@ -55,24 +47,15 @@ class SlideExporter : public QObject
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The absolute path of the last export's folder. Empty unless that export succeeded.
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
-
-    // The slide to draw, for SlideExportCanvas. `background` is SlideImage.backgroundAsset.
-    Q_PROPERTY(QSize pictureSize READ pictureSize NOTIFY slideChanged)
-    Q_PROPERTY(visualis::Content content READ content NOTIFY slideChanged)
-    Q_PROPERTY(QVariantMap background READ background NOTIFY slideChanged)
-    Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY slideChanged)
-    // The SlideImage that draws it. SlideExportCanvas sets this.
-    Q_PROPERTY(QQuickItem *canvas READ canvas WRITE setCanvas NOTIFY canvasChanged)
+    // Whether the last export's report names something that isn't in the pictures, or why there are none.
+    Q_PROPERTY(bool hasProblems READ hasProblems NOTIFY reportChanged)
+    // Draws the slides. SlideExportCanvas uses it.
+    Q_PROPERTY(SlideDrawer *drawer READ drawer CONSTANT)
 
 public:
     // Idle before the first export, then the outcome of the last one.
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
-
-    // How long a slide may take to draw, and how long an export waits for an operator window that is
-    // minimized or covered, because macOS draws nothing in one.
-    static constexpr std::chrono::milliseconds kSlideLimit{10'000};
-    static constexpr std::chrono::milliseconds kHiddenLimit{5 * 60'000};
 
     SlideExporter(SongLibrary *songs, ServiceList *services, MediaLibrary *media, OutputController *outputs,
                   QObject *parent = nullptr);
@@ -93,68 +76,48 @@ public:
     QString title() const { return m_title; }
     QString report() const { return m_report; }
     QString folder() const { return m_folder; }
-    QSize pictureSize() const { return m_size; }
-    visualis::Content content() const { return m_content; }
-    QVariantMap background() const { return m_background; }
-    QString backgroundColor() const { return m_backgroundColor; }
-    QQuickItem *canvas() const { return m_canvas; }
-    void setCanvas(QQuickItem *canvas);
+    bool hasProblems() const { return m_hasProblems; }
+    SlideDrawer *drawer() { return &m_drawer; }
 
-    // Tests set these.
-    void setLimits(std::chrono::milliseconds slide, std::chrono::milliseconds hidden);
+    // For tests.
+    void setLimits(std::chrono::milliseconds slide, std::chrono::milliseconds hidden) { m_drawer.setLimits(slide, hidden); }
     void setBeforeExport(LibraryWorker::Job before) { m_beforeExport = std::move(before); }
 
 signals:
     void statusChanged();
     void reportChanged();
-    void slideChanged();
-    void canvasChanged();
 
 private:
     struct Request;   // one slide to draw, from the worker
     struct Result;    // how the export ended, from the worker
 
-    visualis::SlidePictures picturesOf(visualis::ExportItem::Kind kind, const QUuid &id, const QString &title,
-                                       visualis::MediaSnapshot &media) const;
+    visualis::SlidePictures picturesOf(visualis::ExportItem::Kind kind, const QUuid &id, const QString &title) const;
+    // The worker's job. `draw` hands a slide to the GUI thread, and its answer comes back in the request.
+    static void writePictures(const visualis::SlidePictures &pictures, const visualis::MediaSnapshot &media, QSize size,
+                              const QString &parent, const std::function<void(const Request &)> &draw, Result &result,
+                              const std::atomic_bool &stop);
     void draw(const Request &request);
-    Q_SLOT void grabWhenReady();
-    void checkLimits();
-    // Ends the drawing of the current slide. A null `picture` means that it failed, and `problem` says why.
-    void deliver(QImage picture, const QString &problem = {});
+    void answer(const QImage &picture, const QString &problem);
     void stop(const QString &why);
-    void showProgress(bool waiting);
+    void showProgress();
     void finish();
-    void end(Status status, const QString &title, const QString &report);
+    void end(Status status, const QString &title, const QString &report, bool hasProblems);
 
     QPointer<SongLibrary> m_songs;
     QPointer<ServiceList> m_services;
     QPointer<MediaLibrary> m_media;
     QPointer<OutputController> m_outputs;
-    std::shared_ptr<SlideBackgroundProvider> m_backgrounds;   // the engine's image provider reads from it
+    SlideDrawer m_drawer;
+    std::unique_ptr<Request> m_request;   // the slide being drawn
     std::unique_ptr<LibraryWorker> m_worker;
     std::shared_ptr<Result> m_result;   // written by the worker
     Status m_status = Status::Idle;
     QStringList m_unsaved;     // songs and templates whose newest edits aren't in the pictures
     QString m_stopped;         // why the export was stopped
     QString m_database;        // the library that the export reads
-    int m_exports = 0;         // how many have started
     QString m_title;
     QString m_report;
     QString m_folder;
-
-    std::unique_ptr<Request> m_request;   // the slide being drawn
-    quint64 m_drawing = 0;                // tells a late grab from the current slide's
-    bool m_grabbing = false;
-    QSize m_size;
-    visualis::Content m_content;
-    QVariantMap m_background;
-    QString m_backgroundColor;
-    QPointer<QQuickItem> m_canvas;
-    QTimer m_check;                       // runs while a slide is being drawn
-    QElapsedTimer m_drawingSince;         // restarts while the window isn't on screen
-    QElapsedTimer m_hiddenSince;          // valid while it isn't
-    bool m_waiting = false;               // the report says that the export waits for the window
-    std::chrono::milliseconds m_slideLimit = kSlideLimit;
-    std::chrono::milliseconds m_hiddenLimit = kHiddenLimit;
+    bool m_hasProblems = false;
     LibraryWorker::Job m_beforeExport;
 };

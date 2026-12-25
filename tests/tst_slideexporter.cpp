@@ -69,6 +69,7 @@ private slots:
         QCOMPARE(m_exporter->status(), SlideExporter::Status::Done);
         QCOMPARE(m_exporter->title(), QString("Slides exported"));
         QCOMPARE(m_exporter->report(), QString("Exported 2 pictures."));
+        QVERIFY(!m_exporter->hasProblems());
         QCOMPARE(m_exporter->folder(), m_out + "/Visualis Slides Joy-Peace");
         QCOMPARE(files(), (QStringList{"1 Verse.png", "2 Verse.png"}));
         for (const QString &name : files()) {
@@ -153,6 +154,7 @@ private slots:
         QCOMPARE(picture("1 Sermon.png").pixelColor(960, 540), QColor(Qt::green));
         QCOMPARE(m_exporter->report(), QString("Exported 2 pictures.\nSome things aren't in the pictures:\n"
                                                "Sermon, slide 2: its picture is missing or damaged"));
+        QVERIFY(m_exporter->hasProblems());
     }
 
     void aMissingBackgroundIsBlackAndReportedOnce()
@@ -212,14 +214,14 @@ private slots:
     void aSlideThatTakesTooLongIsReportedAndTheRestAreExported()
     {
         QQmlComponent component(m_engine.get());
-        component.setData("import QtQuick\nimport Visualis.Ui\nRectangle {\n"
-                          "width: 1920; height: 1080; color: 'teal'\n"
-                          "property bool loading: SlideExporter.content.regions.main?.text === 'Slow'\n"
-                          "property bool imageFailed: false\n}", {});
-        std::unique_ptr<QQuickItem> stuck(qobject_cast<QQuickItem *>(component.create()));
+        component.setData("import QtQuick\nimport Visualis.Ui\nSlideExportItem {\n"
+                          "width: 1920; height: 1080\n"
+                          "loading: SlideExporter.drawer.content.regions.main?.text === 'Slow'\n"
+                          "Rectangle { anchors.fill: parent; color: 'teal' }\n}", {});
+        std::unique_ptr<SlideExportItem> stuck(qobject_cast<SlideExportItem *>(component.create()));
         QVERIFY2(stuck, qPrintable(component.errorString()));
         stuck->setParentItem(m_window->contentItem());
-        m_exporter->setCanvas(stuck.get());
+        m_exporter->drawer()->setCanvas(stuck.get());
         m_exporter->setLimits(1s, 1min);
         QVERIFY(exportSong(save(textSong("Joy", {"One", "Slow", "Three"}))));
         QTRY_COMPARE(m_exporter->status(), SlideExporter::Status::Done);

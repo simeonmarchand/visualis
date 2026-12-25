@@ -15,6 +15,7 @@ constexpr qint64 kImageBytes = 200LL * 1024 * 1024;
 constexpr qint64 kVideoBytes = 20LL * 1024 * 1024 * 1024;
 constexpr int kImageAllocationMb = 1024;   // QImageReader's decode limit: about 16k x 16k RGBA
 constexpr int kThumbnailPixels = 320;      // the longer side
+constexpr int kTextureSide = 8192;         // the largest texture every Metal GPU takes
 constexpr qint64 kMinStillMs = 1000;             // how long a still may stay up (#574)
 constexpr qint64 kMaxStillMs = 60 * 60 * 1000;
 

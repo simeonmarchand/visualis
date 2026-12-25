@@ -60,14 +60,9 @@ QString exportReport(const visualis::LibraryExportResult &r, const QHash<QUuid, 
     if (r.needs)
         report += u'\n' + LibraryExporter::tr("To add it to another library, choose File > Import Library… there and pick the "
                                               "folder \"%1\".").arg(QFileInfo(r.folder).fileName());
-    QStringList problems = r.problems;
-    QStringList behind;
-    for (const auto &[id, name] : unsaved.asKeyValueRange()) {
-        if (!r.needs || r.needs->songs.contains(id) || r.needs->templates.contains(id))
-            behind << LibraryExporter::tr("%1: the latest changes aren't saved yet").arg(name);
-    }
-    behind.sort();
-    problems << behind;
+    const QStringList problems = r.problems + SongLibrary::unsavedLines(unsaved, [&r](const QUuid &id) {
+        return !r.needs || r.needs->songs.contains(id) || r.needs->templates.contains(id);
+    });
     if (!problems.isEmpty())
         report += u'\n' + LibraryExporter::tr("Some things weren't exported:") + u'\n' + problems.join(u'\n');
     return report;
