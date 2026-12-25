@@ -102,44 +102,6 @@ std::optional<E> valueOf(const QList<std::pair<E, QString>> &names, const QStrin
     return std::nullopt;
 }
 
-bool isIndex(const QVariant &v)
-{
-    bool ok = false;
-    return v.typeId() != QMetaType::QString && v.toInt(&ok) >= 0 && ok;
-}
-
-QString argumentProblem(const Mapping &m)
-{
-    if (m.pass != Pass::None)
-        return {};
-    switch (commandArgument(m.command)) {
-    case CommandArgument::None:
-        return {};
-    case CommandArgument::SlideIndex:
-        return isIndex(m.argument) ? QString() : QStringLiteral("Go to Slide needs a slide number.");
-    case CommandArgument::ItemIndex:
-        return isIndex(m.argument) ? QString() : QStringLiteral("Go to Item needs an item number.");
-    case CommandArgument::GroupKey: {
-        const QString key = m.argument.toString();
-        return key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z' ? QString()
-                                                                 : QStringLiteral("Go to Group needs a hot key, A to Z.");
-    }
-    case CommandArgument::SongSlide:
-        return songSlideRef(m.argument) ? QString()
-                                       : QStringLiteral("Go to Song Slide is set from the slide: right-click it in Show, "
-                                                        "then choose Hot Key….");
-    case CommandArgument::StageMessage:
-        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Show Stage Message needs a message.")
-                                                                 : QString();
-    case CommandArgument::StageTimer:
-        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Start Stage Timer needs a timer.")
-                                                                 : QString();
-    case CommandArgument::Prop:
-        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Show/Hide Prop needs a prop.") : QString();
-    }
-    return {};
-}
-
 QJsonValue argumentToJson(const QVariant &argument)
 {
     return argument.isValid() ? QJsonValue::fromVariant(argument) : QJsonValue();
@@ -289,7 +251,7 @@ QString mappingProblem(const Mapping &m)
                    ? QStringLiteral("Only a Note On row for Go to Item takes the item and slide from the message.")
                    : QStringLiteral("Only Go to Slide and Go to Item take a number from the message.");
     }
-    return argumentProblem(m);
+    return m.pass == Pass::None ? argumentProblem(m.command, m.argument) : QString();
 }
 
 bool sameTrigger(const Mapping &a, const Mapping &b)

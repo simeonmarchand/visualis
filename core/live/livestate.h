@@ -266,6 +266,10 @@ public:
     // check, the cover shows black instead, because the operator wanted the slide off screen, and
     // logoAlert() says why. A second press still uncovers it.
     Q_INVOKABLE bool goToLogo();
+    // Covers the audience output with `cover`, or uncovers it with None (#428 show_black, show_logo and
+    // uncover). Returns false and changes nothing when that's what covers it already, or when no logo is
+    // set. A logo whose file fails the media check shows black, as in goToLogo().
+    bool setCover(Cover cover);
     // Sets the church logo, a library setting that the app passes in. Changing the logo while it
     // is up shows the new one. Removing it while it is up goes to black, never back to the slide.
     void setLogo(const QUuid &asset);
@@ -296,6 +300,15 @@ public:
     StageTimerState *stageTimer() const { return m_stageTimer; }
     // The props over the slides (#376). Of everything here, only clearAll() changes them.
     PropState *props() const { return m_props; }
+
+    // Draws another layout on the stage output (#428 set_stage_layout). The app keeps the layouts, so the
+    // app sets the function that chooses one. It returns false when there's no such layout or it's the one
+    // drawn. Without that function, this returns false.
+    bool chooseStageLayout(const QUuid &layout)
+    {
+        return !layout.isNull() && m_chooseStageLayout && m_chooseStageLayout(layout);
+    }
+    void setChooseStageLayout(std::function<bool(const QUuid &)> choose) { m_chooseStageLayout = std::move(choose); }
 
     // The service item whose time is running (#562), for the stage only. The time starts when the
     // item goes live. Clears, covers and service changes don't affect it. Taking something live from
@@ -575,6 +588,7 @@ private:
     MediaCheckFn m_check;
     std::function<bool(SequenceStep)> m_stepBackground;
     std::function<bool()> m_toggleSlideTimer;
+    std::function<bool(const QUuid &)> m_chooseStageLayout;
     GroupMatcher m_groups;
     QString m_heldBack;
     QUuid m_serviceId;

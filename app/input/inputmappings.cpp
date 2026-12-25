@@ -36,6 +36,8 @@ QString argumentKind(const QString &command)
     case CommandArgument::StageMessage: return QStringLiteral("stage_message");
     case CommandArgument::StageTimer: return QStringLiteral("stage_timer");
     case CommandArgument::Prop: return QStringLiteral("prop");
+    case CommandArgument::Background: return QStringLiteral("background");
+    case CommandArgument::StageLayout: return QStringLiteral("stage_layout");
     case CommandArgument::None: break;
     }
     return {};

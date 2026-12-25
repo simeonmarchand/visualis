@@ -37,9 +37,16 @@ class LiveState;
 //              restart_stage_timer, clear_stage_timer (#372, see StageTimerState),
 //   black, logo (#360, each toggles through LiveState::goToBlack or goToLogo)
 //
+// These have one definite result, for a macro (#428), and also work from a key or a cue:
+//   set_background (arg: a media id or "#RRGGBB"; see LiveState::pickBackground),
+//   set_stage_layout (arg: the stage template's id; see LiveState::chooseStageLayout),
+//   show_prop, hide_prop (arg: the prop's id in the saved list),
+//   show_black, show_logo, uncover (see LiveState::setCover)
+//
 // Returns false for an unknown name, a missing argument, or a command with nothing to do
 // (the last slide's next_slide, logo with no logo set, next_background with no playlist,
-// play_pause_slides on an item with no slide timer, or a stage timer command that changes nothing).
+// play_pause_slides on an item with no slide timer, a stage timer command that changes nothing, or
+// show_black when the screen is black already).
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();
@@ -50,12 +57,17 @@ QVariant songSlideArgument(const SongSlideRef &slide);
 std::optional<SongSlideRef> songSlideRef(const QVariant &arg);
 
 // What a command's argument is, so Settings (#381) can offer the right field.
-enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage, StageTimer, Prop };
+enum class CommandArgument {
+    None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage, StageTimer, Prop, Background, StageLayout
+};
 CommandArgument commandArgument(const QString &name);
 // Whether Settings can fill in an argument of this kind. It can't pick a stage message (#373), a
 // stage timer (#372), a prop (#376) or a song's slide, which the slide's own menu sets (#532). The menu in Settings offers
 // such a command only on a row that already has it.
 bool settingsCanSet(CommandArgument kind);
+// Why the command can't take this argument, for the operator, or "". It doesn't check whether the library
+// has what the argument names.
+QString argumentProblem(const QString &name, const QVariant &arg);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);
 // The command and its argument as the operator reads them, such as "Go to Slide 3". Slides

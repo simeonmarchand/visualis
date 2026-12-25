@@ -6,6 +6,12 @@ namespace visualis {
 
 namespace {
 
+bool isIndex(const QVariant &v)
+{
+    bool ok = false;
+    return v.typeId() != QMetaType::QString && v.toInt(&ok) >= 0 && ok;
+}
+
 // goto_item takes an item, or [item, slide].
 QVariantList itemParts(const QVariant &arg)
 {
@@ -66,6 +72,8 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         return live.stepBackground(SequenceStep::Next);
     if (name == "prev_background")
         return live.stepBackground(SequenceStep::Previous);
+    if (name == "set_background")
+        return !arg.toString().isEmpty() && live.pickBackground(arg.toString());
     if (name == "clear_all") {
         live.clearAll();
         return true;
@@ -76,6 +84,10 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         live.props()->clear();
         return true;
     }
+    if (name == "show_prop")
+        return live.props()->putUp(QUuid::fromString(arg.toString()));
+    if (name == "hide_prop")
+        return live.props()->takeOff(QUuid::fromString(arg.toString()));
     if (name == "show_stage_message")
         return live.stageMessage()->show(QUuid::fromString(arg.toString()));
     if (name == "clear_stage_message") {
@@ -94,6 +106,14 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         return live.goToBlack();
     if (name == "logo")
         return live.goToLogo();
+    if (name == "show_black")
+        return live.setCover(LiveState::Cover::Black);
+    if (name == "show_logo")
+        return live.setCover(LiveState::Cover::Logo);
+    if (name == "uncover")
+        return live.setCover(LiveState::Cover::None);
+    if (name == "set_stage_layout")
+        return live.chooseStageLayout(QUuid::fromString(arg.toString()));
     return false;
 }
 
@@ -117,6 +137,7 @@ constexpr CommandInfo kCommands[] = {
     {"play_pause_slides", "Play/Pause Slide Timer", CommandArgument::None},
     {"clear_text", "Clear Text", CommandArgument::None},
     {"clear_lower_third", "Clear Lower Third", CommandArgument::None},
+    {"set_background", "Set Background", CommandArgument::Background},
     {"clear_background", "Clear Background", CommandArgument::None},
     {"show_background", "Show Background", CommandArgument::None},
     {"fade_background", "Fade Background", CommandArgument::None},
@@ -126,6 +147,8 @@ constexpr CommandInfo kCommands[] = {
     {"prev_background", "Previous Background", CommandArgument::None},
     {"clear_all", "Clear All", CommandArgument::None},
     {"toggle_prop", "Show/Hide Prop", CommandArgument::Prop},
+    {"show_prop", "Show Prop", CommandArgument::Prop},
+    {"hide_prop", "Hide Prop", CommandArgument::Prop},
     {"clear_props", "Clear Props", CommandArgument::None},
     {"show_stage_message", "Show Stage Message", CommandArgument::StageMessage},
     {"clear_stage_message", "Clear Stage Message", CommandArgument::None},
@@ -133,8 +156,12 @@ constexpr CommandInfo kCommands[] = {
     {"pause_stage_timer", "Pause/Resume Stage Timer", CommandArgument::None},
     {"restart_stage_timer", "Restart Stage Timer", CommandArgument::None},
     {"clear_stage_timer", "Clear Stage Timer", CommandArgument::None},
+    {"set_stage_layout", "Set Stage Layout", CommandArgument::StageLayout},
     {"black", "Black", CommandArgument::None},
     {"logo", "Logo", CommandArgument::None},
+    {"show_black", "Show Black", CommandArgument::None},
+    {"show_logo", "Show Logo", CommandArgument::None},
+    {"uncover", "Remove Black or Logo", CommandArgument::None},
 };
 
 const CommandInfo *findCommand(const QString &name)
@@ -194,9 +221,48 @@ bool settingsCanSet(CommandArgument kind)
     case CommandArgument::StageMessage:
     case CommandArgument::StageTimer:
     case CommandArgument::Prop:
+    case CommandArgument::Background:
+    case CommandArgument::StageLayout:
         return false;
     }
     return false;
+}
+
+QString argumentProblem(const QString &name, const QVariant &arg)
+{
+    const auto needs = [&name](bool ok, const char *what) {
+        return ok ? QString() : QStringLiteral("%1 needs %2.").arg(commandTitle(name), QLatin1StringView(what));
+    };
+    const auto needsId = [&](const char *what) { return needs(!QUuid::fromString(arg.toString()).isNull(), what); };
+    switch (commandArgument(name)) {
+    case CommandArgument::None:
+        return {};
+    case CommandArgument::SlideIndex:
+        return needs(isIndex(arg), "a slide number");
+    case CommandArgument::ItemIndex:
+        return needs(isIndex(arg), "an item number");
+    case CommandArgument::GroupKey: {
+        const QString key = arg.toString();
+        return needs(key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z', "a hot key, A to Z");
+    }
+    case CommandArgument::SongSlide:
+        return songSlideRef(arg) ? QString()
+                                 : QStringLiteral("Go to Song Slide is set from the slide: right-click it in Show, "
+                                                  "then choose Hot Key….");
+    case CommandArgument::StageMessage:
+        return needsId("a message");
+    case CommandArgument::StageTimer:
+        return needsId("a timer");
+    case CommandArgument::Prop:
+        return needsId("a prop");
+    case CommandArgument::StageLayout:
+        return needsId("a stage layout");
+    case CommandArgument::Background: {
+        const std::optional<BackgroundRef> background = parseBackground(arg.toString());
+        return needs(background && !background->isNull(), "a background");
+    }
+    }
+    return {};
 }
 
 QString commandTitle(const QString &name)
@@ -215,7 +281,9 @@ QString commandText(const QString &name, const QVariant &arg)
     case CommandArgument::SongSlide:   // only the app can name the song and slide
     case CommandArgument::StageMessage:   // the message
     case CommandArgument::StageTimer:     // the timer
-    case CommandArgument::Prop:           // and the prop
+    case CommandArgument::Prop:           // the prop
+    case CommandArgument::Background:     // the media file
+    case CommandArgument::StageLayout:    // and the layout
         return title;
     case CommandArgument::SlideIndex: {
         // A missing or unreadable argument isn't shown, rather than read as slide 1.

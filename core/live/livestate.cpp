@@ -791,6 +791,20 @@ bool LiveState::goToLogo()
     return true;
 }
 
+bool LiveState::setCover(Cover cover)
+{
+    if (cover == m_cover)
+        return false;
+    switch (cover) {
+    case Cover::Black: return goToBlack();
+    case Cover::Logo: return goToLogo();
+    case Cover::None: break;
+    }
+    m_cover = Cover::None;
+    emit changed();
+    return true;
+}
+
 bool LiveState::refreshLogo()
 {
     QUrl source;
