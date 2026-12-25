@@ -116,6 +116,8 @@ private:
     bool start(bool backUp);
     void finish();
     void setReport(const QString &report, bool failed);
+    // Reports why scheduled backups can't run, once and not at every check. "" takes the report back.
+    void reportSchedule(const QString &problem);
 
     SongLibrary *m_songs;
     QString m_folder;
@@ -130,4 +132,5 @@ private:
     QVariantList m_backups;
     QString m_report;
     bool m_failed = false;
+    QString m_scheduleProblem;
 };

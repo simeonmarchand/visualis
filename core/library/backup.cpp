@@ -582,11 +582,13 @@ void discardRestore(const QString &libraryFolder)
     QDir(QDir(libraryFolder).filePath(kRestoreFolder)).removeRecursively();
 }
 
-QString backupLibraryId(Library &library, QString *why)
+QString backupLibraryId(Library &library, NoBackupId *problem)
 {
-    const auto failed = [why](bool busy, const QString &error) {
-        if (why)
-            *why = busy ? QStringLiteral("another program is using the library. Try again in a moment.") : error + u'.';
+    const auto failed = [problem](bool busy, const QString &error) {
+        if (problem) {
+            *problem = {busy ? QStringLiteral("another program is using the library. Try again in a moment.") : error + u'.',
+                        busy};
+        }
         return QString();
     };
     const Library::SettingRead stored = library.readSetting(kLibraryIdSetting);
