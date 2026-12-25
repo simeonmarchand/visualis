@@ -25,7 +25,8 @@ constexpr qreal kTitleSize = 20, kHeadingSize = 14, kTextSize = 12, kDetailSize 
 // Marks a block that stays on the page of the one after it.
 constexpr int kKeepWithNext = QTextFormat::UserProperty + 1;
 
-// A text document measures margins and tabs in the default dots per inch, whatever it's printed on.
+// Qt takes a document's vertical margins, frame margin and tabs in the default dots per inch and scales
+// them to the device. It takes a block's left margin and text indent in the device's own dots.
 qreal documentUnits(qreal points)
 {
     static const qreal perPoint = QImage(1, 1, QImage::Format_ARGB32).logicalDpiY() / 72.0;
@@ -43,10 +44,17 @@ struct Style {
 class SheetBuilder
 {
 public:
-    SheetBuilder(QTextDocument &doc, qreal contentWidth) : m_cursor(&doc), m_contentWidth(contentWidth) {}
+    SheetBuilder(QTextDocument &doc, const QPagedPaintDevice &device)
+        : m_cursor(&doc)
+        , m_dotsPerPoint(device.logicalDpiX() / 72.0)
+        , m_contentWidth(device.width() / m_dotsPerPoint - 2 * kMargin)
+    {
+    }
 
-    // Starts a block. `row` makes room for an item's number and planned length.
-    void start(const Style &style, bool row = false)
+    // Starts a block. A Row has columns for an item's number, title and planned length, and an Indented block
+    // lines up with the title.
+    enum class Columns { None, Row, Indented };
+    void start(const Style &style, Columns columns = Columns::None)
     {
         QTextBlockFormat block;
         block.setTopMargin(documentUnits(style.above));
@@ -54,11 +62,12 @@ public:
         block.setProperty(kKeepWithNext, style.keepWithNext);
         if (style.newPage)
             block.setPageBreakPolicy(QTextFormat::PageBreak_AlwaysBefore);
-        if (row) {
-            block.setLeftMargin(documentUnits(kIndent));
-            block.setTextIndent(-documentUnits(kIndent));
-            block.setTabPositions({QTextOption::Tab(0, QTextOption::LeftTab),
-                                   QTextOption::Tab(documentUnits(m_contentWidth - kIndent), QTextOption::RightTab)});
+        if (columns != Columns::None)
+            block.setLeftMargin(kIndent * m_dotsPerPoint);
+        if (columns == Columns::Row) {
+            block.setTextIndent(-kIndent * m_dotsPerPoint);
+            block.setTabPositions({QTextOption::Tab(documentUnits(kIndent), QTextOption::LeftTab),   // from the line's start
+                                   QTextOption::Tab(documentUnits(m_contentWidth), QTextOption::RightTab)});
         }
         if (m_empty)
             m_cursor.setBlockFormat(block);
@@ -69,11 +78,11 @@ public:
     }
 
     // `text` as typed. Its line breaks stay inside the block.
-    void add(QString text) { add(std::move(text), m_style.size, m_style.bold); }
-    void add(QString text, qreal size, bool bold)
+    void add(const QString &text) { add(text, m_style.bold); }
+    void add(QString text, bool bold)
     {
         QTextCharFormat format;
-        format.setFontPointSize(size);
+        format.setFontPointSize(m_style.size);
         format.setFontWeight(bold ? QFont::Bold : QFont::Normal);
         format.setForeground(Qt::black);   // the palette's text is white in dark mode
         m_cursor.insertText(text.replace(u'\n', QChar(QChar::LineSeparator)), format);
@@ -87,6 +96,7 @@ public:
 
 private:
     QTextCursor m_cursor;
+    qreal m_dotsPerPoint;
     qreal m_contentWidth;   // points
     bool m_empty = true;
     Style m_style;
@@ -99,16 +109,19 @@ void addRows(SheetBuilder &out, const PrintSheet &sheet)
             out.paragraph(row.title, {.size = kHeadingSize, .bold = true, .above = 10, .below = 4, .keepWithNext = true});
             continue;
         }
-        out.start({.below = 6}, true);
+        const bool detail = !row.detail.isEmpty();
+        out.start({.below = detail ? 0.0 : 6.0, .keepWithNext = detail}, SheetBuilder::Columns::Row);
         out.add(QStringLiteral("%1\t").arg(row.number));
-        out.add(row.title, kTextSize, true);
+        out.add(row.title, true);
         if (!row.length.isEmpty())
             out.add(u'\t' + row.length);
-        if (!row.detail.isEmpty())
-            out.add(u'\n' + row.detail, kDetailSize, false);
+        if (detail) {   // its own block, because a right tab takes in all the text up to the block's end
+            out.start({.size = kDetailSize, .below = 6}, SheetBuilder::Columns::Indented);
+            out.add(row.detail);
+        }
     }
     if (!sheet.total.isEmpty()) {
-        out.start({.bold = true, .above = 4}, true);
+        out.start({.bold = true, .above = 4}, SheetBuilder::Columns::Row);
         out.add(u'\t' + QCoreApplication::translate("SheetPrinter", "Total") + u'\t' + sheet.total);
     }
 }
@@ -118,7 +131,7 @@ void addBlocks(SheetBuilder &out, const QList<PrintBlock> &blocks, bool keepLast
     for (qsizetype i = 0; i < blocks.size(); ++i) {
         out.start({.below = 10, .keepWithNext = keepLastWithNext && i == blocks.size() - 1});
         if (!blocks[i].label.isEmpty())
-            out.add(blocks[i].label + u'\n', kTextSize, true);
+            out.add(blocks[i].label + u'\n', true);
         out.add(blocks[i].text);
     }
 }
@@ -202,7 +215,7 @@ std::unique_ptr<QTextDocument> layOutSheet(const PrintSheet &sheet, QPagedPaintD
     doc->rootFrame()->setFrameFormat(frame);
     doc->setPageSize(QSizeF(device.width(), device.height()));
 
-    SheetBuilder out(*doc, device.width() * 72.0 / device.logicalDpiX() - 2 * kMargin);
+    SheetBuilder out(*doc, device);
     out.paragraph(sheet.title, {.size = kTitleSize, .bold = true, .below = sheet.subtitle.isEmpty() ? 12.0 : 2.0,
                                 .keepWithNext = true});
     if (!sheet.subtitle.isEmpty())

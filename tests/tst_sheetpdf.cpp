@@ -26,14 +26,14 @@ QString lines(int count, const QString &text = QStringLiteral("line"))
     return out.join(u'\n');
 }
 
-// A sheet laid out for Letter at 72 dots per inch, where the page is 612 by 792.
+// A sheet laid out for Letter. At 72 dots per inch the page is 612 by 792.
 struct LaidOut {
     QPdfWriter writer;
     std::unique_ptr<QTextDocument> doc;
 
-    explicit LaidOut(const PrintSheet &sheet) : writer(QDir::tempPath() + "/unused.pdf")
+    explicit LaidOut(const PrintSheet &sheet, int dpi = 72) : writer(QDir::tempPath() + "/unused.pdf")
     {
-        writer.setResolution(72);
+        writer.setResolution(dpi);
         writer.setPageSize(QPageSize(QPageSize::Letter));
         writer.setPageMargins({});
         doc = layOutSheet(sheet, writer, QGuiApplication::font());
@@ -84,6 +84,43 @@ private slots:
             QVERIFY2(text.contains(QString::fromUtf8(part)), part);
         QCOMPARE(out.doc->pageCount(), 2);   // the words start a new page
         QCOMPARE(out.pagesOf("Order: Verse 1").first, 1);
+    }
+
+    // The number, the title over its detail, and the length each have a column. Qt scales some of a block's
+    // measures to the device and not others, so this checks the resolution that prints too.
+    void anItemsPartsLineUp_data()
+    {
+        QTest::addColumn<int>("dpi");
+        QTest::newRow("72") << 72;
+        QTest::newRow("600") << 600;
+    }
+    void anItemsPartsLineUp()
+    {
+        QFETCH(const int, dpi);
+        PrintSheet sheet{"Sunday", {}, {{false, 1, "Joy", "Verse 1, Chorus", "5:00"}, {false, 12, "Peace", "Verse 1", "4:30"}},
+                         "9:30", {}};
+        const LaidOut out(sheet, dpi);
+        const auto check = [&](const QString &row, const QString &title, const QString &length, const QString &detail) {
+            const QTextBlock block = out.doc->findBlock(out.doc->toPlainText().indexOf(row));
+            const auto xIn = [&](const QTextBlock &b, qsizetype at) {   // in points from the page's left edge
+                const QTextLine line = b.layout()->lineForTextPosition(int(at));
+                return (b.layout()->position().x() + line.cursorToX(int(at))) * 72 / dpi;
+            };
+            const auto x = [&](qsizetype at) { return xIn(block, at); };
+            const QString text = block.text();
+            QVERIFY2(qAbs(x(0) - 54) < 2, qPrintable(QString::number(x(0))));
+            QVERIFY2(qAbs(x(text.indexOf(title)) - 80) < 2, qPrintable(QString::number(x(text.indexOf(title)))));
+            const qreal right = x(text.indexOf(length) + length.size());
+            QVERIFY2(qAbs(right - (612 - 54)) < 2, qPrintable(QString::number(right)));
+            QCOMPARE(block.layout()->lineCount(), 1);
+            if (!detail.isEmpty()) {
+                QCOMPARE(block.next().text(), detail);
+                QVERIFY(qAbs(xIn(block.next(), 0) - 80) < 2);
+            }
+        };
+        check("1\tJoy", "Joy", "5:00", "Verse 1, Chorus");
+        check("12\tPeace", "Peace", "4:30", "Verse 1");
+        check("\tTotal", "Total", "9:30", {});
     }
 
     void aSongStartsOnTheFirstPage()
