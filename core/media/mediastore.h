@@ -78,7 +78,8 @@ public:
     // Deletes the asset's row, then its file and thumbnail if no other row uses them.
     Result remove(const QUuid &id);
     // Whether any asset row or presentation slide row stores this file. The path is relative to
-    // media/.
+    // media/. Also true when the read fails, so a caller keeps the file. The next sweep removes it if
+    // nothing uses it.
     bool isReferenced(const QString &file) const;
     // Returns every asset's and presentation slide's content hash, or nothing if the database
     // couldn't be read. A sweep given a partial set would delete files that are in use (#114, #345).

@@ -610,6 +610,30 @@ private slots:
         QVERIFY(!store.remove(a.id).ok);
     }
 
+    // When it can't tell whether a slide uses the file too, the row goes and the file stays. The next
+    // sweep that can read the library removes it.
+    void aFailedReferenceCheckLeavesTheFileForTheSweep()
+    {
+        QTemporaryDir lib, in;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        const MediaAsset a = storeFile(store, *library, in.path(), "Cross.png", "not really a png");
+        QVERIFY(QDir(library->mediaPath()).mkpath("thumbs"));
+        QVERIFY(!writeFile(store.thumbnailPath(a), "thumb").isEmpty());
+        QVERIFY(QSqlQuery(library->database()).exec("ALTER TABLE presentation_slide RENAME TO unreadable"));
+
+        QVERIFY(store.remove(a.id).ok);
+        QVERIFY(!store.load(a.id));
+        QCOMPARE(filesUnder(library->mediaPath()).size(), 2);
+
+        QVERIFY(QSqlQuery(library->database()).exec("ALTER TABLE unreadable RENAME TO presentation_slide"));
+        QVERIFY(!store.isReferenced(a.file));
+        const std::optional<QSet<QString>> inUse = store.contentHashes();
+        QVERIFY(inUse);
+        removeUnusedMediaFiles(library->mediaPath(), *inUse);
+        QCOMPARE(filesUnder(library->mediaPath()), QStringList{});
+    }
+
     // A library from before the media library gains an empty media_asset table and keeps its
     // songs and services.
     void anExistingLibraryGainsTheMediaTable()

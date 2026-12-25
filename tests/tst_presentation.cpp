@@ -470,6 +470,22 @@ private slots:
         QVERIFY(QFile::exists(QDir(library->mediaPath()).filePath(sermon.slides[0].file)));
     }
 
+    // #607. When it can't tell whether a media asset uses a slide's file, it keeps the file.
+    void aFailedReferenceCheckKeepsTheSlideFiles()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation sermon{.title = QStringLiteral("Sermon"), .slides = {slide("one")}};
+        QCOMPARE(saveAlone(*library, sermon), QString());
+        writeSlideFiles(*library, sermon.slides);
+        QVERIFY(QSqlQuery(library->database()).exec("ALTER TABLE media_asset RENAME TO unreadable"));
+
+        const PresentationStore::Result r = PresentationStore(*library).remove({sermon.id});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(!PresentationStore(*library).load(sermon.id));
+        QVERIFY(QFile::exists(QDir(library->mediaPath()).filePath(sermon.slides[0].file)));
+    }
+
     // Deleting the unused presentations decides which are unused in the same transaction as the
     // delete (#491). The presentation passed as `keep`, the live one, stays even when unused.
     void unusedPresentationsAreDeletedExceptTheOneToKeep()

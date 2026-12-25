@@ -272,7 +272,7 @@ bool MediaStore::isReferenced(const QString &file) const
     q.prepare("SELECT 1 FROM media_asset WHERE file = :file"
               " UNION ALL SELECT 1 FROM presentation_slide WHERE file = :file LIMIT 1");
     q.bindValue(":file", file);
-    return q.exec() && q.next();
+    return !q.exec() || q.next() || q.lastError().isValid();
 }
 
 std::optional<QSet<QString>> MediaStore::contentHashes() const
