@@ -169,7 +169,7 @@ private slots:
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Done);
         QCOMPARE(m_importer->report(), QStringLiteral("Added 1 song, 0 services, 0 templates, 0 presentations, "
-                                                      "0 media files, 0 media playlists, 0 stage messages, 0 stage timers, 0 slide labels and "
+                                                      "0 media files, 0 media playlists, 0 stage messages, 0 props, 0 stage timers, 0 slide labels and "
                                                       "1 song usage entry to this library."));
         QCOMPARE(titles(m_songs->songs()), QStringList{"Imported Hymn"});
         QVERIFY(!m_importer->hasProblems());
@@ -240,9 +240,9 @@ private slots:
 
         QCOMPARE(m_importer->report(),
                  QStringLiteral("Added 0 songs, 0 services, 0 templates, 0 presentations, 0 media files, 0 media playlists, "
-                                "0 stage messages, 0 stage timers, 0 slide labels and 0 song usage entries to this library.\n"
+                                "0 stage messages, 0 props, 0 stage timers, 0 slide labels and 0 song usage entries to this library.\n"
                                 "Already in this library, so left as they are: 1 song, 0 services, 0 templates, "
-                                "0 presentations, 0 media files, 0 media playlists, 0 stage messages, 0 stage timers, 0 slide labels and "
+                                "0 presentations, 0 media files, 0 media playlists, 0 stage messages, 0 props, 0 stage timers, 0 slide labels and "
                                 "1 song usage entry."));
         QCOMPARE(titles(m_songs->songs()), QStringList{"Imported Hymn"});
     }

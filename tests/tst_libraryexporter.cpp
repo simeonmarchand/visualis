@@ -76,7 +76,7 @@ private slots:
         QVERIFY(QFileInfo::exists(m_exporter->folder() + "/songs/Amazing Grace.visualis-song.json"));
         QVERIFY2(m_exporter->report().startsWith(QStringLiteral("Exported 1 song, 0 services, 0 templates, "
                                                                 "0 presentations, 0 media files, 0 media playlists, "
-                                                                "0 stage messages, 0 stage timers, 4 slide labels and 1 song usage entry.")),
+                                                                "0 stage messages, 0 props, 0 stage timers, 4 slide labels and 1 song usage entry.")),
                  qPrintable(m_exporter->report()));
     }
 
