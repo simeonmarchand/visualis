@@ -80,7 +80,7 @@ Content PropBox::words(const LiveProp &live, qreal outputAspect)
     QTextLayout text(QString(live.prop.text).replace(u'\n', QChar::LineSeparator));
     layout.prepare(text, layout.pixelSize(style.maxSize), {}, true);
     double widest = 0, height = 0;
-    const bool fits = layout.layOutLines(text, [&](const QTextLine &line, double bottom) {
+    const bool fits = layout.layOutLines(text, layout.area(), [&](const QTextLine &line, double bottom) {
         widest = std::max(widest, line.naturalTextWidth());
         height = bottom;
     });
