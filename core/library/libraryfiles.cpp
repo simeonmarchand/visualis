@@ -250,8 +250,8 @@ FolderWriter::Written FolderWriter::write(const QString &title, const QByteArray
 {
     if (!QFileInfo(m_folder).isDir() && !QDir().mkdir(m_folder))   // as in StagedFolder
         return {{}, QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(m_folder))};
-    // The folder is new, so a file already there came from this writer, under a name the file system takes as
-    // the same.
+    // The folder is new, so this writer made any file that is already there. The file system treats that
+    // file's name and this one as the same.
     const QString name = freeFileName(fileNameStem(title), m_suffix, [this](const QString &n) {
         return m_used.contains(sameFileKey(n)) || QFileInfo::exists(QDir(m_folder).filePath(n));
     });

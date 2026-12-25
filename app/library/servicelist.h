@@ -537,8 +537,8 @@ private:
     QUuid runningServiceId() const;
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
-    // Renders the service's items from the library. A presentation item's deck goes in `decks`, as songFor
-    // puts it.
+    // Renders the service's items from the library. Puts a presentation item's deck in `decks`, as songFor
+    // does.
     QList<visualis::RenderedItem> renderItems(const visualis::Service &service,
                                               QList<visualis::DeckSource> *decks = nullptr) const;
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service,

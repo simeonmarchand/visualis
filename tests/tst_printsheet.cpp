@@ -8,7 +8,7 @@
 
 using namespace visualis;
 
-// What goes on paper for a service and for a song (#432). tst_printer tests the PDF.
+// Tests what goes on paper for a service and for a song (#432). tst_printer tests the PDF.
 
 namespace {
 
@@ -17,7 +17,7 @@ Group group(const QString &label, const QStringList &slides)
     return Group{QUuid::createUuid(), label, {}, slides};
 }
 
-// Verse 1, Chorus and Verse 2 in display order, played V1 C V2 C.
+// A song with Verse 1, Chorus and Verse 2 in display order. It plays Verse 1, Chorus, Verse 2, Chorus.
 Song joy()
 {
     Song s;
@@ -40,7 +40,7 @@ ServiceItem item(ServiceItem::Kind kind, const QString &title)
     return i;
 }
 
-// John 3:16-18, cut short (KJV, public domain), in each translation asked for.
+// A shortened John 3:16-18 (KJV, public domain), in each translation the test asks for.
 struct John3 : VerseSource {
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override
     {
@@ -98,7 +98,7 @@ struct TestService {
         for (const QString &t : translations)
             shown << QList<ScriptureTranslation>{{t, t + notice}};
         John3 source;
-        // Two lines of twenty characters, so a long verse is cut across slides.
+        // A slide holds two lines of twenty characters, so a long verse is cut across slides.
         const BudgetTextMeasure measure(20, 2, 0.1);
         RegionStyle style;
         style.maxSize = style.minSize = 0.1;
@@ -262,7 +262,7 @@ private slots:
                                                   {}}}));
     }
 
-    // A Planning Center order starts with an Intro, which has no words, and leaves Verse 2 out.
+    // This Planning Center order starts with an Intro, which has no words, and leaves out Verse 2.
     void aServicePrintsOnlyTheGroupsItsOrderPlays()
     {
         TestService s;
@@ -286,7 +286,7 @@ private slots:
                                     {"Verse 1", "Joy to the earth"}}));
     }
 
-    // A group is labelled only if the order names it, so a reader can match the two.
+    // A group has a label only if the order names it, so a reader can match the label to the order.
     void aGroupWithNoLabelIsCalledSlidesOnlyBesideLabelledGroups()
     {
         TestService s;
@@ -397,7 +397,7 @@ private slots:
         QCOMPARE(words.value(1).credits.value(2), "CCLI Song # 24016");
     }
 
-    // The slide cuts verse 16 in two. On paper it's whole.
+    // The slide cuts verse 16 in two. The printed verse is whole.
     void aReadingsWordsAreItsVersesAndAttribution()
     {
         TestService s;
@@ -482,7 +482,7 @@ private slots:
         QVERIFY(sheet.words.value(0).notPlayed.isEmpty());
     }
 
-    // The sheet shows only their titles, so the operator is told.
+    // The sheet shows only the titles of these items, so the report tells the operator.
     void itemsWithoutTheirWordsAreNamed()
     {
         TestService s;
@@ -522,7 +522,7 @@ private slots:
         QCOMPARE(sheet.words[1].blocks.size(), 400);
     }
 
-    // A fallback translation is on the page by name, so no words are missing.
+    // The page names the fallback translation, so no words are missing.
     void aReadingInItsFallbackTranslationIsntAProblem()
     {
         TestService s;

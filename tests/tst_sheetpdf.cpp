@@ -14,7 +14,7 @@
 
 using namespace visualis;
 
-// How a printed service or song is laid out, and its PDF (#432). tst_printsheet tests what it says.
+// Tests how a printed service or song is laid out, and its PDF (#432). tst_printsheet tests what it says.
 
 namespace {
 
@@ -26,7 +26,7 @@ QString lines(int count, const QString &text = QStringLiteral("line"))
     return out.join(u'\n');
 }
 
-// A sheet laid out for Letter. At 72 dots per inch the page is 612 by 792.
+// A sheet laid out for Letter. At 72 dots per inch the page is 612 by 792 dots.
 struct LaidOut {
     QPdfWriter writer;
     std::unique_ptr<QTextDocument> doc;
@@ -39,7 +39,7 @@ struct LaidOut {
         doc = layOutSheet(sheet, writer, QGuiApplication::font());
     }
 
-    // The pages that hold the first and last line of the block that contains `text`.
+    // Returns the pages that hold the first and last lines of the block that contains `text`.
     std::pair<int, int> pagesOf(const QString &text) const
     {
         for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
@@ -86,8 +86,9 @@ private slots:
         QCOMPARE(out.pagesOf("Order: Verse 1").first, 1);
     }
 
-    // The number, the title over its detail, and the length each have a column. Qt scales some of a block's
-    // measures to the device and not others, so this checks the resolution that prints too.
+    // The number has a column, the title and the detail under it share one, and the length has one. Qt
+    // scales some of a block's measures to the device and not others, so this also checks the resolution
+    // that prints.
     void anItemsPartsLineUp_data()
     {
         QTest::addColumn<int>("dpi");
@@ -196,7 +197,7 @@ private slots:
         QCOMPARE(first, 0);
         QVERIFY(last >= 3);
         QVERIFY(out.pagesOf("after").first >= last);
-        // Every line lies inside its page's margins, so none is cut by a page's edge.
+        // Every line is inside its page's margins, so no page edge cuts a line.
         const qreal height = out.doc->pageSize().height();
         const QTextBlock block = out.doc->findBlock(out.doc->toPlainText().indexOf("line 100"));
         for (int i = 0; i < block.layout()->lineCount(); ++i) {
@@ -206,7 +207,8 @@ private slots:
         }
     }
 
-    // The credits can't be on the page where a group longer than a page starts, so they don't move it.
+    // The credits can't be on the page where a group longer than a page starts, so they don't move the
+    // group.
     void aLongGroupWithCreditsStartsWhereItWould_data()
     {
         QTest::addColumn<int>("count");
@@ -226,7 +228,7 @@ private slots:
             QCOMPARE(service.pagesOf("Two").first, 0);
             QCOMPARE(service.pagesOf("line 1").first, 0);
         }
-        // A title is with its words, and the credits are whole.
+        // Each title is on the same page as its words, and the credits are whole.
         const LaidOut pushed({"Sunday", {}, {}, {},
                               {{"One", {}, {{{}, lines(25, "one")}}, {}, {}}, {"Two", {}, group, {}, {"Credit A", "Credit B"}}}});
         QCOMPARE(pushed.pagesOf("Two").first, pushed.pagesOf("line 1").first);

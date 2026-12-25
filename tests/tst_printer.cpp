@@ -26,11 +26,11 @@
 using namespace visualis;
 
 // Prints the open library's services and songs as the Print dialog does (#432), without opening the PDF.
-// tst_printsheet tests what is printed, and tst_sheetpdf how it's laid out.
+// tst_printsheet tests what is printed, and tst_sheetpdf tests how it is laid out.
 
 namespace {
 
-// A PDF's text, page by page.
+// Returns a PDF's text, page by page.
 QStringList pdfPages(const QString &path)
 {
     QStringList pages;
@@ -94,7 +94,7 @@ private slots:
 #endif
     }
 
-    // Any service prints, not only the open one, and as it is in the library now.
+    // A service prints as it is in the library now, whether or not it is open.
     void aServicePrintsWithAndWithoutItsWords()
     {
         const Song song = addSong("Joy");
@@ -186,7 +186,7 @@ private slots:
         QCOMPARE(m_printer->report(), QString());
     }
 
-    // The operator cancelled the dialog, or Visualis quits: no PDF opens and none is left.
+    // When the operator cancels the dialog or Visualis quits, no PDF opens and no file is left.
     void aStoppedPrintLeavesNothing_data()
     {
         QTest::addColumn<bool>("quit");
@@ -214,7 +214,7 @@ private slots:
         QVERIFY(m_opened.isEmpty());
     }
 
-    // The editor keeps an edit that a busy library didn't save, so the PDF doesn't have it.
+    // The editor keeps an edit that a busy library didn't save, so the PDF doesn't have that edit.
     void unsavedTypingIsNamed()
     {
         const Song song = addSong("Joy"), other = addSong("Peace");
@@ -242,13 +242,13 @@ private slots:
         QCOMPARE(reportAfter(printService(plain(without.id), false)), QString());
         QCOMPARE(m_opened.size(), 4);
 
-        // The PDF is still there when no app opens it, so the report says what it doesn't have.
+        // The PDF still exists when no app opens it, so the report says what the PDF is missing.
         m_printer->setOpener([](const QString &) { return false; });
         const QString report = reportAfter(printSong(plain(song.id)));
         QVERIFY2(report.startsWith("No app opened the PDF.") && report.endsWith(note), qPrintable(report));
     }
 
-    // The words of a deleted song can't print, and only the operator is told.
+    // A deleted song's words can't be printed. The report tells the operator, and the page doesn't say so.
     void missingWordsAreNamed()
     {
         const Song song = addSong("Joy");

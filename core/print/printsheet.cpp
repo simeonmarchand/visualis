@@ -20,7 +20,7 @@ const QString kSeparator = QStringLiteral(" · ");
 
 const QString kUnlabelled = QStringLiteral("Slides");   // as in Edit's strip
 
-// `text` with '\n' for every kind of line break, and no blank lines around it.
+// Returns `text` with '\n' for every kind of line break, and without blank lines at its start or end.
 QString plainLines(QString text)
 {
     text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
@@ -33,7 +33,7 @@ QString plainLines(QString text)
     return lines.join(u'\n');
 }
 
-// Adds a slide's words to those of its group.
+// Adds a slide's words to the words of its group.
 void addSlideText(QString &words, const QString &slideText)
 {
     const QString text = plainLines(slideText);
@@ -41,8 +41,8 @@ void addSlideText(QString &words, const QString &slideText)
         words += (words.isEmpty() ? QString() : QStringLiteral("\n")) + text;
 }
 
-// A group where it plays. Its label is empty only if no step has one; otherwise a group without a label
-// reads "Slides".
+// A group at the step where it plays. Its label is empty only if no step has a label. Otherwise a group
+// without a label reads "Slides".
 struct PlayedStep {
     QUuid groupId;
     QString label;
@@ -98,7 +98,7 @@ QList<PlayedStep> playedSteps(const LiveItem &live)
     return steps;
 }
 
-// "Verse 1, Chorus, Verse 2, Chorus", or "" when no step has a label.
+// Returns the order as text, such as "Verse 1, Chorus, Verse 2, Chorus", or "" when no step has a label.
 QString orderText(const QList<PlayedStep> &steps)
 {
     QStringList labels;
@@ -108,7 +108,7 @@ QString orderText(const QList<PlayedStep> &steps)
     return labels.join(QStringLiteral(", "));
 }
 
-// Each group once, where it is first played. A group without words isn't listed.
+// Lists each group once, where it first plays. It leaves out a group without words.
 QList<PrintBlock> blocksOf(const QList<PlayedStep> &steps)
 {
     QList<PrintBlock> blocks;
@@ -130,7 +130,7 @@ QString songDetail(const LiveItem &live)
     return parts.join(kSeparator);
 }
 
-// The first translation that shows, whose verses and attribution are printed.
+// Returns the first translation that shows. The sheet prints its verses and attribution.
 QString printedTranslation(const ScriptureExpansion &expansion)
 {
     const auto shows = std::ranges::find_if(expansion.translations, [](const QString &t) { return !t.isEmpty(); });
@@ -206,7 +206,7 @@ PrintWords songWords(const LiveItem &live)
     return words;
 }
 
-// Each verse whole, though a slide may cut it.
+// Returns each verse whole, even if a slide cuts it.
 QList<PrintBlock> verseBlocks(const QList<ReadingVerse> &verses)
 {
     QList<PrintBlock> blocks;
@@ -220,7 +220,7 @@ QList<PrintBlock> verseBlocks(const QList<ReadingVerse> &verses)
     return blocks;
 }
 
-// The words of a song, reading or text item. The other kinds have none.
+// Returns the words of a song, reading or text item. The other kinds have none.
 PrintWords itemWords(const RenderedItem &item)
 {
     PrintWords words;
@@ -248,7 +248,7 @@ PrintWords itemWords(const RenderedItem &item)
     return words;
 }
 
-// Why some or all of an item's words aren't on the sheet, or "" when none are missing.
+// Returns why some or all of an item's words aren't on the sheet, or "" when none are missing.
 QString missingWords(const RenderedItem &item)
 {
     const QString notInLibrary = QStringLiteral("it isn't in the library");
@@ -260,8 +260,8 @@ QString missingWords(const RenderedItem &item)
     case ServiceItem::Kind::Scripture:
         return (item.expansion.song ? item.expansion.leftOut : item.expansion.warnings).join(u' ');
     case ServiceItem::Kind::Placeholder:
-        // A song from the plan that isn't linked, or what a deleted song leaves. A deleted presentation
-        // leaves the same.
+        // This is a song from the plan that isn't linked, or what remains of a deleted song. A deleted
+        // presentation leaves the same thing.
         return item.live.notInLibrary || snapshotSong(item.item().importSnapshot) ? notInLibrary : QString();
     case ServiceItem::Kind::Header:
     case ServiceItem::Kind::Presentation:

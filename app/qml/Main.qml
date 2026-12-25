@@ -78,8 +78,8 @@ ApplicationWindow {
 
     // Edit and Reflow show readingEditor's reading, not songSession's song.
     property bool editingReading: false
-    // What File > Print… prints (#432): the open service in Show, the song being edited in Edit and Reflow.
-    // Null when there's nothing to print.
+    // The item that File > Print… prints (#432). In Show it is the open service. In Edit and Reflow it is
+    // the song being edited. It is null when there is nothing to print.
     readonly property var printTarget: {
         if (mode === "show" && ServiceList.openId !== "")
             return { kind: SheetPrinter.Service, id: ServiceList.openId, title: ServiceList.openTitle }

@@ -5,8 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Print… for a service or a song (#432). It makes a PDF and opens it in the computer's PDF app, where the
-// operator prints it. It keeps the item it was opened for, because the selection can change meanwhile.
+// The Print… dialog for a service or a song (#432). It makes a PDF and opens it in the computer's PDF app,
+// where the operator prints it. It keeps the item it was opened for, because the selection can change while
+// it is open.
 VDialog {
     id: dialog
 
@@ -29,7 +30,7 @@ VDialog {
     iconName: "file-text"
     onClosed: SheetPrinter.reset()   // stops a print that is still running
 
-    // Closes once the PDF is open, unless the report has something to say about it.
+    // Closes once the PDF is open, unless there is a report to show.
     Connections {
         target: SheetPrinter
         enabled: dialog.visible

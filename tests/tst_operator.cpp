@@ -771,8 +771,8 @@ private slots:
         QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
     }
 
-    // #432. File > Print… prints what the mode shows: the open service in Show, and the song being edited in
-    // Edit and Reflow. Nothing prints in Theme, or while a reading is edited.
+    // #432. File > Print… prints what the mode shows. In Show it prints the open service. In Edit and Reflow
+    // it prints the song being edited. It prints nothing in Theme, or while a reading is edited.
     void printMenuPrintsWhatTheModeShows()
     {
         Song song;
@@ -810,8 +810,8 @@ private slots:
         QTRY_VERIFY(!action->property("enabled").toBool());
     }
 
-    // #432. The dialog prints a service's words if asked. It stays open to say what went wrong, and Cancel
-    // stops the print.
+    // #432. The dialog prints a service's words if the operator asks for them. It stays open to say what went
+    // wrong. Cancel stops the print.
     void printDialogPrintsTheWordsAndShowsProblems()
     {
         QTemporaryDir out;
@@ -849,7 +849,7 @@ private slots:
             opened << path;
             return true;
         });
-        // The PDF is open, but the dialog stays to name the song that isn't in it.
+        // The PDF is open, but the dialog stays open to name the song that is missing from it.
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QTRY_COMPARE(printer->status(), SheetPrinter::Status::Done);
         QCOMPARE(opened.size(), 1);

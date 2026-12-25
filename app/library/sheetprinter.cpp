@@ -30,7 +30,7 @@ void removeOldPdfs(const QDir &folder)
     }
 }
 
-// A path in `folder` for a new PDF named after `title`.
+// Returns a path in `folder` for a new PDF named after `title`.
 QString newPdfPath(const QDir &folder, const QString &title)
 {
     return folder.filePath(freeFileName(fileNameStem(title), QStringLiteral(".pdf"),

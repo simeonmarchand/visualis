@@ -17,12 +17,12 @@ using namespace visualis;
 
 namespace {
 
-// Sizes in points.
+// These sizes are in points.
 constexpr qreal kMargin = 54;
 constexpr qreal kIndent = 26;   // an item's number stands left of its title
 constexpr qreal kTitleSize = 20, kHeadingSize = 14, kTextSize = 12, kDetailSize = 10, kCreditSize = 9;
 
-// Whether a block stays on the page of the one after it, stored in its format as kKeepProperty.
+// kKeepProperty in a block's format says whether the block stays on the same page as the next block.
 enum class Keep {
     Free,
     WhenBothFit,     // a group before its credits: only if the page has room for both, whole
@@ -63,7 +63,7 @@ public:
     {
     }
 
-    // Starts a block. A Row has columns for an item's number, title and planned length, and an Indented block
+    // Starts a block. A Row has columns for an item's number, title and planned length. An Indented block
     // lines up with the title.
     enum class Columns { None, Row, Indented };
     void start(const Style &style, Columns columns = Columns::None)
@@ -90,7 +90,7 @@ public:
         m_style = style;
     }
 
-    // `text` as typed. Its line breaks stay inside the block.
+    // Keeps `text` as typed, with its line breaks inside the block.
     void add(const QString &text) { add(text, m_style.bold); }
     void add(QString text, bool bold)
     {
@@ -182,14 +182,14 @@ void addWords(SheetBuilder &out, const PrintWords &words, bool newPage)
         out.paragraph(words.credits.join(u'\n'), {.size = kCreditSize, .below = 6});
 }
 
-// The page that line `line` of `block` is on.
+// Returns the page that line `line` of `block` is on.
 int pageOfLine(const QTextBlock &block, int line, qreal pageHeight)
 {
     const QTextLayout *layout = block.layout();
     return int((layout->position().y() + layout->lineAt(line).y()) / pageHeight);
 }
 
-// The heights that keepBlocksTogether adds up, in the device's dots.
+// These are the heights that keepBlocksTogether adds up, in the device's dots.
 class BlockHeights
 {
 public:
@@ -205,7 +205,7 @@ public:
             height += block.layout()->lineAt(i).height();
         return height;
     }
-    // The space above `block`. Qt uses the larger of the two blocks' margins.
+    // Returns the space above `block`. Qt uses the larger of its margin and the previous block's margin.
     qreal above(const QTextBlock &block) const
     {
         const qreal before = block.previous().isValid() ? block.previous().blockFormat().bottomMargin() : 0;

@@ -1895,8 +1895,8 @@ private:
     }
 
     // Chooses menu item `name`, which opens the Print dialog for `title`, and prints. Checks that the PDF is
-    // named for `title`, and that the dialog closes once the PDF is handed over. `meanwhile` runs while the
-    // dialog is open.
+    // named after `title`, and that the dialog closes once the PDF app has the PDF. `meanwhile` runs while
+    // the dialog is open.
     void printFrom(QQuickWindow *window, const QString &name, const QString &title, bool isService,
                    const std::function<void()> &meanwhile = {})
     {

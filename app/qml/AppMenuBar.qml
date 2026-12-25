@@ -31,7 +31,7 @@ MenuBar {
     // Whether Theme mode has one of the library's own templates open, for File > Export Template…
     property bool canExportTemplate: false
 
-    // Whether the mode shows something to print: the open service, or the song being edited.
+    // Whether the mode shows something to print, either the open service or the song being edited.
     property bool canPrint: false
 
     signal aboutRequested()
@@ -103,7 +103,8 @@ MenuBar {
             onTriggered: bar.importPowerPointRequested()
         }
         MenuSeparator {}
-        // Prints the open service, or in Edit and Reflow the song (#432). Their own menus have Print… too.
+        // Prints the open service, or the song in Edit and Reflow (#432). The service's and the song's own
+        // menus have Print… too.
         Action {
             objectName: "printAction"
             text: "Print…"

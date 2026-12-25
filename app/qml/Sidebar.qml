@@ -36,7 +36,7 @@ ColumnLayout {
     signal preserviceCheckRequested()          // as ServicePane's
     // The Export… in a service's, song's or presentation's menu (#430). `kind` is an ExportItem.Kind.
     signal exportRequested(int kind, string itemId, string title)
-    // The Print… in a service's or a song's menu (#432). `kind` is a SheetPrinter.Kind.
+    // The Print… item in a service's or a song's menu (#432). `kind` is a SheetPrinter.Kind.
     signal printRequested(int kind, string itemId, string title)
 
     component SidebarTab: AbstractButton {

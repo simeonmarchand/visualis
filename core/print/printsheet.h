@@ -10,10 +10,10 @@
 
 namespace visualis {
 
-// What goes on paper when the operator prints a service or a song (#432). It is made from LiveItems,
-// so the words and their order are the ones that play. SheetPrinter lays it out.
+// What goes on paper when the operator prints a service or a song (#432). It is made from LiveItems, so
+// the words and their order match what plays. SheetPrinter lays it out.
 
-// The labels of PrintSheet::total and PrintWords::notPlayed on the page.
+// These are the labels that PrintSheet::total and PrintWords::notPlayed have on the page.
 inline const QString kPlannedTotalLabel = QStringLiteral("Planned total");
 inline const QString kNotPlayedLabel = QStringLiteral("Not in this order");
 
@@ -28,7 +28,7 @@ struct PrintRow {
     bool operator==(const PrintRow &) const = default;
 };
 
-// Words that stay together on a page: a group of a song, a verse of a reading, or a text item.
+// Words that stay together on a page. They are a group of a song, a verse of a reading, or a text item.
 struct PrintBlock {
     QString label;   // the group's; empty for the others
     QString text;    // plain, with '\n' between lines
@@ -53,7 +53,7 @@ struct PrintSheet {
     QList<PrintRow> rows;    // a service's order; empty for a song
     QString total;           // the planned lengths added up; empty when no item has one
     QList<PrintWords> words;
-    // The rest is for the operator and isn't on the page.
+    // The fields below are for the operator and aren't on the page.
     QStringList problems;    // the items whose words are missing or cut short, and why; only with the words
     QList<QUuid> songs;      // the library songs it was made from
 
@@ -61,8 +61,8 @@ struct PrintSheet {
 };
 
 // `items` has one entry for each of the service's items, in order. `media` gives the videos' lengths.
-// `withWords` adds the words of each song, reading and text item. A reading in more than one
-// translation prints only the first one.
+// `withWords` adds the words of each song, reading and text item. A reading in more than one translation
+// prints only the first one.
 PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &items, const MediaSnapshot &media,
                              bool withWords);
 
