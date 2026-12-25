@@ -16,7 +16,7 @@ Rectangle {
     property bool libraryImportNeedsLook: false
     signal slideExportDetailsRequested()   // the slide export banner's Show or Details
     signal slideExportDismissed()          // its OK
-    // The dialog of an export of slides (#606) was hidden while it ran. Main sets this.
+    // Whether the dialog of a slide export (#606) was hidden while the export ran. Main sets this.
     property bool slideExportHidden: false
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert || BackgroundSequence.alert || BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
@@ -178,8 +178,8 @@ Rectangle {
             Layout.fillWidth: true
             visible: bannersStrip.slideExportHidden
             compact: true
-            // Nothing went wrong unless the export stopped or left things out, and then its report has to be
-            // seen: only Details clears it.
+            // If the export stopped or left something out, the operator has to see its report, so only Details
+            // clears the banner. Otherwise nothing went wrong.
             readonly property bool needsLook: !SlideExporter.running
                                               && (SlideExporter.status !== SlideExporter.Done || SlideExporter.hasProblems)
             tone: needsLook ? "warning" : "neutral"

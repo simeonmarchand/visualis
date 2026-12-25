@@ -92,7 +92,7 @@ These exist to answer the risks in section 6. They are not features.
 - MIDI input with a mapping table and a learn mode; mappings stored per profile (W10). The same table maps keyboard keys, so the operator can change shortcuts (#381).
 - Autosave, crash recovery to the last live item, and display reassignment by saved display identity (W11).
 - Manual and scheduled library backup to a folder. The File menu exports and imports the whole library with media (#352). One service, song, presentation or template can be exported with everything it needs (#430).
-- Export the slides of a service, a song or a presentation as pictures, one PNG per slide in the audience output's shape (#606). The slides are drawn unseen in the operator window, so an export changes nothing on the outputs.
+- Export the slides of a service, a song or a presentation as PNG pictures (#606). Each slide becomes one PNG with the same shape as the audience output. The operator window draws the slides out of sight, so an export changes nothing on the outputs.
 - Print a service's order, with or without its words, and a song (#432). Visualis makes a PDF and opens it in the computer's PDF app, which prints it. Song credits and a reading's attribution are always printed with the words. Speaker notes, stage notes and Planning Center descriptions never are.
 - Operator preview (current, next) and a "panic" clear-all.
 - Show mode tiles look like the output. Media items show a thumbnail, duration, and play state, and slides show their background (#407). The service grid has list and text views and a thumbnail size slider (#410).

@@ -82,8 +82,8 @@ public:
     // anything or waits. It saves only Reflow typing that is waiting for the pause, and only if the song isn't
     // live. It leaves out a field in Edit or Theme that the operator is still typing in.
     QHash<QUuid, QString> unsavedEdits();
-    // One sorted line for the report for each song or template in `unsaved`, from unsavedEdits(), that `used`
-    // returns true for.
+    // Returns sorted lines for the report, one for each song or template in `unsaved` that `used` returns true
+    // for. `unsaved` comes from unsavedEdits().
     static QStringList unsavedLines(const QHash<QUuid, QString> &unsaved, const std::function<bool(const QUuid &)> &used);
     // Closes the library, leaving no library open and no error, so a restore (#351) can replace
     // its database. openLibrary opens it again.

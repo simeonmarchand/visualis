@@ -27,13 +27,13 @@ struct MediaSnapshot;
 struct SlidePictures;
 }
 
-// Exports a service's, a song's or a presentation's slides as PNG pictures (#606), from the item's Export
-// Slides as Images…. core's slidepictures.h lists which slides, in which order and under which names.
+// Exports the slides of a service, a song or a presentation as PNG pictures (#606). The operator starts it with
+// "Export Slides as Images…" on the item. core's slidepictures.h lists the slides, their order and their names.
 //
 // A LibraryWorker does the slow parts: it decodes the backgrounds, writes the files and publishes the folder.
-// For each slide it asks this class for the picture and waits. SlideDrawer draws the slide, unseen, in the
-// operator window. So the output windows, LiveState and BackgroundPlayer take no part in an export, and the
-// GUI thread runs its events between slides.
+// For each slide it asks this class for the picture and waits. SlideDrawer draws the slide in the operator
+// window, where nobody sees it. An export therefore doesn't use the output windows, LiveState or
+// BackgroundPlayer. The GUI thread handles its events between slides.
 class SlideExporter : public QObject
 {
     Q_OBJECT
@@ -43,11 +43,11 @@ class SlideExporter : public QObject
     Q_PROPERTY(bool running READ running NOTIFY statusChanged)
     // Text for the dialog, such as "Exporting the song's slides" or "Slides exported".
     Q_PROPERTY(QString title READ title NOTIFY reportChanged)
-    // "12 of 48" while an export runs, with a note while it waits for the window, then how it ended.
+    // "12 of 48" while an export runs, with a note while it waits for the window. Afterward, how it ended.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The absolute path of the last export's folder. Empty unless that export succeeded.
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
-    // Whether the last export's report names something that isn't in the pictures, or why there are none.
+    // Whether the last export's report names something missing from the pictures, or why there are no pictures.
     Q_PROPERTY(bool hasProblems READ hasProblems NOTIFY reportChanged)
     // Draws the slides. SlideExportCanvas uses it.
     Q_PROPERTY(SlideDrawer *drawer READ drawer CONSTANT)
@@ -66,7 +66,7 @@ public:
     // while an export runs or no library is open. An item with no slides to export fails, and `report` says why.
     Q_INVOKABLE bool exportItem(visualis::ExportItem::Kind kind, const QString &id, const QString &title,
                                 const QUrl &folder);
-    // Stops the running export, which then removes what it wrote.
+    // Stops the running export, which then deletes the files it wrote.
     Q_INVOKABLE void cancel();
     // Opens the last export's folder in Finder.
     Q_INVOKABLE void showFolder() const;
@@ -92,7 +92,7 @@ private:
     struct Result;    // how the export ended, from the worker
 
     visualis::SlidePictures picturesOf(visualis::ExportItem::Kind kind, const QUuid &id, const QString &title) const;
-    // The worker's job. `draw` hands a slide to the GUI thread, and its answer comes back in the request.
+    // The worker's job. `draw` sends a slide to the GUI thread, which puts its answer in the request.
     static void writePictures(const visualis::SlidePictures &pictures, const visualis::MediaSnapshot &media, QSize size,
                               const QString &parent, const std::function<void(const Request &)> &draw, Result &result,
                               const std::atomic_bool &stop);

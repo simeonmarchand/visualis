@@ -382,19 +382,21 @@ Before you export, check what the other Mac will and won't get:
 
 ## Exporting slides as pictures
 
-You can save the slides of a service, a song or a presentation as pictures, to post online or to use in another program.
+You can save the slides of a service, a song or a presentation as pictures. You can then post them online or use them in another program.
 
 1. In the sidebar, right-click the service, song or presentation and choose **Export Slides as Images…**.
-2. Pick a folder. Visualis makes a new folder inside it, such as **Visualis Slides Sunday**, with one PNG file for each slide. The files are numbered in the order of the slides.
-3. To keep working while the export runs, choose **Hide**. A banner shows how far it is and when it's done.
+2. Pick a folder. Visualis makes a new folder inside it, such as **Visualis Slides Sunday**, and saves each slide there as a PNG file. The files are numbered in slide order.
+3. To keep working during the export, choose **Hide**. A banner shows the progress and tells you when the export is done.
 
 What the pictures show:
 
-- Each picture shows the slide as the audience would see it, with its background, but without props, stage messages or a logo. A video background shows its first frame. A slide with no background is on black.
-- The pictures have the shape of your audience output and are 1080 pixels high, which is 1920 × 1080 on a widescreen display.
-- Disabled slides are left out. In a service, a chorus is exported each time it plays. A song from the library exports each part once.
+- Each picture shows the slide and its background as the audience would see them. Props, stage messages and logos are left out.
+- A video background shows its first frame. A slide with no background is on black.
+- The pictures have the shape of your audience output and are 1080 pixels high. On a widescreen display, that is 1920 × 1080.
+- Disabled slides are left out.
+- In a service, a chorus is exported each time it plays. A song from the library exports each part once.
 
-Keep the Visualis window visible until the export is done. macOS doesn't draw a window that is minimized or completely covered, so the export waits for it. After five minutes, it reports the slides it couldn't draw.
+Keep the Visualis window visible until the export is done. macOS doesn't draw a window that is minimized or completely covered, so the export waits until the window is visible again. After five minutes, Visualis stops waiting and lists the slides it couldn't draw.
 
 An export doesn't change anything on the outputs, so you can run it during a service.
 

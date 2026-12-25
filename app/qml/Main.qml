@@ -539,9 +539,9 @@ ApplicationWindow {
                 exportLibraryDialog.open()
         }
     }
-    // The Export… of one service, song, presentation or template (#430), and the Export Slides as Images…
-    // (#606). It keeps the item it was opened for, because the selection can change while the operator picks
-    // a folder.
+    // The folder dialog for "Export…" on one service, song, presentation or template (#430), and for "Export
+    // Slides as Images…" (#606). It keeps the item it was opened for, because the selection can change while the
+    // operator picks a folder.
     FolderDialog {
         id: exportItemFolderDialog
         objectName: "exportItemFolderDialog"
@@ -591,7 +591,7 @@ ApplicationWindow {
         onOpened: banners.slideExportHidden = false
         onClosed: banners.slideExportHidden = SlideExporter.running
     }
-    // Under everything, and only while an export runs.
+    // This is below everything else in the window, and it's there only while an export runs.
     Loader {
         z: -1
         active: SlideExporter.running
