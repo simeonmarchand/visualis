@@ -59,6 +59,9 @@ struct SongExportReport {
 // libraryfiles.h. Titles that collide get " (2)".
 // Checks `stop` before each song.
 SongExportReport exportSongs(SongStore &store, const QString &folder, const std::atomic_bool *stop = nullptr);
+// The same for only `songs`, which come from the store's list.
+SongExportReport exportSongs(SongStore &store, const QList<SongSummary> &songs, const QString &folder,
+                             const std::atomic_bool *stop = nullptr);
 
 // Imports every *.visualis-song.json in `folder`. Never overwrites: a song whose id is already
 // in the library is skipped. A title already in the library under another id is imported with

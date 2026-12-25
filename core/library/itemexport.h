@@ -1,0 +1,35 @@
+#pragma once
+
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QUuid>
+
+namespace visualis {
+
+class Library;
+
+// The one item that a single export (#430) is for. The export has the library export's format
+// (libraryexport.h), limited to the item and what it uses.
+struct ExportItem {
+    enum class Kind { Service, Song, Presentation, Template };
+    Kind kind = Kind::Service;
+    QUuid id;
+    QString title;   // as the operator saw it, to name the item in an error if it's gone
+};
+
+// The ids of an item and everything it uses, directly or through another item.
+struct ItemNeeds {
+    QString error;        // the item isn't in the library or can't be read; empty otherwise
+    QString folderName;   // for the export's folder, such as "Visualis Song Amazing Grace"
+    QSet<QUuid> services;
+    QSet<QUuid> songs;
+    QSet<QUuid> presentations;
+    QSet<QUuid> templates;   // never a built-in one, because every library has those
+    QSet<QUuid> media;       // media assets. A presentation's slides are files, not assets.
+    // What an item refers to that is no longer in the library, one line each, for the operator.
+    QStringList problems;
+};
+ItemNeeds itemNeeds(Library &library, const ExportItem &item);
+
+} // namespace visualis

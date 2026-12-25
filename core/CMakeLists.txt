@@ -4,6 +4,7 @@ qt_add_library(visualis_core STATIC
     library/library.h library/library.cpp
     library/backup.h library/backup.cpp
     library/libraryexport.h library/libraryexport.cpp
+    library/itemexport.h library/itemexport.cpp
     library/libraryimport.h library/libraryimport.cpp
     library/libraryfiles.h library/libraryfiles.cpp
     library/rotatinglog.h library/rotatinglog.cpp

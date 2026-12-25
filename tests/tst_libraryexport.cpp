@@ -1,3 +1,4 @@
+#include "library/itemexport.h"
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
 #include "library/library.h"
@@ -16,6 +17,7 @@
 #include "service/servicestore.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
+#include "template/overrides.h"
 #include "template/templatejson.h"
 #include "template/templatestore.h"
 
@@ -30,6 +32,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <functional>
 #include <memory>
 
 using namespace visualis;
@@ -135,11 +138,47 @@ struct TestLibrary {
         tx.commit();
         return p;
     }
+    Template addTemplate(const QString &name, const BackgroundRef &background = {})
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid();
+        t.name = name;
+        t.background = background;
+        TemplateStore(*library).save(t, TemplateStore::Lock::Wait);
+        return t;
+    }
+    void save(Song &song) { SongStore(*library).saveAlone(song, Library::Transaction::Lock::Wait); }
+    void save(Service &service) { ServiceStore(*library).save(service, Library::Transaction::Lock::Wait); }
     LibraryExportResult exportTo(const QString &parent, const std::atomic_bool *stop = nullptr) const
     {
         return exportLibrary(library->databasePath(), library->mediaPath(), parent, kNow, stop);
     }
+    LibraryExportResult exportOnly(const ExportItem &item, const QString &parent) const
+    {
+        return exportLibrary(library->databasePath(), library->mediaPath(), parent, kNow, nullptr, item);
+    }
 };
+
+ExportItem exportItem(const Service &s) { return {ExportItem::Kind::Service, s.id, s.title}; }
+ExportItem exportItem(const Song &s) { return {ExportItem::Kind::Song, s.id, s.title}; }
+ExportItem exportItem(const Presentation &p) { return {ExportItem::Kind::Presentation, p.id, p.title}; }
+ExportItem exportItem(const Template &t) { return {ExportItem::Kind::Template, t.id, t.name}; }
+
+ServiceItem serviceItem(ServiceItem::Kind kind, const QString &title, const QUuid &ref = {})
+{
+    ServiceItem item;
+    item.kind = kind;
+    item.title = title;
+    item.ref = ref;
+    return item;
+}
+
+// Adds items to a library and returns the one to export with what it should need.
+struct NeedsCase {
+    ExportItem item;
+    ItemNeeds needs;   // the sets and the problems
+};
+using MakeNeedsCase = std::function<NeedsCase(TestLibrary &)>;
 
 } // namespace
 
@@ -670,6 +709,260 @@ private slots:
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(filesIn(result.folder), (QStringList{"library.visualis-export.json", "media.json", "slide-labels.json"}));
         QVERIFY(result.problems.isEmpty());
+    }
+
+    // #430. One row per place where an item refers to another, and the cases around them.
+    void anItemNeedsWhatItRefersTo_data()
+    {
+        using Kind = ServiceItem::Kind;
+        QTest::addColumn<MakeNeedsCase>("make");
+        const auto row = [](const char *name, const MakeNeedsCase &make) { QTest::newRow(name) << make; };
+
+        row("a service's song", [](TestLibrary &lib) {
+            const Song song = lib.addSong("Song");
+            Service s{.title = "Sunday", .items = {serviceItem(Kind::Song, "Song", song.id)}};
+            lib.save(s);
+            return NeedsCase{exportItem(s), {.services = {s.id}, .songs = {song.id}}};
+        });
+        row("a service's presentation", [](TestLibrary &lib) {
+            const Presentation deck = lib.addPresentation("Sermon", {"slide"});
+            Service s{.title = "Sunday", .items = {serviceItem(Kind::Presentation, "Sermon", deck.id)}};
+            lib.save(s);
+            return NeedsCase{exportItem(s), {.services = {s.id}, .presentations = {deck.id}}};
+        });
+        row("a service's media item", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("clip", "mp4", "Clip.mp4");
+            Service s{.title = "Sunday", .items = {serviceItem(Kind::Media, "Clip", asset.id)}};
+            lib.save(s);
+            return NeedsCase{exportItem(s), {.services = {s.id}, .media = {asset.id}}};
+        });
+        row("a service's default background", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            Service s{.title = "Sunday", .defaultBackground = BackgroundRef::media(asset.id)};
+            lib.save(s);
+            return NeedsCase{exportItem(s), {.services = {s.id}, .media = {asset.id}}};
+        });
+        row("a service item's own template and background", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            const Template t = lib.addTemplate("Readings");
+            ServiceItem item = serviceItem(Kind::Scripture, "John 3:16");
+            overrides::setTemplate(item.overrides, t.id);
+            overrides::setBackground(item.overrides, BackgroundRef::media(asset.id));
+            Service s{.title = "Sunday", .items = {item}};
+            lib.save(s);
+            return NeedsCase{exportItem(s), {.services = {s.id}, .templates = {t.id}, .media = {asset.id}}};
+        });
+        row("a song's template", [](TestLibrary &lib) {
+            const Template t = lib.addTemplate("Lyrics");
+            Song song = lib.addSong("Song");
+            song.defaultTemplate = t.id;
+            lib.save(song);
+            return NeedsCase{exportItem(song), {.songs = {song.id}, .templates = {t.id}}};
+        });
+        row("a song's background", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            Song song = lib.addSong("Song");
+            song.defaultBackground = BackgroundRef::media(asset.id);
+            lib.save(song);
+            return NeedsCase{exportItem(song), {.songs = {song.id}, .media = {asset.id}}};
+        });
+        row("a song's artwork", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("cover", "png", "Cover.png");
+            Song song = lib.addSong("Song");
+            song.artwork = asset.id;
+            lib.save(song);
+            return NeedsCase{exportItem(song), {.songs = {song.id}, .media = {asset.id}}};
+        });
+        row("a group's background", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            Song song = lib.addSong("Song");
+            song.groups[0].defaultBackground = BackgroundRef::media(asset.id);
+            lib.save(song);
+            return NeedsCase{exportItem(song), {.songs = {song.id}, .media = {asset.id}}};
+        });
+        row("a slide's own template and background", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            const Template t = lib.addTemplate("Bridge");
+            Song song = lib.addSong("Song", {"one", "two"});
+            song.groups[0].fitSlideOverrides();
+            overrides::setTemplate(song.groups[0].slideOverrides[1], t.id);
+            overrides::setBackground(song.groups[0].slideOverrides[1], BackgroundRef::media(asset.id));
+            lib.save(song);
+            return NeedsCase{exportItem(song), {.songs = {song.id}, .templates = {t.id}, .media = {asset.id}}};
+        });
+        row("a presentation", [](TestLibrary &lib) {
+            const Presentation deck = lib.addPresentation("Sermon", {"slide"});
+            return NeedsCase{exportItem(deck), {.presentations = {deck.id}}};
+        });
+        row("a template's background", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            const Template t = lib.addTemplate("Lyrics", BackgroundRef::media(asset.id));
+            return NeedsCase{exportItem(t), {.templates = {t.id}, .media = {asset.id}}};
+        });
+        row("through a song and its template, and only once each", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            const Template t = lib.addTemplate("Lyrics", BackgroundRef::media(asset.id));
+            Song song = lib.addSong("Song");
+            song.defaultTemplate = t.id;
+            song.defaultBackground = BackgroundRef::media(asset.id);
+            lib.save(song);
+            const ServiceItem item = serviceItem(Kind::Song, "Song", song.id);
+            Service s{.title = "Sunday", .items = {item, item}};
+            lib.save(s);
+            return NeedsCase{exportItem(s),
+                             {.services = {s.id}, .songs = {song.id}, .templates = {t.id}, .media = {asset.id}}};
+        });
+        row("no media for a color, no file for a built-in template", [](TestLibrary &lib) {
+            Song song = lib.addSong("Song");
+            song.defaultTemplate = builtInLyricsTemplateId();
+            song.defaultBackground = BackgroundRef::solid("#112233");
+            lib.save(song);
+            return NeedsCase{exportItem(song), {.songs = {song.id}}};
+        });
+        row("nothing that it doesn't refer to", [](TestLibrary &lib) {
+            lib.addSong("Another song");
+            lib.addTemplate("Another template");
+            lib.addMedia("other", "png", "Other.png");
+            lib.addPresentation("Another deck", {"slide"});
+            lib.addService("Another service", QDate(2026, 12, 13));
+            const Song song = lib.addSong("Song");
+            return NeedsCase{exportItem(song), {.songs = {song.id}}};
+        });
+        row("what is gone is reported and the rest listed", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            const Song gone = lib.addSong("Gone");
+            Song song = lib.addSong("Song", {"one", "two"});
+            song.defaultTemplate = QUuid::createUuid();
+            song.defaultBackground = BackgroundRef::media(asset.id);
+            song.artwork = QUuid::createUuid();
+            song.groups[0].defaultBackground = BackgroundRef::media(QUuid::createUuid());
+            song.groups[0].fitSlideOverrides();
+            overrides::setTemplate(song.groups[0].slideOverrides[1], QUuid::createUuid());
+            lib.save(song);
+            Service s{.title = "Sunday", .items = {serviceItem(Kind::Song, "Gone", gone.id),
+                                                   serviceItem(Kind::Song, "Song", song.id),
+                                                   serviceItem(Kind::Media, "Clip", QUuid::createUuid())}};
+            lib.save(s);
+            SongStore(*lib.library).remove(gone.id);
+            return NeedsCase{exportItem(s),
+                             {.services = {s.id}, .songs = {song.id}, .media = {asset.id},
+                              .problems = {"Service \"Sunday\", \"Gone\": what it shows is no longer in the library",
+                                           "Song \"Song\": its template is no longer in the library",
+                                           "Song \"Song\": its artwork is no longer in the library",
+                                           "Song \"Song\", Verse 1: its background is no longer in the library",
+                                           "Song \"Song\", Verse 1, slide 2: its template is no longer in the library",
+                                           "Service \"Sunday\", \"Clip\": what it shows is no longer in the library"}}};
+        });
+    }
+    void anItemNeedsWhatItRefersTo()
+    {
+        QFETCH(MakeNeedsCase, make);
+        TestLibrary lib;
+        const auto [item, expected] = make(lib);
+
+        const ItemNeeds needs = itemNeeds(*lib.library, item);
+
+        QCOMPARE(needs.error, QString());
+        QCOMPARE(needs.services, expected.services);
+        QCOMPARE(needs.songs, expected.songs);
+        QCOMPARE(needs.presentations, expected.presentations);
+        QCOMPARE(needs.templates, expected.templates);
+        QCOMPARE(needs.media, expected.media);
+        QCOMPARE(needs.problems, expected.problems);
+    }
+
+    void anItemThatIsGoneIsAnErrorThatNamesIt()
+    {
+        TestLibrary lib;
+        const Song song = lib.addSong("Amazing Grace");
+        QVERIFY(SongStore(*lib.library).remove(song.id).ok);
+
+        const ItemNeeds needs = itemNeeds(*lib.library, exportItem(song));
+
+        QCOMPARE(needs.error, QStringLiteral("the song \"Amazing Grace\" is no longer in the library, or can't be read"));
+        QVERIFY(needs.songs.isEmpty());
+    }
+
+    void exportingOneSongWritesItAndWhatItUsesAndNothingElse()
+    {
+        TestLibrary lib;
+        const MediaAsset sky = lib.addMedia("sky", "png", "Sky.png");
+        const Template lyrics = lib.addTemplate("Lyrics", BackgroundRef::media(sky.id));
+        Song song = lib.addSong("Amazing Grace");
+        song.defaultTemplate = lyrics.id;
+        lib.save(song);
+        lib.addSong("Another song");
+        lib.addTemplate("Another template");
+        lib.addPresentation("Another deck", {"slide"});
+        lib.addService("Another service", QDate(2026, 12, 20));
+        const MediaAsset other = lib.addMedia("other", "png", "Other.png");
+        const Prop logo{.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = other.id};
+        QVERIFY(lib.library->setSetting(kPropsSetting, savedListToJson(savedProps(), {logo})).ok());
+        QVERIFY(lib.library->setSetting(kStageMessagesSetting, savedListToJson(savedStageMessages(), {{QUuid::createUuid(), "Wrap up", 0}})).ok());
+        QVERIFY(addSongUsage(*lib.library, {{QUuid::createUuid(), kNow, kNow, kNow.date(), {}, {.id = song.id, .title = song.title}}}).ok());
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(song), out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.problems, QStringList());
+        QCOMPARE(filesIn(result.folder), (QStringList{"library.visualis-export.json", "media.json", "media/" + sky.file,
+                                                      "songs/Amazing Grace.visualis-song.json",
+                                                      "templates/Lyrics.visualis-template.json"}));
+        const QJsonObject manifest = readObject(result.folder + "/library.visualis-export.json");
+        QCOMPARE(manifest["format"].toString(), QStringLiteral("visualis-library-export"));
+        QCOMPARE(manifest["version"].toInt(), 1);
+        QCOMPARE(manifest["counts"].toObject(),
+                 (QJsonObject{{"songs", 1}, {"services", 0}, {"templates", 1}, {"presentations", 0}, {"media", 1},
+                              {"mediaPlaylists", 0}, {"stageMessages", 0}, {"props", 0}, {"macros", 0}, {"stageTimers", 0},
+                              {"slideLabels", 0}, {"songUsage", 0}}));
+    }
+
+    void aSingleExportsFolderIsNamedForItsItem()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const QString stamp = kNow.toLocalTime().toString("yyyy-MM-dd HHmmss");
+        const auto folderOf = [&](const ExportItem &item) { return QFileInfo(lib.exportOnly(item, out.path()).folder).fileName(); };
+
+        QCOMPARE(folderOf(exportItem(lib.addService("Sunday", QDate(2026, 12, 20)))), "Visualis Service 2026-12-20 Sunday " + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addService("No date", {}))), "Visualis Service No date " + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addSong("Holy / Holy"))), "Visualis Song Holy - Holy " + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addPresentation("Hope 🎄", {"slide"}))), QStringLiteral("Visualis Presentation Hope 🎄 ") + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addTemplate("Lyrics"))), "Visualis Template Lyrics " + stamp);
+    }
+
+    void exportingADeletedItemFailsAndLeavesNothing()
+    {
+        TestLibrary lib;
+        const Presentation deck = lib.addPresentation("Sermon", {"slide"});
+        QVERIFY(PresentationStore(*lib.library).remove({deck.id}).ok);
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(deck), out.path());
+
+        QCOMPARE(result.error, QStringLiteral("the presentation \"Sermon\" is no longer in the library, or can't be read"));
+        QCOMPARE(filesIn(out.path()), QStringList());
+        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    void whatAnItemNeedsThatIsGoneIsReportedAndTheRestExported()
+    {
+        TestLibrary lib;
+        const MediaAsset lost = lib.addMedia("lost", "png", "Lost.png");
+        Song song = lib.addSong("Amazing Grace");
+        song.defaultTemplate = QUuid::createUuid();
+        song.defaultBackground = BackgroundRef::media(lost.id);
+        lib.save(song);
+        QVERIFY(QFile::remove(lib.library->mediaPath() + u'/' + lost.file));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(song), out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.songs, 1);
+        QCOMPARE(result.problems, (QStringList{"Song \"Amazing Grace\": its template is no longer in the library",
+                                               "Media \"Lost.png\": its file is missing from the media folder"}));
     }
 };
 

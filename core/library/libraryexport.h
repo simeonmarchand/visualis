@@ -1,9 +1,12 @@
 #pragma once
 
+#include "library/itemexport.h"
+
 #include <QDateTime>
 #include <QString>
 #include <QStringList>
 #include <atomic>
+#include <optional>
 
 namespace visualis {
 
@@ -34,6 +37,11 @@ namespace visualis {
 //                                 in the library's media/. Thumbnails are left out, because
 //                                 they're made again from the files.
 // Every item keeps its id, so the references between items still hold.
+//
+// An export of one service, song, presentation or template (#430) has the same format, so the
+// import reads it too. It holds only that item and what it uses (itemexport.h). It has none of the
+// lists above except media.json, and its manifest counts them as 0. Its folder is named for the
+// item, such as "Visualis Song Amazing Grace <yyyy-MM-dd HHmmss>".
 
 // The names of an export's files and folders, which the import (libraryimport.h) reads.
 namespace exportfiles {
@@ -84,9 +92,10 @@ struct LibraryExportResult {
 // Exports the library whose database is `databasePath` and media folder `mediaFolder` into a new
 // folder inside `parentFolder`. It reads a snapshot of the database, so the library stays open and
 // writable while it runs. A failed or cancelled export removes what it wrote. Safe to call from
-// any thread.
+// any thread. With `only`, it exports that item and what it uses, and nothing else.
 LibraryExportResult exportLibrary(const QString &databasePath, const QString &mediaFolder,
                                   const QString &parentFolder, const QDateTime &now,
-                                  const std::atomic_bool *stop = nullptr);
+                                  const std::atomic_bool *stop = nullptr,
+                                  const std::optional<ExportItem> &only = {});
 
 } // namespace visualis

@@ -95,10 +95,20 @@ int writeAll(const QList<Summary> &summaries, const QString &folder, const QStri
     return count;
 }
 
+// The entries of `all` whose ids are in the `ids` set of `needs`, or all of them when there is no `needs`.
+template <typename Entry>
+QList<Entry> needed(QList<Entry> all, const std::optional<ItemNeeds> &needs, const QSet<QUuid> ItemNeeds::*ids)
+{
+    if (needs)
+        all.removeIf([&](const Entry &entry) { return !((*needs).*ids).contains(entry.id); });
+    return all;
+}
+
 } // namespace
 
 LibraryExportResult exportLibrary(const QString &databasePath, const QString &mediaFolder,
-                                  const QString &parentFolder, const QDateTime &now, const std::atomic_bool *stop)
+                                  const QString &parentFolder, const QDateTime &now, const std::atomic_bool *stop,
+                                  const std::optional<ExportItem> &only)
 {
     LibraryExportResult result;
     // Never create the chosen folder. If its drive is unplugged, creating the path would put the
@@ -108,13 +118,6 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                            .arg(QDir::toNativeSeparators(parentFolder));
         return result;
     }
-    StagedFolder staged(parentFolder, QStringLiteral("Visualis Library ")
-                                          + now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
-    if (!staged.error().isEmpty()) {
-        result.error = staged.error();
-        return result;
-    }
-    const QDir out(staged.path());
     auto fail = [&](const QString &error) {
         result.error = error;
         return result;
@@ -128,7 +131,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return cancel();
 
     // The export reads a snapshot, so it sees one moment of the library while the operator keeps
-    // editing. The snapshot isn't part of the export.
+    // editing. The snapshot isn't part of the export. It comes before the export's folder, because a
+    // single item names that folder.
     QTemporaryDir snapshotFolder;
     if (!snapshotFolder.isValid())
         return fail(QStringLiteral("couldn't make a folder for a copy of the library: %1").arg(snapshotFolder.errorString()));
@@ -142,8 +146,22 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
+    std::optional<ItemNeeds> needs;   // none: export everything
+    if (only) {
+        needs = itemNeeds(library, *only);
+        if (!needs->error.isEmpty())
+            return fail(needs->error);
+        result.problems = needs->problems;
+    }
+    StagedFolder staged(parentFolder, (needs ? needs->folderName : QStringLiteral("Visualis Library")) + u' '
+                                          + now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
+    if (!staged.error().isEmpty())
+        return fail(staged.error());
+    const QDir out(staged.path());
+
     SongStore songs(library);
-    const SongExportReport songReport = exportSongs(songs, out.filePath(kSongs), stop);
+    const SongExportReport songReport =
+        exportSongs(songs, needed(songs.list(), needs, &ItemNeeds::songs), out.filePath(kSongs), stop);
     if (songReport.cancelled)
         return cancel();
     result.songs = int(songReport.written.size());
@@ -152,7 +170,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
 
     const ServiceStore services(library);
     result.services = writeAll<ServiceSummary, Service>(
-        services.list(), out.filePath(kServices), kServiceSuffix,
+        needed(services.list(), needs, &ItemNeeds::services), out.filePath(kServices), kServiceSuffix,
         QStringLiteral("Service"),
         // Most services share a title, so the date comes first.
         [](const ServiceSummary &s) { return s.date.isValid() ? s.date.toString(Qt::ISODate) + u' ' + s.title : s.title; },
@@ -161,7 +179,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return cancel();
 
     const TemplateStore templates(library);
-    QList<TemplateSummary> own = templates.list();
+    QList<TemplateSummary> own = needed(templates.list(), needs, &ItemNeeds::templates);
     own.removeIf([](const TemplateSummary &t) { return t.builtIn; });
     result.templates = writeAll<TemplateSummary, Template>(
         own, out.filePath(kTemplates), kTemplateSuffix,
@@ -170,24 +188,27 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
-    if (!writeSavedList(library, savedStageMessages(), out.filePath(kStageMessages), result.stageMessages, result.problems))
-        return fail(QStringLiteral("couldn't write the stage messages"));
-    if (!writeSavedList(library, savedProps(), out.filePath(kProps), result.props, result.problems))
-        return fail(QStringLiteral("couldn't write the props"));
-    if (!writeSavedList(library, savedMacros(), out.filePath(kMacros), result.macros, result.problems))
-        return fail(QStringLiteral("couldn't write the macros"));
-    if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
-        return fail(QStringLiteral("couldn't write the stage timers"));
-    if (!writeSavedList(library, savedSlideLabels(), out.filePath(kSlideLabels), result.slideLabels, result.problems))
-        return fail(QStringLiteral("couldn't write the slide labels"));
-    if (!writeList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
-                   result.problems))
-        return fail(QStringLiteral("couldn't write the song usage entries"));
+    // The saved lists belong to the library, not to an item in it.
+    if (!only) {
+        if (!writeSavedList(library, savedStageMessages(), out.filePath(kStageMessages), result.stageMessages, result.problems))
+            return fail(QStringLiteral("couldn't write the stage messages"));
+        if (!writeSavedList(library, savedProps(), out.filePath(kProps), result.props, result.problems))
+            return fail(QStringLiteral("couldn't write the props"));
+        if (!writeSavedList(library, savedMacros(), out.filePath(kMacros), result.macros, result.problems))
+            return fail(QStringLiteral("couldn't write the macros"));
+        if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
+            return fail(QStringLiteral("couldn't write the stage timers"));
+        if (!writeSavedList(library, savedSlideLabels(), out.filePath(kSlideLabels), result.slideLabels, result.problems))
+            return fail(QStringLiteral("couldn't write the slide labels"));
+        if (!writeList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
+                       result.problems))
+            return fail(QStringLiteral("couldn't write the song usage entries"));
+    }
 
     // The media files to copy, each listed once, with the items that use them, for the report.
     QList<MediaFile> media;
     QHash<QString, QString> owner;
-    qint64 needed = 0;
+    qint64 bytes = 0;
     auto needFile = [&](const QString &file, const QString &whose) {
         if (owner.contains(file))
             return;
@@ -198,12 +219,13 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         }
         owner.insert(file, whose);
         media << MediaFile{file, info.size()};
-        needed += info.size();
+        bytes += info.size();
     };
 
     const PresentationStore presentations(library);
     result.presentations = writeAll<PresentationStore::Summary, Presentation>(
-        presentations.list(), out.filePath(kPresentations), kPresentationSuffix, QStringLiteral("Presentation"),
+        needed(presentations.list(), needs, &ItemNeeds::presentations), out.filePath(kPresentations), kPresentationSuffix,
+        QStringLiteral("Presentation"),
         [](const PresentationStore::Summary &p) { return p.title; },
         [&](const PresentationStore::Summary &p) { return presentations.load(p.id); }, presentationToJson,
         result.problems, stop, [&](const Presentation &p) {
@@ -211,22 +233,24 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                 needFile(p.slides[i].file, QStringLiteral("Presentation \"%1\", slide %2").arg(p.title).arg(i + 1));
         });
 
-    const QList<MediaAsset> assets = MediaStore(library).list();
+    const QList<MediaAsset> assets = needed(MediaStore(library).list(), needs, &ItemNeeds::media);
     for (const MediaAsset &asset : assets)
         needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
     if (!writeSynced(out.filePath(kMediaList), mediaAssetsToJson(assets)))
         return fail(QStringLiteral("couldn't write the list of media"));
-    // A playlist can still list a file that was deleted from the library (mediaplaylist.h).
-    SavedList<MediaPlaylist> playlists = loadSavedList(library, savedMediaPlaylists());
-    const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
-    for (MediaPlaylist &playlist : playlists.items)
-        playlist.keepOnly(known);
-    if (!writeList(savedMediaPlaylists(), playlists, out.filePath(kMediaPlaylists), result.mediaPlaylists, result.problems))
-        return fail(QStringLiteral("couldn't write the media playlists"));
+    if (!only) {
+        // A playlist can still list a file that was deleted from the library (mediaplaylist.h).
+        SavedList<MediaPlaylist> playlists = loadSavedList(library, savedMediaPlaylists());
+        const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
+        for (MediaPlaylist &playlist : playlists.items)
+            playlist.keepOnly(known);
+        if (!writeList(savedMediaPlaylists(), playlists, out.filePath(kMediaPlaylists), result.mediaPlaylists, result.problems))
+            return fail(QStringLiteral("couldn't write the media playlists"));
+    }
     if (stopped())
         return cancel();
 
-    if (const QString full = roomError(needed, parentFolder); !full.isEmpty())
+    if (const QString full = roomError(bytes, parentFolder); !full.isEmpty())
         return fail(full);
     const QString mediaOut = out.filePath(kMediaFolder);
     // A file the library can't give (missing, unreadable, damaged) is reported and the export
