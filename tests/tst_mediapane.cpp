@@ -400,7 +400,7 @@ private slots:
         QVERIFY(!popupItem(dialog, "mediaDeletePlaylists")->isVisible());
     }
 
-    // #607: a failed read must not look as if nothing uses the file. Delete still works.
+    // #607. A failed read must not look as if nothing uses the file. Delete still works.
     void theDeleteDialogSaysWhenItCouldntCheck()
     {
         const QString cross = importImage("Cross");

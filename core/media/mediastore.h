@@ -55,9 +55,9 @@ public:
     // What shows the asset, so deleting it can ask first: the titles of the services with it as
     // a media item, an item's background, or their default, newest first; and of the songs
     // with it as their own default, a group's default, a slide's own background (#607), or their
-    // artwork, each once, sorted by title; and of the templates with it as their background (#535),
-    // sorted by name; and of the props that show it (#376) and the macros that set it as the
-    // background (#428), in their lists' order.
+    // artwork. Each song appears once, sorted by title. It also returns the names of the templates
+    // with it as their background (#535), sorted by name. The props that show it (#376) and the
+    // macros that set it as the background (#428) follow, in their lists' order.
     struct UsedBy {
         QStringList services;
         QStringList songs;
@@ -72,8 +72,8 @@ public:
         }
         bool operator==(const UsedBy &) const = default;
     };
-    // Returns nothing when a read failed, or when the saved props or macros are damaged. A caller must not
-    // take that for an unused asset.
+    // Returns nothing when a read failed, or when the saved props or macros aren't a readable list. A
+    // caller must not treat that as an unused asset.
     std::optional<UsedBy> usedBy(const QUuid &id) const;
     // Deletes the asset's row, then its file and thumbnail if no other row uses them.
     Result remove(const QUuid &id);

@@ -235,9 +235,9 @@ std::optional<MediaStore::UsedBy> MediaStore::usedBy(const QUuid &id) const
                              " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND ("
                              "  (i.kind = 'media' AND i.ref_id = :id) OR %1 = :id))"
                              " ORDER BY s.date DESC, s.title").arg(jsonBackgroundIdOf(QStringLiteral("i.overrides"))));
-    // Slide overrides are searched as text: it's faster than parsing every slide's JSON on the GUI thread,
-    // and a stray match only adds a song to the warning. LIKE ignores case and finds a braced id, as
-    // QUuid::fromString does.
+    // This searches slide overrides as text because parsing every slide's JSON on the GUI thread is
+    // slower. A stray match only adds a song to the warning. LIKE ignores case and finds a braced id,
+    // as QUuid::fromString does.
     const std::optional<QStringList> songs =
         names(QStringLiteral("SELECT s.title FROM song s WHERE s.default_background = :id OR s.artwork = :id OR EXISTS ("
                              " SELECT 1 FROM song_group g WHERE g.song_id = s.id"

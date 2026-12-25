@@ -71,8 +71,8 @@ public:
     // What uses the asset (MediaStore::usedBy), as the delete dialog names it: services by title,
     // then `the song “X”`, `the template “X”`, `the prop “X”` and `the church logo`.
     // The dialog adds the keys and MIDI cues, which InputMappings::runs knows.
-    // A list of strings, or undefined when the library couldn't be read, so the dialog can tell that from
-    // a file nothing uses.
+    // A list of strings, or undefined when the library couldn't be read. The dialog uses undefined to
+    // tell a failed read from a file that nothing uses.
     Q_INVOKABLE QVariant usedBy(const QString &id) const;
     // Returns one asset in the same form as `assets`, ignoring the search. Returns {} when no
     // asset has that id.

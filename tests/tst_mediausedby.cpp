@@ -20,8 +20,8 @@
 
 using namespace visualis;
 
-// MediaStore::usedBy: what the media delete dialog names before a file is deleted. tst_media covers
-// the rest of the store.
+// Tests MediaStore::usedBy, which lists what the media delete dialog names before it deletes a file.
+// tst_media covers the rest of the store.
 class MediaUsedByTest : public QObject
 {
     Q_OBJECT
@@ -92,8 +92,8 @@ private slots:
         QVERIFY(m_media->usedBy(unused).value().isEmpty());
     }
 
-    // #99: a background set as a default or an override counts too: deleting it would leave
-    // that song or service without the background it asked for.
+    // #99. A background set as a default or an override also counts as a use. Deleting it would leave
+    // that song or service without its background.
     void countsDefaultsAndOverrides()
     {
         const BackgroundRef background = BackgroundRef::media(m_file);
@@ -126,7 +126,7 @@ private slots:
         QCOMPARE(m_media->usedBy(m_file), std::optional(MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
     }
 
-    // #607: a slide's own background counts, even when the song uses the file nowhere else.
+    // #607. A slide's own background counts as a use, even when the song uses the file nowhere else.
     void countsASlidesOwnBackground()
     {
         Group verse = group("Verse 1", {"Amazing grace", "I once was lost"});
@@ -188,7 +188,7 @@ private slots:
         QCOMPARE(m_media->usedBy(m_file).value().songs, (QStringList{"Amazing Grace", "Be Thou My Vision"}));
     }
 
-    // #535: a template's background counts as a use, so deleting it asks first.
+    // #535. A template's background counts as a use, so deleting it asks first.
     void countsATemplatesBackground()
     {
         TemplateStore templates(*m_library);
@@ -226,7 +226,7 @@ private slots:
         QVERIFY(!m_media->usedBy(m_file).value().isEmpty());
     }
 
-    // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
+    // #403. A song's artwork counts as a use, so deleting the image asks first.
     void countsASongsArtwork()
     {
         Song s;
@@ -248,8 +248,8 @@ private slots:
         QVERIFY(!m_media->usedBy(other).value().churchLogo);
     }
 
-    // PR #127 review: an override written by hand or another tool may brace or capitalize
-    // the id, and liveItem still shows it, so usedBy must count it.
+    // PR #127 review. An override written by hand or by another tool may brace or capitalize the id.
+    // liveItem still shows it, so usedBy must count it.
     void countsAnOverrideIdWrittenWithBraces()
     {
         QJsonObject byHand;
