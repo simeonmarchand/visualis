@@ -285,6 +285,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.cpp
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
+        library/guardedsetting.h
         library/listdiff.h
         library/librarybackup.h library/librarybackup.cpp
         library/libraryexporter.h library/libraryexporter.cpp

@@ -1,10 +1,10 @@
 #pragma once
 
+#include "library/guardedsetting.h"
 #include "song/grouplist.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
-#include <QTimer>
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -53,7 +53,7 @@ public:
     const visualis::GroupMatcher &matcher() const { return m_groups; }
     int revision() const { return m_revision; }
     QStringList names() const;
-    QString readProblem() const { return m_readProblem; }
+    QString readProblem() const { return m_setting.problem(); }
     QString report() const { return m_report; }
 
     // One row per group, in list order, with the roles name, color, and hotKey.
@@ -100,7 +100,7 @@ private:
     QPointer<SongLibrary> m_songs;
     visualis::GroupMatcher m_groups;
     int m_revision = 0;
-    QString m_readProblem;
-    QTimer m_retryRead;
+    GuardedSetting m_setting;
+    QJsonArray m_skipped;   // the stored entries that can't be used, written back with every edit
     QString m_report;
 };

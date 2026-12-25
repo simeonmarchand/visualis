@@ -103,24 +103,35 @@ private slots:
     void jsonRoundTrips()
     {
         const GroupList list{{"Verse", "#111111", "V"}, {"Spoken Word", "", ""}};
-        QStringList warnings;
-        QCOMPARE(groupListFromJson(groupListToJson(list), &warnings), list);
-        QVERIFY(warnings.isEmpty());
-        QCOMPARE(groupListFromJson(groupListToJson({})), GroupList());   // every entry removed
+        const SavedGroups read = groupListFromJson(groupListToJson(list));
+        QCOMPARE(read.groups, list);
+        QVERIFY(read.warnings.isEmpty() && read.error.isEmpty());
+        const SavedGroups emptied = groupListFromJson(groupListToJson({}));   // every entry removed
+        QCOMPARE(emptied.groups, GroupList());
+        QCOMPARE(emptied.error, QString());
     }
 
-    void unreadableJsonFailsSoft()
+    // #610. The built-in list stands in, and the error keeps the caller from saving it over the stored text.
+    void anUnusableListGivesTheBuiltInOneAndAnError()
     {
-        QStringList warnings;
-        QCOMPARE(groupListFromJson("not json", &warnings), std::nullopt);
-        QVERIFY(warnings.isEmpty());
+        for (const QString json : {"not json", "{}", "[7, {}]"}) {
+            const SavedGroups read = groupListFromJson(json);
+            QCOMPARE(read.groups, builtInGroups());
+            QVERIFY2(!read.error.isEmpty(), qPrintable(json));
+        }
+    }
 
+    void unusableEntriesAreSkippedAndWrittenBack()
+    {
         const QString json = R"([{"name": "Verse", "color": "blue", "hotKey": "VV"},
                                  {"color": "#123456"}, 7,
                                  {"name": "Chorus", "color": "#e05263", "hotKey": "c"}])";
-        QCOMPARE(groupListFromJson(json, &warnings),
-                 (GroupList{{"Verse", "", ""}, {"Chorus", "#E05263", "C"}}));
-        QCOMPARE(warnings.size(), 4);   // the color, the key, the nameless entry, the 7
+        const SavedGroups read = groupListFromJson(json);
+        QCOMPARE(read.groups, (GroupList{{"Verse", "", ""}, {"Chorus", "#E05263", "C"}}));
+        QCOMPARE(read.warnings.size(), 4);   // the color, the key, the nameless entry, the 7
+        QCOMPARE(read.error, QString());
+        QCOMPARE(read.skipped.size(), 2);
+        QCOMPARE(groupListFromJson(groupListToJson(read.groups, read.skipped)).skipped, read.skipped);
     }
 };
 

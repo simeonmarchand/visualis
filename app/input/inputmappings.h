@@ -1,6 +1,7 @@
 #pragma once
 
 #include "input/mappingprofile.h"
+#include "library/guardedsetting.h"
 #include "midi/midicuelog.h"
 
 #include <QAbstractListModel>
@@ -85,7 +86,7 @@ public:
     void setActiveIndex(int index);
     QVariantList keyRows() const;
     QVariantList commands() const;
-    QString readProblem() const { return m_readProblem; }
+    QString readProblem() const { return m_setting.problem(); }
     QString report() const { return m_report; }
     int learningRow() const { return m_learningRow; }
     bool midiEnabled() const { return m_midiEnabled; }
@@ -207,8 +208,7 @@ private:
     QPointer<SongLibrary> m_songs;
     visualis::MappingProfiles m_profiles;
     QJsonArray m_skipped;   // the stored profiles that can't be used, written back with every edit
-    QString m_readProblem;
-    QTimer m_retryRead;
+    GuardedSetting m_setting;
     int m_active = 0;
     QString m_report;
     int m_learningRow = -1;

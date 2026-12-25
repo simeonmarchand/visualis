@@ -92,41 +92,47 @@ QString normalizedHotKey(const QString &key)
     return k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z' ? k : QString();
 }
 
-QString groupListToJson(const GroupList &list)
+QString groupListToJson(const GroupList &list, const QJsonArray &skipped)
 {
     QJsonArray array;
     for (const GroupPreset &p : list)
         array.append(QJsonObject{{"name", p.name}, {"color", p.color}, {"hotKey", p.hotKey}});
+    for (const QJsonValue &entry : skipped)
+        array.append(entry);
     return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
 }
 
-std::optional<GroupList> groupListFromJson(const QString &json, QStringList *warnings)
+SavedGroups groupListFromJson(const QString &json)
 {
-    auto warn = [&](const QString &w) {
-        if (warnings)
-            *warnings << w;
-    };
+    SavedGroups result;
     const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-    if (!doc.isArray())
-        return std::nullopt;
+    if (!doc.isArray()) {
+        result.error = QStringLiteral("it's damaged");
+        return result;
+    }
     GroupList list;
     for (const QJsonValue &v : doc.array()) {
         const QJsonObject o = v.toObject();
         const QString name = o.value("name").toString().trimmed();
         if (name.isEmpty()) {
-            warn(QStringLiteral("Skipped a group with no name."));
+            result.warnings << QStringLiteral("Skipped a group with no name.");
+            result.skipped.append(v);
             continue;
         }
         const QString color = o.value("color").toString();
         const std::optional<QString> stored = storedColor(color);
         GroupPreset p{name, stored.value_or(QString()), normalizedHotKey(o.value("hotKey").toString())};
         if (!stored)
-            warn(QStringLiteral("Group \"%1\": dropped the color \"%2\".").arg(name, color));
+            result.warnings << QStringLiteral("Group \"%1\": dropped the color \"%2\".").arg(name, color);
         if (p.hotKey.isEmpty() && !o.value("hotKey").toString().isEmpty())
-            warn(QStringLiteral("Group \"%1\": dropped the hot key \"%2\".").arg(name, o.value("hotKey").toString()));
+            result.warnings << QStringLiteral("Group \"%1\": dropped the hot key \"%2\".").arg(name, o.value("hotKey").toString());
         list << p;
     }
-    return list;
+    if (list.isEmpty() && !result.skipped.isEmpty())
+        result.error = QStringLiteral("it's damaged (no group can be used)");
+    else
+        result.groups = list;
+    return result;
 }
 
 } // namespace visualis

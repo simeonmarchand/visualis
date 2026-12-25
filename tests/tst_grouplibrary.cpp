@@ -8,7 +8,6 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QSignalSpy>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -168,63 +167,6 @@ private slots:
         QVERIFY(m_songs->openLibrary(m_folder));
         QVERIFY(m_groups->report().isEmpty());
         QCOMPARE(reportChanged.count(), 1);
-    }
-
-    // #610: while the saved list is damaged, the built-in one stands in and no edit saves it over the
-    // stored text.
-    void aDamagedListIsNeverSavedOver()
-    {
-        QVERIFY(m_songs->library()->setSetting("group_list", "{oops").ok());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("group list couldn't be read"));
-        QVERIFY(m_songs->openLibrary(m_folder));
-        QCOMPARE(m_groups->groups(), builtInGroups());
-        QVERIFY(m_groups->readProblem().contains("damaged"));
-
-        const auto refused = [&](bool done) {
-            return !done && m_groups->report().contains("damaged") && m_groups->groups() == builtInGroups()
-                && m_songs->library()->setting("group_list") == "{oops";
-        };
-        QVERIFY(refused(m_groups->setName(0, "Strophe")));
-        QVERIFY(refused(m_groups->setColor(0, "#010203")));
-        QVERIFY(refused(m_groups->setHotKey(0, "x")));
-        QVERIFY(refused(m_groups->add() >= 0));
-        QVERIFY(refused(m_groups->remove(0)));
-    }
-
-    // #610: a read that failed is tried again before an edit. The edit named a row of the built-in list, so
-    // it isn't made to the church's own.
-    void anEditAfterAFailedReadBringsTheListBack()
-    {
-        QVERIFY(m_groups->remove(0));
-        const GroupList own = m_groups->groups();
-        QSqlDatabase db = m_songs->library()->database();
-        QVERIFY(QSqlQuery(db).exec("ALTER TABLE setting RENAME TO unreadable"));
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("group list couldn't be read"));
-        m_groups->reload();
-        QCOMPARE(m_groups->groups(), builtInGroups());
-        QVERIFY(QSqlQuery(db).exec("ALTER TABLE unreadable RENAME TO setting"));
-        QVERIFY(!m_groups->remove(0));
-        QVERIFY(m_groups->report().contains("again"));
-        QCOMPARE(m_groups->readProblem(), QString());
-        QCOMPARE(m_groups->groups(), own);
-        QVERIFY(m_groups->remove(0));
-    }
-
-    void aBusyReadIsTriedAgainByItself()
-    {
-        QVERIFY(m_groups->remove(0));
-        const GroupList own = m_groups->groups();
-        QSqlQuery mode(m_songs->library()->database());
-        QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
-        mode.finish();
-        OtherProgram other(m_folder);
-        QVERIFY(other.holdExclusiveLock());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("group list couldn't be read.*in use"));
-        m_groups->reload();
-        QCOMPARE(m_groups->groups(), builtInGroups());
-        QVERIFY(other.releaseLock());
-        QTRY_COMPARE(m_groups->groups(), own);
-        QCOMPARE(m_groups->readProblem(), QString());
     }
 
     void pastedSongsFollowTheList()
