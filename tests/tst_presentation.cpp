@@ -9,6 +9,7 @@
 #include "service/servicestore.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
+#include "unreadabletable.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -428,7 +429,7 @@ private slots:
         Presentation sermon{.title = QStringLiteral("Sermon"), .slides = {slide("one")}};
         QCOMPARE(saveAlone(*library, sermon), QString());
         saveServiceShowing(*library, "Sunday", QDate(2026, 12, 20), {sermon.id});
-        QVERIFY(QSqlQuery(library->database()).exec("ALTER TABLE service RENAME TO unreadable"));
+        QVERIFY(UnreadableTable(library->database(), "service").hide());
         QCOMPARE(PresentationStore(*library).usedBy(sermon.id), std::nullopt);
     }
 

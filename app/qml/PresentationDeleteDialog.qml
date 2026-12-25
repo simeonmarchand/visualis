@@ -25,14 +25,10 @@ DeleteConfirm {
 
     onAccepted: PresentationLibrary.remove(presentationId)
 
-    contentItem: VCallout {
+    contentItem: UsageCallout {
         objectName: "presentationDeleteText"
-        tone: deleteDialog.users?.length === 0 ? "neutral" : "danger"
-        icon: deleteDialog.users?.length === 0 ? "" : "alert-triangle"
-        text: deleteDialog.users === undefined
-              ? "Visualis couldn't check what uses it. If something does, nothing will show in its place."
-              : deleteDialog.users.length === 0
-              ? "Its slides are removed from the library."
-              : "It's used by " + deleteDialog.users.join(", ") + ". Nothing will show in its place."
+        users: deleteDialog.users ?? []
+        unchecked: deleteDialog.users === undefined
+        unusedText: "Its slides are removed from the library."
     }
 }

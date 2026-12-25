@@ -10,6 +10,7 @@
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
 #include "service/servicestore.h"
+#include "unreadabletable.h"
 
 #include <QImage>
 #include <QQmlProperty>
@@ -560,7 +561,7 @@ private slots:
         storeDeck("Sermon");
         QQuickWindow *window = serviceOperatorWindow();
         const QString id = presentations()->presentations().value(0).toMap().value("id").toString();
-        QVERIFY(QSqlQuery(m_songs->library()->database()).exec("ALTER TABLE service RENAME TO unreadable"));
+        QVERIFY(UnreadableTable(m_songs->library()->database(), "service").hide());
         QObject *dialog = window->findChild<QObject *>("presentationDeleteDialog");
         QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, id), Q_ARG(QString, "Sermon")));
         QTRY_VERIFY(dialog->property("opened").toBool());

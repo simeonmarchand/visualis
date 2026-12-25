@@ -15,8 +15,8 @@ DeleteConfirm {
 
     property string assetId: ""
     property string assetName: ""
-    property var users: []   // undefined when it couldn't check and found nothing that uses the asset
-    property bool mappingsUnread: false   // `users` then leaves out any key or MIDI cue (#610)
+    property var users: []           // what uses the asset, as far as it could check
+    property bool unchecked: false   // the library or the mappings couldn't be read
     property list<string> playlists: []
 
     function ask(id: string, name: string) {
@@ -24,11 +24,8 @@ DeleteConfirm {
         assetName = name
         const used = MediaLibrary.usedBy(assetId)
         const mapped = InputMappings.runs("set_background", assetId)
-        mappingsUnread = mapped === undefined
-        if (used === undefined || (mappingsUnread && used.length === 0))
-            users = undefined
-        else
-            users = mapped ? used.concat("a key or a MIDI cue") : used
+        unchecked = used === undefined || mapped === undefined
+        users = (used ?? []).concat(mapped ? ["a key or a MIDI cue"] : [])
         playlists = MediaPlaylists.namesWith(assetId)
         open()
     }
@@ -40,17 +37,12 @@ DeleteConfirm {
     contentItem: ColumnLayout {
         spacing: Theme.sm
 
-        VCallout {
+        UsageCallout {
             objectName: "mediaDeleteText"
             Layout.fillWidth: true
-            tone: deleteDialog.users?.length === 0 ? "neutral" : "danger"
-            icon: deleteDialog.users?.length === 0 ? "" : "alert-triangle"
-            text: deleteDialog.users === undefined
-                  ? "Visualis couldn't check what uses it. If something does, nothing will show in its place."
-                  : deleteDialog.users.length === 0
-                  ? "It's removed from the library."
-                  : "It's used by " + deleteDialog.users.join(", ") + ". Nothing will show in its place."
-                    + (deleteDialog.mappingsUnread ? " Visualis couldn't check the keys and MIDI cues." : "")
+            users: deleteDialog.users
+            unchecked: deleteDialog.unchecked
+            unusedText: "It's removed from the library."
         }
         Label {
             objectName: "mediaDeletePlaylists"

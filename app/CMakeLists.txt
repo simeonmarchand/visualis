@@ -144,6 +144,7 @@ qt_add_qml_module(visualis_ui
         qml/ImportLibraryDialog.qml
         qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
+        qml/UsageCallout.qml
         qml/PresentationDeleteDialog.qml
         qml/SongDeleteDialog.qml
         qml/LibraryDrag.qml

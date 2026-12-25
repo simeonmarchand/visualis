@@ -441,6 +441,23 @@ private slots:
         QCOMPARE(text->property("tone").toString(), QStringLiteral("neutral"));
     }
 
+    // #610. A key that uses the file is still named when the library couldn't be read.
+    void theDeleteDialogNamesAKeyWhenItCouldntCheckTheLibrary()
+    {
+        const QString cross = importImage("Cross");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(mappings->setRow(mappings->addMidiRow(), {{"command", "set_background"}, {"argument", cross}}));
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QVERIFY(QSqlQuery(m_songs->library()->database()).exec("DROP TABLE template"));
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, cross), Q_ARG(QString, "Cross.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(popupItem(dialog, "mediaDeleteText")->property("text").toString(),
+                 QStringLiteral("It's used by a key or a MIDI cue. Nothing will show in its place. "
+                                "Visualis couldn't check what else uses it."));
+    }
+
     // #610. While the mappings can't be read, the dialog says so and still names what else uses the file.
     void theDeleteDialogSaysWhenItCouldntCheckTheMappings()
     {
@@ -462,7 +479,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, dove), Q_ARG(QString, "Dove.png")));
         QCOMPARE(text->property("text").toString(),
                  QStringLiteral("It's used by the church logo. Nothing will show in its place. "
-                                "Visualis couldn't check the keys and MIDI cues."));
+                                "Visualis couldn't check what else uses it."));
     }
 
     // An import in the media pane adds the files to the open playlist.
