@@ -262,10 +262,17 @@ void BackgroundPlayer::layerChanged()
     const BackgroundLayer &layer = m_live->storedBackground();
     const Transition drawn = m_live->background().transition;
     const bool newBackground = layer.background != m_wanted;
-    const bool replacesFront = newBackground && layer.background != m_slots[m_front]->layer.background;
+    // The pick that's pending was picked again after a clear (#605). It un-clears the layer as a new
+    // pick does. In a hold the layer is still cleared, and the hold's end un-clears it.
+    const bool pickedAgain = !newBackground && m_pending && !holdingClear() && m_cleared && !layer.cleared
+                             && !m_live->backgroundShownAgain();
+    const bool replacesFront = (newBackground || pickedAgain)
+                               && layer.background != m_slots[m_front]->layer.background;
     const bool startsHold = replacesFront && m_cleared && !layer.cleared && (heard(0) || heard(1));
+    // A load under way goes on, unless the pick must now wait for the cleared layer's sound.
+    const bool plays = newBackground || (pickedAgain && (startsHold || !loading()));
     // A new pick gets a fresh decision. Any other call leaves a hold as it is.
-    const bool hold = newBackground ? startsHold : holdingClear();
+    const bool hold = plays ? startsHold : holdingClear();
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
     // A macro can clear the background and pick another, in either order, before this runs. The one on
@@ -277,8 +284,8 @@ void BackgroundPlayer::layerChanged()
         holdClear();
     if (!hold)
         applyClear(layer, drawn, replacesFront);
-    // Every slide change calls this. Only a different background changes anything.
-    if (newBackground) {
+    // Every slide change calls this. Only a pick with something to load changes anything.
+    if (plays) {
         m_wanted = layer.background;
         play(layer.background, layer.transition, drawn, hold);
     }

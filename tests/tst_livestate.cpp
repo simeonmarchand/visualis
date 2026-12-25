@@ -2246,6 +2246,38 @@ private slots:
         QCOMPARE(live.background().transition, kFade);
     }
 
+    // #605: the background player tells a pick of the background already in the layer from a Show.
+    void aPickThatUnclearsIsNotAShow()
+    {
+        const QUuid still = QUuid::createUuid();
+        const QString id = still.toString(QUuid::WithoutBraces);
+        Song song = sample();
+        song.defaultBackground = BackgroundRef::media(still);
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{still}}.fn());
+        QVERIFY(runCommand(live, "set_background", id));
+        QVERIFY(!live.backgroundShownAgain());
+
+        for (const char *show : {"show_background", "fade_background"}) {
+            live.clearBackground();
+            QVERIFY(runCommand(live, show));
+            QVERIFY2(live.backgroundShownAgain(), show);
+            QVERIFY(!live.backgroundCleared());
+            live.setBackground(BackgroundRef::media(still), kFade);   // not cleared: changes nothing
+            QVERIFY2(live.backgroundShownAgain(), show);
+            live.clearBackground();
+            QVERIFY(runCommand(live, "set_background", id));
+            QVERIFY2(!live.backgroundShownAgain(), show);
+        }
+
+        live.clearBackground();
+        live.showBackground();
+        live.clearBackground();
+        live.show(liveSong(song, {}, templateSet({}), {}), 0);   // the slide has the same background
+        QVERIFY(!live.backgroundCleared());
+        QVERIFY(!live.backgroundShownAgain());
+    }
+
     // A slide label (#405) is for the operator, so labelling the live slide changes no output.
     void labellingTheLiveSlideChangesNoOutput()
     {

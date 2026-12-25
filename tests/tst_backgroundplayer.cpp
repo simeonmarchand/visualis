@@ -453,6 +453,132 @@ private slots:
         QCOMPARE(front().opacity, 1.0);
     }
 
+    // #605: picking the loading background again after a clear is still a pick. Nothing shows until
+    // it's ready, and the cleared one stays cleared if it fails.
+    void aSecondPickOfTheLoadingOneKeepsTheOldOneCleared_data()
+    {
+        QTest::addColumn<bool>("clearedBefore");   // A was cleared before the first pick too
+        QTest::addColumn<bool>("loads");
+        QTest::newRow("cleared during the load, then it loads") << false << true;
+        QTest::newRow("cleared during the load, then it fails") << false << false;
+        QTest::newRow("cleared before and during, then it loads") << true << true;
+        QTest::newRow("cleared before and during, then it fails") << true << false;
+    }
+    void aSecondPickOfTheLoadingOneKeepsTheOldOneCleared()
+    {
+        QFETCH(bool, clearedBefore);
+        QFETCH(bool, loads);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        if (clearedBefore)
+            m_live->clearBackground();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        FakeSource *loading = sourceFor("/media/b");
+        const int loadsBefore = loading->loads;
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);   // nothing of A shows
+        QCOMPARE(m_player->status(), QStringLiteral("Loading"));
+        QCOMPARE(loading->loads, loadsBefore);   // the load goes on
+        if (loads) {
+            loading->becomeReady();
+            QCOMPARE(m_player->showing().mediaAsset(), b);
+            QCOMPARE(front().opacity, 1.0);
+            QCOMPARE(m_player->opacity(), 1.0);
+            return;
+        }
+        loading->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(m_live->backgroundCleared());
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+        m_live->showBackground();   // asked for now
+        QCOMPARE(m_player->opacity(), 1.0);
+        QCOMPARE(front().opacity, 1.0);
+    }
+
+    // #605: Show Background while a pick loads brings back what was on screen, even after a second pick.
+    void aShowWhileAPickLoadsBringsTheOldOneBack_data()
+    {
+        QTest::addColumn<bool>("fades");   // fade_background instead of Show Background
+        QTest::addColumn<bool>("pickedAgain");
+        QTest::newRow("show") << false << false;
+        QTest::newRow("fade") << true << false;
+        QTest::newRow("show after a second pick") << false << true;
+        QTest::newRow("fade after a second pick") << true << true;
+    }
+    void aShowWhileAPickLoadsBringsTheOldOneBack()
+    {
+        QFETCH(bool, fades);
+        QFETCH(bool, pickedAgain);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        m_live->clearBackground();
+        if (pickedAgain) {
+            QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+            m_live->clearBackground();
+        }
+        if (fades)
+            QVERIFY(m_live->fadeBackground());
+        else
+            m_live->showBackground();
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        QCOMPARE(front().opacity, 1.0);
+        QTRY_COMPARE(m_player->opacity(), 1.0);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));   // not cleared: A stays up
+        QCOMPARE(front().opacity, 1.0);
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+    }
+
+    // #605, #537: a second pick lets the cleared layer's sound fade out, as a first pick does. That
+    // holds whether the picked file is loading or waits for an earlier cut's sound.
+    void aSecondPickLetsTheClearedSoundFadeOut_data()
+    {
+        QTest::addColumn<bool>("waits");
+        QTest::newRow("loading") << false;
+        QTest::newRow("waiting to load") << true;
+    }
+    void aSecondPickLetsTheClearedSoundFadeOut()
+    {
+        QFETCH(bool, waits);
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(false, "/media/c");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *heard = sourceFor("/media/a");
+        if (waits) {
+            QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+            sourceFor("/media/c")->becomeReady();
+            QVERIFY(m_player->changing());
+        }
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QCOMPARE(sourceFor("/media/b") == nullptr, waits);
+        m_live->clearBackground();
+        const double before = heard->volume;
+        QVERIFY(before > 0);
+        heard->volumes.clear();
+
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QCOMPARE(heard->volume, before);
+        QElapsedTimer waited;
+        waited.start();
+        while (!sourceFor("/media/b")) {   // waits for the sound
+            QVERIFY(waited.elapsed() < 5000);
+            QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+            QTest::qWait(10);
+        }
+        QCOMPARE(heard->volume, 0.0);
+        for (qsizetype i = 1; i < heard->volumes.size(); ++i)
+            QVERIFY2(heard->volumes[i] <= heard->volumes[i - 1],
+                     qPrintable(QStringLiteral("%1 after %2").arg(heard->volumes[i]).arg(heard->volumes[i - 1])));
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+    }
+
     // #126 review: a background that never gets a first picture (a video that won't play)
     // gives up, so the layer, the status, and the decoders don't wait on it forever.
     void aBackgroundThatNeverLoadsGivesUp()
