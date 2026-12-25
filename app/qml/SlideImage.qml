@@ -3,7 +3,7 @@ import QtQuick
 import Visualis.Ui
 
 // A slide as the audience output draws it. It has a background and the text layer. For the
-// audience, it also has the cover and the black of a turned-off output. OutputPicture uses this
+// audience, it also has the lower third, the props, the cover and the black of a turned-off output. OutputPicture uses this
 // component for the audience output, and the stage's picture boxes draw it too (#392), so a
 // mirror of the audience is the same component. It is a view only and shows what it's given.
 //
@@ -98,6 +98,17 @@ Item {
             outputAspect: root.outputAspect
             showsLive: true
             showsImage: false
+        }
+    }
+
+    // The props (#376), above every layer of the slide and below the cover. With none up, nothing is created.
+    Loader {
+        objectName: "propsLoader"
+        anchors.fill: parent
+        active: root.mirrorsAudience && LiveState.props.count > 0
+        sourceComponent: PropsLayer {
+            objectName: "propsLayer"
+            outputAspect: root.outputAspect
         }
     }
 

@@ -2,6 +2,7 @@
 #include "library/libraryexport.h"
 #include "library/library.h"
 #include "otherprogram.h"
+#include "live/prop.h"
 #include "live/savedliststore.h"
 #include "live/slidelabel.h"
 #include "live/songusagestore.h"
@@ -364,6 +365,31 @@ private slots:
         QCOMPARE(moved.alreadyThere.slideLabels, 0);
         QCOMPARE(loadSavedList(*fresh.library, kind).items, list);
         QCOMPARE(importLibrary(folder, *fresh.library).imported.slideLabels, 0);
+    }
+
+    // Props (#376) import by id. A picture the library already has under another id is found.
+    void propsTheLibraryLacksAreAdded()
+    {
+        TestLibrary from;
+        const MediaAsset art = from.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        const Prop logo{.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = art.id};
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        QVERIFY(from.library->setSetting(kPropsSetting, savedListToJson(savedProps(), {logo, giving})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const MediaAsset mine = to.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art (mine).jpg"));
+        Prop own = giving;
+        own.text = "Give online";
+        QVERIFY(to.library->setSetting(kPropsSetting, savedListToJson(savedProps(), {own})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.ok() && r.problems.isEmpty(), qPrintable(r.error + r.problems.join('\n')));
+        QCOMPARE(r.imported.props, 1);
+        QCOMPARE(r.alreadyThere.props, 1);
+        Prop mapped = logo;
+        mapped.media = mine.id;
+        QCOMPARE(loadSavedList(*to.library, savedProps()).items, (PropList{own, mapped}));
     }
 
     // Media playlists (#419) import by id. If the library already has a playlist, it keeps its own version.

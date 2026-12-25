@@ -17,28 +17,37 @@ Q_LOGGING_CATEGORY(lcRecovery, "visualis.recovery")
 namespace {
 
 // The text the operator reads after `s` was restored into `live`. `message` and `timer` say whether
-// the stage message (#373) and the stage timer (#372) were restored. The banner names them because
-// the rail that shows them may be hidden. `refusal` is why the live item wasn't restored, or "".
-QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, bool message, bool timer, const QString &refusal)
+// the stage message (#373) and the stage timer (#372) were restored, and `props` how many props (#376).
+// The banner names them because the rail that shows them may be hidden. `refusal` is why the live item
+// wasn't restored, or "".
+QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, bool message, bool timer, qsizetype props,
+                       const QString &refusal)
 {
-    const QString onStage = message && timer ? QStringLiteral("the stage message and timer")
-                          : message          ? QStringLiteral("the stage message")
-                          : timer            ? QStringLiteral("the stage timer")
-                                             : QString();
+    const QString propsUp = props == 0 ? QString() : props == 1 ? QStringLiteral("a prop") : QStringLiteral("%1 props").arg(props);
+    // What came back that isn't a layer.
+    QString stays = message && timer ? QStringLiteral("the stage message and timer")
+                  : message          ? QStringLiteral("the stage message")
+                  : timer            ? QStringLiteral("the stage timer")
+                                     : QString();
     if (!refusal.isEmpty()) {
         const QString stillUp = message && timer ? QStringLiteral(" The stage message and timer are still up.")
                               : message          ? QStringLiteral(" The stage message is still up.")
                               : timer            ? QStringLiteral(" The stage timer is still up.")
                                                  : QString();
-        return QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1%2")
-            .arg(refusal, stillUp);
+        const QString propsStillUp = props == 0 ? QString()
+                                   : props == 1 ? QStringLiteral(" A prop is still up.")
+                                                : QStringLiteral(" %1 are still up.").arg(propsUp);
+        return QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1%2%3")
+            .arg(refusal, stillUp, propsStillUp);
     }
+    if (props > 0)
+        stays += (stays.isEmpty() ? QString() : message && timer ? QStringLiteral(", and ") : QStringLiteral(" and ")) + propsUp;
 
-    const bool onlyStage = !onStage.isEmpty() && !live.hasSlide() && s.background.background.isNull()
+    const bool onlyThose = !stays.isEmpty() && !live.hasSlide() && s.background.background.isNull()
                            && live.lowerThird().regions.isEmpty();
     QString where;
-    if (onlyStage) {
-        where = onStage;
+    if (onlyThose) {
+        where = stays;
     } else if (live.hasSlide()) {
         const QString slide = QStringLiteral("slide %1 of %2").arg(live.slideIndex() + 1).arg(live.slideCount());
         where = live.songTitle().isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(live.songTitle(), slide);
@@ -55,8 +64,8 @@ QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, bool messag
     else if (live.cover() == LiveState::Cover::Logo)
         where += live.logoSource().isEmpty() ? QStringLiteral(", under the logo (its file is missing, so it shows black)")
                                              : QStringLiteral(", under the logo");
-    if (!onStage.isEmpty() && !onlyStage)
-        where += QStringLiteral(", with %1 up").arg(onStage);
+    if (!stays.isEmpty() && !onlyThose)
+        where += QStringLiteral(", with %1 up").arg(stays);
     return QStringLiteral("Visualis didn't quit normally last time. Back on %1 as of %2.")
         .arg(where, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
 }
@@ -127,6 +136,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 qCWarning(lcRecovery) << "the journal's service item time isn't from the last day; not restored";
             const bool message = live->stageMessage()->restore(s.stageMessage);
             const bool timer = live->stageTimer()->restore(s.stageTimer);
+            live->props()->restore(s.props);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
                 // What the cover hid stays hidden: black, which one press takes down (#360).
@@ -134,7 +144,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     live->goToBlack();
             }
             restored = true;
-            m_message = recoveryBanner(*live, s, message, timer, refusal);
+            m_message = recoveryBanner(*live, s, message, timer, s.props.size(), refusal);
             if (refusal.isEmpty())
                 qCInfo(lcRecovery).noquote() << m_message;
             else
@@ -146,6 +156,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
     connect(live, &LiveState::changed, this, &Recovery::write);
     connect(live->stageMessage(), &StageMessageState::changed, this, &Recovery::write);
     connect(live->stageTimer(), &StageTimerState::changed, this, &Recovery::write);
+    connect(live->props(), &PropState::changed, this, &Recovery::write);
     connect(qApp, &QCoreApplication::aboutToQuit, this, &Recovery::finish);
     write();
     return restored;
@@ -183,6 +194,8 @@ void Recovery::write()
     s.cover = m_live->cover();
     s.stageMessage = m_live->stageMessage()->live();
     s.stageTimer = m_live->stageTimer()->live();
+    for (const LiveProp &up : m_live->props()->live())
+        s.props << up.prop;
     s.itemTiming = m_live->itemTiming();
     s.savedAt = QDateTime::currentDateTimeUtc();
 
@@ -204,6 +217,7 @@ void Recovery::finish()
         disconnect(m_live, nullptr, this, nullptr);
         disconnect(m_live->stageMessage(), nullptr, this, nullptr);
         disconnect(m_live->stageTimer(), nullptr, this, nullptr);
+        disconnect(m_live->props(), nullptr, this, nullptr);
     }
     if (!m_path.isEmpty())
         QFile::remove(m_path);

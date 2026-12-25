@@ -210,6 +210,21 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
     }
 
+    // A prop (#376) isn't part of the slide, so taking one off is no clear to wait for.
+    void aPropNeitherHoldsItUpNorStartsIt()
+    {
+        const Prop hello{.id = QUuid::createUuid(), .name = "Hello", .text = "Hello"};
+        m_live->props()->setSaved({hello});
+        open({textDeck(3, kStay)});
+        QVERIFY(m_live->goToItem(0));
+        m_live->props()->toggle(hello.id);
+        m_live->props()->clear();
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        m_live->clearText();
+        m_live->props()->toggle(hello.id);
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+    }
+
     // Clear All also clears a lower third that isn't there, and only a lower-third slide shows that layer
     // again. An announcement deck taken live after that still runs, and the layers stay cleared.
     void aLayerClearedBeforeTheSlideWentLiveDoesntHoldItUp()

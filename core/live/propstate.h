@@ -1,0 +1,95 @@
+#pragma once
+
+#include "live/prop.h"
+#include "media/mediaresolve.h"
+
+#include <QAbstractListModel>
+#include <QStringList>
+#include <QUrl>
+
+namespace visualis {
+
+// A prop that's up, with what the outputs need to draw it.
+struct LiveProp {
+    Q_GADGET
+    Q_PROPERTY(QString name READ name)
+    Q_PROPERTY(bool isPicture READ isPicture)
+    Q_PROPERTY(QUrl picture READ pictureUrl)
+    Q_PROPERTY(double size READ size)
+
+public:
+    Prop prop;         // without its `extra`, which only the saved list needs
+    QString picture;   // the picture's absolute path, or "" for words and for a picture that isn't there
+
+    QString name() const { return prop.name; }
+    bool isPicture() const { return prop.kind == PropKind::Picture; }
+    double size() const { return prop.size; }
+    QUrl pictureUrl() const { return picture.isEmpty() ? QUrl() : QUrl::fromLocalFile(picture); }
+    bool operator==(const LiveProp &) const = default;
+};
+
+// The props that are up (#376), over every slide on the audience's screen. LiveState owns it but keeps
+// it separate from the layers: a slide, an item or a service going live never touches it, and only the
+// operator puts a prop up. LiveState::clearAll clears it. Changes emit only its own changed().
+//
+// It's a list model, so the outputs keep the items of the props that stay when another one goes up or
+// comes off. Each row's `live` role is its LiveProp. The first row draws at the bottom.
+class PropState : public QAbstractListModel
+{
+    Q_OBJECT
+    // The ids of the props that are up, without braces.
+    Q_PROPERTY(QStringList upIds READ upIds NOTIFY changed)
+    Q_PROPERTY(int count READ count NOTIFY changed)
+
+public:
+    enum Role { LiveRole = Qt::UserRole + 1 };
+
+    explicit PropState(QObject *parent = nullptr);
+
+    // The library's saved list, which toggle() picks from. The props that are up take its order.
+    // It changes nothing else about them, for the reason StageMessageState::setSaved gives.
+    void setSaved(const PropList &saved);
+    // How a picture is found in the media library when its prop goes up. Without one, no picture is.
+    void setMediaCheck(MediaCheckFn check) { m_check = std::move(check); }
+    // Looks again for the pictures that weren't there. One that was found stays, also when another
+    // library opens that doesn't have it.
+    void recheckPictures();
+
+    // Puts the prop up, or takes it off if it's up. Returns false and changes nothing for an id that
+    // is neither up nor in the list.
+    bool toggle(const QUuid &id);
+    void takeOff(const QUuid &id);
+    void clear();
+    // The operator edited `prop`. If it's up, the edit reaches the screen.
+    void applyEdit(const Prop &prop);
+    // Puts the crash journal's props back up. Returns whether there were any.
+    bool restore(const PropList &props);
+
+    const QList<LiveProp> &live() const { return m_live; }
+    // Whether any prop that's up draws something. A picture that isn't there doesn't.
+    bool drawsSomething() const;
+    QStringList upIds() const;
+    int count() const { return int(m_live.size()); }
+
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : count(); }
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override { return {{LiveRole, "live"}}; }
+
+signals:
+    void changed();
+
+private:
+    LiveProp found(Prop prop) const;
+    qsizetype rowOf(const QUuid &id) const;
+    // The prop's place in the saved list. One that isn't in it comes last.
+    qsizetype savedRow(const QUuid &id) const;
+
+    PropList m_saved;
+    QList<LiveProp> m_live;
+    MediaCheckFn m_check;
+};
+
+// Why the asset can't be deleted, for the operator: a prop that's up shows it. Otherwise "".
+QString whyPropsUse(const PropState &props, const QUuid &asset);
+
+} // namespace visualis

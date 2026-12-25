@@ -526,6 +526,8 @@ QStringList MediaLibrary::usedBy(const QString &id) const
         out << tr("the song \u201c%1\u201d").arg(song);
     for (const QString &tmpl : used.templates)
         out << tr("the template \u201c%1\u201d").arg(tmpl);
+    for (const QString &prop : used.props)
+        out << tr("the prop \u201c%1\u201d").arg(prop);
     if (used.churchLogo)
         out << tr("the church logo");
     return out;
@@ -536,7 +538,12 @@ bool MediaLibrary::removeAsset(const QString &id)
     if (!m_store)
         return false;
     // Deleting the file the outputs are playing would freeze them at the next loop or restart.
-    if (const QString why = m_inUse ? m_inUse(QUuid::fromString(id)) : QString(); !why.isEmpty()) {
+    QString why;
+    for (const auto &inUse : m_inUse) {
+        if (why.isEmpty())
+            why = inUse(QUuid::fromString(id));
+    }
+    if (!why.isEmpty()) {
         const std::optional<MediaAsset> asset = m_store->load(QUuid::fromString(id));
         setReport(QStringLiteral("Couldn't delete \"%1\": %2").arg(asset ? asset->originalName : QStringLiteral("it"), why));
         return false;

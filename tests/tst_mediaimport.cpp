@@ -781,13 +781,15 @@ private slots:
         QVERIFY(image.save(in.filePath("Cross.png")));
         QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
         const QString id = asset("Cross.png").value("id").toString();
-        m_media->setInUse([id](const QUuid &asset) {
-            return asset == QUuid::fromString(id) ? QStringLiteral("it's the live background") : QString();
+        bool live = true;
+        m_media->addInUse([](const QUuid &) { return QString(); });   // another reason, which doesn't apply
+        m_media->addInUse([&live, id](const QUuid &asset) {
+            return live && asset == QUuid::fromString(id) ? QStringLiteral("it's the live background") : QString();
         });
         QVERIFY(!m_media->removeAsset(id));
         QVERIFY2(m_media->report().contains("live background"), qPrintable(m_media->report()));
         QVERIFY(checkMedia(m_media->snapshot(), QUuid::fromString(id)).ok());
-        m_media->setInUse({});
+        live = false;
         QVERIFY(m_media->removeAsset(id));
     }
 

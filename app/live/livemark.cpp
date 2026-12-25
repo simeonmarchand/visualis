@@ -36,7 +36,7 @@ LiveMark::State slideMark(const LiveState &live)
     return upIf(!background.cleared && !background.background.isNull() && !replaced);
 }
 
-// The mark for everything that's on, ignoring any cover. A blank slide that is itself live draws
+// The mark for every layer that's on, ignoring any cover. A blank slide that is itself live draws
 // nothing and still counts, but one left up under a later slide doesn't.
 LiveMark::State layersMark(const LiveState &live)
 {
@@ -46,6 +46,12 @@ LiveMark::State layersMark(const LiveState &live)
     const Content lowerThird = live.lowerThird();
     const bool streams = !live.lowerThirdCleared() && !lowerThird.showsOnMain() && hasText(lowerThird);
     return streams || slide == LiveMark::Stream ? LiveMark::Stream : LiveMark::Cleared;
+}
+
+// The mark for everything that's on, the props too, ignoring any cover.
+LiveMark::State outputMark(const LiveState &live)
+{
+    return audienceDrawsProps(live) ? LiveMark::Live : layersMark(live);
 }
 
 // The mark for a cover, or `under` when nothing covers the audience output.
@@ -88,6 +94,7 @@ LiveMark::LiveMark(LiveState *live, QObject *parent)
     , m_live(live)
 {
     connect(live, &LiveState::changed, this, &LiveMark::update);
+    connect(live->props(), &PropState::changed, this, &LiveMark::update);
     update();
 }
 
@@ -107,6 +114,11 @@ LiveMark::State LiveMark::uncoveredStateOf(const LiveState &live)
 }
 
 LiveMark::State LiveMark::uncoveredOutputStateOf(const LiveState &live)
+{
+    return outputMark(live);
+}
+
+LiveMark::State LiveMark::uncoveredLayersStateOf(const LiveState &live)
 {
     return layersMark(live);
 }
@@ -151,7 +163,7 @@ QString LiveMark::outputText() const
 void LiveMark::update()
 {
     const State state = stateOf(*m_live);
-    const State outputState = coverOr(*m_live, layersMark(*m_live));
+    const State outputState = coverOr(*m_live, outputMark(*m_live));
     if (state == m_state && outputState == m_outputState)
         return;
     m_state = state;

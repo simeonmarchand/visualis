@@ -27,6 +27,7 @@ AirQuestions::AirQuestions(const OutputContent &content, TestPattern *pattern, s
     connect(live, &LiveState::changed, this, &AirQuestions::update);
     connect(live->stageMessage(), &StageMessageState::changed, this, &AirQuestions::update);
     connect(live->stageTimer(), &StageTimerState::changed, this, &AirQuestions::update);
+    connect(live->props(), &PropState::changed, this, &AirQuestions::update);
     connect(content.outputs, &OutputController::placementChanged, this, &AirQuestions::update);
     connect(content.outputs, &OutputController::turnedOffChanged, this, &AirQuestions::update);
     connect(pattern, &TestPattern::changed, this, &AirQuestions::update);
@@ -117,7 +118,11 @@ QString AirQuestions::whatsOn(const QStringList &roles) const
         return QStringLiteral("\"%1\"").arg(live.songTitle());
     if (!live.backgroundCleared() && !live.background().background.isNull())
         return QStringLiteral("a background");
-    if (LiveMark::uncoveredOutputStateOf(live) != LiveMark::Cleared)   // left up by an earlier slide
+    if (LiveMark::uncoveredLayersStateOf(live) != LiveMark::Cleared)   // left up by an earlier slide
         return QStringLiteral("text");
+    if (audienceDrawsProps(live)) {
+        return live.props()->count() == 1 ? QStringLiteral("the prop \"%1\"").arg(live.props()->live().first().prop.name)
+                                          : QStringLiteral("a prop");
+    }
     return live.stageMessage()->live().isNull() ? QStringLiteral("a stage timer") : QStringLiteral("a stage message");
 }

@@ -69,7 +69,7 @@ public:
     // Stops after the file in hand; a file being copied is abandoned and its copy removed.
     Q_INVOKABLE void stopImport();
     // What uses the asset (MediaStore::usedBy), as the delete dialog names it: services by title,
-    // then `the song “X”`, `the template “X”` and `the church logo`.
+    // then `the song “X”`, `the template “X”`, `the prop “X”` and `the church logo`.
     Q_INVOKABLE QStringList usedBy(const QString &id) const;
     // Returns one asset in the same form as `assets`, ignoring the search. Returns {} when no
     // asset has that id.
@@ -105,9 +105,10 @@ public:
     // given. An entry is the reason the file couldn't be restored, or empty if it was restored.
     QStringList restoreFiles(const QList<RestoreCopy> &copies);
 
-    // Why an asset can't be deleted now (empty: it can), asked before every delete. The
-    // background player says when it's showing or loading it (#126 review).
-    void setInUse(std::function<QString(const QUuid &)> why) { m_inUse = std::move(why); }
+    // Adds a reason why an asset can't be deleted now (empty: it can), asked before every delete. The
+    // background player says when it's showing or loading it (#126 review), and the live state when a
+    // prop that's up shows it (#376).
+    void addInUse(std::function<QString(const QUuid &)> why) { m_inUse << std::move(why); }
 
     // How long a finished file waits for another program to let go of the library before
     // it's reported failed (#88's pattern). For tests.
@@ -181,5 +182,5 @@ private:
     int m_abandonAfterMs = 2'000;   // a working copy sees Stop within one 1 MB read
     quint64 m_importGeneration = 0;   // tells a late abandon timer its import has ended
     std::function<void()> m_workerPause;
-    std::function<QString(const QUuid &)> m_inUse;
+    QList<std::function<QString(const QUuid &)>> m_inUse;
 };

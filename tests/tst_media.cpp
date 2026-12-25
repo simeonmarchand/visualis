@@ -1,4 +1,5 @@
 #include "library/library.h"
+#include "live/prop.h"
 #include "media/backgroundref.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
@@ -689,6 +690,22 @@ private slots:
     }
 
     // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
+    void usedByCountsAPropsPicture()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Logo.png", MediaAsset::Kind::Image);
+        QVERIFY(media.save(a).ok);
+        const PropList props{{.id = QUuid::createUuid(), .name = "Corner logo", .kind = PropKind::Picture, .media = a.id},
+                             // Its picture is set, but it shows words.
+                             {.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE", .media = a.id},
+                             {.id = QUuid::createUuid(), .name = "Other", .kind = PropKind::Picture, .media = QUuid::createUuid()}};
+        QVERIFY(library->setSetting(kPropsSetting, savedListToJson(savedProps(), props)).ok());
+        QCOMPARE(media.usedBy(a.id).props, QStringList{"Corner logo"});
+        QVERIFY(!media.usedBy(a.id).isEmpty());
+    }
+
     void usedByCountsASongsArtwork()
     {
         QTemporaryDir lib;

@@ -195,6 +195,42 @@ private slots:
         QVERIFY(!recovery.message().contains("stage message"));
     }
 
+    // Props (#376) come back with a slide and alone, and the banner names them.
+    void afterACrashThePropsComeBack()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.props()->setSaved({giving});
+            live.props()->toggle(giving.id);
+        }   // no finish(): the process died
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.props()->live().size(), 1);
+            QCOMPARE(live.props()->live().first().prop, giving);
+            QVERIFY2(recovery.message().contains("Back on a prop as of"), qPrintable(recovery.message()));
+            live.show(libraryItem(sample()), 1);
+        }
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.slideIndex(), 1);
+            QCOMPARE(live.props()->live().size(), 1);
+            QVERIFY2(recovery.message().contains(", with a prop up"), qPrintable(recovery.message()));
+            live.clearAll();
+        }
+        LiveState live;
+        Recovery recovery;
+        recovery.start(m_path, &live);
+        QVERIFY(live.props()->live().isEmpty());
+        QVERIFY(!recovery.message().contains("prop"));
+    }
+
     void aStageMessageAloneComesBackUnlessItsTimeRanOut()
     {
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};

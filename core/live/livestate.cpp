@@ -98,6 +98,7 @@ LiveState::LiveState(QObject *parent)
     : QObject(parent)
     , m_stageMessage(new StageMessageState(this))
     , m_stageTimer(new StageTimerState(this))
+    , m_props(new PropState(this))
 {
 }
 
@@ -756,6 +757,7 @@ void LiveState::clearLowerThird()
 
 void LiveState::clearAll()
 {
+    m_props->clear();
     if (!m_textCleared || !m_background.cleared || !m_lowerThirdCleared || m_cover != Cover::None) {
         m_cover = Cover::None;
         m_textCleared = true;

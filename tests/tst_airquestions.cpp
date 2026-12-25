@@ -137,6 +137,34 @@ private slots:
         QVERIFY(!room.asks());
     }
 
+    // Only a prop (#376) is up. The stage and the livestream don't show it.
+    void aPropAloneIsAskedAbout()
+    {
+        Room room;
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        room.live.props()->setSaved({giving});
+        room.putTheLivestreamOnADisplay();
+        QVERIFY(!room.asks());
+        room.live.props()->toggle(giving.id);
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+        QCOMPARE(room.questions.quitMessage(),
+                 QStringLiteral("The Audience output closes, and its display goes back to the desktop."));
+        QVERIFY2(room.questions.audienceOffMessage().startsWith("The prop \"Giving\" is on screen."),
+                 qPrintable(room.questions.audienceOffMessage()));
+
+        QVERIFY(room.live.show(taken(joy())));   // the stage dims a cleared slide, which isn't live
+        room.live.clearText();
+        QCOMPARE(room.questions.quitMessage(),
+                 QStringLiteral("The Audience output closes, and its display goes back to the desktop."));
+
+        const Prop second{.id = QUuid::createUuid(), .name = "Welcome", .text = "Hello"};
+        room.live.props()->setSaved({giving, second});
+        room.live.props()->toggle(second.id);
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while a prop is on screen?"));
+        room.live.clearAll();
+        QVERIFY(!room.asks());
+    }
+
     // The song's lower third goes only to the livestream, so the audience question names what the audience sees.
     void theAudienceQuestionNamesWhatTheAudienceSees()
     {

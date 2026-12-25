@@ -35,7 +35,7 @@ class LiveMark : public QObject
     // Whether black or the logo covers the audience output, whatever is live.
     Q_PROPERTY(bool covered READ covered NOTIFY changed)
     // The mark for the whole output and its word, for the right rail and the toolbar's Clear All. It counts
-    // everything that's on, such as a background with no slide. Cleared means nothing is on.
+    // everything that's on, such as a background with no slide, or a prop (#376). Cleared means nothing is on.
     Q_PROPERTY(State outputState READ outputState NOTIFY changed)
     Q_PROPERTY(QString outputText READ outputText NOTIFY changed)
 
@@ -51,6 +51,8 @@ public:
     // The same, and the current `outputState`, but ignoring black and the logo (#580).
     static State uncoveredStateOf(const visualis::LiveState &live);
     static State uncoveredOutputStateOf(const visualis::LiveState &live);
+    // The same as `uncoveredOutputStateOf`, but ignoring the props (#376), which only the audience sees.
+    static State uncoveredLayersStateOf(const visualis::LiveState &live);
 
     State state() const { return m_state; }
     QString text() const;

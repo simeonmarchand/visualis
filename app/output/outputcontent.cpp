@@ -19,7 +19,7 @@ bool audienceDrawsSomething(const LiveState &live)
 {
     if (const LiveState::Cover cover = audienceCover(live); cover != LiveState::Cover::None)
         return cover == LiveState::Cover::Logo;
-    return audienceDrawsLayers(live);
+    return audienceDrawsLayers(live) || audienceDrawsProps(live);
 }
 
 bool livestreamDrawsSomething(const LiveState &live, const LivestreamLook &look)
@@ -81,12 +81,13 @@ bool OutputContent::hasSomethingLive(const QString &role) const
 {
     if (!drawsAnything(role))
         return false;
-    if (role != QLatin1String("stage") || LiveMark::uncoveredOutputStateOf(*live) != LiveMark::Cleared)
+    if (role != QLatin1String("stage") || LiveMark::uncoveredLayersStateOf(*live) != LiveMark::Cleared)
         return true;
-    // Every layer is cleared, so only a message or a timer can be live.
+    // Every layer is cleared, so only a message, a timer or a prop in the audience's picture can be live.
     const QList<RegionSource> boxes = stage->sources();
     return std::any_of(boxes.cbegin(), boxes.cend(), [this](RegionSource source) {
-        return (source == RegionSource::Message || source == RegionSource::Timer)
+        const bool mirror = source == RegionSource::AudienceOutput && audienceCover(*live) == LiveState::Cover::None;
+        return (source == RegionSource::Message || source == RegionSource::Timer || mirror)
                && stageBoxDrawsSomething(source, *live, *outputs, *player);
     });
 }

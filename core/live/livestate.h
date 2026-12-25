@@ -2,6 +2,7 @@
 
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
+#include "live/propstate.h"
 #include "live/stagemessagestate.h"
 #include "live/stagetimerstate.h"
 #include "media/mediaresolve.h"
@@ -114,6 +115,8 @@ class LiveState : public QObject
     Q_PROPERTY(visualis::StageMessageState *stageMessage READ stageMessage CONSTANT)
     // The stage timer (#372), which has its own changed().
     Q_PROPERTY(visualis::StageTimerState *stageTimer READ stageTimer CONSTANT)
+    // The props that are up (#376), which have their own changed().
+    Q_PROPERTY(visualis::PropState *props READ props CONSTANT)
 
 public:
     enum class Cover { None, Black, Logo };
@@ -291,6 +294,8 @@ public:
     StageMessageState *stageMessage() const { return m_stageMessage; }
     // The stage timer (#372). It's separate from the layers too.
     StageTimerState *stageTimer() const { return m_stageTimer; }
+    // The props over the slides (#376). Of everything here, only clearAll() touches them.
+    PropState *props() const { return m_props; }
 
     // The service item whose time is running (#562), for the stage only. The time starts when the
     // item goes live. Clears, covers and service changes don't affect it. Taking something live from
@@ -361,7 +366,11 @@ public:
     // How assets are checked before they go live: checkMedia over the media library's
     // snapshot in the app. It runs on this thread, so it must be quick (one stat). Without
     // one, every asset is accepted, with no path.
-    void setMediaCheck(MediaCheckFn check) { m_check = std::move(check); }
+    void setMediaCheck(MediaCheckFn check)
+    {
+        m_props->setMediaCheck(check);
+        m_check = std::move(check);
+    }
     MediaCheck checkMedia(const QUuid &asset) const;
 
     const LiveItem &item() const { return m_live; }   // what's live, whole
@@ -581,6 +590,7 @@ private:
     std::function<QDateTime()> m_now = [] { return QDateTime::currentDateTimeUtc(); };
     StageMessageState *const m_stageMessage;
     StageTimerState *const m_stageTimer;
+    PropState *const m_props;
 };
 
 } // namespace visualis

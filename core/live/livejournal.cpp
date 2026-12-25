@@ -274,6 +274,12 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
             message["clearsAt"] = s.stageMessage.clearsAt.toUTC().toString(Qt::ISODateWithMs);
         o["stageMessage"] = message;
     }
+    if (!s.props.isEmpty()) {
+        QJsonArray props;
+        for (const Prop &prop : s.props)
+            props.append(propToJson(prop));
+        o["props"] = props;
+    }
     if (!s.stageTimer.isNull()) {
         QJsonObject timer = stageTimerToJson(s.stageTimer.timer);
         timer["mark"] = s.stageTimer.mark.toUTC().toString(Qt::ISODateWithMs);
@@ -353,6 +359,15 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
         if (!problem.isEmpty())
             s.warnings << QStringLiteral("the stage message: %1").arg(problem);
     }
+    const QByteArray props = QJsonDocument(o.value("props").toArray()).toJson(QJsonDocument::Compact);
+    visitJsonList(savedProps(), props, [&s](qsizetype i, const QJsonValue &, const std::optional<Prop> &prop, const QString &problem) {
+        if (!problem.isEmpty())
+            s.warnings << entryProblem(savedProps(), i, !prop, problem);
+        if (prop) {
+            s.props << *prop;
+            s.props.last().extra = {};
+        }
+    });
     if (o.contains("stageTimer")) {
         const QJsonValue stored = o.value("stageTimer");
         QString problem;

@@ -293,6 +293,7 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
     // labels (#405) or song usage entries (#565), and has no counts for them.
     out.mediaPlaylists = readSavedList(r, in, kMediaPlaylists, savedMediaPlaylists(), manifest.counts, "mediaPlaylists");
     out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
+    out.props = readSavedList(r, in, kProps, savedProps(), manifest.counts, "props");
     out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
     out.slideLabels = readSavedList(r, in, kSlideLabels, savedSlideLabels(), manifest.counts, "slideLabels");
     out.songUsage = readSongUsage(r, in, manifest.counts);
@@ -600,6 +601,12 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
     if (!contents.stageMessages.isEmpty())
         s.jobs << [&s, items = contents.stageMessages] {
             s.writeSavedList(savedStageMessages(), items, &LibraryImportCounts::stageMessages);
+        };
+    if (!contents.props.isEmpty())
+        s.jobs << [&s, items = contents.props]() mutable {   // after the media, so `remap` is complete
+            for (Prop &prop : items)
+                prop.media = s.remapped(prop.media);
+            s.writeSavedList(savedProps(), items, &LibraryImportCounts::props);
         };
     if (!contents.stageTimers.isEmpty())
         s.jobs << [&s, items = contents.stageTimers] {

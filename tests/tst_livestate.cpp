@@ -826,7 +826,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 25);
+        QCOMPARE(commandNames().size(), 27);
         QVERIFY(commandNames().contains(QStringLiteral("clear_lower_third")));
     }
 
@@ -901,6 +901,77 @@ private slots:
         live.clearService();
         live.show(a, 1);
         QCOMPARE(live.stageMessage()->text(), "Wrap up");
+    }
+
+    // Props (#376).
+    void onlyTheOperatorPutsPropsUpAndTakesThemOff()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        const Prop welcome{.id = QUuid::createUuid(), .name = "Welcome", .text = "Hello"};
+        const QString givingId = giving.id.toString(QUuid::WithoutBraces);
+        LiveState live;
+        live.setLogo(QUuid::createUuid());
+        live.props()->setSaved({giving, welcome});
+        const LiveItem a = libraryItem(arranged());
+        live.show(a, 0);
+        const Content content = live.content();
+        QSignalSpy changed(&live, &LiveState::changed);
+        QVERIFY(runCommand(live, "toggle_prop", givingId));
+        QCOMPARE(live.props()->upIds(), QStringList{givingId});
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(live.content(), content);
+
+        for (const char *command : {"clear_text", "clear_lower_third", "clear_background", "black", "logo",
+                                    "next_slide", "prev_slide", "clear_stage_message"}) {
+            QVERIFY2(runCommand(live, command), command);
+            QCOMPARE(live.props()->upIds(), QStringList{givingId});
+        }
+        live.setService(QUuid::createUuid(), {a});
+        live.goToItem(0);
+        live.clearService();
+        live.show(a, 1);
+        QCOMPARE(live.props()->upIds(), QStringList{givingId});
+
+        QVERIFY(runCommand(live, "toggle_prop", givingId));
+        QCOMPARE(live.props()->count(), 0);
+        QVERIFY(!runCommand(live, "toggle_prop", QUuid::createUuid().toString()));
+        QVERIFY(!runCommand(live, "toggle_prop"));
+
+        changed.clear();
+        runCommand(live, "toggle_prop", givingId);
+        runCommand(live, "toggle_prop", welcome.id.toString(QUuid::WithoutBraces));
+        QVERIFY(runCommand(live, "clear_props"));
+        QCOMPARE(live.props()->count(), 0);
+        QVERIFY(runCommand(live, "clear_props"));   // none up: like clear_text, still true
+        QCOMPARE(changed.size(), 0);
+    }
+
+    void clearAllTakesOffThePropsToo()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        LiveState live;
+        live.props()->setSaved({giving});
+        live.show(libraryItem(arranged()), 0);
+        live.props()->toggle(giving.id);
+        QVERIFY(runCommand(live, "clear_all"));
+        QCOMPARE(live.props()->count(), 0);
+
+        // Also when every layer is already cleared, which clearAll returns early for.
+        live.props()->toggle(giving.id);
+        int upWhenAllCleared = -1;
+        connect(&live, &LiveState::allCleared, this, [&] { upWhenAllCleared = live.props()->count(); });
+        QVERIFY(runCommand(live, "clear_all"));
+        QCOMPARE(upWhenAllCleared, 0);
+    }
+
+    void propsFindTheirPicturesAsTheLayersDo()
+    {
+        const Prop logo{.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = QUuid::createUuid()};
+        LiveState live;
+        live.setMediaCheck([](const QUuid &) { return MediaCheck{.status = MediaStatus::Ok, .path = "/media/logo.png"}; });
+        live.props()->setSaved({logo});
+        live.props()->toggle(logo.id);
+        QCOMPARE(live.props()->live().first().picture, "/media/logo.png");
     }
 
     // Stage timers (#372).
