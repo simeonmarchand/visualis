@@ -266,6 +266,33 @@ private slots:
                  (QStringList{"1-1 Glory-Praise - Verse.png", "2-1 Glory-Praise - Verse.png"}));
     }
 
+    // A song in the Planning Center plan that isn't linked to a library song.
+    void aPlannedSongThatIsntLinkedIsAProblem()
+    {
+        ServiceItem planned = item(ServiceItem::Kind::Placeholder, "From the plan");
+        planned.importSnapshot = {{"itemType", "song"}, {"song", QJsonObject{{"id", "7"}, {"title", "From the plan"}}}};
+        const SlidePictures p = pictures({rendered(planned), songItem(joy())});
+        QCOMPARE(p.pictures.size(), 5);
+        QCOMPARE(p.problems, QStringList{"1. From the plan: it isn't in the library"});
+    }
+
+    void aReadingCutShortIsAProblem()
+    {
+        RenderedItem reading = rendered(item(ServiceItem::Kind::Scripture, "John 3"), slides(1));
+        reading.expansion.song = slides(1);
+        reading.expansion.warnings = {"NASB isn't installed, so BSB shows.", "Only the first 400 verses show."};
+        reading.expansion.leftOut = {"Only the first 400 verses show."};
+        const SlidePictures p = pictures({reading});
+        QCOMPARE(p.pictures.size(), 1);
+        QCOMPARE(p.problems, QStringList{"1. John 3: Only the first 400 verses show."});
+    }
+
+    void aMediaItemWithNoFileIsAProblem()
+    {
+        QCOMPARE(pictures({rendered(item(ServiceItem::Kind::Media, "Countdown"))}).problems,
+                 QStringList{"1. Countdown: it has no file yet"});
+    }
+
     void anItemThatCantShowIsAProblem()
     {
         ServiceItem gone = item(ServiceItem::Kind::Song, "Deleted song");

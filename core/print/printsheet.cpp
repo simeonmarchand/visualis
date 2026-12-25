@@ -5,7 +5,6 @@
 #include "scripture/reference.h"
 #include "service/servicetotals.h"
 #include "song/songlimits.h"
-#include "song/songmatch.h"
 #include "template/overrides.h"
 
 #include <QSet>
@@ -251,24 +250,9 @@ PrintWords itemWords(const RenderedItem &item)
 // Returns why some or all of an item's words aren't on the sheet, or "" when none are missing.
 QString missingWords(const RenderedItem &item)
 {
-    const QString notInLibrary = QStringLiteral("it isn't in the library");
-    switch (item.item().kind) {
-    case ServiceItem::Kind::Song:
-        return item.live.notInLibrary ? notInLibrary : item.live.error;
-    case ServiceItem::Kind::Text:
-        return item.live.error;
-    case ServiceItem::Kind::Scripture:
-        return (item.expansion.song ? item.expansion.leftOut : item.expansion.warnings).join(u' ');
-    case ServiceItem::Kind::Placeholder:
-        // This is a song from the plan that isn't linked, or what remains of a deleted song. A deleted
-        // presentation leaves the same thing.
-        return item.live.notInLibrary || snapshotSong(item.item().importSnapshot) ? notInLibrary : QString();
-    case ServiceItem::Kind::Header:
-    case ServiceItem::Kind::Presentation:
-    case ServiceItem::Kind::Media:
-        break;
-    }
-    return {};
+    const ServiceItem::Kind kind = item.item().kind;
+    const bool hasWords = kind != ServiceItem::Kind::Presentation && kind != ServiceItem::Kind::Media;
+    return hasWords ? whyIncomplete(item) : QString();
 }
 
 } // namespace

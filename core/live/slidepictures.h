@@ -25,7 +25,7 @@ struct SlidePicture {
 struct SlidePictures {
     QString title;              // the service's or the item's, for the export's folder
     QList<SlidePicture> pictures;
-    QStringList problems;       // items that give no pictures though they should, for the operator
+    QStringList problems;       // what the pictures leave out though they should show it, for the operator
     QSet<QUuid> uses;           // the library songs and templates that the pictures show
 };
 

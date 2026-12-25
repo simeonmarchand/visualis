@@ -1,7 +1,6 @@
 #include "live/slidepictures.h"
 
 #include "library/libraryfiles.h"
-#include "song/songlimits.h"
 
 #include <algorithm>
 
@@ -65,18 +64,6 @@ void nameFiles(SlidePictures &out)
     }
 }
 
-// Why the item gives no pictures though it should, or "".
-QString whyMissing(const RenderedItem &item)
-{
-    if (!item.live.error.isEmpty())
-        return item.live.error;
-    if (item.live.notInLibrary)
-        return QStringLiteral("it isn't in the library");
-    if (item.item().kind == ServiceItem::Kind::Scripture && !item.expansion.song)
-        return item.expansion.warnings.join(u' ');
-    return {};
-}
-
 } // namespace
 
 QString SlidePicture::name() const
@@ -93,7 +80,8 @@ SlidePictures servicePictures(const Service &service, const QList<RenderedItem> 
         if (source.kind == ServiceItem::Kind::Header)
             continue;
         ++number;
-        if (const QString why = whyMissing(item); !why.isEmpty())
+        // A reading over the size limits has no slides, though its verses were found.
+        if (const QString why = item.live.error.isEmpty() ? whyIncomplete(item) : item.live.error; !why.isEmpty())
             out.problems << QStringLiteral("%1: %2").arg(itemName(number, source.title), why);
         if (source.kind == ServiceItem::Kind::Song)
             out.uses << source.ref;
@@ -105,11 +93,6 @@ SlidePictures servicePictures(const Service &service, const QList<RenderedItem> 
 
 SlidePictures songPictures(const Song &song, const TemplateSet &templates, const QString &ccliLicense)
 {
-    SlidePictures out{.title = song.title, .uses = {song.id}};
-    if (const QString error = songLimitError(song); !error.isEmpty()) {
-        out.problems << QStringLiteral("%1: %2").arg(song.title, error);
-        return out;
-    }
     // An arrangement without the repeats, so the credit goes on the first and last of these slides.
     Song once = song;
     Arrangement order{QUuid::createUuid(), {}, {}, {}};
@@ -120,8 +103,8 @@ SlidePictures songPictures(const Song &song, const TemplateSet &templates, const
         seen.insert(group);
     }
     once.arrangements = {order};
-    addPictures(out, liveSong(once, order.id, templates, ccliLicense), song.title, 0, {});
-    nameFiles(out);
+    SlidePictures out = itemPictures(liveSong(once, order.id, templates, ccliLicense));
+    out.uses << song.id;
     return out;
 }
 
