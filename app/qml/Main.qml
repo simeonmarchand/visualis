@@ -445,6 +445,16 @@ ApplicationWindow {
             const editor = themeView.templateEditor
             exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
         }
+        canPrint: root.mode === "show" ? ServiceList.openId !== ""
+                  : root.mode !== "theme" && !root.editingReading && songSession.loaded
+        onPrintRequested: {
+            root.bringForward()
+            root.viewFor(root.mode).commitPending()   // so typing in a field is printed
+            if (root.mode === "show")
+                printDialog.askService(ServiceList.openId, ServiceList.openTitle)
+            else
+                printDialog.askSong(songSession.songId, songSession.title)
+        }
         onImportLibraryRequested: {
             root.bringForward()
             importLibraryFolderDialog.open()
@@ -545,6 +555,10 @@ ApplicationWindow {
     SongUsageDialog {
         id: songUsageDialog
         objectName: "songUsageDialog"
+    }
+    PrintDialog {
+        id: printDialog
+        objectName: "printDialog"
     }
     ExportLibraryDialog {
         id: exportLibraryDialog
@@ -724,6 +738,8 @@ ApplicationWindow {
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
                 onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
+                onPrintServiceRequested: (serviceId, title) => printDialog.askService(serviceId, title)
+                onPrintSongRequested: (songId, title) => printDialog.askSong(songId, title)
             }
 
             StackLayout {

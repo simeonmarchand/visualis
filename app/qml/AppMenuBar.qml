@@ -31,6 +31,9 @@ MenuBar {
     // Whether Theme mode has one of the library's own templates open, for File > Export Template…
     property bool canExportTemplate: false
 
+    // Whether the mode shows something to print: the open service, or the song being edited.
+    property bool canPrint: false
+
     signal aboutRequested()
     signal slideCommandRequested(string command)   // on pickedSlide: "cut", "copy", "paste" or "duplicate"
     signal duplicateTemplateRequested()
@@ -42,6 +45,7 @@ MenuBar {
     signal exportLibraryRequested()
     signal exportTemplateRequested()
     signal importLibraryRequested()
+    signal printRequested()
     signal songUsageReportRequested()
 
     // The focused window that the menus act on. It is the operator window, Settings or an output in a
@@ -97,6 +101,15 @@ MenuBar {
             shortcut: bar._fileKeys ? "Ctrl+I" : ""
             enabled: bar.libraryActionsEnabled
             onTriggered: bar.importPowerPointRequested()
+        }
+        MenuSeparator {}
+        // Prints the open service, or in Edit and Reflow the song (#432). Their own menus have Print… too.
+        Action {
+            objectName: "printAction"
+            text: "Print…"
+            shortcut: bar._fileKeys ? "Ctrl+P" : ""
+            enabled: bar.libraryActionsEnabled && bar.canPrint
+            onTriggered: bar.printRequested()
         }
         MenuSeparator {}
         // Opens the Backup tab of Settings. It shows the backup's outcome, or the place to choose a

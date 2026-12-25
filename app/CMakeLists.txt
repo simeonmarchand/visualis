@@ -140,6 +140,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/PrintDialog.qml
         qml/SongUsageDialog.qml
         qml/ImportLibraryDialog.qml
         qml/FirstRunDialog.qml

@@ -22,6 +22,7 @@ ColumnLayout {
     signal songCreated(string songId)
     // A song's Export… (#430).
     signal exportRequested(string songId, string title)
+    signal printRequested(string songId, string title)   // a song's Print… (#432)
 
     function newSong() {
         pasteDialog.open()
@@ -212,6 +213,11 @@ ColumnLayout {
             text: rowMenu.addToServiceText
             enabled: rowMenu.serviceId !== ""
             onTriggered: ServiceList.addSong(rowMenu.songId, -1)
+        }
+        VMenuItem {
+            objectName: "printSong"
+            text: "Print…"
+            onTriggered: pane.printRequested(rowMenu.songId, rowMenu.songTitle)
         }
         VMenuItem {
             objectName: "exportSong"
