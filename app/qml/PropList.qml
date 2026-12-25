@@ -84,30 +84,12 @@ StageList {
             autoTransform: true
             asynchronous: true
         }
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 0
-
-            Text {
-                Layout.fillWidth: true
-                text: row.name
-                textFormat: Text.PlainText
-                font.pixelSize: Theme.fontSizeCaption
-                font.weight: row.up ? Font.DemiBold : Font.Normal
-                color: Theme.textPrimary
-                elide: Text.ElideRight
-            }
-            Text {
-                objectName: "propNote" + row.index
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: row.whyNot !== "" ? row.whyNot : row.picture ? "" : row.text.replace(/\n/g, " ")
-                textFormat: Text.PlainText
-                font: Theme.fontCaption
-                color: row.whyNot !== "" ? Theme.warning : Theme.textTertiary
-                wrapMode: row.whyNot !== "" ? Text.Wrap : Text.NoWrap
-                elide: row.whyNot !== "" ? Text.ElideNone : Text.ElideRight
-            }
+        StageRowText {
+            title: row.name
+            strong: row.up
+            noteName: "propNote" + row.index
+            note: row.picture ? "" : row.text.replace(/\n/g, " ")
+            warning: row.whyNot
         }
     }
 }

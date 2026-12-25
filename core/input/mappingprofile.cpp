@@ -102,62 +102,6 @@ std::optional<E> valueOf(const QList<std::pair<E, QString>> &names, const QStrin
     return std::nullopt;
 }
 
-bool isIndex(const QVariant &v)
-{
-    bool ok = false;
-    return v.typeId() != QMetaType::QString && v.toInt(&ok) >= 0 && ok;
-}
-
-QString argumentProblem(const Mapping &m)
-{
-    if (m.pass != Pass::None)
-        return {};
-    switch (commandArgument(m.command)) {
-    case CommandArgument::None:
-        return {};
-    case CommandArgument::SlideIndex:
-        return isIndex(m.argument) ? QString() : QStringLiteral("Go to Slide needs a slide number.");
-    case CommandArgument::ItemIndex:
-        return isIndex(m.argument) ? QString() : QStringLiteral("Go to Item needs an item number.");
-    case CommandArgument::GroupKey: {
-        const QString key = m.argument.toString();
-        return key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z' ? QString()
-                                                                 : QStringLiteral("Go to Group needs a hot key, A to Z.");
-    }
-    case CommandArgument::SongSlide:
-        return songSlideRef(m.argument) ? QString()
-                                       : QStringLiteral("Go to Song Slide is set from the slide: right-click it in Show, "
-                                                        "then choose Hot Key….");
-    case CommandArgument::StageMessage:
-        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Show Stage Message needs a message.")
-                                                                 : QString();
-    case CommandArgument::StageTimer:
-        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Start Stage Timer needs a timer.")
-                                                                 : QString();
-    case CommandArgument::Prop:
-        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Show/Hide Prop needs a prop.") : QString();
-    }
-    return {};
-}
-
-QJsonValue argumentToJson(const QVariant &argument)
-{
-    return argument.isValid() ? QJsonValue::fromVariant(argument) : QJsonValue();
-}
-
-// A whole number as an int, so a row read back equals the row saved.
-QVariant argumentFromJson(const QJsonValue &v)
-{
-    if (v.isDouble() && v.toDouble() == double(v.toInt()))
-        return v.toInt();
-    if (v.isString())
-        return v.toString();
-    if (v.isUndefined() || v.isNull())
-        return {};
-    return v.toVariant();   // anything else fails mappingProblem
-}
-
-
 // The row, or why it can't be read.
 std::optional<Mapping> mappingFromJson(const QJsonObject &o, QString *why)
 {
@@ -262,9 +206,9 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        // A command whose argument Settings can't set has no default.
-        if (!m.argument.isValid() && settingsCanSet(takes))
-            m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
+        // A song slide or a saved item has no default here. InputMappings::setRow sets the saved item.
+        if (!m.argument.isValid())
+            m.argument = defaultArgument(takes);
     }
     return m;
 }
@@ -289,7 +233,7 @@ QString mappingProblem(const Mapping &m)
                    ? QStringLiteral("Only a Note On row for Go to Item takes the item and slide from the message.")
                    : QStringLiteral("Only Go to Slide and Go to Item take a number from the message.");
     }
-    return argumentProblem(m);
+    return m.pass == Pass::None ? argumentProblem(m.command, m.argument) : QString();
 }
 
 bool sameTrigger(const Mapping &a, const Mapping &b)

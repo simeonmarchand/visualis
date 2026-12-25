@@ -15,7 +15,7 @@
 
 // One of the library's saved lists (savedlist.h), which the right rail, Settings or the media pane
 // shows and edits. The list is the stage messages (#373), the stage timers (#372), the props
-// (#376), the slide labels (#405) or the media playlists (#419). It reloads when another library opens. QML sees only this
+// (#376), the macros (#428), the slide labels (#405) or the media playlists (#419). It reloads when another library opens. QML sees only this
 // class. SavedListModelOf holds the items.
 //
 // Each edit names its item by id. It saves immediately and doesn't wait on another program's lock.
@@ -25,7 +25,7 @@ class SavedListModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages, StageTimers, Props, SlideLabels or MediaPlaylists")
+    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages, StageTimers, Props, Macros, SlideLabels or MediaPlaylists")
     Q_PROPERTY(int count READ rowCount NOTIFY listChanged)
     // Increases on every change to the list, so bindings that call a function of the list update.
     Q_PROPERTY(int revision READ revision NOTIFY listChanged)

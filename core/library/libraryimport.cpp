@@ -290,10 +290,11 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
     }
 
     // An older export has no media playlists (#419), stage messages (#373), stage timers (#372), slide
-    // labels (#405) or song usage entries (#565), and has no counts for them.
+    // labels (#405), song usage entries (#565) or macros (#428), and has no counts for them.
     out.mediaPlaylists = readSavedList(r, in, kMediaPlaylists, savedMediaPlaylists(), manifest.counts, "mediaPlaylists");
     out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
     out.props = readSavedList(r, in, kProps, savedProps(), manifest.counts, "props");
+    out.macros = readSavedList(r, in, kMacros, savedMacros(), manifest.counts, "macros");
     out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
     out.slideLabels = readSavedList(r, in, kSlideLabels, savedSlideLabels(), manifest.counts, "slideLabels");
     out.songUsage = readSongUsage(r, in, manifest.counts);
@@ -607,6 +608,16 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
             for (Prop &prop : items)
                 prop.media = s.remapped(prop.media);
             s.writeSavedList(savedProps(), items, &LibraryImportCounts::props);
+        };
+    if (!contents.macros.isEmpty())
+        s.jobs << [&s, items = contents.macros]() mutable {   // after the media too
+            for (Macro &macro : items) {
+                for (MacroStep &step : macro.steps) {
+                    if (const QUuid asset = step.backgroundAsset(); !asset.isNull())
+                        step.argument = s.remapped(asset).toString(QUuid::WithoutBraces);
+                }
+            }
+            s.writeSavedList(savedMacros(), items, &LibraryImportCounts::macros);
         };
     if (!contents.stageTimers.isEmpty())
         s.jobs << [&s, items = contents.stageTimers] {

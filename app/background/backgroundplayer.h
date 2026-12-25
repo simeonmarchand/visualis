@@ -306,6 +306,7 @@ private:
     visualis::BackgroundRef m_wanted;   // the layer's background last seen
     bool m_cleared = false;
     bool m_paused = false;   // the layer's, last seen
+    int m_clears = 0;   // LiveState::history's count at the last layerChanged()
     bool m_frontCleared = false;   // the cleared state that goes with what's showing
     std::optional<Pending> m_pending;   // waiting for the back slot, or loading in it
     QTimer m_loadTimer;

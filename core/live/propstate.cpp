@@ -90,12 +90,13 @@ void PropState::recheckPictures()
 
 bool PropState::toggle(const QUuid &id)
 {
-    if (rowOf(id) >= 0) {
-        takeOff(id);
-        return true;
-    }
+    return takeOff(id) || putUp(id);
+}
+
+bool PropState::putUp(const QUuid &id)
+{
     const qsizetype saved = savedRow(id);
-    if (saved == m_saved.size())
+    if (rowOf(id) >= 0 || saved == m_saved.size())
         return false;
     const auto above = std::ranges::find_if(std::as_const(m_live), [&](const LiveProp &p) { return savedRow(p.prop.id) > saved; });
     const int row = int(above - m_live.cbegin());
@@ -106,15 +107,16 @@ bool PropState::toggle(const QUuid &id)
     return true;
 }
 
-void PropState::takeOff(const QUuid &id)
+bool PropState::takeOff(const QUuid &id)
 {
     const int row = int(rowOf(id));
     if (row < 0)
-        return;
+        return false;
     beginRemoveRows({}, row, row);
     m_live.removeAt(row);
     endRemoveRows();
     emit changed();
+    return true;
 }
 
 void PropState::clear()

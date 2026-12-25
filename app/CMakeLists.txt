@@ -79,6 +79,10 @@ qt_add_qml_module(visualis_ui
         qml/OutputSettings.qml
         qml/StageList.qml
         qml/StageRow.qml
+        qml/StageRowText.qml
+        qml/MacroList.qml
+        qml/MacroDialog.qml
+        qml/CommandArgumentField.qml
         qml/PropList.qml
         qml/PropDialog.qml
         qml/StageMessageList.qml
@@ -238,6 +242,8 @@ qt_add_qml_module(visualis_ui
         live/commandsqml.h live/commandsqml.cpp
         live/savedlistmodel.h live/savedlistmodel.cpp
         live/stagemessages.h live/stagemessages.cpp
+        live/macros.h live/macros.cpp
+        live/commanditems.h live/commanditems.cpp
         live/props.h live/props.cpp
         live/stagetimers.h live/stagetimers.cpp
         live/slidetimer.h live/slidetimer.cpp

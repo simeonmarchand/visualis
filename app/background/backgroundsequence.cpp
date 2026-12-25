@@ -273,6 +273,7 @@ bool BackgroundSequence::step(SequenceStep direction)
 {
     if (!m_live || !m_player)
         return false;
+    update();   // in a macro, the layer can have changed without a signal yet
     // Starts from the layer's file, not the file on screen, so two quick presses move two files. A press
     // also retries the files that failed to load.
     const Next next = findNext(m_live->storedBackground().background.mediaAsset(), direction, {});

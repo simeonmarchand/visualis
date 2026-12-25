@@ -528,6 +528,8 @@ QStringList MediaLibrary::usedBy(const QString &id) const
         out << tr("the template \u201c%1\u201d").arg(tmpl);
     for (const QString &prop : used.props)
         out << tr("the prop \u201c%1\u201d").arg(prop);
+    for (const QString &macro : used.macros)
+        out << tr("the macro \u201c%1\u201d").arg(macro);
     if (used.churchLogo)
         out << tr("the church logo");
     return out;

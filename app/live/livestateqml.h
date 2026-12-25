@@ -5,9 +5,11 @@
 #include "library/medialibrary.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "live/macros.h"
 #include "live/props.h"
 #include "live/stagemessages.h"
 #include "live/stagetimers.h"
+#include "output/stagelayout.h"
 
 #include <QFont>
 #include <QPointer>
@@ -62,6 +64,15 @@ public:
         QObject::connect(timers, &StageTimers::listChanged, live,
                          [live, timers] { live->stageTimer()->setSaved(timers->timers()); });
         QObject::connect(timers, &StageTimers::timerEdited, live->stageTimer(), &visualis::StageTimerState::applyEdit);
+        // The saved macros (#428). run_macro picks from them.
+        Macros *macros = qml->singletonInstance<Macros *>("Visualis.Ui", "Macros");
+        live->setMacros(macros->macros());
+        QObject::connect(macros, &Macros::listChanged, live, [live, macros] { live->setMacros(macros->macros()); });
+        // Runs set_stage_layout (#428). It finds the layout when it runs, so the live state doesn't create it early.
+        live->setChooseStageLayout([qml = QPointer(qml)](const QUuid &id) {
+            auto *layout = qml ? qml->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout") : nullptr;
+            return layout && layout->switchTo(id);
+        });
         // The saved props (#376). toggle_prop picks from them.
         Props *props = qml->singletonInstance<Props *>("Visualis.Ui", "Props");
         live->props()->setSaved(props->props());

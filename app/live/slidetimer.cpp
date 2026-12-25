@@ -41,7 +41,7 @@ void SlideTimer::run()
     m_item = m_live->itemId();
     m_paused = false;
     m_ended = false;
-    m_cleared = m_live->clearedLayers();
+    m_since = m_live->history();
     m_countdown.stop();
 }
 
@@ -52,8 +52,11 @@ bool SlideTimer::isPaused() const
 
 void SlideTimer::slideWentLive()
 {
-    const bool staysPaused = m_paused && m_item == m_live->itemId();
+    // Before this runs, a macro can leave the item and come back, or clear a layer after the slide.
+    const LiveState::History &then = m_live->historyAtSlide();
+    const bool staysPaused = m_paused && m_item == m_live->itemId() && m_since.item == then.item;
     run();
+    m_since = then;
     m_paused = staysPaused;
     update();
 }
@@ -76,9 +79,12 @@ bool SlideTimer::waits() const
         return true;
     // A layer cleared before the slide went live delays the step only if the step would show that layer again.
     // Only a slide shows a cleared lower third again, so one Clear All would otherwise stop every later run.
+    // A layer that was shown again and then cleared counts as a new clear.
     const LiveState::Layers now = m_live->clearedLayers();
-    return m_step.reveals != LiveState::Layers{} || (now.text && !m_cleared.text)
-        || (now.background && !m_cleared.background) || (now.lowerThird && !m_cleared.lowerThird);
+    const LiveState::History &clears = m_live->history();
+    return m_step.reveals != LiveState::Layers{} || (now.text && clears.text != m_since.text)
+        || (now.background && clears.background != m_since.background)
+        || (now.lowerThird && clears.lowerThird != m_since.lowerThird);
 }
 
 void SlideTimer::update()
@@ -99,11 +105,6 @@ void SlideTimer::update()
         m_ended = false;
     m_advance = advance;
     m_slide = slide;
-    // If a layer is shown again and then cleared, that counts as a new clear.
-    const LiveState::Layers now = m_live->clearedLayers();
-    m_cleared.text &= now.text;
-    m_cleared.background &= now.background;
-    m_cleared.lowerThird &= now.lowerThird;
 
     m_step = advance ? m_live->autoStep(advance->then) : LiveState::AutoStep{};
     if (m_step.kind == Kind::Stay)

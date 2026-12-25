@@ -38,10 +38,11 @@ qt_add_library(visualis_core STATIC
     template/templatejson.h template/templatejson.cpp
     template/templatestore.h template/templatestore.cpp
     live/liveitem.h live/liveitem.cpp
-    live/livestate.h live/livestate.cpp live/livelookahead.cpp
+    live/livestate.h live/livestate.cpp live/livelookahead.cpp live/livebatch.cpp
     live/slidechange.h live/slidechange.cpp
     live/savedlist.h live/savedliststore.h
     live/slidelabel.h live/slidelabel.cpp
+    live/macro.h live/macro.cpp
     live/prop.h live/prop.cpp
     live/propstate.h live/propstate.cpp
     live/stagemessage.h live/stagemessage.cpp
