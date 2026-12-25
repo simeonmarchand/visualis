@@ -256,14 +256,15 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
     }
     visualis::Library *library = m_songs->library();
     const bool same = library && library->folder() == restoring.libraryFolder;
-    const QString id = same ? visualis::backupLibraryId(*library) : QString();
+    QString whyNoId;
+    const QString id = same ? visualis::backupLibraryId(*library, &whyNoId) : QString();
     QString stopped;
     if (serviceLive())
         stopped = tr("The restore stopped because a service went live. The library wasn't changed.");
     else if (!same)
         stopped = tr("The restore stopped because another library was opened.");
     else if (id.isEmpty())
-        stopped = tr("The restore stopped: another program is using the library. The library wasn't changed.");
+        stopped = tr("The restore stopped: %1 The library wasn't changed.").arg(whyNoId);
     // Last, since it saves: edits closing the library would drop, and the backup made before
     // the restore would miss.
     if (stopped.isEmpty()) {

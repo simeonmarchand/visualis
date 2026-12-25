@@ -16,6 +16,7 @@
 #include <memory>
 
 #include "testbuild.h"
+#include "unreadabletable.h"
 
 // Tests backing up the open library by hand or on a schedule (#350), the way Settings and the
 // File menu start it. tst_backup tests what a backup contains.
@@ -94,6 +95,18 @@ private slots:
         QTRY_VERIFY(!m_backup->running());
         QVERIFY(m_backup->failed());
         QVERIFY2(m_backup->report().contains("plug the drive in"), qPrintable(m_backup->report()));
+    }
+
+    // #610: waiting doesn't help a library that can't be read, so the report doesn't say to try again.
+    void aLibraryThatCantBeReadIsReportedAsThat()
+    {
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        UnreadableTable settings(m_songs->library()->database(), "setting");
+        QVERIFY(settings.hide());
+        m_backup->backUpNow();   // refused at once, or after the folder has been read
+        QTRY_VERIFY(m_backup->failed());
+        QVERIFY2(m_backup->report().startsWith("The backup couldn't start: ")
+                     && !m_backup->report().contains("ry again"), qPrintable(m_backup->report()));
     }
 
     // The church picks another folder while a backup runs. What Visualis shows afterward describes

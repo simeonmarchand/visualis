@@ -42,9 +42,9 @@ struct BackupResult {
 
 // The id that files this library's backups. The first call makes it and saves it in the
 // library's settings. The id is stored in the database, so a restored library continues the same
-// backups. Empty when it couldn't be saved because another program holds the library's write
-// lock.
-QString backupLibraryId(Library &library);
+// backups. Empty when it couldn't be read or saved. `why` then says why, to end a sentence for the
+// operator.
+QString backupLibraryId(Library &library, QString *why = nullptr);
 
 // Backs up `library` into `backupFolder`, then keeps only its newest `keep` backups. Reads the
 // database through its own connection, so the library stays open and writable meanwhile. Writes

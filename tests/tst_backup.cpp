@@ -1,6 +1,7 @@
 #include "library/backup.h"
 #include "library/library.h"
 #include "media/mediafiles.h"
+#include "unreadabletable.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -12,7 +13,6 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QProcess>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -516,10 +516,14 @@ private slots:
         TestLibrary other;
         QVERIFY(visualis::backupLibraryId(*other.library) != id);
 
-        // #610: a failed read isn't a library without an id. A new one would cut it off from its backups.
-        QVERIFY(QSqlQuery(lib.library->database()).exec("ALTER TABLE setting RENAME TO unreadable"));
-        QCOMPARE(visualis::backupLibraryId(*lib.library), QString());
-        QVERIFY(QSqlQuery(lib.library->database()).exec("ALTER TABLE unreadable RENAME TO setting"));
+        // #610: a failed read isn't a library without an id. A new one would cut it off from its backups. The
+        // reason mustn't blame another program.
+        QString why;
+        UnreadableTable settings(lib.library->database(), "setting");
+        QVERIFY(settings.hide());
+        QCOMPARE(visualis::backupLibraryId(*lib.library, &why), QString());
+        QVERIFY2(!why.isEmpty() && !why.contains("another program"), qPrintable(why));
+        QVERIFY(settings.restore());
         QCOMPARE(visualis::backupLibraryId(*lib.library), id);
     }
 

@@ -255,10 +255,11 @@ bool LibraryBackup::start(bool backUp)
     visualis::BackupSource source;
     QString libraryFolder;
     if (library) {
-        id = visualis::backupLibraryId(*library);
+        QString why;
+        id = visualis::backupLibraryId(*library, &why);
         if (id.isEmpty()) {
             if (backUp)
-                setReport(tr("The backup couldn't start: another program is using the library. Try again in a moment."), true);
+                setReport(tr("The backup couldn't start: %1").arg(why), true);
             return false;
         }
         source = {library->databasePath(), library->mediaPath(), id};
