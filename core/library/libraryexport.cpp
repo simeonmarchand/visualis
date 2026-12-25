@@ -253,8 +253,17 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         needed(presentations.list(), needs, &ItemNeeds::presentations), out.filePath(kPresentations), kPresentationSuffix,
         QStringLiteral("Presentation"),
         [](const PresentationStore::Summary &p) { return p.title; },
-        [&](const PresentationStore::Summary &p) { return presentations.load(p.id); }, presentationToJson,
-        result.problems, stop, [&](const Presentation &p) {
+        [&](const PresentationStore::Summary &p) {
+            std::optional<Presentation> presentation = presentations.load(p.id);
+            // A single item can go to another church. The deck's path names this Mac's account and folders,
+            // and the deck isn't there on another Mac.
+            if (presentation && needs) {
+                presentation->sourcePath.clear();
+                presentation->sourceStamp = {};
+            }
+            return presentation;
+        },
+        presentationToJson, result.problems, stop, [&](const Presentation &p) {
             for (int i = 0; i < p.slides.size(); ++i)
                 needFile(p.slides[i].file, QStringLiteral("Presentation \"%1\", slide %2").arg(p.title).arg(i + 1));
         });

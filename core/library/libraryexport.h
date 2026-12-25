@@ -40,7 +40,8 @@ namespace visualis {
 //
 // An export of one service, song, presentation or template (#430) has the same format, so the
 // import reads it too. It holds only that item and what it uses (itemexport.h). It has none of the
-// lists above except media.json, and its manifest counts them as 0. Its folder is named for the
+// lists above except media.json, and its manifest counts them as 0. A presentation in it doesn't say
+// which deck file it came from. Its folder is named for the
 // item, such as "Visualis Song Amazing Grace <yyyy-MM-dd HHmmss>".
 
 // The names of an export's files and folders, which the import (libraryimport.h) reads.

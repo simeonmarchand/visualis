@@ -12,6 +12,7 @@
 #include "media/mediaplaylist.h"
 #include "media/mediastore.h"
 #include "otherprogram.h"
+#include "presentation/presentationjson.h"
 #include "presentation/presentationstore.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
@@ -728,6 +729,34 @@ private slots:
         FolderWriter writer(out.filePath("Gone/songs"), ".json");
         QVERIFY(!writer.write("Amazing Grace", "{}").error.isEmpty());
         QVERIFY(!QFileInfo::exists(out.filePath("Gone")));
+    }
+
+    // A deck's path names the Mac's account and folders, and means nothing to another Mac.
+    void aSingleExportLeavesOutWhereADeckCameFrom()
+    {
+        TestLibrary lib;
+        Presentation deck = lib.addPresentation("Sermon", {"slide"});
+        deck.sourceStamp = {1234, kNow};
+        {
+            Library::Transaction tx(*lib.library);
+            QCOMPARE(PresentationStore(*lib.library).write(deck), QString());
+            QCOMPARE(tx.commit(), QString());
+        }
+        QTemporaryDir out;
+        const auto written = [](const LibraryExportResult &r) {
+            return presentationFromJson(readAll(r.folder + "/presentations/Sermon.visualis-presentation.json")).presentation;
+        };
+
+        const std::optional<Presentation> single = written(lib.exportOnly(exportItem(deck), out.path()));
+        QVERIFY(single);
+        QCOMPARE(single->sourcePath, QString());
+        QVERIFY(single->sourceStamp.isNull());
+        QCOMPARE(single->slides, deck.slides);   // with the speaker notes
+
+        const std::optional<Presentation> whole = written(lib.exportTo(out.path()));
+        QVERIFY(whole);
+        QCOMPARE(whole->sourcePath, deck.sourcePath);
+        QCOMPARE(whole->sourceStamp, deck.sourceStamp);
     }
 
     void anEmptyLibraryExportsJustTheManifestAndTheBuiltInLabels()
