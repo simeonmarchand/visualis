@@ -125,7 +125,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Slide timers are done (#377). A service item can move through its slides by itself, with one time for all of them. After the last slide it stays there, starts over or goes to the next item. The operator can pause it from the right rail, a mapped key, or a MIDI cue. A different time for one slide is not done (#602).
 - Macros: one button, key, or MIDI cue runs several commands (#428).
 - The next and previous background commands are done (#423). They step through the media playlist that the live background was started from. The operator can run them from the right rail, the Live menu, the keyboard (⌘→ and ⌘←), a mapped key, or a MIDI cue.
-- The command that shows a slide only on stage screens is not done. It needs decisions first (#601).
+- A command that shows a slide only on stage screens isn't needed, as Simeon decided on 2026-12-24 (#601).
 - The song usage report for CCLI reporting is done (#378). Visualis records a song once its lyrics have been on the audience output for 10 seconds in total, once per service per day. File > Song Usage Report… lists the songs used in a range of dates and saves the list as a CSV file. The CSV is a plain list, not a format CCLI defines. Visualis doesn't upload it.
 
 **Editing and templates**
