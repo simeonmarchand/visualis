@@ -491,13 +491,17 @@ private:
     // The id of item `itemId` in the open service `serviceId`; null and a report when either
     // is gone.
     QUuid requireItem(const QString &serviceId, const QString &itemId);
-    // Whether each of `slideKeys` names a slide that item `itemId` of the open service has now. False for none.
-    bool hasSlides(const QUuid &itemId, const QStringList &slideKeys) const;
     // Applies `edit` to `itemId` in the open service as stored; reports and saves nothing if
     // another program already removed it. `edit` returns a non-empty refusal report to save
     // nothing, or empty to save.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
+    // Calls applyToOpenItem to run `edit` on the item's overrides for each of `slideKeys`, for a setting that the
+    // item stores per slide. Refuses when there are no keys, or when a key names no slide that the item has now.
+    // `refusal` can refuse the item first, as `edit` does for applyToOpenItem.
+    bool editSlides(const QUuid &itemId, const QStringList &slideKeys,
+                    const std::function<void(QJsonObject &overrides, const QString &slideKey)> &edit, const QString &busy,
+                    const std::function<QString(const QJsonObject &overrides)> &refusal = {});
     // Calls applyToOpenItem for an item of `kind` in the open service `serviceId`. It refuses an
     // item of any other kind and reports `wrongKind`. `edit` returns a refusal the same way the
     // edit passed to applyToOpenItem does.

@@ -32,6 +32,12 @@ QString liveItemKindName(const LiveItem &item)
     return QStringLiteral("item");
 }
 
+// Whether both are the same slide of a song or item. A repeated group's slides are the same slide.
+bool sameSlide(const SongSlide &a, const SongSlide &b)
+{
+    return a.groupId == b.groupId && a.indexInGroup == b.indexInGroup;
+}
+
 // The live slide was deleted or disabled: the slide that took its place in the same repeat of its
 // group, counted by step, or that repeat's last slide. `fallback` if the group is gone; the caller
 // clamps it.
@@ -132,9 +138,7 @@ bool LiveState::isLiveSlide(const LiveItem &item, int index) const
     if (!item.source || item.id() != m_live.id() || !hasSlide() || index < 0)
         return false;
     // An edit or a reload can have moved the slide in its item, and a repeated group's slides share a key.
-    const SongSlide &live = m_live.slides[m_index].slide;
-    const SongSlide &taken = item.slides[index].slide;
-    return live.groupId == taken.groupId && live.indexInGroup == taken.indexInGroup
+    return sameSlide(m_live.slides[m_index].slide, item.slides[index].slide)
         && followLiveSlide(m_live.slides, m_index, item.slides, item.song.id == m_live.song.id) == index;
 }
 
@@ -355,7 +359,7 @@ bool LiveState::takeAutoStep(SlideAdvance::Then then)
     const std::optional<Step> step = resolveAutoStep(then);
     if (!step)
         return false;
-    const QScopedValueRollback announcing(m_inAutoStep, true);
+    const QScopedValueRollback stepping(m_inAutoStep, true);
     take(*step);
     return true;
 }

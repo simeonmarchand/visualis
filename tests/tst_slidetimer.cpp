@@ -315,7 +315,7 @@ private slots:
     {
         const Macro quiet{.id = QUuid::createUuid(), .name = "Quiet", .steps = {{"clear_text"}}};
         LiveItem item = textDeck(3, kStay);
-        overrides::setSlideMacro(item.source->overrides, keyOf(item, 1), overrides::SlideMacroRef{quiet.id, quiet.name});
+        overrides::setSlideMacro(item.source->overrides, keyOf(item, 1), overrides::NamedRef{quiet.id, quiet.name});
         m_live->setMacros({quiet});
         open({item});
         QVERIFY(m_live->goToItem(0));

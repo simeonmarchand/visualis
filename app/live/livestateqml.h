@@ -4,6 +4,7 @@
 #include "library/grouplibrary.h"
 #include "library/medialibrary.h"
 #include "library/songlibrary.h"
+#include "live/commandsqml.h"
 #include "live/livestate.h"
 #include "live/macros.h"
 #include "live/props.h"
@@ -68,6 +69,14 @@ public:
         Macros *macros = qml->singletonInstance<Macros *>("Visualis.Ui", "Macros");
         live->setMacros(macros->macros());
         QObject::connect(macros, &Macros::listChanged, live, [live, macros] { live->setMacros(macros->macros()); });
+        // Logs a macro that a slide ran (#604). It's queued, because the signal can come before the outputs hear of the
+        // slide. It finds Commands when it runs, so the live state doesn't create it early.
+        QObject::connect(live, &visualis::LiveState::slideMacroRan, live,
+                         [qml = QPointer(qml)](const QString &macroId, bool did, const QList<visualis::StepRun> &steps) {
+                             auto *commands = qml ? qml->singletonInstance<Commands *>("Visualis.Ui", "Commands") : nullptr;
+                             if (commands)
+                                 commands->logSlideMacro(macroId, did, steps);
+                         }, Qt::QueuedConnection);
         // Runs set_stage_layout (#428). It finds the layout when it runs, so the live state doesn't create it early.
         live->setChooseStageLayout([qml = QPointer(qml)](const QUuid &id) {
             auto *layout = qml ? qml->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout") : nullptr;

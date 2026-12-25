@@ -10,13 +10,9 @@ Loader {
     property bool filled: true   // for a badge over a slide's picture
     property var macro: ({})   // {id, name} as ServiceList.slidesFor gives it, or {} for none
     readonly property string macroId: macro.id ?? ""
-    readonly property string message: macroId === "" ? "" : "Macro: " + shownName(macro, CommandItems.revision)
-
-    // The name of `macro` in the library now. If the library has no such macro, it's the name the slide stored,
-    // marked as missing. Pass CommandItems.revision, so a binding updates when the list changes.
-    function shownName(macro: var, revision: int): string {
-        return CommandItems.itemName("macro", macro.id) || macro.name + " (missing)"
-    }
+    // The macro's name now, or "" if it's no longer in the library. The slide stored the name it had.
+    readonly property string nameNow: CommandItems.revision >= 0 ? CommandItems.itemName("macro", macroId) : ""
+    readonly property string message: macroId === "" ? "" : "Macro: " + (nameNow || macro.name + " (missing)")
 
     active: macroId !== ""
 

@@ -898,7 +898,7 @@ private slots:
             Service s{.title = title, .date = date};
             for (const QUuid &macro : macros) {
                 ServiceItem item{.kind = ServiceItem::Kind::Text, .title = "Welcome"};
-                overrides::setSlideMacro(item.overrides, "a/0", overrides::SlideMacroRef{macro, "Sermon Start"});
+                overrides::setSlideMacro(item.overrides, "a/0", overrides::NamedRef{macro, "Sermon Start"});
                 s.items << item;
             }
             return m_services->save(s).ok;

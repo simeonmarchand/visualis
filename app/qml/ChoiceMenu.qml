@@ -13,7 +13,8 @@ VMenu {
     property string noneText
     property string noneObjectName
     property string entryObjectNamePrefix   // followed by the entry's id
-    property var entries: []     // each is {id, name}, with a `color` for a swatch
+    // Each is {id, name}, with a `color` for a swatch, and a `label` if the menu shows other words than the name.
+    property var entries: []
     // The entry to list for `chosen` when `entries` doesn't have it. It is checked and comes last.
     property var unlistedEntry: ({ id: chosen, name: "Missing" })
     property bool canChoose: true
@@ -39,7 +40,7 @@ VMenu {
         VMenuItem {
             required property var modelData
             objectName: choiceMenu.entryObjectNamePrefix + modelData.id
-            text: modelData.name
+            text: modelData.label ?? modelData.name
             swatch: modelData.color ? modelData.color : "transparent"
             inChoiceList: true
             chosen: !choiceMenu.mixed && choiceMenu.chosen === modelData.id

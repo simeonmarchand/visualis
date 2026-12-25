@@ -38,7 +38,7 @@ SlideChange slideChange(const QVariantMap &change, const TemplateSet &templates)
     }
     if (const auto it = change.constFind("label"); it != change.cend()) {
         const QVariantMap map = it->toMap();
-        std::optional<overrides::SlideLabelRef> label;
+        std::optional<overrides::NamedRef> label;
         if (!map.isEmpty())
             label = {QUuid::fromString(map.value("id").toString()), map.value("name").toString()};
         return {[label](QJsonObject &o) { return overrides::setSlideLabel(o, label); }, {}, {}};
@@ -57,7 +57,7 @@ SlideSettings slideSettings(const QList<SlideSource> &slides, const TemplateSet 
         const QUuid templateId = overrideTemplateId(o);
         const BackgroundRef background = overrideBackground(o);
         const bool enabled = overrides::slideEnabled(o);
-        const std::optional<overrides::SlideLabelRef> label = overrides::slideLabel(o);
+        const std::optional<overrides::NamedRef> label = overrides::slideLabel(o);
         const Template song = chooseTemplate(templates, slide.songTemplate).tmpl;
         const Transition transition =
             effectiveTransition(chooseSlideTemplate(song, templates, templateId).transitions.content, {o});

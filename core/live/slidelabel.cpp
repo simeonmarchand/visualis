@@ -61,11 +61,4 @@ const SavedListKind<SlideLabel> &savedSlideLabels()
     return kind;
 }
 
-QVariantMap toVariantMap(const std::optional<overrides::SlideLabelRef> &label)
-{
-    if (!label)
-        return {};
-    return {{QStringLiteral("id"), label->id.toString(QUuid::WithoutBraces)}, {QStringLiteral("name"), label->name}};
-}
-
 } // namespace visualis

@@ -12,14 +12,7 @@ StageList {
     emptyText: "Save a few commands, such as a background, a stage layout and a timer, then run them all with one click."
     dialogOpen: macroDialog.visible
     onEditRequested: id => macroDialog.openFor(id)
-    onDeleteRequested: id => {
-        const mapped = InputMappings.runs("run_macro", id)
-        const services = Macros.usedBy(id)
-        if (mapped === false && services?.length === 0)
-            Macros.remove(id)
-        else
-            deleteDialog.ask(id, mapped, services)
-    }
+    onDeleteRequested: id => deleteDialog.ask(id)
 
     function addMacro() {
         macroDialog.openFor("")
@@ -31,36 +24,34 @@ StageList {
         id: deleteDialog
         objectName: "macroDeleteDialog"
         property string macroId: ""
-        property var mapped: false   // InputMappings.runs, undefined when the mappings couldn't be read
-        property var services: []    // Macros.usedBy, undefined when the services couldn't be read
+        property var users: []           // what runs the macro, as far as it could check
+        property bool unchecked: false   // the services or the mappings couldn't be read
 
         duringService: true
 
-        function ask(id: string, mapped: var, services: var) {
+        // Asks only if something runs the macro, or if it couldn't check.
+        function ask(id: string) {
+            const services = Macros.usedBy(id)
+            const mapped = InputMappings.runs("run_macro", id)
             macroId = id
-            deleteDialog.mapped = mapped
-            deleteDialog.services = services
+            users = (services ?? []).concat(mapped ? ["a key or a MIDI cue"] : [])
+            unchecked = services === undefined || mapped === undefined
+            if (users.length === 0 && !unchecked) {
+                Macros.remove(id)
+                return
+            }
             title = "Delete \"" + Macros.fields(id).name + "\"?"
             open()
         }
 
         onAccepted: Macros.remove(macroId)
 
-        contentItem: VCallout {
-            tone: "danger"
-            icon: "alert-triangle"
+        contentItem: UsageCallout {
             objectName: "macroDeleteText"
-            text: [mappedText, servicesText].filter(part => part !== "").join("\n\n")
-
-            readonly property string mappedText: deleteDialog.mapped === undefined
-                ? "Visualis couldn't check whether a key or a MIDI cue runs it. If one does, the row stays in Settings > Mappings and does nothing."
-                : deleteDialog.mapped ? "A key or a MIDI cue runs it. The row stays in Settings > Mappings and does nothing."
-                : ""
-            readonly property string servicesText: deleteDialog.services === undefined
-                ? "Visualis couldn't check whether a slide in a service runs it. If one does, the slide still goes live and runs nothing."
-                : deleteDialog.services.length > 0
-                ? "Slides in " + deleteDialog.services.join(", ") + " run it. They still go live, but run nothing."
-                : ""
+            users: deleteDialog.users
+            unchecked: deleteDialog.unchecked
+            consequence: "Slides still go live, and nothing runs in its place."
+            unusedText: ""
         }
     }
 

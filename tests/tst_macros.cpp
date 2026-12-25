@@ -127,6 +127,18 @@ private slots:
                                      "  2. Next Slide (next_slide) (nothing to do)"}));
     }
 
+    void theLogNamesTheMacroASlideRan()
+    {
+        QVERIFY(add("Sermon", {step("show_black"), step("uncover"), step("uncover")}));
+        const QString sunday = deckSongAndText();
+        const QString key = m_services->slidesFor(0)[1].toMap()["itemSlideKey"].toString();
+        QVERIFY(m_services->setSlideMacro(sunday, itemField(0, "id"), {key}, id(0), "Sermon"));
+        QCOMPARE(logged([&] { m_services->goLive(0, 1); }),
+                 (QStringList{"A slide: Run Macro (Sermon) (run_macro " + id(0) + ")",
+                              "  1. Show Black (show_black)", "  2. Remove Black or Logo (uncover)",
+                              "  3. Remove Black or Logo (uncover) (nothing to do)"}));
+    }
+
     // Its name is its text, which can name a person, so the log file gets only the id (#355).
     void theLogLeavesOutAStageMessagesText()
     {
@@ -427,7 +439,7 @@ private slots:
         QCOMPARE(m_macros->rowCount(), 1);
         QObject *dialog = window->findChild<QObject *>("macroDeleteDialog");
         const auto text = [&] { return dialog->property("contentItem").value<QQuickItem *>()->property("text").toString(); };
-        QVERIFY2(text().contains("Sunday") && !text().contains("MIDI"), qPrintable(text()));
+        QCOMPARE(text(), "It's used by Sunday. Slides still go live, and nothing runs in its place.");
         saveSnapshot(window, "delete");
         QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
         QTRY_VERIFY(!dialogOpen(window));
@@ -438,7 +450,7 @@ private slots:
         QVERIFY(!m_macros->usedBy(id(0)).isValid());
         QVERIFY(pickFromRowMenu(window, "macro", 1, 0, "macroDelete"));
         QTRY_VERIFY(dialogOpen(window));
-        QVERIFY2(text().contains("couldn't check whether a slide"), qPrintable(text()));
+        QVERIFY2(text().contains("couldn't check"), qPrintable(text()));
         QVERIFY(services.restore());
         QMetaObject::invokeMethod(dialog, "accept");
         QTRY_COMPARE(m_macros->rowCount(), 0);
@@ -517,13 +529,19 @@ private:
     // Runs the command and returns what the app log says about it.
     QStringList logged(const QString &command, const QVariant &argument)
     {
+        return logged([&] { m_commands->run(command, argument); });
+    }
+    // Runs `act` and returns what the app log says about its commands.
+    static QStringList logged(const std::function<void()> &act)
+    {
         QStringList lines;
         logLines = &lines;
         const QtMessageHandler before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &c, const QString &line) {
             if (logLines && c.category == QLatin1StringView("visualis.commands"))
                 *logLines << line;
         });
-        m_commands->run(command, argument);
+        act();
+        QCoreApplication::sendPostedEvents();   // a slide's macro is logged after the outputs hear of the slide
         qInstallMessageHandler(before);
         logLines = nullptr;
         return lines;

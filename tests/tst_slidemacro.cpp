@@ -33,7 +33,7 @@ void choose(LiveItem &item, int slide, const Macro &macro)
 {
     const SongSlide &s = item.slides[slide].slide;
     overrides::setSlideMacro(item.source->overrides, slideKey(s.groupId, s.indexInGroup),
-                             overrides::SlideMacroRef{macro.id, macro.name});
+                             overrides::NamedRef{macro.id, macro.name});
 }
 
 } // namespace
@@ -102,7 +102,7 @@ private slots:
         QCOMPARE(heard, (QStringList{QStringLiteral("changed %1 %2 %3 black").arg(item).arg(slide).arg(kByMacro),
                                      "slideWentLive"}));
         QCOMPARE(ran.size(), 1);
-        QCOMPARE(ran[0], (QVariantList{text(sermon.id), true}));
+        QCOMPARE(ran[0].first(2), (QVariantList{text(sermon.id), true}));
     }
 
     // Slide 2 of 3 is live, and its macro has run or was chosen since.
@@ -196,7 +196,7 @@ private slots:
         QVERIFY(live.goToItem(1));
         QVERIFY(live.goToItem(0));
         QCOMPARE(ran.size(), 3);
-        QCOMPARE(ran[2], (QVariantList{text(sermon.id), false}));   // the background is up already
+        QCOMPARE(ran[2].first(2), (QVariantList{text(sermon.id), false}));   // the background is up already
     }
 
     void aMacroThatsGoneDoesNothing()

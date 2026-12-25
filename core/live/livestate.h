@@ -215,8 +215,9 @@ public:
     // background empty. The operator may have picked None, and the service's default must not undo that by
     // itself.
     bool takeAutoStep(SlideAdvance::Then then);
-    // Whether the live change being announced is an automatic step. It is true only while takeAutoStep()
-    // sends changed() and slideWentLive(), so a view that follows the live slide asks in its handler, and
+    // Whether an automatic step is being taken. It is true for the whole of takeAutoStep(), including the
+    // slide's macro, so every slide the step takes live leaves an empty background empty. It is still true while
+    // changed() and slideWentLive() are sent, so a view that follows the live slide asks in its handler, and
     // leaves the operator's place alone. Not a property, because a binding would keep the old answer.
     Q_INVOKABLE bool inAutoStep() const { return m_inAutoStep; }
     // Also brings back cleared text when n is the current slide.
@@ -523,9 +524,10 @@ signals:
     // Sent when pickBackground() takes a background, even if it was already live and changed() isn't
     // sent. It comes after changed(). Picking the file on screen again restarts its time (#574).
     void backgroundPicked();
-    // Sent after a slide's macro ran because the slide was taken live (#604). `did` is false if no step had
-    // anything to do. During a macro the operator ran, it comes before that macro's changed().
-    void slideMacroRan(const QString &macroId, bool did);
+    // Sent after a slide's macro ran because the slide was taken live (#604). `steps` says what each step did, and
+    // `did` is false if none had anything to do. During a macro the operator ran, it comes before that macro's
+    // changed(), so a handler must be quick.
+    void slideMacroRan(const QString &macroId, bool did, const QList<visualis::StepRun> &steps);
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);
@@ -541,7 +543,8 @@ private:
     void sendSlide(bool another);
     // The saved macro that the live slide runs, or none.
     std::optional<Macro> slideMacro() const;
-    // Whether slide `index` of `item` is the slide that is live now.
+    // Whether slide `index` of the service item `item` is the slide that is live now. False for a library song,
+    // whose slides run no macro.
     bool isLiveSlide(const LiveItem &item, int index) const;
     // The slide's index and the live slide's index, when the slide is in the live slide's group of the
     // live song; nullopt otherwise.

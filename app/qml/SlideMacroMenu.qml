@@ -19,9 +19,9 @@ ChoiceMenu {
     noneObjectName: "slideMacroNone"
     entryObjectNamePrefix: "slideMacro_"
     entries: CommandItems.revision >= 0 ? CommandItems.items("macro") : []
-    unlistedEntry: ({ id: macro.id ?? "", name: (macro.name ?? "") + " (missing)" })
+    unlistedEntry: Object.assign({ label: (macro.name ?? "") + " (missing)" }, macro)
     onPicked: entry => {
-        if (mixed || entry.id !== chosen)   // the missing one's name here isn't the name the slide stored
+        if (mixed || entry.id !== chosen)
             ServiceList.setSlideMacro(target.serviceId, target.item.id, target.keys, entry.id, entry.name)
     }
 }
