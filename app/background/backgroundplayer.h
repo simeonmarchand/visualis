@@ -261,11 +261,13 @@ private:
     // Ends a change in progress so a new pick can start. If the incoming background isn't visible
     // yet, dropUnseenChange drops it. If the old background is a heard video, or the new one is a
     // video that can be heard (audible(), since a push shows it in full before its sound rises),
-    // the picture jumps to the end at once. The sound ramps the rest of the way over the minimum
-    // fade, or the time the change had left, if that's shorter, as on a cut (#525, #529, #537), so
-    // neither video's sound jumps. The pick waits for the old slot.
+    // rampChange ends the change, and the pick waits for the old slot.
     // Otherwise finishChange ends the change at once.
     void endChangeForPick();
+    // Jumps the picture of a change in progress to the end at once. The sound ramps the rest of the way
+    // over the minimum fade, or the time the change had left, if that's shorter, as on a cut (#525,
+    // #529, #537), so neither video's sound jumps.
+    void rampChange();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();

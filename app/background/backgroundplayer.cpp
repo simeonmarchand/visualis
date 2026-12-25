@@ -282,9 +282,13 @@ void BackgroundPlayer::layerChanged()
     if (std::exchange(m_clears, clears) != clears && (newBackground || m_pending))
         m_frontCleared = !layer.shownAgain;
     // The layer's background became ready while the layer was cleared, and is still changing in unseen.
-    // The old one mustn't show through now, but a video that's still heard keeps fading.
-    if (pickUnclears && !m_pending && !heard(1 - m_front))
-        finishChange();
+    // The old one mustn't show through now, so the picture jumps to the end. A heard video's sound ramps.
+    if (pickUnclears && !m_pending && changing()) {
+        if (audible(m_front) || heard(1 - m_front))
+            rampChange();
+        else
+            finishChange();
+    }
     if (startsHold && !holdingClear())
         holdClear();
     if (!hold) {
@@ -605,6 +609,11 @@ void BackgroundPlayer::endChangeForPick()
         finishChange();
         return;
     }
+    rampChange();
+}
+
+void BackgroundPlayer::rampChange()
+{
     if (m_changeKind == TransitionKind::Cut)
         return;   // already ramping
     // Each slot's sound continues from its current level. The old slot's sound falls from its

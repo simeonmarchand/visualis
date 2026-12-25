@@ -703,21 +703,44 @@ private slots:
         QCOMPARE(running(), QStringList{"/media/b"});
     }
 
-    // #605, #525: that change goes on while the old video is still heard, so its sound doesn't click off.
-    void aSecondPickDuringTheUnseenChangeKeepsAHeardVideoFading()
+    // #605, #537: when a video is heard in that change, the picture still jumps to the end, but the sound
+    // ramps there from its level.
+    void aSecondPickDuringTheUnseenChangeRampsTheSound_data()
     {
-        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b");
-        const Transition slow{TransitionKind::Fade, 10'000};
-        m_playOnce << a;
+        QTest::addColumn<bool>("oldHeard");   // or the new one is
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("the old one, fade") << true << TransitionKind::Fade;
+        QTest::newRow("the old one, push") << true << TransitionKind::Push;
+        QTest::newRow("the old one, dip") << true << TransitionKind::Dip;
+        QTest::newRow("the new one, fade") << false << TransitionKind::Fade;
+        QTest::newRow("the new one, push") << false << TransitionKind::Push;
+    }
+    void aSecondPickDuringTheUnseenChangeRampsTheSound()
+    {
+        QFETCH(bool, oldHeard);
+        QFETCH(TransitionKind, kind);
+        const QUuid a = add(oldHeard, "/media/a"), b = add(!oldHeard, "/media/b");
+        const Transition slow{kind, 10'000};
+        m_playOnce << (oldHeard ? a : b);
         show(a, kCut);
-        FakeSource *heard = sourceFor("/media/a");
         QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
         m_live->clearBackground();
         sourceFor("/media/b")->becomeReady();
-        QVERIFY(heard->volume > 0.5);
+        FakeSource *heard = sourceFor(oldHeard ? "/media/a" : "/media/b");
+        if (!oldHeard)
+            QTRY_VERIFY(heard->volume > 0.02);
+        const double before = heard->volume;
+        QVERIFY(before > 0);
+        heard->volumes.clear();
         QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(front().offset, 0.0);
+        QCOMPARE(back().opacity, 0.0);
         QVERIFY(heard->running);
-        QVERIFY(heard->volume > 0.5);
+        for (const double v : std::as_const(heard->volumes))
+            QVERIFY2(qAbs(v - before) < 0.01, qPrintable(QStringLiteral("%1 after %2").arg(v).arg(before)));
+        QTRY_COMPARE(running(), QStringList{"/media/b"});
     }
 
     // #605: A was cleared before the pick, so it's hidden while the pick loads. A macro that clears and then
