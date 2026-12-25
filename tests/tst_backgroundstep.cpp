@@ -179,6 +179,23 @@ private slots:
         QCOMPARE(m_player->showing().mediaAsset(), d);
     }
 
+    // In a macro (#428) the player and the run hear of both steps only at the end.
+    void twoStepsInAMacroAddUp()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0), d = still("d", 0);
+        pick(a, playlist({a, b, c, d}));
+        const Macro macro{.id = QUuid::createUuid(), .name = "Two On", .steps = {{"next_background"}, {"next_background"}}};
+        m_live->setMacros({macro});
+        QVERIFY(runCommand(*m_live, "run_macro", macro.id.toString()));
+        QCOMPARE(wanted(), c);
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        fail("c");
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), d);   // the run still knows which way the steps went
+        ready("d");
+        QCOMPARE(m_player->showing().mediaAsset(), d);
+    }
+
     // A step taken while the run's next file loads counts from that file.
     void aStepWhileTheRunLoadsGoesOneFurther()
     {
