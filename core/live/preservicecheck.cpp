@@ -65,6 +65,11 @@ QList<CheckLine> midiChecks(const MidiCheck &midi)
     const auto line = [](Status status, const QString &text) { return CheckLine{Area::Midi, status, text}; };
     if (!midi.supported)
         return {line(Status::Skipped, QStringLiteral("Not checked: MIDI isn't supported on this computer yet."))};
+    if (!midi.mappingsProblem.isEmpty()) {
+        return {line(Status::Problem,
+                     QStringLiteral("The saved mappings couldn't be read, so only the default keys work and no MIDI cue does: %1.")
+                         .arg(midi.mappingsProblem))};
+    }
     if (!midi.profileHasMidi) {
         return {line(Status::Skipped,
                      QStringLiteral("Not checked: the mapping profile \"%1\" has no MIDI cues.").arg(midi.profileName))};

@@ -12,16 +12,21 @@ namespace visualis {
 // alike.
 
 // Returns the kind's built-ins when the library has never saved the list, and an error when the read
-// fails. A list saved without items stays empty.
+// failed. A list saved without items stays empty.
 template <typename T>
-SavedList<T> loadSavedList(const Library &library, const SavedListKind<T> &kind)
+SavedList<T> savedListFrom(const SavedListKind<T> &kind, const Library::SettingRead &stored)
 {
-    const Library::SettingRead stored = library.readSetting(kind.setting);
     if (!stored.error.isEmpty())
         return {{}, {}, {}, QStringLiteral("The saved %1 couldn't be read: %2").arg(kind.many, stored.error)};
     if (!stored.value.isEmpty())
         return savedListFromJson(kind, stored.value);
     return {kind.builtIns ? kind.builtIns() : QList<T>{}, {}, {}, {}};
+}
+
+template <typename T>
+SavedList<T> loadSavedList(const Library &library, const SavedListKind<T> &kind)
+{
+    return savedListFrom(kind, library.readSetting(kind.setting));
 }
 
 // Replaces the items in `loaded` with `items` and saves them, along with the entries that couldn't
@@ -49,8 +54,9 @@ struct AddedToSavedList {
 template <typename T>
 AddedToSavedList addToSavedList(Library &library, const SavedListKind<T> &kind, const QList<T> &items)
 {
-    const SavedList<T> own = loadSavedList(library, kind);
-    const bool neverSaved = library.setting(kind.setting).isEmpty();
+    const Library::SettingRead stored = library.readSetting(kind.setting);
+    const SavedList<T> own = savedListFrom(kind, stored);
+    const bool neverSaved = stored.value.isEmpty();   // or unread, and then saveSavedList refuses
     AddedToSavedList result;
     QList<T> all = own.items;
     int added = 0;

@@ -58,6 +58,7 @@ private slots:
     void midiListening();
     void midiUnsupportedIsSkipped();
     void midiNotMappedIsSkipped();
+    void unreadMappingsAreAProblem();
     void midiUnavailable();
     void midiTurnedOff();
     void midiChosenInputDisconnected();
@@ -223,6 +224,17 @@ void TestPreserviceCheck::midiNotMappedIsSkipped()
     midi.inputs.clear();
     QCOMPARE(midiChecks(midi), (QList<CheckLine>{{Area::Midi, Status::Skipped,
                                                   "Not checked: the mapping profile \"Playback\" has no MIDI cues."}}));
+}
+
+// #610. The default profile is used and has no MIDI cues. That must not look like a church that runs none.
+void TestPreserviceCheck::unreadMappingsAreAProblem()
+{
+    MidiCheck midi = midiReady();
+    midi.profileHasMidi = false;
+    midi.mappingsProblem = "the library is in use by another program";
+    QCOMPARE(midiChecks(midi), (QList<CheckLine>{{Area::Midi, Status::Problem,
+                                                  "The saved mappings couldn't be read, so only the default keys work and no "
+                                                  "MIDI cue does: the library is in use by another program."}}));
 }
 
 void TestPreserviceCheck::midiUnavailable()

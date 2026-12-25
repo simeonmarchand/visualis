@@ -9,13 +9,17 @@
 #include <QFileInfo>
 #include <QQmlApplicationEngine>
 #include <QSettings>
+#include <QSignalSpy>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
 
 #include <memory>
 
+#include "otherprogram.h"
 #include "testbuild.h"
+#include "unreadabletable.h"
 
 // Tests backing up the open library by hand or on a schedule (#350), the way Settings and the
 // File menu start it. tst_backup tests what a backup contains.
@@ -94,6 +98,63 @@ private slots:
         QTRY_VERIFY(!m_backup->running());
         QVERIFY(m_backup->failed());
         QVERIFY2(m_backup->report().contains("plug the drive in"), qPrintable(m_backup->report()));
+    }
+
+    // #610. Waiting doesn't help when a library can't be read, so the report doesn't say to try again.
+    void aLibraryThatCantBeReadIsReportedAsThat()
+    {
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        UnreadableTable settings(m_songs->library()->database(), "setting");
+        QVERIFY(settings.hide());
+        m_backup->backUpNow();   // refused at once, or after the folder has been read
+        QTRY_VERIFY(m_backup->failed());
+        QVERIFY2(m_backup->report().startsWith("The backup couldn't start: ")
+                     && !m_backup->report().contains("ry again"), qPrintable(m_backup->report()));
+    }
+
+    // #610. A scheduled backup that can't run says so once, not at every check. The report goes once the
+    // library can be read again. A lock isn't reported, because the next check may work.
+    void aScheduleThatCantRunSaysSoOnce()
+    {
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_VERIFY(!m_backup->checking());
+        UnreadableTable settings(m_songs->library()->database(), "setting");
+        QVERIFY(settings.hide());
+        QVERIFY(!m_backup->checkSchedule());
+        QCOMPARE(m_backup->report(), QString());   // no schedule
+
+        m_backup->setSchedule("daily");
+        QSignalSpy changed(m_backup.get(), &LibraryBackup::reportChanged);
+        QVERIFY(!m_backup->checkSchedule());
+        QVERIFY(!m_backup->checkSchedule());
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(m_backup->failed());
+        QVERIFY2(m_backup->report().startsWith("Scheduled backups can't run: "), qPrintable(m_backup->report()));
+
+        // Another folder doesn't help, so the message stays. It goes with the schedule.
+        const QString elsewhere = m_backups + "-2";
+        QVERIFY(QDir().mkpath(elsewhere));
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(elsewhere)));
+        QVERIFY2(m_backup->report().startsWith("Scheduled backups can't run: "), qPrintable(m_backup->report()));
+        m_backup->setSchedule("off");
+        QCOMPARE(m_backup->report(), QString());
+        m_backup->setSchedule("daily");
+        QVERIFY(!m_backup->checkSchedule());
+        QVERIFY(m_backup->failed());
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+
+        QVERIFY(settings.restore());
+        QVERIFY(m_backup->checkSchedule());
+        QVERIFY(!m_backup->failed());
+        QTRY_COMPARE(backups(m_backups), 1);
+        QTRY_VERIFY(!m_backup->running());
+
+        QVERIFY(useRollbackJournal(*m_songs->library()));
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdExclusiveLock());
+        QVERIFY(QSqlQuery(m_songs->library()->database()).exec("PRAGMA busy_timeout = 0"));   // the read waits
+        QVERIFY(!m_backup->checkSchedule());
+        QVERIFY(!m_backup->failed());
     }
 
     // The church picks another folder while a backup runs. What Visualis shows afterward describes

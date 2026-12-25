@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -66,10 +67,22 @@ private:
 // "A" through "Z" for a letter in either case, otherwise empty.
 QString normalizedHotKey(const QString &key);
 
-// As stored in the library's settings: [{"name", "color", "hotKey"}, ...].
-QString groupListToJson(const GroupList &list);
-// Fails soft and logs a warning for each problem. Text that isn't a JSON array gives the
-// built-in list, an entry with no name is skipped, and a bad color or key is dropped.
-GroupList groupListFromJson(const QString &json, QStringList *warnings = nullptr);
+// The format in the library's settings is [{"name", "color", "hotKey"}, ...]. `skipped` comes from
+// SavedGroups.
+QString groupListToJson(const GroupList &list, const QJsonArray &skipped = {});
+
+// The group list as the library stores it. A default-constructed one describes a library that has never
+// saved one.
+struct SavedGroups {
+    GroupList groups = builtInGroups();
+    // Entries with no name. groupListToJson writes them back, so an edit never loses them.
+    QJsonArray skipped;
+    QStringList warnings;   // what was skipped, and each bad color or key that was dropped
+    // Why none of the stored text can be used. `groups` then holds the built-in list. Saving it would
+    // overwrite the stored text.
+    QString error;
+};
+// A list saved without entries stays empty.
+SavedGroups groupListFromJson(const QString &json);
 
 } // namespace visualis

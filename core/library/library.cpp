@@ -471,18 +471,43 @@ QString Library::setting(const QString &key, const QString &fallback) const
     return q.exec() && q.next() ? q.value(0).toString() : fallback;
 }
 
-Library::SettingRead Library::readSetting(const QString &key) const
+bool Library::isBusy(const QSqlError &error)
 {
-    QSqlQuery q(database());
+    // The low byte of an extended code is the primary code, so this also matches SQLITE_BUSY_RECOVERY.
+    return (error.nativeErrorCode().toInt() & 0xff) == 5;   // SQLITE_BUSY
+}
+
+static Library::SettingRead failedRead(const QSqlError &error)
+{
+    return {{}, error.text(), Library::isBusy(error)};
+}
+
+static Library::SettingRead readSettingFrom(QSqlDatabase db, const QString &key, bool wait)
+{
+    QSqlQuery q(db);
     // prepare() fails, not exec(), when the table can't be read.
     if (!q.prepare("SELECT value FROM setting WHERE key = ?"))
-        return {{}, q.lastError().text()};
+        return failedRead(q.lastError());
     q.addBindValue(key);
-    if (!q.exec())
-        return {{}, q.lastError().text()};
+    if (wait) {
+        if (!q.exec())
+            return failedRead(q.lastError());
+    } else if (const Library::WriteNow read = Library::writeNow(db, q); !read.ok()) {
+        return {{}, read.error, read.busy()};
+    }
     if (q.next())
         return {q.value(0).toString(), {}};
-    return {{}, q.lastError().isValid() ? q.lastError().text() : QString()};
+    return q.lastError().isValid() ? failedRead(q.lastError()) : Library::SettingRead{};
+}
+
+Library::SettingRead Library::readSetting(const QString &key) const
+{
+    return readSettingFrom(database(), key, true);
+}
+
+Library::SettingRead Library::readSettingNow(const QString &key) const
+{
+    return readSettingFrom(database(), key, false);
 }
 
 Library::WriteNow Library::setSetting(const QString &key, const QString &value)
@@ -511,10 +536,9 @@ Library::WriteNow Library::writeNow(QSqlDatabase db, QSqlQuery &query)
     if (done)
         return r;
     r.error = error.text();
-    const QString code = error.nativeErrorCode();
-    if (code == QLatin1String("5"))   // SQLITE_BUSY
+    if (isBusy(error))
         r.outcome = WriteNow::Outcome::Busy;
-    else if (code == QLatin1String("2067"))   // SQLITE_CONSTRAINT_UNIQUE
+    else if (error.nativeErrorCode() == QLatin1String("2067"))   // SQLITE_CONSTRAINT_UNIQUE
         r.outcome = WriteNow::Outcome::UniqueViolation;
     else
         r.outcome = WriteNow::Outcome::Failed;

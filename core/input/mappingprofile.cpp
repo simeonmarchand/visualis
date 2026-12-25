@@ -308,51 +308,56 @@ QJsonObject mappingToJson(const Mapping &m)
     return o;
 }
 
-QString profilesToJson(const MappingProfiles &profiles)
+QString profilesToJson(const MappingProfiles &profiles, const QJsonArray &skipped)
 {
     QJsonArray list;
     for (const MappingProfile &p : profiles) {
         QJsonArray rows;
         for (const Mapping &m : p.mappings)
             rows << mappingToJson(m);
-        for (const QJsonObject &kept : p.keptRows)
+        for (const QJsonValue &kept : p.keptRows)
             rows << kept;
         list << QJsonObject{{"id", p.id}, {"name", p.name}, {"mappings", rows}};
     }
+    for (const QJsonValue &profile : skipped)
+        list << profile;
     return QString::fromUtf8(QJsonDocument(QJsonObject{{"profiles", list}}).toJson(QJsonDocument::Compact));
 }
 
-MappingProfiles profilesFromJson(const QString &json, QStringList *warnings)
+SavedProfiles profilesFromJson(const QString &json)
 {
-    const auto warn = [&](const QString &w) {
-        if (warnings)
-            *warnings << w;
-    };
+    SavedProfiles result;
+    const auto warn = [&](const QString &w) { result.warnings << w; };
     QJsonParseError error;
     const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8(), &error);
     if (!doc.isObject() || !doc.object()["profiles"].isArray()) {
-        warn(QStringLiteral("The mapping profiles couldn't be read, so the default profile is used: %1")
-                 .arg(error.error != QJsonParseError::NoError ? error.errorString() : QStringLiteral("no profile list")));
-        return {defaultProfile()};
+        result.error = QStringLiteral("they're damaged (%1)")
+                           .arg(error.error != QJsonParseError::NoError ? error.errorString() : QStringLiteral("no profile list"));
+        return result;
     }
     MappingProfiles profiles;
     QStringList ids;
     for (const QJsonValue &pv : doc.object()["profiles"].toArray()) {
         const QJsonObject po = pv.toObject();
         MappingProfile p{po["id"].toString(), po["name"].toString().trimmed(), {}};
-        if (p.id.isEmpty() || ids.contains(p.id)) {
-            warn(QStringLiteral("Skipped mapping profile \"%1\": it has no id, or the id of another profile.").arg(p.name));
+        const QJsonValue stored = po["mappings"];
+        const bool rowsUnreadable = !stored.isUndefined() && !stored.isArray();
+        if (p.id.isEmpty() || ids.contains(p.id) || rowsUnreadable) {
+            warn(QStringLiteral("Skipped mapping profile \"%1\": %2.")
+                     .arg(p.name, rowsUnreadable ? QStringLiteral("its rows aren't a list")
+                                                 : QStringLiteral("it has no id, or the id of another profile")));
+            result.skipped << pv;
             continue;
         }
         if (p.name.isEmpty())
             p.name = QStringLiteral("Unnamed");
-        const QJsonArray rows = po["mappings"].toArray();
+        const QJsonArray rows = stored.toArray();
         for (qsizetype i = 0; i < rows.size(); ++i) {
             QString why;
             const std::optional<Mapping> m = mappingFromJson(rows[i].toObject(), &why);
             if (!why.isEmpty()) {
                 warn(QStringLiteral("Skipped row %1 of mapping profile \"%2\": %3").arg(i + 1).arg(p.name, why));
-                p.keptRows << rows[i].toObject();
+                p.keptRows << rows[i];
                 continue;
             }
             // Dropped, not kept: a repeat is dead under these matching rules, and kept it would
@@ -367,11 +372,13 @@ MappingProfiles profilesFromJson(const QString &json, QStringList *warnings)
         ids << p.id;
         profiles << p;
     }
-    if (profiles.isEmpty()) {
+    if (!profiles.isEmpty())
+        result.profiles = profiles;
+    else if (!result.skipped.isEmpty())
+        result.error = QStringLiteral("they're damaged (no profile can be used)");
+    else
         warn(QStringLiteral("The library has no mapping profile, so the default profile is used."));
-        return {defaultProfile()};
-    }
-    return profiles;
+    return result;
 }
 
 } // namespace visualis

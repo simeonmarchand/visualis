@@ -169,13 +169,6 @@ private slots:
         QCOMPARE(reportChanged.count(), 1);
     }
 
-    void anUnreadableStoredListFallsBackToTheBuiltInOne()
-    {
-        QVERIFY(m_songs->library()->setSetting("group_list", "{oops").ok());
-        QVERIFY(m_songs->openLibrary(m_folder));
-        QCOMPARE(m_groups->groups(), builtInGroups());
-    }
-
     void pastedSongsFollowTheList()
     {
         QVERIFY(m_groups->setColor(2, "#010203"));   // Chorus

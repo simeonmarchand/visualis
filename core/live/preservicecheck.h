@@ -66,6 +66,7 @@ struct MidiCheck {
     bool supported = true;        // this platform has MIDI
     QString unavailableReason;    // why MIDI can't be used here; "" when it can
     bool enabled = true;          // MIDI cues run (#384)
+    QString mappingsProblem;      // why the saved mappings couldn't be read (#610); "" when they were
     QString profileName;          // the mapping profile this computer uses (#381)
     bool profileHasMidi = false;  // it has MIDI rows
     QList<Input> inputs;

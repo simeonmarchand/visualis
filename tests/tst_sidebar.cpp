@@ -11,6 +11,7 @@
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
 #include "service/servicestore.h"
+#include "unreadabletable.h"
 
 #include <QImage>
 #include <QQmlProperty>
@@ -578,6 +579,24 @@ private slots:
         QCOMPARE(presentations()->presentations().size(), 1);   // nothing gone while it asks
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QTRY_VERIFY(presentations()->presentations().isEmpty());
+    }
+
+    // #609. A failed read must not look as if nothing uses the presentation. Delete still works.
+    void thePresentationDeleteDialogSaysWhenItCouldntCheck()
+    {
+        storeDeck("Sermon");
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString id = presentations()->presentations().value(0).toMap().value("id").toString();
+        QVERIFY(UnreadableTable(m_songs->library()->database(), "service").hide());
+        QObject *dialog = window->findChild<QObject *>("presentationDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, id), Q_ARG(QString, "Sermon")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const auto *text = dialog->property("contentItem").value<QQuickItem *>();
+        QCOMPARE(text->property("text").toString(),
+                 QStringLiteral("Visualis couldn't check what uses it. If something does, nothing will show in its place."));
+        QCOMPARE(text->property("tone").toString(), QStringLiteral("danger"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!PresentationStore(*m_songs->library()).load(QUuid::fromString(id)));
     }
 
     void deleteUnusedAsksFirst()

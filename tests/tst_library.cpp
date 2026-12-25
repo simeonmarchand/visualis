@@ -7,12 +7,14 @@
 #include <QFile>
 #include <QRegularExpression>
 #include <QSqlDatabase>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "childprocess.h"
 #include "otherprogram.h"
+#include "unreadabletable.h"
 
 using visualis::Library;
 using visualis::Migration;
@@ -530,6 +532,53 @@ private slots:
             QVERIFY(r.library->setSetting("church.name", "Grace Church").busy());
         }
         QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
+    }
+
+    // A read in WAL mode can also be busy while another process recovers the log. SQLite then returns an
+    // extended code.
+    void everyBusyCodeCounts()
+    {
+        const auto busy = [](const QString &code) {
+            return Library::isBusy(QSqlError({}, {}, QSqlError::StatementError, code));
+        };
+        QVERIFY(busy("5"));      // SQLITE_BUSY
+        QVERIFY(busy("261"));    // SQLITE_BUSY_RECOVERY
+        QVERIFY(busy("517"));    // SQLITE_BUSY_SNAPSHOT
+        QVERIFY(!busy("1"));     // SQLITE_ERROR
+        QVERIFY(!busy("2067"));  // SQLITE_CONSTRAINT_UNIQUE
+        QVERIFY(!busy(QString()));
+    }
+
+    // Code that writes back what it read must tell a missing setting from one it couldn't read. It must also
+    // tell a failed read worth retrying from one that isn't (#610).
+    void readingASettingNowSaysWhyItFailed()
+    {
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
+        QCOMPARE(r.library->readSettingNow("church.name").value, "Grace Church");
+        const Library::SettingRead missing = r.library->readSettingNow("church.city");
+        QVERIFY(missing.value.isEmpty() && missing.error.isEmpty() && !missing.busy);
+
+        QVERIFY(useRollbackJournal(*r.library));
+        {
+            OtherProgram other(tmp.path());
+            QVERIFY(other.holdExclusiveLock());
+            QElapsedTimer t;
+            t.start();
+            const Library::SettingRead locked = r.library->readSettingNow("church.name");
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+            QVERIFY(locked.busy);
+            QVERIFY(!locked.error.isEmpty());
+        }
+        QCOMPARE(r.library->readSettingNow("church.name").value, "Grace Church");
+        QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
+
+        QVERIFY(UnreadableTable(r.library->database(), "setting").hide());
+        const Library::SettingRead unreadable = r.library->readSettingNow("church.name");
+        QVERIFY(!unreadable.error.isEmpty());
+        QVERIFY(!unreadable.busy);
     }
 
     void openingTwiceSkipsTheBackup()

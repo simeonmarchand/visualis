@@ -32,8 +32,11 @@ class SavedListModel : public QAbstractListModel
     // Why the last edit failed, or why the saved list couldn't be read. The rail or Settings shows it.
     // It's empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    // Why the saved list couldn't be read, or "". The list then has no items.
+    Q_PROPERTY(QString readError READ readError NOTIFY listChanged)
 
 public:
+    virtual QString readError() const = 0;
     int revision() const { return m_revision; }
     QString report() const { return m_report.isEmpty() ? readError() : m_report; }
 
@@ -53,7 +56,6 @@ protected:
 
     // Shows the open library's list, or why it can't be read.
     virtual void sync() = 0;
-    virtual QString readError() const = 0;
     // The row of the item with this id, or -1.
     virtual qsizetype rowOf(const QString &id) const = 0;
 
@@ -80,6 +82,7 @@ class SavedListModelOf : public SavedListModel
 public:
     // One row per item, in list order.
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(items().size()); }
+    QString readError() const override { return m_saved.error; }
     bool move(const QString &id, int by) override;
     bool remove(const QString &id) override;
 
@@ -109,7 +112,6 @@ protected:
 
 private:
     void sync() override;
-    QString readError() const override { return m_saved.error; }
     // Shows `saved` and replaces only the rows that changed, so a field keeps its focus during typing.
     void show(const visualis::SavedList<T> &saved);
 

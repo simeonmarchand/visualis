@@ -1,6 +1,7 @@
 #include "library/backup.h"
 #include "library/library.h"
 #include "media/mediafiles.h"
+#include "unreadabletable.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -514,6 +515,16 @@ private slots:
         QCOMPARE(visualis::backupLibraryId(*lib.library), id);
         TestLibrary other;
         QVERIFY(visualis::backupLibraryId(*other.library) != id);
+
+        // #610. A failed read doesn't mean that the library has no id. With a new id, the library would no
+        // longer match its backups. The reason must not blame another program.
+        visualis::NoBackupId problem;
+        UnreadableTable settings(lib.library->database(), "setting");
+        QVERIFY(settings.hide());
+        QCOMPARE(visualis::backupLibraryId(*lib.library, &problem), QString());
+        QVERIFY2(!problem.busy && !problem.why.isEmpty() && !problem.why.contains("another program"), qPrintable(problem.why));
+        QVERIFY(settings.restore());
+        QCOMPARE(visualis::backupLibraryId(*lib.library), id);
     }
 
     void whenAScheduledBackupIsDue_data()
