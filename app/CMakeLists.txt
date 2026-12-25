@@ -141,6 +141,8 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/SlideExportDialog.qml
+        qml/SlideExportCanvas.qml
         qml/PrintDialog.qml
         qml/SongUsageDialog.qml
         qml/ImportLibraryDialog.qml
@@ -315,6 +317,8 @@ qt_add_qml_module(visualis_ui
         library/servicegridmodel.h
         library/showselection.h library/showselection.cpp
         library/songlibrary.h library/songlibrary.cpp
+        library/slidedrawer.h library/slidedrawer.cpp
+        library/slideexporter.h library/slideexporter.cpp
         library/slidesession.h
         library/sheetpdf.h library/sheetpdf.cpp
         library/sheetprinter.h library/sheetprinter.cpp

@@ -229,7 +229,7 @@ private slots:
         QVERIFY(program.holdWriteLock());
         editor->setTitle("New title");
 
-        const QString note = "Some things aren't in the PDF:\nSong \"New title\": the newest typing isn't saved yet";
+        const QString note = "Some things aren't in the PDF:\nSong \"New title\": the latest changes aren't saved yet";
         const auto reportAfter = [&](bool started) {
             if (!started || !QTest::qWaitFor([&] { return !m_printer->running(); }))
                 return QStringLiteral("no print");

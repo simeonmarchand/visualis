@@ -22,6 +22,7 @@ ColumnLayout {
     signal songCreated(string songId)
     // A song's Export… (#430).
     signal exportRequested(string songId, string title)
+    signal slidesExportRequested(string songId, string title)   // Export Slides as Images… (#606)
     signal printRequested(string songId, string title)   // a song's Print… (#432)
 
     function newSong() {
@@ -224,6 +225,12 @@ ColumnLayout {
             text: "Export…"
             enabled: !LibraryExporter.running
             onTriggered: pane.exportRequested(rowMenu.songId, rowMenu.songTitle)
+        }
+        VMenuItem {
+            objectName: "exportSongSlides"
+            text: "Export Slides as Images…"
+            enabled: !SlideExporter.running
+            onTriggered: pane.slidesExportRequested(rowMenu.songId, rowMenu.songTitle)
         }
     }
 

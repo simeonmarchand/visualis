@@ -49,10 +49,6 @@ void VideoSource::stop()
     m_engine.setSource({});
 }
 
-namespace {
-constexpr int kMaxSide = 8192;   // the largest texture every Metal GPU takes
-}
-
 StillImage decodeStill(const QString &path, const QSize &bound)
 {
     QImageReader reader(path);
@@ -70,8 +66,8 @@ StillImage decodeStill(const QString &path, const QSize &bound)
     // A panorama covering the output can be wider than a GPU texture can be, and an odd shape
     // can need many times the output's pixels: either is scaled down to fit, and shows a
     // little softer, rather than failing.
-    if (target.width() > kMaxSide || target.height() > kMaxSide)
-        target = target.scaled(kMaxSide, kMaxSide, Qt::KeepAspectRatio);
+    if (target.width() > medialimits::kTextureSide || target.height() > medialimits::kTextureSide)
+        target = target.scaled(medialimits::kTextureSide, medialimits::kTextureSide, Qt::KeepAspectRatio);
     if (const double budget = 4.0 * bound.width() * bound.height(), area = double(target.width()) * target.height();
         area > budget)
         target = (QSizeF(target) * std::sqrt(budget / area)).toSize();

@@ -539,15 +539,25 @@ ApplicationWindow {
                 exportLibraryDialog.open()
         }
     }
-    // The Export… of one service, song, presentation or template (#430). It keeps the item it was opened
-    // for, because the selection can change while the operator picks a folder.
+    // The folder dialog for "Export…" on one service, song, presentation or template (#430), and for "Export
+    // Slides as Images…" (#606). It keeps the item it was opened for, because the selection can change while the
+    // operator picks a folder.
     FolderDialog {
         id: exportItemFolderDialog
         objectName: "exportItemFolderDialog"
         property int kind: ExportItem.Service
         property string itemId: ""
         property string itemTitle: ""
+        property bool asPictures: false
         function ask(kind: int, itemId: string, itemTitle: string) {
+            asPictures = false
+            openFor(kind, itemId, itemTitle)
+        }
+        function askForSlides(kind: int, itemId: string, itemTitle: string) {
+            asPictures = true
+            openFor(kind, itemId, itemTitle)
+        }
+        function openFor(kind: int, itemId: string, itemTitle: string) {
             exportItemFolderDialog.kind = kind
             exportItemFolderDialog.itemId = itemId
             exportItemFolderDialog.itemTitle = itemTitle
@@ -555,8 +565,12 @@ ApplicationWindow {
         }
         title: "Choose where to export \"" + itemTitle + "\""
         onAccepted: {
-            if (LibraryExporter.exportItem(kind, itemId, itemTitle, selectedFolder))
+            if (asPictures) {
+                if (SlideExporter.exportItem(kind, itemId, itemTitle, selectedFolder))
+                    slideExportDialog.open()
+            } else if (LibraryExporter.exportItem(kind, itemId, itemTitle, selectedFolder)) {
                 exportLibraryDialog.open()
+            }
         }
     }
     SongUsageDialog {
@@ -570,6 +584,18 @@ ApplicationWindow {
     ExportLibraryDialog {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
+    }
+    SlideExportDialog {
+        id: slideExportDialog
+        objectName: "slideExportDialog"
+        onOpened: banners.slideExportHidden = false
+        onClosed: banners.slideExportHidden = SlideExporter.running
+    }
+    // This is below everything else in the window, and it's there only while an export runs.
+    Loader {
+        z: -1
+        active: SlideExporter.running
+        sourceComponent: SlideExportCanvas {}
     }
     FolderDialog {
         id: importLibraryFolderDialog
@@ -712,6 +738,8 @@ ApplicationWindow {
             id: banners
             onDisplaySettingsRequested: settings.bringToFront("Displays")
             libraryImportRunning: LibraryImporter.running && !importLibraryDialog.visible
+            onSlideExportDetailsRequested: slideExportDialog.open()
+            onSlideExportDismissed: slideExportHidden = false
             onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 
@@ -745,6 +773,7 @@ ApplicationWindow {
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
                 onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
+                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.askForSlides(kind, itemId, title)
                 onPrintRequested: (kind, itemId, title) => printDialog.ask(kind, itemId, title)
             }
 
