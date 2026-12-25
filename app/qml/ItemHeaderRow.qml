@@ -26,6 +26,8 @@ Item {
     signal focusRestored()
     signal settingsRequested(string itemId, Item button)
 
+    // The operator types a name or drags a chip in the Arrangements bar.
+    readonly property bool busy: serviceArrangementBar.nameMode !== "" || serviceArrangementBar.dragging
     readonly property string itemId: item.id ?? ""
     readonly property string songId: item.songId ?? ""
     readonly property string itemArrangementId: item.arrangementId ?? ""
@@ -105,6 +107,25 @@ Item {
                 LiveBadge {
                     objectName: "gridHeaderLive" + header.itemIndex
                     visible: header.live
+                }
+                // The item has a slide timer, so it moves through its slides by itself (#377).
+                VIcon {
+                    id: slideTimerMark
+                    objectName: "gridHeaderSlideTimer" + header.itemIndex
+                    readonly property string description: header.item.advanceText ?? ""
+                    visible: description !== ""
+                    name: "clock"
+                    size: 14
+                    color: Theme.textSecondary
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: description
+
+                    HoverHandler { id: timerHover }
+                    VTooltip {
+                        objectName: "slideTimerTooltip"
+                        visible: timerHover.hovered
+                        text: slideTimerMark.description
+                    }
                 }
 
                 // Counts the slides that can go live, as the tiles are numbered, and notes the

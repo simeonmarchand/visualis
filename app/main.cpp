@@ -7,6 +7,7 @@
 #include "live/commandsqml.h"
 #include "live/livestate.h"
 #include "live/recovery.h"
+#include "live/slidetimer.h"
 #include "live/songusagerecorder.h"
 #include "midi/midiinputs.h"
 #include "output/airquestions.h"
@@ -178,6 +179,8 @@ int main(int argc, char *argv[])
     }
     // Moves the background through its media playlist (#574), whether or not any QML shows it.
     engine.singletonInstance<BackgroundSequence *>("Visualis.Ui", "BackgroundSequence");
+    // Moves an item with a slide timer through its slides (#377), the same way.
+    engine.singletonInstance<SlideTimer *>("Visualis.Ui", "SlideTimer");
     // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;
     auto *pattern = engine.singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");

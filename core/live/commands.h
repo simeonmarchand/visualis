@@ -21,6 +21,8 @@ class LiveState;
 //              on a slide other than the first, as a slide tile click does),
 //   goto_song_slide (arg: [song id, slide key], a slide's hot key (#532); see
 //              LiveState::goToSongSlide),
+//   play_pause_slides (#377, pauses the live item's slide timer or starts it again; see
+//              LiveState::toggleSlideTimer),
 //   clear_text, clear_background, show_background, clear_lower_third, clear_all,
 //   fade_background, play_pause_background (#361, see LiveState::fadeBackground and
 //              LiveState::toggleBackgroundPaused; on a still in a playlist, play_pause_background
@@ -34,8 +36,8 @@ class LiveState;
 //   black, logo (#360, each toggles through LiveState::goToBlack or goToLogo)
 //
 // Returns false for an unknown name, a missing argument, or a command with nothing to do
-// (the last slide's next_slide, logo with no logo set, next_background with no playlist, or a
-// stage timer command that changes nothing).
+// (the last slide's next_slide, logo with no logo set, next_background with no playlist,
+// play_pause_slides on an item with no slide timer, or a stage timer command that changes nothing).
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();

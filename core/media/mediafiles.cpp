@@ -151,6 +151,16 @@ bool fits(MediaAsset::Scaling scaling, MediaAsset::Kind kind, bool stillsFit)
     return scaling == MediaAsset::Scaling::Fit;
 }
 
+QString lengthInWords(int seconds)
+{
+    const int minutes = seconds / 60, rest = seconds % 60;
+    if (minutes == 0)
+        return rest == 1 ? QStringLiteral("1 second") : QStringLiteral("%1 seconds").arg(rest);
+    if (rest == 0)
+        return minutes == 1 ? QStringLiteral("1 minute") : QStringLiteral("%1 minutes").arg(minutes);
+    return QStringLiteral("%1 min %2 s").arg(minutes).arg(rest);
+}
+
 QString durationText(qint64 ms)
 {
     const qint64 s = (ms + 500) / 1000;

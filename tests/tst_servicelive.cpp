@@ -62,6 +62,40 @@ private slots:
         QVERIFY(!m_services->showsLibrarySong());
     }
 
+    // An automatic step (#377) moves the selection only if it was on the item that was live, and never
+    // changes what Show lists. The operator's own Next does both, as before.
+    void anAutomaticStepLeavesTheOperatorsSelection()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2", "Song 3", "Song 4"});
+        QVERIFY(m_services->createService("Sunday"));
+        for (const QString &song : songs)
+            QVERIFY(m_services->addSong(song));
+        const auto toTheNextItem = [this] {
+            return m_live->goToSlide(m_live->slideCount() - 1) && m_live->takeAutoStep(SlideAdvance::Then::NextItem);
+        };
+        QVERIFY(m_services->goLive(0));
+        QCOMPARE(m_services->selectedIndex(), 0);
+        QVERIFY(toTheNextItem());
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_services->selectedIndex(), 1);
+
+        m_services->pick(3);
+        QVERIFY(toTheNextItem());
+        QCOMPARE(m_live->itemIndex(), 2);
+        QCOMPARE(m_services->selectedIndex(), 3);
+
+        QVERIFY(m_services->goLive(0));
+        m_services->showLibrarySong();
+        QVERIFY(toTheNextItem());
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QVERIFY(m_services->showsLibrarySong());
+
+        QVERIFY(m_live->goToSlide(m_live->slideCount() - 1));
+        QVERIFY(m_live->next());
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QVERIFY(!m_services->showsLibrarySong());
+    }
+
     void songItemsNameTheirSong()
     {
         const QStringList songs = makeSongs({"Song 1"});
