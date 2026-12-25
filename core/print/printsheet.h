@@ -14,6 +14,10 @@ namespace visualis {
 // What goes on paper when the operator prints a service or a song (#432). It is made from LiveItems,
 // so the words and their order are the ones that play. SheetPrinter lays it out.
 
+// The labels of PrintSheet::total and PrintWords::notPlayed on the page.
+inline const QString kPlannedTotalLabel = QStringLiteral("Planned total");
+inline const QString kNotPlayedLabel = QStringLiteral("Not in this order");
+
 // One line of a service's order.
 struct PrintRow {
     bool heading = false;   // a header item; it has only a title

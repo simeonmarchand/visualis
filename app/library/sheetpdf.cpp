@@ -22,8 +22,13 @@ constexpr qreal kMargin = 54;
 constexpr qreal kIndent = 26;   // an item's number stands left of its title
 constexpr qreal kTitleSize = 20, kHeadingSize = 14, kTextSize = 12, kDetailSize = 10, kCreditSize = 9;
 
-// Marks a block that stays on the page of the one after it.
-constexpr int kKeepWithNext = QTextFormat::UserProperty + 1;
+// Whether a block stays on the page of the one after it, stored in its format as kKeepProperty.
+enum class Keep {
+    Free,
+    WhenBothFit,     // a group before its credits: only if the page has room for both, whole
+    WithFirstLine,   // a title: at least the next block's first line is under it
+};
+constexpr int kKeepProperty = QTextFormat::UserProperty + 1;
 
 // Qt takes a document's vertical margins, frame margin and tabs in the default dots per inch and scales
 // them to the device. It takes a block's left margin and text indent in the device's own dots.
@@ -37,7 +42,7 @@ struct Style {
     qreal size = kTextSize;
     bool bold = false;
     qreal above = 0, below = 0;
-    bool keepWithNext = false;
+    Keep keep = Keep::Free;
     bool newPage = false;
 };
 
@@ -59,7 +64,7 @@ public:
         QTextBlockFormat block;
         block.setTopMargin(documentUnits(style.above));
         block.setBottomMargin(documentUnits(style.below));
-        block.setProperty(kKeepWithNext, style.keepWithNext);
+        block.setProperty(kKeepProperty, int(style.keep));
         if (style.newPage)
             block.setPageBreakPolicy(QTextFormat::PageBreak_AlwaysBefore);
         if (columns != Columns::None)
@@ -106,11 +111,11 @@ void addRows(SheetBuilder &out, const PrintSheet &sheet)
 {
     for (const PrintRow &row : sheet.rows) {
         if (row.heading) {
-            out.paragraph(row.title, {.size = kHeadingSize, .bold = true, .above = 10, .below = 4, .keepWithNext = true});
+            out.paragraph(row.title, {.size = kHeadingSize, .bold = true, .above = 10, .below = 4, .keep = Keep::WithFirstLine});
             continue;
         }
         const bool detail = !row.detail.isEmpty();
-        out.start({.below = detail ? 0.0 : 6.0, .keepWithNext = detail}, SheetBuilder::Columns::Row);
+        out.start({.below = detail ? 0.0 : 6.0, .keep = detail ? Keep::WithFirstLine : Keep::Free}, SheetBuilder::Columns::Row);
         out.add(QStringLiteral("%1\t").arg(row.number));
         out.add(row.title, true);
         if (!row.length.isEmpty())
@@ -122,14 +127,14 @@ void addRows(SheetBuilder &out, const PrintSheet &sheet)
     }
     if (!sheet.total.isEmpty()) {
         out.start({.bold = true, .above = 4}, SheetBuilder::Columns::Row);
-        out.add(u'\t' + QCoreApplication::translate("SheetPrinter", "Planned total") + u'\t' + sheet.total);
+        out.add(u'\t' + kPlannedTotalLabel + u'\t' + sheet.total);
     }
 }
 
-void addBlocks(SheetBuilder &out, const QList<PrintBlock> &blocks, bool keepLastWithNext)
+void addBlocks(SheetBuilder &out, const QList<PrintBlock> &blocks, bool creditsFollow)
 {
     for (qsizetype i = 0; i < blocks.size(); ++i) {
-        out.start({.below = 10, .keepWithNext = keepLastWithNext && i == blocks.size() - 1});
+        out.start({.below = 10, .keep = creditsFollow && i == blocks.size() - 1 ? Keep::WhenBothFit : Keep::Free});
         if (!blocks[i].label.isEmpty())
             out.add(blocks[i].label + u'\n', true);
         out.add(blocks[i].text);
@@ -139,15 +144,15 @@ void addBlocks(SheetBuilder &out, const QList<PrintBlock> &blocks, bool keepLast
 void addWords(SheetBuilder &out, const PrintWords &words, bool newPage)
 {
     if (!words.title.isEmpty())
-        out.paragraph(words.title, {.size = kHeadingSize, .bold = true, .above = 12, .below = 4, .keepWithNext = true,
+        out.paragraph(words.title, {.size = kHeadingSize, .bold = true, .above = 12, .below = 4, .keep = Keep::WithFirstLine,
                                     .newPage = newPage});
     if (!words.detail.isEmpty())
-        out.paragraph(words.detail, {.size = kDetailSize, .below = 8, .keepWithNext = true});
+        out.paragraph(words.detail, {.size = kDetailSize, .below = 8, .keep = Keep::WithFirstLine});
     const bool credits = !words.credits.isEmpty();
     addBlocks(out, words.blocks, credits && words.notPlayed.isEmpty());
     if (!words.notPlayed.isEmpty()) {
-        out.paragraph(QCoreApplication::translate("SheetPrinter", "Not in this order"),
-                      {.size = kDetailSize, .above = 6, .below = 6, .keepWithNext = true});
+        out.paragraph(kNotPlayedLabel,
+                      {.size = kDetailSize, .above = 6, .below = 6, .keep = Keep::WithFirstLine});
         addBlocks(out, words.notPlayed, credits);
     }
     if (credits)
@@ -161,31 +166,58 @@ int pageOfLine(const QTextBlock &block, int line, qreal pageHeight)
     return int((layout->position().y() + layout->lineAt(line).y()) / pageHeight);
 }
 
-// The height of the blocks from `first` to `last` when no page break is inside them.
-qreal unbrokenHeight(const QTextBlock &first, const QTextBlock &last)
+// The heights that keepBlocksTogether adds up, in the device's dots.
+class BlockHeights
 {
-    qreal height = 0;
-    for (QTextBlock b = first;; b = b.next()) {
-        for (int i = 0; i < b.layout()->lineCount(); ++i)
-            height += b.layout()->lineAt(i).height();
-        if (b == last)
-            return height;
+public:
+    explicit BlockHeights(const QTextDocument &doc)
+        : m_dotsPerUnit(doc.documentLayout()->paintDevice()->logicalDpiY() / (72.0 * documentUnits(1)))
+    {
     }
-}
 
-// Starts a new page before each block that would cross onto the next one. A block marked kKeepWithNext moves
-// along with the one after it. Blocks longer than a page run on, but their titles stay with their first line.
+    qreal lines(const QTextBlock &block) const
+    {
+        qreal height = 0;
+        for (int i = 0; i < block.layout()->lineCount(); ++i)
+            height += block.layout()->lineAt(i).height();
+        return height;
+    }
+    // The space above `block`. Qt uses the larger of the two blocks' margins.
+    qreal above(const QTextBlock &block) const
+    {
+        const qreal before = block.previous().isValid() ? block.previous().blockFormat().bottomMargin() : 0;
+        return qMax(before, block.blockFormat().topMargin()) * m_dotsPerUnit;
+    }
+
+private:
+    qreal m_dotsPerUnit;
+};
+
+// Starts a new page before each block that would cross onto the next one, with the blocks before it that are
+// kept with it. A block longer than a page runs on from where it starts.
 // (QTextBlockFormat's nonBreakableLines only turns off word wrap.)
 void keepBlocksTogether(QTextDocument &doc)
 {
     const qreal pageHeight = doc.pageSize().height();
     const qreal room = pageHeight - 2 * kMargin * doc.documentLayout()->paintDevice()->logicalDpiY() / 72.0;
+    const BlockHeights heights(doc);
     doc.documentLayout()->documentSize();   // lays the document out
     for (QTextBlock first = doc.begin(); first.isValid();) {
+        // The blocks from `first` to `last` go on one page, as far as line `lastLine` of `last`.
         QTextBlock last = first;
-        while (last.blockFormat().boolProperty(kKeepWithNext) && last.next().isValid())
-            last = last.next();
-        const int lastLine = unbrokenHeight(first, last) <= room ? last.layout()->lineCount() - 1 : 0;
+        qreal height = heights.above(first) + heights.lines(first);
+        int lastLine = height <= room ? first.layout()->lineCount() - 1 : 0;
+        while (height <= room && last.next().isValid()) {
+            const Keep keep = Keep(last.blockFormat().intProperty(kKeepProperty));
+            const QTextBlock next = last.next();
+            if (keep == Keep::Free)
+                break;
+            height += heights.above(next) + heights.lines(next);
+            if (height > room && keep == Keep::WhenBothFit)
+                break;
+            last = next;
+            lastLine = height <= room ? next.layout()->lineCount() - 1 : 0;
+        }
         if (pageOfLine(first, 0, pageHeight) != pageOfLine(last, lastLine, pageHeight)) {
             QTextCursor cursor(first);
             QTextBlockFormat format = first.blockFormat();
@@ -217,7 +249,7 @@ std::unique_ptr<QTextDocument> layOutSheet(const PrintSheet &sheet, QPagedPaintD
 
     SheetBuilder out(*doc, device);
     out.paragraph(sheet.title, {.size = kTitleSize, .bold = true, .below = sheet.subtitle.isEmpty() ? 12.0 : 2.0,
-                                .keepWithNext = true});
+                                .keep = Keep::WithFirstLine});
     if (!sheet.subtitle.isEmpty())
         out.paragraph(sheet.subtitle, {.below = 12});
     addRows(out, sheet);

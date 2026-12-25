@@ -172,6 +172,34 @@ private slots:
         }
     }
 
+    // The credits can't be on the page where a group longer than a page starts, so they don't move it.
+    void aLongGroupWithCreditsStartsWhereItWould_data()
+    {
+        QTest::addColumn<int>("count");
+        for (int n : {35, 38, 40, 41, 42, 43, 44, 45, 46, 48, 200})   // from under a page to several
+            QTest::newRow(qPrintable(QString::number(n))) << n;
+    }
+    void aLongGroupWithCreditsStartsWhereItWould()
+    {
+        QFETCH(const int, count);
+        const QList<PrintBlock> group{{"Verse 1", lines(count)}};
+        const LaidOut song({"Joy", {}, {}, {}, {{{}, {}, group, {}, {"One credit"}}}});
+        QCOMPARE(song.pagesOf("Joy").first, 0);   // the first page is never blank
+        if (count == 200) {
+            QCOMPARE(song.pagesOf("line 1").first, 0);
+            const LaidOut service({"Sunday", {}, {}, {},
+                                   {{"One", {}, {{{}, lines(5, "one")}}, {}, {}}, {"Two", "Order: Verse 1", group, {}, {"Two credit"}}}});
+            QCOMPARE(service.pagesOf("Two").first, 0);
+            QCOMPARE(service.pagesOf("line 1").first, 0);
+        }
+        // A title is with its words, and the credits are whole.
+        const LaidOut pushed({"Sunday", {}, {}, {},
+                              {{"One", {}, {{{}, lines(25, "one")}}, {}, {}}, {"Two", {}, group, {}, {"Credit A", "Credit B"}}}});
+        QCOMPARE(pushed.pagesOf("Two").first, pushed.pagesOf("line 1").first);
+        QCOMPARE(pushed.pagesOf("Credit A").first, pushed.pagesOf("Credit A").second);
+        QVERIFY(pushed.doc->pageCount() <= (count == 200 ? 7 : 3));
+    }
+
     void aTitleOrHeadingIsNeverAloneAtTheBottom_data()
     {
         QTest::addColumn<int>("before");
