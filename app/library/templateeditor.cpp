@@ -219,6 +219,12 @@ void TemplateEditor::selectRegion(const QString &id)
     emit templateChanged();
 }
 
+bool TemplateEditor::listOffered() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r && canShowList(m_tmpl, *r);
+}
+
 QVariantMap TemplateEditor::clockFormat() const
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
@@ -293,7 +299,13 @@ Content TemplateEditor::preview() const
     sample.groups = {Group{kSampleGroup, {}, {}, {m_sampleText}}};
     sample.defaultTemplate = m_tmpl.id;
     TemplateSet set = m_library ? m_library->templates() : templateSet({});
-    set.insert(m_tmpl.id, m_tmpl);
+    // The sample is plain text even in a scripture template, whose readings show no markers (#600).
+    Template shown = m_tmpl;
+    for (TextRegion &region : shown.regions) {
+        if (!canShowList(shown, region))
+            region.style.list = TextList::None;
+    }
+    set.insert(shown.id, shown);
     return liveSong(sample, {}, set, m_license ? m_license->number() : QString())
         .slides.value(0).previewContent();
 }

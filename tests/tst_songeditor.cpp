@@ -4675,6 +4675,16 @@ private slots:
         QMetaObject::invokeMethod(capsChoice, "activated", Q_ARG(int, 1));
         QTRY_COMPARE(windowEditor->slideStyle()["capitalization"].toString(), QStringLiteral("all_caps"));
 
+        // The list (#600) is one undo step, and its reset takes the template's again.
+        QQuickItem *listChoice = findItem(textTab, "listChoice");
+        QVERIFY(listChoice && listChoice->isVisible());
+        listChoice->setProperty("currentIndex", 1);
+        QMetaObject::invokeMethod(listChoice, "activated", Q_ARG(int, 1));
+        QTRY_COMPARE(windowEditor->slideStyle()["list"].toString(), QStringLiteral("bullet"));
+        windowEditor->undo();
+        QTRY_COMPARE(windowEditor->slideStyle()["list"].toString(), QStringLiteral("none"));
+        QCOMPARE(windowEditor->slideStyle()["capitalization"].toString(), QStringLiteral("all_caps"));
+
         QMetaObject::invokeMethod(hAlign, "activated", Q_ARG(int, 3));
         QTRY_COMPARE(windowEditor->slideStyle()["align"].toString(), QStringLiteral("justify"));
 

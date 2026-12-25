@@ -34,6 +34,8 @@ ColumnLayout {
     property string scaling: "shrink"
     // False for a stage template, whose text never grows (#402).
     property bool growthOffered: true
+    // False for a box that never draws a list's markers (#600): a stage box, or a box that shows a passage.
+    property bool listOffered: true
 
     property bool outlineExpanded: false
     property bool shadowExpanded: false
@@ -361,6 +363,34 @@ ColumnLayout {
             ]
             currentIndex: Math.max(0, indexOfValue(panel.style.capitalization ?? "none"))
             onActivated: panel.edited("capitalization", currentValue)
+        }
+    }
+
+    // A marker before each line (#600).
+    VInspectorRow {
+        objectName: "listRow"
+        visible: panel.listOffered
+        enabled: panel.editable
+        Layout.fillWidth: true
+        label: "List"
+        labelWidth: 74
+        overridden: panel.isOverridden("list")
+        mixed: panel.isMixed("list")
+        resetObjectName: "reset_list"
+        onResetRequested: panel.resetRequested("list")
+
+        VComboBox {
+            objectName: "listChoice"
+            Layout.fillWidth: true
+            textRole: "text"
+            valueRole: "value"
+            model: [
+                { text: "None", value: "none" },
+                { text: "Bullets", value: "bullet" },
+                { text: "Numbers", value: "number" }
+            ]
+            currentIndex: Math.max(0, indexOfValue(panel.style.list ?? "none"))
+            onActivated: panel.edited("list", currentValue)
         }
     }
 
