@@ -74,7 +74,7 @@ std::optional<PrintSheet> SheetPrinter::sheetFor(Kind kind, const QUuid &id, boo
         *problem = tr("The song can't be printed: %1").arg(live.error);
         return std::nullopt;
     }
-    return songPrintSheet(live);
+    return songPrintSheet(live, m_songs->templates());
 }
 
 bool SheetPrinter::print(Kind kind, const QString &id, bool withWords)

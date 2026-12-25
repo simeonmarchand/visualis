@@ -123,6 +123,40 @@ private slots:
         check("\tPlanned total", "Planned total", "9:30", {});
     }
 
+    // The length stays in its column, on the last line of a title that wraps, whichever way the title reads.
+    void theLengthOfALongOrRightToLeftTitleLinesUp_data()
+    {
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<int>("lineCount");
+        const QString hebrew = QString::fromUtf8("\u05e9\u05d9\u05e8 ");
+        QTest::newRow("wrapped") << QStringLiteral("glory to the King ").repeated(6).trimmed() << 2;
+        QTest::newRow("right to left") << hebrew.trimmed() << 1;
+        QTest::newRow("right to left, wrapped") << hebrew.repeated(30).trimmed() << 2;
+    }
+    void theLengthOfALongOrRightToLeftTitleLinesUp()
+    {
+        QFETCH(const QString, title);
+        QFETCH(const int, lineCount);
+        for (const int dpi : {72, 600}) {
+            const LaidOut out({"Sunday", {}, {{false, 1, title, title.left(3), "5:00"}}, {}, {}}, dpi);
+            const QTextBlock row = out.doc->begin().next();
+            QCOMPARE(row.text(), QStringLiteral("1\t%1\t5:00").arg(title));
+            const auto x = [&](const QTextBlock &b, const QTextLine &line, qsizetype at) {   // in points
+                return (b.layout()->position().x() + line.cursorToX(int(at))) * 72 / dpi;
+            };
+            QCOMPARE(row.layout()->lineCount(), lineCount);
+            const QTextLine first = row.layout()->lineAt(0), last = row.layout()->lineAt(lineCount - 1);
+            QVERIFY2(qAbs(x(row, first, 0) - 54) < 2, qPrintable(QString::number(x(row, first, 0))));
+            const qreal right = x(row, last, row.text().size());
+            QVERIFY2(qAbs(right - (612 - 54)) < 2, qPrintable(QString::number(right)));
+            QVERIFY(last.textStart() < row.text().lastIndexOf('\t'));   // some of the title is on the length's line
+            // The detail starts under the title.
+            const QTextLine detail = row.next().layout()->lineAt(0);
+            const qreal left = (row.next().layout()->position().x() + detail.naturalTextRect().left()) * 72 / dpi;
+            QVERIFY2(qAbs(left - 80) < 2, qPrintable(QString::number(left)));
+        }
+    }
+
     void aSongStartsOnTheFirstPage()
     {
         const LaidOut out({"Joy", {}, {}, {}, {{{}, {}, {{"Verse 1", "Joy to the world"}}, {}, {}}}});

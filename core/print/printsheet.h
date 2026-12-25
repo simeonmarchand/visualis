@@ -67,6 +67,6 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
                              bool withWords);
 
 // `song` is from liveSong(), without disabled slides.
-PrintSheet songPrintSheet(const LiveItem &song);
+PrintSheet songPrintSheet(const LiveItem &song, const TemplateSet &templates);
 
 } // namespace visualis

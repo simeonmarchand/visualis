@@ -581,9 +581,9 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                               && qMax(v.verse, v.verseEnd) >= *r.startVerse;
                    }))
                 out.leftOut << QStringLiteral("%1 starts past the end of %2 in every translation shown, so none of "
-                                               "%2 shows.")
-                                    .arg(formatReference({r}),
-                                         formatReference({VerseRange{r.book, r.startChapter, {}, r.startChapter, {}}}));
+                                              "%2 shows.")
+                                   .arg(formatReference({r}),
+                                        formatReference({VerseRange{r.book, r.startChapter, {}, r.startChapter, {}}}));
         }
     }
     // Alternating shows each verse once per translation, so they share the cap and the song
@@ -592,7 +592,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                                                                  : kMaxScriptureVerses;
     if (passages[0].verses.size() > cap) {
         out.leftOut << QStringLiteral("%1 is %2 verses long, so only the first %3 show.")
-                            .arg(reference).arg(passages[0].verses.size()).arg(cap);
+                           .arg(reference).arg(passages[0].verses.size()).arg(cap);
         for (Passage &p : passages)
             p.verses.resize(cap);
     }

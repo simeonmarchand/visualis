@@ -49,13 +49,45 @@ struct PlayedStep {
     QString text;
 };
 
-QList<PlayedStep> playedSteps(const QList<LiveSlide> &slides)
+// Returns the slide's own text in each box added to its template (#504), in reading order. Such a box often
+// has the song's second language. The template's own text isn't the song's, so it's left out.
+QStringList ownBoxTexts(const LiveItem &live, const LiveSlide &s)
 {
+    const Group *group = live.song.group(s.slide.groupId);
+    const QJsonObject override = group ? group->slideOverride(s.slide.indexInGroup) : QJsonObject();
+    if (override.isEmpty() || slideOverrideTooLarge(override))   // liveItem ignores one over the limit
+        return {};
+    struct Box {
+        QRectF frame;
+        QString text;
+    };
+    QList<Box> boxes;
+    const QHash<QString, ContentRegion> drawn = s.previewContent().regions;
+    for (const TextRegion &region : live.templateOf(s).regions) {
+        if (region.id == kMainRegionId || !overrides::takesSlideText(region))
+            continue;
+        if (const std::optional<QString> text = overrides::regionText(override, region.id))
+            boxes << Box{drawn.value(region.id).style.frame, *text};   // where this slide draws it
+    }
+    std::ranges::stable_sort(boxes, [](const Box &a, const Box &b) {
+        return std::pair(a.frame.top(), a.frame.left()) < std::pair(b.frame.top(), b.frame.left());
+    });
+    QStringList texts;
+    for (const Box &box : boxes)
+        texts << box.text;
+    return texts;
+}
+
+QList<PlayedStep> playedSteps(const LiveItem &live)
+{
+    const QList<LiveSlide> &slides = live.slides;
     QList<PlayedStep> steps;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         if (startsGroup(slides, i))
             steps << PlayedStep{slides[i].slide.groupId, slides[i].slide.groupLabel.simplified(), {}};
         addSlideText(steps.last().text, slides[i].slide.text);
+        for (const QString &text : ownBoxTexts(live, slides[i]))
+            addSlideText(steps.last().text, text);
     }
     if (std::ranges::any_of(steps, [](const PlayedStep &s) { return !s.label.isEmpty(); })) {
         for (PlayedStep &step : steps) {
@@ -91,7 +123,7 @@ QList<PrintBlock> blocksOf(const QList<PlayedStep> &steps)
 
 QString songDetail(const LiveItem &live)
 {
-    QStringList parts{orderText(playedSteps(live.slides))};
+    QStringList parts{orderText(playedSteps(live))};
     if (const QString key = live.source->importSnapshot.value(QStringLiteral("key")).toString().simplified(); !key.isEmpty())
         parts << QStringLiteral("Key: ") + key;
     parts.removeAll(QString());
@@ -141,33 +173,31 @@ QString itemDetail(const RenderedItem &item, const MediaSnapshot &media)
     return {};
 }
 
-// The groups of a library song that `slides` doesn't play, in display order.
-QList<PrintBlock> blocksNotPlayed(const LiveItem &live)
+// Returns the groups of a library song that `live` doesn't play, in display order. They are rendered as an
+// arrangement of their own, so their words come from the same place as those that play.
+QList<PrintBlock> blocksNotPlayed(const LiveItem &live, const TemplateSet &templates)
 {
     QSet<QUuid> played;
     for (const LiveSlide &s : live.slides)
         played.insert(s.slide.groupId);
-    QList<PrintBlock> blocks;
+    Arrangement rest{QUuid::createUuid(), {}, {}, {}};
     for (const Group &group : live.song.groups) {
-        if (played.contains(group.id))
-            continue;
-        const QString label = group.label.simplified();
-        PrintBlock block{label.isEmpty() ? kUnlabelled : label, {}};
-        for (qsizetype i = 0; i < group.slides.size(); ++i) {
-            const QJsonObject slide = group.slideOverride(i);
-            // liveItem ignores overrides over the limit, so that slide isn't disabled.
-            if (slideOverrideTooLarge(slide) || overrides::slideEnabled(slide))
-                addSlideText(block.text, group.slides[i]);
-        }
-        if (!block.text.isEmpty())
-            blocks << block;
+        if (!played.contains(group.id))
+            rest.sequence << group.id;
+    }
+    Song song = live.song;
+    song.arrangements = {rest};
+    QList<PrintBlock> blocks = blocksOf(playedSteps(liveSong(song, rest.id, templates, live.ccliLicense)));
+    for (PrintBlock &block : blocks) {
+        if (block.label.isEmpty())
+            block.label = kUnlabelled;
     }
     return blocks;
 }
 
 PrintWords songWords(const LiveItem &live)
 {
-    const QList<PlayedStep> steps = playedSteps(live.slides);
+    const QList<PlayedStep> steps = playedSteps(live);
     PrintWords words;
     if (const QString order = orderText(steps); !order.isEmpty())
         words.detail = QStringLiteral("Order: ") + order;
@@ -206,7 +236,7 @@ PrintWords itemWords(const RenderedItem &item)
             words.credits = item.expansion.attribution.split(u'\n', Qt::SkipEmptyParts);
         break;
     case ServiceItem::Kind::Text:
-        words.blocks = blocksOf(playedSteps(item.live.slides));
+        words.blocks = blocksOf(playedSteps(item.live));
         break;
     case ServiceItem::Kind::Header:
     case ServiceItem::Kind::Presentation:
@@ -225,6 +255,8 @@ QString missingWords(const RenderedItem &item)
     switch (item.item().kind) {
     case ServiceItem::Kind::Song:
         return item.live.notInLibrary ? notInLibrary : item.live.error;
+    case ServiceItem::Kind::Text:
+        return item.live.error;
     case ServiceItem::Kind::Scripture:
         return (item.expansion.song ? item.expansion.leftOut : item.expansion.warnings).join(u' ');
     case ServiceItem::Kind::Placeholder:
@@ -234,7 +266,6 @@ QString missingWords(const RenderedItem &item)
     case ServiceItem::Kind::Header:
     case ServiceItem::Kind::Presentation:
     case ServiceItem::Kind::Media:
-    case ServiceItem::Kind::Text:
         break;
     }
     return {};
@@ -277,10 +308,10 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
     return sheet;
 }
 
-PrintSheet songPrintSheet(const LiveItem &song)
+PrintSheet songPrintSheet(const LiveItem &song, const TemplateSet &templates)
 {
     PrintWords words = songWords(song);
-    words.notPlayed = blocksNotPlayed(song);
+    words.notPlayed = blocksNotPlayed(song, templates);
     return PrintSheet{.title = song.song.title, .words = {words}, .songs = {song.song.id}};
 }
 

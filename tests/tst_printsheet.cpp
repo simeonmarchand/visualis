@@ -315,6 +315,58 @@ private slots:
                  (QList<PrintBlock>{{"Verse 1", "Let earth receive"}, {"Verse 2", "Joy to the earth\nThe Saviour reigns"}}));
     }
 
+    // Such a box often has the song's second language (#504). The template's own text isn't the song's.
+    void aSlidesOwnTextInAddedBoxesFollowsItsLyric()
+    {
+        Template bilingual = builtInLyricsTemplate();
+        bilingual.id = QUuid::createUuid();
+        const auto addBox = [](Template &t, const QString &text, const QRectF &frame) {
+            TextRegion box = newRegion(t, RegionSource::FixedText);
+            box.id = QStringLiteral("box%1").arg(t.regions.size());
+            box.text = text;
+            box.style.frame = frame;
+            t.regions << box;
+            return box.id;
+        };
+        const QString last = addBox(bilingual, "SERIES TITLE", {0.1, 0.9, 0.8, 0.05});
+        const QString right = addBox(bilingual, "", {0.5, 0.7, 0.4, 0.1});
+        const QString left = addBox(bilingual, "", {0.1, 0.7, 0.4, 0.1});
+        Template other = builtInLyricsTemplate();
+        other.id = QUuid::createUuid();
+        const QString otherBox = addBox(other, "", {0.1, 0.8, 0.8, 0.1});
+        const TemplateSet templates = templateSet({bilingual, other});
+
+        Song song = joy();
+        song.defaultTemplate = bilingual.id;
+        song.arrangements[0].sequence = {song.groups[0].id, song.groups[1].id};   // not Verse 2
+        for (Group &g : song.groups)
+            g.fitSlideOverrides();
+        const auto own = [](QJsonObject &slide, const QString &box, const QString &text) {
+            QCOMPARE(overrides::setRegionText(slide, box, text), QString());
+        };
+        QList<QJsonObject> &verse1 = song.groups[0].slideOverrides;
+        own(verse1[0], last, "third");
+        own(verse1[0], right, "second");
+        own(verse1[0], left, "Al mundo gozo\nllegó");
+        own(verse1[0], otherBox + "x", "not in its template");
+        own(verse1[1], left, "  ");
+        own(song.groups[1].slideOverrides[0], left, "hidden");
+        overrides::setSlideEnabled(song.groups[1].slideOverrides[0], false);
+        song.groups[2].slideOverrides[0] = {{"template", other.id.toString(QUuid::WithoutBraces)}};
+        own(song.groups[2].slideOverrides[0], otherBox, "La tierra");
+
+        const PrintWords words = songPrintSheet(liveSong(song, {}, templates, {}), templates).words.value(0);
+        const QString verse = "Joy to the world\nAl mundo gozo\nllegó\nsecond\nthird\nLet earth receive";
+        QCOMPARE(words.blocks, (QList<PrintBlock>{{"Verse 1", verse}}));
+        QCOMPARE(words.notPlayed, (QList<PrintBlock>{{"Verse 2", "Joy to the earth\nLa tierra"}}));
+
+        TestService s;
+        ServiceItem i = item(ServiceItem::Kind::Song, song.title);
+        s.service.items << i;
+        s.items << RenderedItem{liveItem(i, song, templates, {}), {}};
+        QCOMPARE(s.sheet(true).words.value(0).blocks, (QList<PrintBlock>{{"Verse 1", verse}}));
+    }
+
     void aSongWithNoWordsHasNoWordsSection()
     {
         TestService s;
@@ -408,7 +460,7 @@ private slots:
         song.groups << group("Bridge", {"Repeat the sounding joy"}) << group("Interlude", {QString()})
                     << group("Tag", {"Hidden"});
         overrides::setSlideEnabled(song.groups[5].slideOverrides.emplaceBack(), false);
-        const PrintSheet sheet = songPrintSheet(liveSong(song, {}, templateSet({}), {}));
+        const PrintSheet sheet = songPrintSheet(liveSong(song, {}, templateSet({}), {}), templateSet({}));
         QCOMPARE(sheet.title, "Joy");
         QVERIFY(sheet.rows.isEmpty());
         QCOMPARE(sheet.words.size(), 1);
@@ -424,7 +476,7 @@ private slots:
     {
         Song song = joy();
         song.arrangements.clear();
-        const PrintSheet sheet = songPrintSheet(liveSong(song, {}, templateSet({}), {}));
+        const PrintSheet sheet = songPrintSheet(liveSong(song, {}, templateSet({}), {}), templateSet({}));
         QCOMPARE(sheet.words.value(0).detail, "Order: Verse 1, Chorus, Verse 2");
         QCOMPARE(sheet.words.value(0).blocks.size(), 3);
         QVERIFY(sheet.words.value(0).notPlayed.isEmpty());
@@ -446,6 +498,9 @@ private slots:
         s.add(item(ServiceItem::Kind::Placeholder, "Deleted"));   // what a deleted song leaves in a service
         s.addReading("Not a chapter", "John 40");
         s.addReading("Whole chapter", "John 3");
+        ServiceItem manuscript = item(ServiceItem::Kind::Text, "Manuscript");
+        manuscript.body = QString(songlimits::kCharactersPerSlide + 1, 'a');
+        s.add(manuscript);
         ServiceItem note = item(ServiceItem::Kind::Placeholder, "Offering");   // these have no words to miss
         note.importSnapshot = {{"itemType", "item"}, {"title", "Offering"}};
         s.add(note);
@@ -455,13 +510,14 @@ private slots:
         QCOMPARE(s.sheet().problems, QStringList());
         const PrintSheet sheet = s.sheet(true);
         const QStringList problems = sheet.problems;
-        QCOMPARE(problems.size(), 6);
+        QCOMPARE(problems.size(), 7);
         QVERIFY2(problems[0].startsWith("\"Long song\": too many slides"), qPrintable(problems[0]));
         QCOMPARE(problems[1], "\"Gone\": it isn't in the library");
         QCOMPARE(problems[2], "\"From the plan\": it isn't in the library");
         QCOMPARE(problems[3], "\"Deleted\": it isn't in the library");
         QCOMPARE(problems[4], "\"Not a chapter\": John 40 can't be shown: John has no such chapter");
         QCOMPARE(problems[5], "\"Whole chapter\": John 3 is 401 verses long, so only the first 400 show.");
+        QVERIFY2(problems[6].startsWith("\"Manuscript\": too many characters"), qPrintable(problems[6]));
         QCOMPARE(sheet.words.size(), 2);
         QCOMPARE(sheet.words[1].blocks.size(), 400);
     }
@@ -482,7 +538,7 @@ private slots:
         s.addSong(song);
         s.add(item(ServiceItem::Kind::Text, "Welcome"));
         QCOMPARE(s.sheet().songs, QList<QUuid>{song.id});
-        QCOMPARE(songPrintSheet(liveSong(song, {}, templateSet({}), {})).songs, QList<QUuid>{song.id});
+        QCOMPARE(songPrintSheet(liveSong(song, {}, templateSet({}), {}), templateSet({})).songs, QList<QUuid>{song.id});
     }
 
     void notesAndDescriptionsAreNowhereOnTheSheet()

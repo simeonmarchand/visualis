@@ -38,6 +38,13 @@ qreal documentUnits(qreal points)
     return points * perPoint;
 }
 
+// The columns of an item's row: its title, and its length, which ends `width` points from the line's start.
+QList<QTextOption::Tab> rowTabs(qreal width)
+{
+    return {QTextOption::Tab(documentUnits(kIndent), QTextOption::LeftTab),
+            QTextOption::Tab(documentUnits(width), QTextOption::RightTab)};
+}
+
 struct Style {
     qreal size = kTextSize;
     bool bold = false;
@@ -67,12 +74,13 @@ public:
         block.setProperty(kKeepProperty, int(style.keep));
         if (style.newPage)
             block.setPageBreakPolicy(QTextFormat::PageBreak_AlwaysBefore);
-        if (columns != Columns::None)
+        if (columns != Columns::None) {
             block.setLeftMargin(kIndent * m_dotsPerPoint);
+            block.setLayoutDirection(Qt::LeftToRight);   // the columns stay in place for a right-to-left title
+        }
         if (columns == Columns::Row) {
             block.setTextIndent(-kIndent * m_dotsPerPoint);
-            block.setTabPositions({QTextOption::Tab(documentUnits(kIndent), QTextOption::LeftTab),   // from the line's start
-                                   QTextOption::Tab(documentUnits(m_contentWidth), QTextOption::RightTab)});
+            block.setTabPositions(rowTabs(m_contentWidth));
         }
         if (m_empty)
             m_cursor.setBlockFormat(block);
@@ -91,6 +99,21 @@ public:
         format.setFontWeight(bold ? QFont::Bold : QFont::Normal);
         format.setForeground(Qt::black);   // the palette's text is white in dark mode
         m_cursor.insertText(text.replace(u'\n', QChar(QChar::LineSeparator)), format);
+    }
+
+    // Moves the length back into its column in each row whose title wraps. Tabs count from the start of their
+    // line, and every line but the first starts at the title's column.
+    void alignWrappedRows()
+    {
+        QTextDocument *doc = m_cursor.document();
+        doc->documentLayout()->documentSize();   // lays the document out
+        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+            QTextBlockFormat format = b.blockFormat();
+            if (format.tabPositions().isEmpty() || b.layout()->lineCount() == 1)
+                continue;
+            format.setTabPositions(rowTabs(m_contentWidth - kIndent));
+            QTextCursor(b).setBlockFormat(format);
+        }
     }
 
     void paragraph(const QString &text, const Style &style)
@@ -255,6 +278,7 @@ std::unique_ptr<QTextDocument> layOutSheet(const PrintSheet &sheet, QPagedPaintD
     addRows(out, sheet);
     for (qsizetype i = 0; i < sheet.words.size(); ++i)
         addWords(out, sheet.words[i], i == 0 && !sheet.rows.isEmpty());
+    out.alignWrappedRows();
     keepBlocksTogether(*doc);
     return doc;
 }
