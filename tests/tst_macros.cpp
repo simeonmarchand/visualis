@@ -277,6 +277,7 @@ private slots:
         saveSnapshot(settings, "mappings-run-macro");
         QVERIFY(m_macros->remove(id(1)));
         QTRY_COMPARE(which->property("displayText").toString(), "A macro that's no longer in the library");
+        saveSnapshot(settings, "mappings-macro-gone");
         settings->close();
     }
 
