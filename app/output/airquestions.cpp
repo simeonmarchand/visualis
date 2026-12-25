@@ -14,6 +14,8 @@
 #include <QLocale>
 #include <QQmlEngine>
 
+#include <algorithm>
+
 using namespace visualis;
 
 AirQuestions::AirQuestions(const OutputContent &content, TestPattern *pattern, std::function<bool()> sessionEnding,
@@ -120,7 +122,7 @@ QString AirQuestions::whatsOn(const QStringList &roles) const
         return QStringLiteral("a background");
     if (LiveMark::uncoveredLayersStateOf(live) != LiveMark::Cleared)   // left up by an earlier slide
         return QStringLiteral("text");
-    if (audienceDrawsProps(live)) {
+    if (std::ranges::any_of(roles, [this](const QString &role) { return m_content.showsProps(role); })) {
         return live.props()->count() == 1 ? QStringLiteral("the prop \"%1\"").arg(live.props()->live().first().prop.name)
                                           : QStringLiteral("a prop");
     }

@@ -24,4 +24,6 @@ struct OutputContent
     bool drawsAnything(const QString &role) const;
     // The same, but a cleared slide on the stage doesn't count (#580).
     bool hasSomethingLive(const QString &role) const;
+    // Whether the output shows a prop (#376). The stage does only in a mirror of the audience.
+    bool showsProps(const QString &role) const;
 };
