@@ -131,6 +131,18 @@ private slots:
         QVERIFY(m_backup->failed());
         QVERIFY2(m_backup->report().startsWith("Scheduled backups can't run: "), qPrintable(m_backup->report()));
 
+        // Another folder doesn't help, so the message stays. It goes with the schedule.
+        const QString elsewhere = m_backups + "-2";
+        QVERIFY(QDir().mkpath(elsewhere));
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(elsewhere)));
+        QVERIFY2(m_backup->report().startsWith("Scheduled backups can't run: "), qPrintable(m_backup->report()));
+        m_backup->setSchedule("off");
+        QCOMPARE(m_backup->report(), QString());
+        m_backup->setSchedule("daily");
+        QVERIFY(!m_backup->checkSchedule());
+        QVERIFY(m_backup->failed());
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+
         QVERIFY(settings.restore());
         QVERIFY(m_backup->checkSchedule());
         QVERIFY(!m_backup->failed());

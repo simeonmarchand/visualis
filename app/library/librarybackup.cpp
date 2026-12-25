@@ -168,6 +168,7 @@ bool LibraryBackup::setFolder(const QUrl &folder)
         m_backups.clear();
         emit settingsChanged();
         setReport({}, false);
+        m_scheduleProblem.clear();   // so that the check below reports it again
         // If a backup or a read is running, finish() reads the new folder once it ends.
         checkSchedule();
     }
@@ -191,6 +192,8 @@ void LibraryBackup::setSchedule(const QString &schedule)
     m_schedule = *named;
     QSettings().setValue(kScheduleKey, schedule);
     emit settingsChanged();
+    if (m_schedule == BackupSchedule::Off)
+        reportSchedule({});
 }
 
 void LibraryBackup::setKeep(int keep)
