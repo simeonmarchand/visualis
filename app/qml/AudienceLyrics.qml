@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+import QtQml.Models
 import QtQuick
 import Visualis.Ui
 
@@ -220,10 +221,15 @@ Item {
         readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
         // Text.Fit shrinks the words but not the text in <font size> tags. Text with those tags starts at
         // the size that fits, so Qt sizes the tags from it (#592). Text that grows starts at the size that
-        // fills the box (#402).
-        readonly property int startPixelSize: styled || textStyle.growToFit
+        // fills the box (#402). A list starts at the size that fits beside that size's indent (#600).
+        readonly property int startPixelSize: styled || textStyle.growToFit || isList
             ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
             : targetPixelSize
+        readonly property bool isList: textStyle.isList && !styled && text !== ""
+        // The indent comes from the starting size. If it came from the size that Text.Fit chose, the two
+        // would depend on each other.
+        readonly property int listIndent: isList
+            ? RegionFit.listIndent(text, textStyle, activeFrame, Qt.size(width, height), startPixelSize) : 0
         anchors.fill: parent
 
         RegionBox {
@@ -249,6 +255,7 @@ Item {
                 id: words
                 objectName: slot.textName
                 anchors.fill: parent
+                anchors.leftMargin: slot.listIndent
                 text: slot.text
                 opacity: box.contentOpacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
@@ -273,6 +280,24 @@ Item {
                 // QML draws a 1 px outline; wider ones are left for later.
                 style: slot.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                 styleColor: slot.textStyle.outline.color
+            }
+
+            // An Instantiator isn't an item, as a Loader is, so a box with no list has no extra item.
+            Instantiator {
+                active: slot.isList
+                // The old item is deleted later, so without this it would still draw in the next frame.
+                onObjectRemoved: (index, object) => (object as ListMarkers).parent = null
+                delegate: ListMarkers {
+                    parent: words.parent
+                    objectName: slot.textName + "Markers"
+                    opacity: words.opacity
+                    textStyle: slot.textStyle
+                    pixelSize: words.fontInfo.pixelSize
+                    markers: slot.isList
+                        ? RegionFit.listMarkers(slot.text, slot.textStyle, slot.activeFrame,
+                                                Qt.size(slot.width, slot.height), slot.startPixelSize,
+                                                words.fontInfo.pixelSize) : []
+                }
             }
         }
     }
