@@ -8,6 +8,7 @@
 #include "outputharness.h"
 
 #include <QFontMetricsF>
+#include <QRegularExpression>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
@@ -17,8 +18,6 @@ using namespace visualis;
 using namespace audiencetext;
 
 namespace {
-
-const QString kGap(3, QChar(0x2003));
 
 RegionStyle tickerBox(ScrollDirection direction = ScrollDirection::Left, double speed = 0.1)
 {
@@ -99,16 +98,39 @@ private slots:
         QTest::addColumn<QString>("text");
         QTest::addColumn<QString>("line");
         QTest::newRow("one line") << "Lunch at noon" << "Lunch at noon";
-        QTest::newRow("two lines") << "Lunch\nChoir" << "Lunch" + kGap + "Choir";
-        QTest::newRow("empty lines") << "\nLunch\n\n \t \nChoir\n" << "Lunch" + kGap + "Choir";
-        QTest::newRow("spaces around a line") << "  Lunch \n Choir" << "Lunch" + kGap + "Choir";
-        QTest::newRow("QML's line break") << "Lunch\u2028Choir" << "Lunch" + kGap + "Choir";
+        QTest::newRow("two lines") << "Lunch\nChoir" << "Lunch|Choir";
+        QTest::newRow("empty lines") << "\nLunch\n\n \t \nChoir\n" << "Lunch|Choir";
+        QTest::newRow("spaces around a line") << "  Lunch \n Choir" << "Lunch|Choir";
+        QTest::newRow("QML's line break") << "Lunch\u2028Choir" << "Lunch|Choir";
     }
 
     void theLineHoldsEveryTypedLineWithSomethingToSee()
     {
         QFETCH(QString, text);
-        QTEST(scrollLine(region(text, tickerBox()), kWide).text, "line");
+        static const QRegularExpression gap(QStringLiteral(" {4,}"));
+        QTEST(scrollLine(region(text, tickerBox()), kWide).text.replace(gap, "|"), "line");
+    }
+
+    // A font can draw an em space much narrower than an em, as Helvetica Neue does.
+    void theGapBetweenLinesIsThreeEmsWide_data()
+    {
+        QTest::addColumn<QString>("family");
+        QTest::newRow("Helvetica Neue") << "Helvetica Neue";
+        QTest::newRow("Georgia") << "Georgia";
+        QTest::newRow("monospaced") << "Menlo";
+    }
+
+    void theGapBetweenLinesIsThreeEmsWide()
+    {
+        QFETCH(QString, family);
+        RegionStyle style = tickerBox();
+        style.fontFamily = family;
+        const ScrollLine line = scrollLine(region("Lunch\nChoir", style), kWide);
+        const QFontMetricsF metrics(RegionLayout(style, kWide).font(line.pixelSize));
+        const double gap = (metrics.horizontalAdvance(line.text) - metrics.horizontalAdvance("Lunch")
+                            - metrics.horizontalAdvance("Choir")) / line.pixelSize;
+        QVERIFY2(gap > 2.9 && gap < 3.7, qPrintable(QString::number(gap)));
+        QCOMPARE(scrollLine(region("Lunch\nChoir", style), QSizeF(320, 180)).text, line.text);   // in every view
     }
 
     void onlyPlainTextWithSomethingToSeeScrolls()
@@ -472,11 +494,13 @@ private slots:
         const bool wasA = lyricsLayer(w)->property("showingA").toBool();
         m_live->next();
         QQuickItem *out = findItem(w, wasA ? "lyricsA" : "lyricsB");
-        QTRY_VERIFY(phaseIn(w) > 0 && phaseIn(w) < 0.3);
         QCOMPARE(out->property("text").toString(), QStringLiteral("Lunch at noon"));
         const double phase = phaseOf(out);
         QVERIFY2(qAbs(phase - before.phaseAt(clockNow())) < 100 / before.ms, qPrintable(QString::number(phase)));
         QTRY_VERIFY(phaseOf(out) > phase);
+        // A dip hides the next line until the first one is out.
+        QTRY_VERIFY(phaseIn(w) > 0);
+        QVERIFY(phaseIn(w) < 0.3);
     }
 
     void aCutShowsOnlyTheNextLine()

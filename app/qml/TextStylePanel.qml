@@ -569,6 +569,7 @@ ColumnLayout {
 
         VSegmentedControl {
             objectName: "textHAlignControl"
+            opacity: panel.scrolls ? Theme.disabledOpacity : 1   // the bar doesn't dim itself
             Layout.fillWidth: true
             compact: true
             segmentFocusPolicy: Qt.NoFocus
