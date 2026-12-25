@@ -38,6 +38,7 @@ HeldTyping::HeldTyping(LiveState *live, SongLibrary *songs, QObject *parent)
     connect(songs, &SongLibrary::storedSongsChanged, this, [this] { checkLater(true); });
     connect(songs, &SongLibrary::libraryChanged, this, [this] { m_checkFolders = true; });   // checked with the songs
     connect(songs, &SongLibrary::heldEditsWanted, this, &HeldTyping::nameUnsaved);
+    connect(songs, &SongLibrary::unsavedEditsWanted, this, &HeldTyping::nameHeld);
 }
 
 HeldTyping *HeldTyping::create(QQmlEngine *qml, QJSEngine *)
@@ -414,6 +415,17 @@ void HeldTyping::nameUnsaved(QStringList *busy, QStringList *unapplied)
         if (e.typing.folder != m_songs->folder() || e.stored == Stored::Deleted)
             continue;
         *(triesToSave(e) ? busy : unapplied) << e.typing.title;
+    }
+}
+
+// Runs before an export (SongLibrary::unsavedEditsWanted). Settling saves the typing if its song isn't live.
+// If the song is live, settling holds the typing. Typing that is already held stays held.
+void HeldTyping::nameHeld(QHash<QUuid, QString> *unsaved)
+{
+    emit settleWanted();
+    for (const Entry &e : std::as_const(m_entries)) {
+        if (e.typing.folder == m_songs->folder() && e.stored != Stored::Deleted)
+            unsaved->insert(QUuid::fromString(e.typing.songId), QStringLiteral("Song \"%1\"").arg(e.typing.title));
     }
 }
 

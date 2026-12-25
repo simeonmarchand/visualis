@@ -11,6 +11,8 @@
 #include "media/mediafiles.h"
 #include "media/mediaplaylist.h"
 #include "media/mediastore.h"
+#include "otherprogram.h"
+#include "presentation/presentationjson.h"
 #include "presentation/presentationstore.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
@@ -25,9 +27,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QtTest>
 
 #include <memory>
@@ -135,11 +139,30 @@ struct TestLibrary {
         tx.commit();
         return p;
     }
+    Template addTemplate(const QString &name, const BackgroundRef &background = {})
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid();
+        t.name = name;
+        t.background = background;
+        TemplateStore(*library).save(t, TemplateStore::Lock::Wait);
+        return t;
+    }
+    void save(Song &song) { SongStore(*library).saveAlone(song, Library::Transaction::Lock::Wait); }
     LibraryExportResult exportTo(const QString &parent, const std::atomic_bool *stop = nullptr) const
     {
         return exportLibrary(library->databasePath(), library->mediaPath(), parent, kNow, stop);
     }
+    LibraryExportResult exportOnly(const ExportItem &item, const QString &parent) const
+    {
+        return exportLibrary(library->databasePath(), library->mediaPath(), parent, kNow, nullptr, item);
+    }
 };
+
+ExportItem exportItem(const Service &s) { return {ExportItem::Kind::Service, s.id, s.title}; }
+ExportItem exportItem(const Song &s) { return {ExportItem::Kind::Song, s.id, s.title}; }
+ExportItem exportItem(const Presentation &p) { return {ExportItem::Kind::Presentation, p.id, p.title}; }
+ExportItem exportItem(const Template &t) { return {ExportItem::Kind::Template, t.id, t.name}; }
 
 } // namespace
 
@@ -557,7 +580,8 @@ private slots:
         QTemporaryDir out;
         const std::atomic_bool stop = true;
 
-        const SongExportReport report = exportSongs(*std::make_unique<SongStore>(*lib.library), out.path(), &stop);
+        SongStore songs(*lib.library);
+        const SongExportReport report = exportSongs(songs, songs.list(), out.path(), &stop);
 
         QVERIFY(report.cancelled);
         QVERIFY(report.written.isEmpty());
@@ -660,6 +684,118 @@ private slots:
         QVERIFY(!QFileInfo::exists(missing));
     }
 
+    // The folder's share can drop while the export reads the library. Making the path again would put the
+    // export on the Mac's own disk.
+    void aFolderThatGoesAwayMeanwhileIsntCreatedAgain_data()
+    {
+        QTest::addColumn<bool>("single");
+        QTest::newRow("Export Library…") << false;
+        QTest::newRow("one song") << true;
+    }
+    void aFolderThatGoesAwayMeanwhileIsntCreatedAgain()
+    {
+        QFETCH(bool, single);
+        TestLibrary lib;
+        const Song song = lib.addSong("Amazing Grace");
+        const QString folder = lib.dir.path(), database = lib.library->databasePath(), media = lib.library->mediaPath();
+        lib.library.reset();
+        // Another program holds the database, so the export waits in the middle of its copy.
+        OtherProgram other(folder);
+        QVERIFY(QSqlQuery(other.database()).exec("PRAGMA journal_mode = DELETE"));
+        QVERIFY(QSqlQuery(other.database()).exec("BEGIN EXCLUSIVE"));
+        QTemporaryDir out;
+        const QString share = out.filePath("Share");
+        QVERIFY(QDir().mkdir(share));
+
+        LibraryExportResult result;
+        const std::unique_ptr<QThread> worker(QThread::create([&] {
+            result = exportLibrary(database, media, share, kNow, nullptr,
+                                   single ? std::optional(exportItem(song)) : std::nullopt);
+        }));
+        worker->start();
+        QTest::qWait(500);   // past the export's first look at the folder
+        QVERIFY(worker->isRunning());
+        QVERIFY(QDir().rmdir(share));
+        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(worker->wait(20'000));
+
+        QVERIFY2(result.error.contains("isn't there"), qPrintable(result.error));
+        QVERIFY(!QFileInfo::exists(share));
+    }
+
+    // Backups, imports and exports copy media with copyMedia. The drive goes away between the first file,
+    // which the library lacks, and the second.
+    void aFolderThatGoesAwayDuringTheMediaCopyIsntCreatedAgain()
+    {
+        QTemporaryDir from, out;
+        const QString drive = out.filePath("Drive");
+        QVERIFY(QDir().mkdir(drive));
+        const QString lost = mediaFileFor(sha256Of("lost"), "jpg"), file = mediaFileFor(sha256Of("bytes"), "jpg");
+        QVERIFY(writeFile(from.filePath(file), "bytes"));
+
+        QList<std::pair<QString, bool>> failed;   // file, from the source
+        const MediaCopy copied = copyMedia({{lost, 4}, {file, 5}}, from.path(), drive + "/media", true, nullptr,
+                                           [&](const MediaFile &m, const QString &, bool sourceFailed) {
+                                               failed << std::pair{m.file, sourceFailed};
+                                               QDir(drive).removeRecursively();
+                                               return true;
+                                           });
+
+        QCOMPARE(failed, (QList<std::pair<QString, bool>>{{lost, true}, {file, false}}));
+        QCOMPARE(copied.copied, 0);
+        QVERIFY(!QFileInfo::exists(drive));
+    }
+
+    void itemFilesArentWrittenIntoAFolderThatIsGone()
+    {
+        QTemporaryDir out;
+        FolderWriter writer(out.filePath("Gone/songs"), ".json");
+        QVERIFY(!writer.write("Amazing Grace", "{}").error.isEmpty());
+        QVERIFY(!QFileInfo::exists(out.filePath("Gone")));
+    }
+
+    // A deck's path names the Mac's account and folders, and means nothing to another Mac.
+    void aSingleExportLeavesOutWhereADeckCameFrom()
+    {
+        TestLibrary lib;
+        Presentation deck = lib.addPresentation("Sermon", {"slide"});
+        deck.sourceStamp = {1234, kNow};
+        {
+            Library::Transaction tx(*lib.library);
+            QCOMPARE(PresentationStore(*lib.library).write(deck), QString());
+            QCOMPARE(tx.commit(), QString());
+        }
+        QTemporaryDir out;
+        const auto written = [](const LibraryExportResult &r) {
+            return presentationFromJson(readAll(r.folder + "/presentations/Sermon.visualis-presentation.json")).presentation;
+        };
+
+        const std::optional<Presentation> single = written(lib.exportOnly(exportItem(deck), out.path()));
+        QVERIFY(single);
+        QCOMPARE(single->sourcePath, QString());
+        QVERIFY(single->sourceStamp.isNull());
+        QCOMPARE(single->slides, deck.slides);   // with the speaker notes
+
+        const std::optional<Presentation> whole = written(lib.exportTo(out.path()));
+        QVERIFY(whole);
+        QCOMPARE(whole->sourcePath, deck.sourcePath);
+        QCOMPARE(whole->sourceStamp, deck.sourceStamp);
+    }
+
+    // The library's list of presentations also counts the services that show each one.
+    void anItemMissingFromTheLibrarysListFailsTheExport()
+    {
+        TestLibrary lib;
+        const Presentation deck = lib.addPresentation("Sermon", {"slide"});
+        QVERIFY(QSqlQuery(lib.library->database()).exec("DROP TABLE service_item"));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(deck), out.path());
+
+        QCOMPARE(result.error, QStringLiteral("1 presentation couldn't be read from the library"));
+        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
     void anEmptyLibraryExportsJustTheManifestAndTheBuiltInLabels()
     {
         TestLibrary lib;
@@ -670,6 +806,122 @@ private slots:
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(filesIn(result.folder), (QStringList{"library.visualis-export.json", "media.json", "slide-labels.json"}));
         QVERIFY(result.problems.isEmpty());
+    }
+
+    void exportingOneSongWritesItAndWhatItUsesAndNothingElse()
+    {
+        TestLibrary lib;
+        const MediaAsset sky = lib.addMedia("sky", "png", "Sky.png");
+        const Template lyrics = lib.addTemplate("Lyrics", BackgroundRef::media(sky.id));
+        Song song = lib.addSong("Amazing Grace");
+        song.defaultTemplate = lyrics.id;
+        lib.save(song);
+        lib.addSong("Another song");
+        lib.addTemplate("Another template");
+        lib.addPresentation("Another deck", {"slide"});
+        lib.addService("Another service", QDate(2026, 12, 20));
+        const MediaAsset other = lib.addMedia("other", "png", "Other.png");
+        const Prop logo{.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = other.id};
+        QVERIFY(lib.library->setSetting(kPropsSetting, savedListToJson(savedProps(), {logo})).ok());
+        QVERIFY(lib.library->setSetting(kStageMessagesSetting, savedListToJson(savedStageMessages(), {{QUuid::createUuid(), "Wrap up", 0}})).ok());
+        QVERIFY(addSongUsage(*lib.library, {{QUuid::createUuid(), kNow, kNow, kNow.date(), {}, {.id = song.id, .title = song.title}}}).ok());
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(song), out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.problems, QStringList());
+        QCOMPARE(filesIn(result.folder), (QStringList{"library.visualis-export.json", "media.json", "media/" + sky.file,
+                                                      "songs/Amazing Grace.visualis-song.json",
+                                                      "templates/Lyrics.visualis-template.json"}));
+        const QJsonObject manifest = readObject(result.folder + "/library.visualis-export.json");
+        QCOMPARE(manifest["format"].toString(), QStringLiteral("visualis-library-export"));
+        QCOMPARE(manifest["version"].toInt(), 1);
+        QCOMPARE(manifest["counts"].toObject(),
+                 (QJsonObject{{"songs", 1}, {"services", 0}, {"templates", 1}, {"presentations", 0}, {"media", 1},
+                              {"mediaPlaylists", 0}, {"stageMessages", 0}, {"props", 0}, {"macros", 0}, {"stageTimers", 0},
+                              {"slideLabels", 0}, {"songUsage", 0}}));
+    }
+
+    void aSingleExportsFolderIsNamedForItsItem()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const QString stamp = kNow.toLocalTime().toString("yyyy-MM-dd HHmmss");
+        const auto folderOf = [&](const ExportItem &item) { return QFileInfo(lib.exportOnly(item, out.path()).folder).fileName(); };
+
+        QCOMPARE(folderOf(exportItem(lib.addService("Sunday", QDate(2026, 12, 20)))), "Visualis Service 2026-12-20 Sunday " + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addService("No date", {}))), "Visualis Service No date " + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addSong("Holy / Holy"))), "Visualis Song Holy - Holy " + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addPresentation("Hope 🎄", {"slide"}))), QStringLiteral("Visualis Presentation Hope 🎄 ") + stamp);
+        QCOMPARE(folderOf(exportItem(lib.addTemplate("Lyrics"))), "Visualis Template Lyrics " + stamp);
+    }
+
+    void exportingADeletedItemFailsAndLeavesNothing()
+    {
+        TestLibrary lib;
+        const Presentation deck = lib.addPresentation("Sermon", {"slide"});
+        QVERIFY(PresentationStore(*lib.library).remove({deck.id}).ok);
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(deck), out.path());
+
+        QCOMPARE(result.error, QStringLiteral("the presentation \"Sermon\" is no longer in the library, or can't be read"));
+        QCOMPARE(filesIn(out.path()), QStringList());
+        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    // An export of one item must fail if it can't write that item, even if it wrote everything else.
+    void anItemThatCantBeWrittenFailsTheExport_data()
+    {
+        QTest::addColumn<ExportItem::Kind>("kind");
+        QTest::addColumn<QString>("named");
+        QTest::newRow("service") << ExportItem::Kind::Service << "Service \"2026-12-20 Sunday\": ";
+        QTest::newRow("song") << ExportItem::Kind::Song << "Song \"Amazing Grace\": ";
+        QTest::newRow("presentation") << ExportItem::Kind::Presentation << "Presentation \"Sermon\": ";
+        QTest::newRow("template") << ExportItem::Kind::Template << "Template \"Lyrics\": ";
+    }
+    void anItemThatCantBeWrittenFailsTheExport()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("needs an access list that new folders inherit");
+#endif
+        QFETCH(ExportItem::Kind, kind);
+        QFETCH(QString, named);
+        TestLibrary lib;
+        const ExportItem item = kind == ExportItem::Kind::Service ? exportItem(lib.addService("Sunday", QDate(2026, 12, 20)))
+                                : kind == ExportItem::Kind::Song ? exportItem(lib.addSong("Amazing Grace"))
+                                : kind == ExportItem::Kind::Presentation ? exportItem(lib.addPresentation("Sermon", {"slide"}))
+                                                                         : exportItem(lib.addTemplate("Lyrics"));
+        QTemporaryDir out;
+        // The export can create its own folder and write files there, but can't create a subfolder such as songs/.
+        QCOMPARE(QProcess::execute("/bin/chmod", {"+a", "everyone deny add_subdirectory,directory_inherit,only_inherit",
+                                                  out.path()}), 0);
+
+        const LibraryExportResult result = lib.exportOnly(item, out.path());
+
+        QVERIFY2(result.error.startsWith(named), qPrintable(result.error));
+        QVERIFY(result.folder.isEmpty());
+        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    void whatAnItemNeedsThatIsGoneIsReportedAndTheRestExported()
+    {
+        TestLibrary lib;
+        const MediaAsset lost = lib.addMedia("lost", "png", "Lost.png");
+        Song song = lib.addSong("Amazing Grace");
+        song.defaultTemplate = QUuid::createUuid();
+        song.defaultBackground = BackgroundRef::media(lost.id);
+        lib.save(song);
+        QVERIFY(QFile::remove(lib.library->mediaPath() + u'/' + lost.file));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportOnly(exportItem(song), out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.songs, 1);
+        QCOMPARE(result.problems, (QStringList{"Song \"Amazing Grace\": its template is no longer in the library, or can't be read",
+                                               "Media \"Lost.png\": its file is missing from the media folder"}));
     }
 };
 

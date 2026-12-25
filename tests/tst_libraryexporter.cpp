@@ -1,13 +1,19 @@
 #include "library/library.h"
 #include "library/libraryexporter.h"
+#include "library/songeditor.h"
 #include "library/songlibrary.h"
+#include "library/templateeditor.h"
+#include "otherprogram.h"
 #include "live/songusagestore.h"
+#include "service/servicestore.h"
 #include "song/songstore.h"
+#include "template/templatestore.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QThread>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
@@ -127,6 +133,115 @@ private slots:
         QCOMPARE(QDir(m_exports).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
     }
 
+    // #430. The report names only the kinds that were exported, and says how to import them.
+    void exportItemExportsOneItemAndReportsOnlyWhatItWrote()
+    {
+        Template lyrics = builtInLyricsTemplate();
+        lyrics.id = QUuid();
+        lyrics.name = QStringLiteral("Lyrics");
+        QVERIFY(TemplateStore(*m_songs->library()).save(lyrics, TemplateStore::Lock::Wait).ok);
+        const Song grace = addSong("Amazing Grace", lyrics.id);
+        const Song holy = addSong("Holy, Holy, Holy");
+        addSong("Not in the service");
+        Service sunday;
+        sunday.title = QStringLiteral("Sunday");
+        for (const Song &song : {grace, holy}) {
+            ServiceItem item;
+            item.kind = ServiceItem::Kind::Song;
+            item.title = song.title;
+            item.ref = song.id;
+            sunday.items << item;
+        }
+        QVERIFY(ServiceStore(*m_songs->library()).save(sunday, Library::Transaction::Lock::Wait).ok);
+
+        QVERIFY(m_exporter->exportItem(ExportItem::Kind::Service, sunday.id.toString(QUuid::WithoutBraces), "Sunday",
+                                       QUrl::fromLocalFile(m_exports)));
+        QCOMPARE(m_exporter->title(), QStringLiteral("Exporting the service"));
+        QTRY_VERIFY(!m_exporter->running());
+
+        QCOMPARE(m_exporter->status(), LibraryExporter::Status::Done);
+        QVERIFY2(QFileInfo(m_exporter->folder()).fileName().startsWith("Visualis Service Sunday "), qPrintable(m_exporter->folder()));
+        QCOMPARE(m_exporter->report(),
+                 QStringLiteral("Exported 1 service, 2 songs and 1 template.\n"
+                                "To add it to another library, choose File > Import Library… there and pick the folder \"%1\".")
+                     .arg(QFileInfo(m_exporter->folder()).fileName()));
+    }
+
+    void exportItemReportsWhatCouldntBeExported()
+    {
+        const Song song = addSong("Amazing Grace", QUuid::createUuid());
+        QVERIFY(exportSong(song));
+        QTRY_VERIFY(!m_exporter->running());
+
+        QCOMPARE(m_exporter->status(), LibraryExporter::Status::Done);
+        QCOMPARE(m_exporter->report(),
+                 QStringLiteral("Exported 1 song.\n"
+                                "To add it to another library, choose File > Import Library… there and pick the folder \"%1\".\n"
+                                "Some things weren't exported:\n"
+                                "Song \"Amazing Grace\": its template is no longer in the library, or can't be read")
+                     .arg(QFileInfo(m_exporter->folder()).fileName()));
+    }
+
+    void exportingAnItemDeletedMeanwhileFailsAndNamesIt()
+    {
+        const Song song = addSong("Amazing Grace");
+        QVERIFY(SongStore(*m_songs->library()).remove(song.id).ok);
+        QVERIFY(exportSong(song));
+        QTRY_VERIFY(!m_exporter->running());
+
+        QCOMPARE(m_exporter->status(), LibraryExporter::Status::Failed);
+        QCOMPARE(m_exporter->report(), QStringLiteral("The export failed: the song \"Amazing Grace\" is no longer in the "
+                                                      "library, or can't be read"));
+        QVERIFY(m_exporter->folder().isEmpty());
+        QCOMPARE(QDir(m_exports).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    void oneExportRunsAtATimeWholeOrSingle()
+    {
+        const Song song = addSong("Amazing Grace");
+        QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
+        QVERIFY(!exportSong(song));
+        QCOMPARE(m_exporter->title(), QStringLiteral("Exporting the library"));   // the refused export changed nothing
+        QTRY_VERIFY(!m_exporter->running());
+
+        QVERIFY(exportSong(song));
+        QVERIFY(!m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
+        QTRY_VERIFY(!m_exporter->running());
+        QCOMPARE(m_exporter->title(), QStringLiteral("Song exported"));
+    }
+
+    // The editors keep an edit that a busy library didn't save. The report names its song and template.
+    void editsABusyLibraryDidntTakeAreReported()
+    {
+        const Song song = addSong("Amazing Grace");
+        QQmlComponent component(m_engine.get());
+        component.setData("import QtQuick\nimport Visualis.Ui\nItem {\n"
+                          "property SongEditor song: SongEditor {}\n"
+                          "property TemplateEditor tmpl: TemplateEditor {}\n}", {});
+        const std::unique_ptr<QObject> editors(component.create());
+        QVERIFY2(editors, qPrintable(component.errorString()));
+        auto *songEditor = editors->property("song").value<SongEditor *>();
+        auto *templateEditor = editors->property("tmpl").value<TemplateEditor *>();
+        songEditor->setSongId(song.id.toString(QUuid::WithoutBraces));
+        QVERIFY(!templateEditor->duplicate().isEmpty());
+        QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
+        QTRY_VERIFY(!m_exporter->running());
+        QVERIFY2(!m_exporter->report().contains("aren't saved yet"), qPrintable(m_exporter->report()));
+
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        songEditor->setTitle("New title");
+        templateEditor->rename("New name");
+        templateEditor->flush();
+        QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
+        QTRY_VERIFY(!m_exporter->running());
+
+        QVERIFY2(m_exporter->report().endsWith("Some things weren't exported:\n"
+                                               "Song \"New title\": the latest changes aren't saved yet\n"
+                                               "Template \"New name\": the latest changes aren't saved yet"),
+                 qPrintable(m_exporter->report()));
+    }
+
     void onlyALocalFolderCanBeChosen()
     {
         QVERIFY(!m_exporter->exportTo(QUrl(QStringLiteral("https://example.com/library"))));
@@ -141,6 +256,21 @@ private slots:
     }
 
 private:
+    Song addSong(const QString &title, const QUuid &tmpl = {})
+    {
+        Song song;
+        song.title = title;
+        song.defaultTemplate = tmpl;
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("line")}}};
+        SongStore(*m_songs->library()).saveAlone(song, Library::Transaction::Lock::Wait);
+        return song;
+    }
+    bool exportSong(const Song &song)
+    {
+        return m_exporter->exportItem(ExportItem::Kind::Song, song.id.toString(QUuid::WithoutBraces), song.title,
+                                      QUrl::fromLocalFile(m_exports));
+    }
+
     QTemporaryDir m_dir;
     int m_n = 0;
     QString m_folder;

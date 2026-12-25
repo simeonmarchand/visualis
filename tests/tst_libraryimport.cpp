@@ -13,6 +13,7 @@
 #include "media/mediaplaylist.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
+#include "scripture/itempassage.h"
 #include "service/servicestore.h"
 #include "song/songstore.h"
 #include "template/overrides.h"
@@ -1274,6 +1275,133 @@ private slots:
         QCOMPARE(result.warnings,
                  QStringList{"Service \"Christmas Eve\": its Planning Center plan is already in the library as "
                              "\"Christmas Eve (church)\"; both are kept"});
+    }
+
+    // #430. Exports one item of each kind from a library that has more. The import adds that item unchanged
+    // and nothing else. A second import finds that everything is already there.
+    void aSingleExportImportsWholeAndAlone_data()
+    {
+        QTest::addColumn<ExportItem::Kind>("kind");
+        QTest::addColumn<QStringList>("songs");
+        QTest::addColumn<QStringList>("presentations");
+        QTest::addColumn<QStringList>("templates");
+        QTest::addColumn<QStringList>("media");
+        using Kind = ExportItem::Kind;
+        const QStringList ofSong{"Artwork.png", "Bridge.png", "Clouds.mp4", "Song template.png", "Verse.png"};
+        QTest::newRow("service") << Kind::Service << QStringList{"Amazing Grace"} << QStringList{"Sermon"}
+                                 << QStringList{"Item template", "Reference template", "Slide template", "Song template"}
+                                 << QStringList{"Artwork.png", "Bridge.png", "Clip.mp4", "Clouds.mp4", "Default.png",
+                                                "Item.png", "Reference.png", "Song template.png", "Verse.png"};
+        QTest::newRow("song") << Kind::Song << QStringList{"Amazing Grace"} << QStringList()
+                              << QStringList{"Slide template", "Song template"} << ofSong;
+        QTest::newRow("presentation") << Kind::Presentation << QStringList() << QStringList{"Sermon"} << QStringList()
+                                      << QStringList();
+        QTest::newRow("template") << Kind::Template << QStringList() << QStringList() << QStringList{"Song template"}
+                                  << QStringList{"Song template.png"};
+    }
+    void aSingleExportImportsWholeAndAlone()
+    {
+        QFETCH(ExportItem::Kind, kind);
+        TestLibrary from;
+        const auto picture = [&](const QString &name) {
+            return BackgroundRef::media(from.addMedia(name.toUtf8(), "png", name + ".png").id);
+        };
+        const Template songTemplate = from.addTemplate("Song template", picture("Song template"));
+        const Template slideTemplate = from.addTemplate("Slide template");
+        const Template itemTemplate = from.addTemplate("Item template");
+        Song song = from.addSong("Amazing Grace", BackgroundRef::media(from.addMedia("clouds", "mp4", "Clouds.mp4").id),
+                                 picture("Artwork").mediaAsset());
+        song.defaultTemplate = songTemplate.id;
+        song.groups[0].defaultBackground = picture("Verse");
+        overrides::setTemplate(song.groups[0].slideOverrides[1], slideTemplate.id);
+        overrides::setBackground(song.groups[0].slideOverrides[1], picture("Bridge"));
+        QVERIFY(SongStore(*from.library).saveAlone(song, Library::Transaction::Lock::Wait).ok);
+        const Presentation deck = from.addPresentation("Sermon", {"slide one", "slide two"});
+        Service service = from.addService("Sunday", song, from.addMedia("clip", "mp4", "Clip.mp4"), picture("Default"));
+        ServiceItem deckItem;
+        deckItem.kind = ServiceItem::Kind::Presentation;
+        deckItem.title = deck.title;
+        deckItem.ref = deck.id;
+        ServiceItem reading;
+        reading.kind = ServiceItem::Kind::Scripture;
+        reading.title = reading.body = "John 3:16";
+        overrides::setTemplate(reading.overrides, itemTemplate.id);
+        overrides::setBackground(reading.overrides, picture("Item"));
+        const Template referenceTemplate = from.addTemplate("Reference template", picture("Reference"));
+        itempassage::setReferenceTemplate(reading.passage, referenceTemplate.id);
+        service.items << deckItem << reading;
+        QVERIFY(ServiceStore(*from.library).save(service, Library::Transaction::Lock::Wait).ok);
+        // The export must leave these out.
+        const MediaAsset other = from.addMedia("other", "png", "Other.png");
+        const Song otherSong = from.addSong("Another song", BackgroundRef::media(other.id));
+        from.addPresentation("Another deck", {"another slide"});
+        from.addTemplate("Another template");
+        from.addService("Another service", otherSong, other, {});
+        const Prop logo{.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = other.id};
+        QVERIFY(from.library->setSetting(kPropsSetting, savedListToJson(savedProps(), {logo})).ok());
+        const Macro walkIn{.id = QUuid::createUuid(), .name = "Walk In", .steps = {{"clear_all"}}};
+        QVERIFY(from.library->setSetting(kMacrosSetting, savedListToJson(savedMacros(), {walkIn})).ok());
+
+        const ExportItem item = kind == ExportItem::Kind::Service ? ExportItem{kind, service.id, service.title}
+                                : kind == ExportItem::Kind::Song ? ExportItem{kind, song.id, song.title}
+                                : kind == ExportItem::Kind::Presentation ? ExportItem{kind, deck.id, deck.title}
+                                                                         : ExportItem{kind, songTemplate.id, songTemplate.name};
+        QTemporaryDir out;
+        const LibraryExportResult exported =
+            exportLibrary(from.library->databasePath(), from.library->mediaPath(), out.path(), kNow, nullptr, item);
+        QVERIFY2(exported.ok(), qPrintable(exported.error));
+        QCOMPARE(exported.problems, QStringList());
+
+        TestLibrary to;
+        const LibraryImportResult r = importLibrary(exported.folder, *to.library);
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(r.problems, QStringList());
+        QCOMPARE(r.warnings, QStringList());
+
+        const auto names = [](const auto &list, auto name) {
+            QStringList out;
+            for (const auto &entry : list)
+                out << entry.*name;
+            out.sort();
+            return out;
+        };
+        QList<TemplateSummary> templates = TemplateStore(*to.library).list();
+        templates.removeIf([](const TemplateSummary &t) { return t.builtIn; });
+        QTEST(names(SongStore(*to.library).list(), &SongSummary::title), "songs");
+        QTEST(names(PresentationStore(*to.library).list(), &PresentationStore::Summary::title), "presentations");
+        QTEST(names(templates, &TemplateSummary::name), "templates");
+        QTEST(names(MediaStore(*to.library).list(), &MediaAsset::originalName), "media");
+        QCOMPARE(ServiceStore(*to.library).list().size(), kind == ExportItem::Kind::Service ? 1 : 0);
+        QVERIFY(loadSavedList(*to.library, savedProps()).items.isEmpty());
+        QVERIFY(loadSavedList(*to.library, savedMacros()).items.isEmpty());
+
+        for (const SongSummary &s : SongStore(*to.library).list())
+            QVERIFY(sameContent(*SongStore(*to.library).load(s.id), *SongStore(*from.library).load(s.id)));
+        for (const TemplateSummary &t : std::as_const(templates))
+            QCOMPARE(TemplateStore(*to.library).load(t.id)->background, TemplateStore(*from.library).load(t.id)->background);
+        for (const ServiceSummary &s : ServiceStore(*to.library).list())
+            QCOMPARE(ServiceStore(*to.library).load(s.id)->items, ServiceStore(*from.library).load(s.id)->items);
+        for (const ServiceSummary &s : ServiceStore(*to.library).list())
+            QCOMPARE(ServiceStore(*to.library).load(s.id)->defaultBackground, service.defaultBackground);
+        for (const PresentationStore::Summary &p : PresentationStore(*to.library).list()) {
+            const QList<PresentationSlide> slides = PresentationStore(*to.library).load(p.id)->slides;
+            QCOMPARE(slides, deck.slides);
+            for (const PresentationSlide &slide : slides)
+                QVERIFY(to.hasMediaFile(slide.file));
+        }
+        for (const MediaAsset &asset : MediaStore(*to.library).list())
+            QVERIFY(to.hasMediaFile(asset.file));
+
+        const LibraryImportResult again = importLibrary(exported.folder, *to.library);
+        QVERIFY2(again.ok(), qPrintable(again.error));
+        QCOMPARE(again.problems, QStringList());
+        QCOMPARE(again.imported.songs + again.imported.services + again.imported.templates + again.imported.presentations
+                     + again.imported.media, 0);
+        QCOMPARE(again.alreadyThere.songs, r.imported.songs);
+        QCOMPARE(again.alreadyThere.services, r.imported.services);
+        QCOMPARE(again.alreadyThere.templates, r.imported.templates);
+        QCOMPARE(again.alreadyThere.presentations, r.imported.presentations);
+        QCOMPARE(again.alreadyThere.media, r.imported.media);
     }
 };
 

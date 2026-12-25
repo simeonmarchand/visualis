@@ -193,6 +193,13 @@ QString SongLibrary::saveHeldEditsReport()
     return report.join(u' ');
 }
 
+QHash<QUuid, QString> SongLibrary::unsavedEdits()
+{
+    QHash<QUuid, QString> unsaved;
+    emit unsavedEditsWanted(&unsaved);
+    return unsaved;
+}
+
 void SongLibrary::closeLibrary()
 {
     dropLibrary();

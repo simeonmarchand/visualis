@@ -16,9 +16,11 @@
 #include "output/testpattern.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "library/templateeditor.h"
 #include "library/templatelibrary.h"
 #include "library/library.h"
 #include "library/libraryexport.h"
+#include "library/libraryfiles.h"
 #include "pco/planimport.h"
 #include "pco/planimporter.h"
 #include "pco/songlink.h"
@@ -766,6 +768,38 @@ private slots:
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());
         QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
+    }
+
+    // #430. File > Export Template… exports Theme mode's template. It is disabled for a built-in template,
+    // because every library has those.
+    void exportTemplateMenuExportsTheSelectedTemplate()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *exporter = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        QObject *action = window->findChild<QObject *>("exportTemplateAction");
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(action && editor);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme")));
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+        QVERIFY(editor->builtIn());
+        QVERIFY(!action->property("enabled").toBool());
+
+        QVERIFY(!editor->duplicate().isEmpty());
+        QTRY_VERIFY(action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QObject *dialog = window->findChild<QObject *>("exportItemFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!exporter->running());
+        QCOMPARE(exporter->status(), LibraryExporter::Status::Done);
+        QCOMPARE(QDir(exporter->folder() + "/templates").entryList(QDir::Files),
+                 QStringList{visualis::fileNameStem(editor->name()) + ".visualis-template.json"});
+        QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
+        QVERIFY(outcome->property("visible").toBool());
+        QCOMPARE(outcome->property("title").toString(), QStringLiteral("Template exported"));
     }
 
     // #540. File > Import Library… asks for an export's folder, adds its songs to this library,

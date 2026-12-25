@@ -188,7 +188,7 @@ private slots:
         for (Song &s : songs)
             QVERIFY(storeA.save(s).ok);
 
-        const SongExportReport exported = exportSongs(storeA, out.path());
+        const SongExportReport exported = exportSongs(storeA, storeA.list(), out.path());
         QCOMPARE(exported.written.size(), 3);
         QVERIFY(exported.failed.isEmpty());
         QCOMPARE(QDir(out.path()).entryList({"*.visualis-song.json"}).size(), 3);
@@ -224,7 +224,7 @@ private slots:
             s.title = longTitle;
             QVERIFY(store.save(s).ok);
         }
-        const SongExportReport exported = exportSongs(store, out.path());
+        const SongExportReport exported = exportSongs(store, store.list(), out.path());
         QVERIFY(exported.failed.isEmpty());
         QCOMPARE(exported.written.size(), 3);
         QCOMPARE(QSet<QString>(exported.written.begin(), exported.written.end()).size(), 3);
@@ -278,7 +278,7 @@ private slots:
             s.title = title;
             QVERIFY(store.save(s).ok);
         }
-        const SongExportReport exported = exportSongs(store, out.path());
+        const SongExportReport exported = exportSongs(store, store.list(), out.path());
         QVERIFY2(exported.failed.isEmpty(), qPrintable(exported.failed.value(0).second));
         QCOMPARE(QDir(out.path()).entryList({"*.visualis-song.json"}).size(), 3);
         for (const QString &name : exported.written) {

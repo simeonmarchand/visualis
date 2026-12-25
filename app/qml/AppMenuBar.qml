@@ -28,6 +28,8 @@ MenuBar {
     required property PickedSlide pickedSlide
     property bool canDuplicateTemplate: false
     property bool canSelectAllSlides: false
+    // Whether Theme mode has one of the library's own templates open, for File > Export Template…
+    property bool canExportTemplate: false
 
     signal aboutRequested()
     signal slideCommandRequested(string command)   // on pickedSlide: "cut", "copy", "paste" or "duplicate"
@@ -38,6 +40,7 @@ MenuBar {
     signal importFromPlanningCenterRequested()
     signal importPowerPointRequested()
     signal exportLibraryRequested()
+    signal exportTemplateRequested()
     signal importLibraryRequested()
     signal songUsageReportRequested()
 
@@ -113,6 +116,14 @@ MenuBar {
             text: "Export Library…"
             enabled: bar.libraryActionsEnabled && !LibraryExporter.running
             onTriggered: bar.exportLibraryRequested()
+        }
+        // Exports Theme mode's template and its background (#430). A service, song or presentation has
+        // Export… in its own menu.
+        Action {
+            objectName: "exportTemplateAction"
+            text: "Export Template…"
+            enabled: bar.libraryActionsEnabled && bar.canExportTemplate && !LibraryExporter.running
+            onTriggered: bar.exportTemplateRequested()
         }
         // Adds an export's items to this library and replaces nothing (#540). Restoring a backup
         // replaces the library.

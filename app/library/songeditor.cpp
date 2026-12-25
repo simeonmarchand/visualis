@@ -190,6 +190,10 @@ void SongEditor::followLibrary()
         if (!leaveSong())
             held->append(m_song.title);
     });
+    connect(lib, &SongLibrary::unsavedEditsWanted, this, [this](QHash<QUuid, QString> *unsaved) {
+        if (m_pending != Pending::None)
+            unsaved->insert(m_song.id, QStringLiteral("Song \"%1\"").arg(m_song.title));
+    });
     connect(lib, &SongLibrary::slidesEditWanted, this, [this](const QVariantMap &slides, QString *refusal) {
         const QStringList keys = slides.value(songId()).toStringList();
         if (keys.isEmpty())
