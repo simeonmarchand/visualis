@@ -40,6 +40,10 @@ Item {
     readonly property bool covered: outputCovered || liveCover.up || audienceOff
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
+    // For an export's picture (#606): whether the slide's image or its background is still loading, and
+    // whether the slide's image couldn't be loaded.
+    readonly property bool loading: lyrics.imageStatus === Image.Loading || still.status === Image.Loading
+    readonly property bool imageFailed: lyrics.imageStatus === Image.Error
 
     // Returns whether a text layer is drawing a fade, dip or push, or is scrolling text, for the performance statistics
     // (#425). It's a function, so nothing evaluates it while they're off.
@@ -70,6 +74,7 @@ Item {
     }
 
     Image {
+        id: still
         objectName: "slideStill"
         anchors.fill: parent
         visible: !root.liveBackground

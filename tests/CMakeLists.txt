@@ -326,6 +326,11 @@ visualis_add_test(tst_libraryrestore Qt6::Quick visualis_ui visualis_uiplugin vi
 target_include_directories(tst_libraryrestore PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_libraryexporter Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_libraryexporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_slideexporter Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_slideexporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
+# The pictures have the same size from a window with two pixels to a point.
+add_test(NAME tst_slideexporter_x2 COMMAND tst_slideexporter)
+set_tests_properties(tst_slideexporter_x2 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=2")
 visualis_add_test(tst_sheetpdf Qt6::Gui visualis_ui visualis_core)
 target_include_directories(tst_sheetpdf PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_printer Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
