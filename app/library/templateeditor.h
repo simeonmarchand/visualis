@@ -67,7 +67,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // True when the stage draws the selected box on a group pill. The pill sets the box's text color,
     // and the box has no outline (#379, #519).
     Q_PROPERTY(bool regionOnPill READ regionOnPill NOTIFY templateChanged)
-    // Whether the selected box can show a list's markers (#600).
+    // Whether the selected box can show a list's markers (#600) and scroll its text (#599).
     Q_PROPERTY(bool listOffered READ listOffered NOTIFY templateChanged)
     // How the selected box shows the time if it's a clock (#394), with the template JSON's keys:
     // {twelveHour: false, amPm: true, seconds: true}.

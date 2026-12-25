@@ -35,7 +35,13 @@ ColumnLayout {
     // False for a stage template, whose text never grows (#402).
     property bool growthOffered: true
     // False for a box that never draws a list's markers (#600): a stage box, or a box that shows a passage.
+    // Such a box never scrolls its text either (#599).
     property bool listOffered: true
+    // Scrolling text is one line at its largest size, so the list, the scaling and the horizontal alignment have no
+    // effect on it. They keep their values.
+    readonly property bool scrolls: listOffered && (style?.scroll?.direction ?? "none") !== "none"
+    readonly property bool scrollOverridden: ["scroll.direction", "scroll.speed"].some(p => panel.overridden.includes(p))
+    readonly property bool scrollMixed: ["scroll.direction", "scroll.speed"].some(p => panel.mixed.includes(p))
 
     property bool outlineExpanded: false
     property bool shadowExpanded: false
@@ -370,7 +376,7 @@ ColumnLayout {
     VInspectorRow {
         objectName: "listRow"
         visible: panel.listOffered
-        enabled: panel.editable
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         label: "List"
         labelWidth: 74
@@ -392,6 +398,71 @@ ColumnLayout {
             currentIndex: Math.max(0, indexOfValue(panel.style.list ?? "none"))
             onActivated: panel.edited("list", currentValue)
         }
+    }
+
+    // Text that moves through its box as one line (#599).
+    VInspectorRow {
+        objectName: "scrollRow"
+        visible: panel.listOffered
+        enabled: panel.editable
+        Layout.fillWidth: true
+        label: "Scroll"
+        labelWidth: 74
+        overridden: panel.scrollOverridden
+        mixed: panel.scrollMixed
+        resetObjectName: "reset_scroll"
+        onResetRequested: panel.resetRequested("scroll")
+
+        VComboBox {
+            id: scrollChoice
+            objectName: "scrollChoice"
+            Layout.fillWidth: true
+            readonly property list<string> directions: ["none", "left", "right"]
+            model: ["Off", "Left", "Right"]
+            currentIndex: Math.max(0, directions.indexOf(panel.style.scroll?.direction ?? "none"))
+            onActivated: index => panel.edited("scroll.direction", directions[index])
+        }
+    }
+
+    VInspectorRow {
+        objectName: "scrollSpeedRow"
+        visible: panel.scrolls
+        enabled: panel.editable
+        Layout.fillWidth: true
+        label: "Speed"
+        labelWidth: 74
+        showReset: false
+
+        VSlider {
+            objectName: "scrollSpeedSlider"
+            Layout.fillWidth: true
+            from: 0.02
+            to: 0.5
+            value: panel.style.scroll?.speed ?? 0.1
+            onMoved: panel.edited("scroll.speed", Math.round(value * 100) / 100)
+
+            HoverHandler { id: speedHover }
+            VTooltip {
+                visible: speedHover.hovered
+                text: "How much of the output's width the text moves each second"
+            }
+        }
+        Label {
+            text: Math.round((panel.style.scroll?.speed ?? 0.1) * 100) + "%/s"
+            font: Theme.fontMonoCaption
+            color: Theme.textSecondary
+            Layout.preferredWidth: 42
+        }
+    }
+
+    Label {
+        objectName: "scrollHint"
+        Layout.fillWidth: true
+        visible: panel.scrolls
+        text: "Moves on the live outputs."
+        wrapMode: Text.WordWrap
+        font: Theme.fontCaption
+        color: Theme.textSecondary
     }
 
     Label {
@@ -436,7 +507,7 @@ ColumnLayout {
 
     // Scaling (Shrink to Fit, Fixed or Fill the Box). A choice can change minSize and growToFit.
     VInspectorRow {
-        enabled: panel.editable
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         label: "Scaling"
         labelWidth: 74
@@ -460,7 +531,7 @@ ColumnLayout {
     }
 
     VInspectorRow {
-        enabled: panel.editable
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         visible: panel.scaling !== "fixed"
         label: "Min Size"
@@ -487,7 +558,7 @@ ColumnLayout {
 
     // Horizontal alignment segmented bar (Left | Center | Right | Justify).
     VInspectorRow {
-        enabled: panel.editable
+        enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         label: "Align"
         labelWidth: 74

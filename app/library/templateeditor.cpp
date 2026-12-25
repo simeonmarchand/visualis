@@ -299,11 +299,13 @@ Content TemplateEditor::preview() const
     sample.groups = {Group{kSampleGroup, {}, {}, {m_sampleText}}};
     sample.defaultTemplate = m_tmpl.id;
     TemplateSet set = m_library ? m_library->templates() : templateSet({});
-    // The sample is plain text even in a scripture template, whose readings show no markers (#600).
+    // The sample is plain text even in a scripture template, whose readings show no markers (#600) and don't scroll (#599).
     Template shown = m_tmpl;
     for (TextRegion &region : shown.regions) {
-        if (!canShowList(shown, region))
+        if (!canShowList(shown, region)) {
             region.style.list = TextList::None;
+            region.style.scroll = {};
+        }
     }
     set.insert(shown.id, shown);
     return liveSong(sample, {}, set, m_license ? m_license->number() : QString())
