@@ -266,13 +266,11 @@ void BackgroundPlayer::layerChanged()
     // pick does. In a hold the layer is still cleared, and the hold's end un-clears it.
     const bool pickedAgain = !newBackground && m_pending && !holdingClear() && m_cleared && !layer.cleared
                              && !layer.shownAgain;
-    const bool replacesFront = (newBackground || pickedAgain)
-                               && layer.background != m_slots[m_front]->layer.background;
+    const bool picked = newBackground || pickedAgain;
+    const bool replacesFront = picked && layer.background != m_slots[m_front]->layer.background;
     const bool startsHold = replacesFront && m_cleared && !layer.cleared && (heard(0) || heard(1));
-    // A load under way goes on, unless the pick must now wait for the cleared layer's sound.
-    const bool plays = newBackground || (pickedAgain && (startsHold || !loading()));
-    // A new pick gets a fresh decision. Any other call leaves a hold as it is.
-    const bool hold = plays ? startsHold : holdingClear();
+    // A pick gets a fresh decision. Any other call leaves a hold as it is.
+    const bool hold = picked ? startsHold : holdingClear();
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
     // A macro can clear the background and pick another, in either order, before this runs. The one on
@@ -284,8 +282,8 @@ void BackgroundPlayer::layerChanged()
         holdClear();
     if (!hold)
         applyClear(layer, drawn, replacesFront);
-    // Every slide change calls this. Only a pick with something to load changes anything.
-    if (plays) {
+    // Every slide change calls this. Only a pick changes anything.
+    if (picked) {
         m_wanted = layer.background;
         play(layer.background, layer.transition, drawn, hold);
     }
@@ -392,6 +390,9 @@ void BackgroundPlayer::releaseClear()
 void BackgroundPlayer::play(const BackgroundRef &background, const Transition &own, const Transition &drawn,
                             bool afterClear)
 {
+    // Picked again (#605): the load under way goes on, unless it must wait for the cleared layer's sound.
+    if (!afterClear && loading() && m_pending->background == background)
+        return;
     // While the layer is cleared, a change under way goes on unseen, so the cleared background
     // stays the one in front.
     if (!m_cleared)
