@@ -211,26 +211,29 @@ private slots:
     // What a macro cleared stays cleared when its new background won't load, as when the commands run one by one.
     void aFailedBackgroundLeavesWhatTheMacroCleared_data()
     {
-        QTest::addColumn<bool>("loading");   // another pick is still loading when the steps run
+        QTest::addColumn<QString>("loading");   // the file still loading when the steps run, or ""
         QTest::addColumn<QStringList>("steps");
-        QTest::newRow("clear, then set") << false << QStringList{"clear_all", "set_background"};
-        QTest::newRow("set, then clear") << false << QStringList{"set_background", "clear_background"};
-        QTest::newRow("next, then clear") << false << QStringList{"next_background", "clear_background"};
-        QTest::newRow("clear, then set, during a load") << true << QStringList{"clear_all", "set_background"};
-        QTest::newRow("set, then clear, during a load") << true << QStringList{"set_background", "clear_background"};
+        QTest::newRow("clear, then set") << QString("") << QStringList{"clear_all", "set_background"};
+        QTest::newRow("set, then clear") << QString("") << QStringList{"set_background", "clear_background"};
+        QTest::newRow("next, then clear") << QString("") << QStringList{"next_background", "clear_background"};
+        QTest::newRow("clear, then set, during a load") << QString("b") << QStringList{"clear_all", "set_background"};
+        QTest::newRow("set, then clear, during a load") << QString("b") << QStringList{"set_background", "clear_background"};
+        QTest::newRow("clear, then set the one loading") << QString("c") << QStringList{"clear_all", "set_background"};
     }
 
     void aFailedBackgroundLeavesWhatTheMacroCleared()
     {
-        QFETCH(bool, loading);
+        QFETCH(QString, loading);
         QFETCH(QStringList, steps);
         for (const bool asMacro : {false, true}) {
+            if (loading == "c" && !asMacro)
+                continue;   // one by one, the second pick of a loading file shows the old one again (#605)
             cleanupFixture();
             initFixture();
             const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);
             pick(a, playlist({a, c}));
-            if (loading)
-                QVERIFY(m_live->pickBackground(b.toString()));
+            if (!loading.isEmpty())
+                QVERIFY(m_live->pickBackground((loading == "b" ? b : c).toString()));
             Macro macro{.id = QUuid::createUuid(), .name = "Start"};
             for (const QString &command : steps)
                 macro.steps << MacroStep{command, command == "set_background" ? c.toString(QUuid::WithoutBraces) : QVariant()};
