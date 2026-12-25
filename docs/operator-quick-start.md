@@ -333,6 +333,22 @@ If your church reports the songs it uses to CCLI, choose **File > Song Usage Rep
 - To save the list, click **Save as CSV…**. You can open the file in Numbers or Excel. It's a plain list for you to copy from, not a CCLI file format. Visualis doesn't send it anywhere.
 - Backups include these records, and so does **File > Export Library…**. To move the records to another Mac, export the library and import that folder on the other Mac. If the other Mac already has a record for the same song, service, and day, it keeps its own record. If both Macs imported the same Planning Center plan themselves, Visualis treats it as two services and a song shown on both Macs counts twice, so remove the extra uses.
 
+## Printing
+
+You can print a service's order for the team, or a song's words for a singer.
+
+1. In the sidebar, right-click the service or song and choose **Print…**. Or press ⌘P, which prints the open service in Show mode and the song you're editing in Edit and Reflow modes.
+2. For a service, turn on **Include the words** to add the words of its songs, readings and text items after the order.
+3. Click **Open PDF**. The PDF opens in Preview. Print it there with ⌘P, or save a copy.
+
+While Preview is in front, the keys and the clicker go to Preview, not to your slides. Click the main Visualis window before you go on with the service.
+
+- A song in a service prints in the order it plays that day. Each group's words print once, and the order is listed above them. A song from the Songs list prints in its default arrangement, and the groups that arrangement leaves out come last.
+- A reading in two translations prints only the first one.
+- Song credits and a reading's Bible translation always print with the words. Speaker notes, stage notes and Planning Center descriptions never print.
+- If Visualis hasn't saved your newest typing yet, such as typing in Reflow that waits for you to apply it, the dialog says that the PDF doesn't have it.
+- Visualis deletes the PDFs it made after a day or more. To keep one, save it from Preview.
+
 ## Giving a service or a song to another Mac
 
 You can export a single service, song, presentation or template, along with the files it uses.
@@ -408,6 +424,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘Return | In Reflow mode, apply the typing that Visualis is holding because the song is live. |
 | ⌘, | Settings |
 | ⌘N / ⇧⌘N | New service / new song |
+| ⌘P | Print the open service in Show mode, or the song in Edit and Reflow modes. |
 | ⌘I | Import a PowerPoint file. |
 | ⇧⌘I | Import from Planning Center. |
 | ⌘Z / ⇧⌘Z | Undo / redo. When you aren't typing, these keys act on the song in Edit and Reflow modes, and on the template in Theme mode. |
