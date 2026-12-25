@@ -5092,6 +5092,28 @@ private slots:
         settings->close();
     }
 
+    // #610: the pane says that the keys it shows are the defaults, and why an edit is refused.
+    void theMappingsPaneSaysWhenTheProfilesCantBeRead()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QQuickItem *problem = findItem(pane, "mappingReadProblem");
+        QVERIFY(problem && !problem->isVisible());
+
+        QVERIFY(m_songs->library()->setSetting("input_mappings", "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("mapping profiles couldn't be read"));
+        mappings->reload();
+        QTRY_VERIFY(problem->isVisible());
+        QVERIFY2(problem->property("text").toString().contains("default keys, not yours"), qPrintable(problem->property("text").toString()));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "addKeyMapping"), "clicked"));
+        QVERIFY(findItem(pane, "mappingReport")->property("text").toString().contains("can't be changed"));
+        QCOMPARE(m_songs->library()->setting("input_mappings"), "{oops");
+    }
+
     // #382: Learn on a MIDI row calls InputMappings::learn, and the next cue fills in the row.
     // A second click, Escape, another tab or closing Settings ends learn mode.
     void learnFillsAMidiRowFromTheNextCue()

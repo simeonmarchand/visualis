@@ -13,6 +13,7 @@
 #include <QQmlApplicationEngine>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -322,12 +323,112 @@ private slots:
         QVERIFY(other.releaseLock());
     }
 
-    void anUnreadableStoredListFallsBackToTheDefault()
+    // #610: when the saved profiles are damaged, the default keys stand in, and no edit saves them over the
+    // stored text.
+    void damagedProfilesAreNeverSavedOver()
     {
         QVERIFY(m_songs->library()->setSetting("input_mappings", "{oops").ok());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read.*damaged"));
         QVERIFY(m_songs->openLibrary(m_folder));
         QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
+        QVERIFY(!m_mappings->keyRows().isEmpty());
+        QVERIFY2(m_mappings->readProblem().contains("damaged"), qPrintable(m_mappings->readProblem()));
+
+        const auto refused = [&](bool done) {
+            const bool ok = !done && m_mappings->report().contains("damaged");
+            m_mappings->cancelLearn();
+            return ok && m_songs->library()->setting("input_mappings") == "{oops"
+                && m_mappings->profiles() == MappingProfiles{defaultProfile()};
+        };
+        QVERIFY(refused(m_mappings->addKeyRow() >= 0));
+        QVERIFY(refused(m_mappings->addMidiRow() >= 0));
+        QVERIFY(refused(m_mappings->setRow(0, {{"command", "black"}})));
+        QVERIFY(refused(m_mappings->removeRow(0)));
+        QVERIFY(refused(m_mappings->addProfile() >= 0));
+        QVERIFY(refused(m_mappings->duplicateProfile(0) >= 0));
+        QVERIFY(refused(m_mappings->renameProfile(0, "Mine")));
+        const auto [song, slide] = pastedSongSlide();
+        QVERIFY(refused(m_mappings->setSlideHotKey(song, slide, "F6")));
+    }
+
+    // #610: a read that failed is tried again before an edit. The edit named a row of the default profile,
+    // so it isn't made to the operator's own rows.
+    void anEditAfterAFailedReadBringsTheProfilesBack()
+    {
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(row >= 0);
+        const MappingProfiles own = m_mappings->profiles();
+        const QString stored = m_songs->library()->setting("input_mappings");
+        makeSettingsUnreadable();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("mapping profiles couldn't be read"));
+        m_mappings->reload();
+        QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
+        QVERIFY(!m_mappings->setRow(0, {{"command", "black"}}));
+        QVERIFY(!m_mappings->readProblem().isEmpty());
+
+        makeSettingsReadable();
+        QVERIFY(!m_mappings->setRow(0, {{"command", "black"}}));
+        QVERIFY2(m_mappings->report().contains("again"), qPrintable(m_mappings->report()));
+        QCOMPARE(m_mappings->readProblem(), QString());
+        QCOMPARE(m_mappings->profiles(), own);
+        QCOMPARE(m_songs->library()->setting("input_mappings"), stored);
+
+        QVERIFY(m_mappings->setRow(0, {{"command", "black"}}));
+        QCOMPARE(m_mappings->report(), QString());
+        QCOMPARE(m_mappings->activeProfile().mappings[row], own[0].mappings[row]);
+    }
+
+    // #610: a read that failed only because another program had the library is tried again by itself.
+    void aBusyReadIsTriedAgainByItself()
+    {
+        QVERIFY(m_mappings->addProfile() >= 0);
+        QVERIFY(m_mappings->addMidiRow() >= 0);
+        const MappingProfiles own = m_mappings->profiles();
+        QSqlQuery mode(m_songs->library()->database());
+        QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
+        mode.finish();
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdExclusiveLock());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("mapping profiles couldn't be read.*in use"));
+        QElapsedTimer t;
+        t.start();
+        m_mappings->reload();
+        QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
+        QVERIFY(m_mappings->readProblem().contains("in use"));
+        QVERIFY(!m_mappings->setRow(0, {{"command", "black"}}));
+        QVERIFY(m_mappings->report().contains("in use"));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(m_mappings->profiles(), own);
+        QCOMPARE(m_mappings->readProblem(), QString());
+        QCOMPARE(m_mappings->report(), QString());
+        QCOMPARE(m_mappings->activeIndex(), 1);   // this computer's pick is kept too
+    }
+
+    // #610: the default profile's rows don't say what the operator's own rows run.
+    void whatARowRunsIsUnknownWhileTheProfilesCantBeRead()
+    {
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QCOMPARE(m_mappings->runs("set_background", asset), QVariant(false));
+        QVERIFY(m_mappings->setRow(m_mappings->addKeyRow(), {{"command", "set_background"}, {"argument", asset}}));
+        QCOMPARE(m_mappings->runs("set_background", asset), QVariant(true));
+        makeSettingsUnreadable();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("mapping profiles couldn't be read"));
+        m_mappings->reload();
+        QVERIFY(!m_mappings->runs("set_background", asset).isValid());
+    }
+
+    // #610: an edit keeps the profiles that this version can't use.
+    void anEditKeepsASkippedProfile()
+    {
+        QVERIFY(m_songs->library()->setSetting("input_mappings", R"({"profiles": [
+            {"id": "a", "name": "A", "mappings": [{"key": "N", "command": "next_slide"}]},
+            {"name": "Sunday band", "mappings": [{"midi": "note_on", "number": 61, "command": "black"}]}]})").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipped mapping profile \"Sunday band\""));
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QVERIFY(m_mappings->setRow(0, {{"key", "M"}}));
+        QVERIFY(m_songs->library()->setting("input_mappings").contains("Sunday band"));
     }
 
     // A MIDI message reaches the live service through the same commands as the keys.
@@ -870,6 +971,16 @@ private:
     Song storedSong(const QString &id) const
     {
         return SongStore(*m_songs->library()).load(QUuid::fromString(id)).value_or(Song{});
+    }
+
+    // A failed read that isn't a lock.
+    void makeSettingsUnreadable()
+    {
+        QVERIFY(QSqlQuery(m_songs->library()->database()).exec("ALTER TABLE setting RENAME TO unreadable"));
+    }
+    void makeSettingsReadable()
+    {
+        QVERIFY(QSqlQuery(m_songs->library()->database()).exec("ALTER TABLE unreadable RENAME TO setting"));
     }
 
     void startMidi()

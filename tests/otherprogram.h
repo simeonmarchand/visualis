@@ -42,6 +42,9 @@ public:
         QSqlQuery q(database());
         return q.exec(QStringLiteral("BEGIN")) && q.exec(QStringLiteral("SELECT count(*) FROM sqlite_master")) && q.next();
     }
+    // The lock that `BEGIN EXCLUSIVE` takes. It blocks reads too, but only in rollback-journal mode
+    // (`PRAGMA journal_mode = DELETE`): a library in WAL mode can be read while it's written.
+    [[nodiscard]] bool holdExclusiveLock() { return QSqlQuery(database()).exec(QStringLiteral("BEGIN EXCLUSIVE")); }
     bool releaseLock() { return QSqlQuery(database()).exec(QStringLiteral("ROLLBACK")); }
 
 private:

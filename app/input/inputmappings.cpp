@@ -23,6 +23,7 @@ const QString kSettingKey = QStringLiteral("input_mappings");
 const QString kActiveKey = QStringLiteral("input/profile");
 // Whether MIDI cues run on this computer (#384).
 const QString kMidiEnabledKey = QStringLiteral("midi/enabled");
+constexpr int kRetryReadMs = 500;   // how long until a busy library is read again
 
 using Source = Mapping::Source;
 using Pass = Mapping::Pass;
@@ -102,6 +103,9 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
     // Logged so a missed cue can be traced to MIDI having been left off.
     if (!m_midiEnabled)
         qCInfo(lcMappings) << "MIDI starts off, as it was left at the last quit";
+    m_retryRead.setSingleShot(true);
+    m_retryRead.setInterval(kRetryReadMs);
+    connect(&m_retryRead, &QTimer::timeout, this, &InputMappings::read);
     m_learnTimer.setSingleShot(true);
     m_learnTimer.setInterval(std::chrono::minutes(1));
     connect(&m_learnTimer, &QTimer::timeout, this, [this] {
@@ -133,19 +137,39 @@ Library *InputMappings::library() const
 
 void InputMappings::reload()
 {
-    const Library *lib = library();
-    const QString json = lib ? lib->setting(kSettingKey) : QString();
-    QStringList warnings;
+    m_readProblem.clear();   // it belongs to the library it happened in
+    read();
+}
+
+void InputMappings::read()
+{
+    m_retryRead.stop();
+    SavedProfiles saved;
+    if (const Library *lib = library()) {
+        const Library::SettingRead stored = lib->readSettingNow(kSettingKey);
+        if (stored.busy)
+            m_retryRead.start();
+        if (!stored.error.isEmpty())
+            saved.error = stored.busy ? QStringLiteral("the library is in use by another program") : stored.error;
+        else if (!stored.value.isEmpty())
+            saved = profilesFromJson(stored.value);
+    }
+    if (!saved.error.isEmpty() && saved.error == m_readProblem)
+        return;   // the default profile already stands in
     beginResetModel();
-    m_profiles = json.isEmpty() ? MappingProfiles{defaultProfile()} : profilesFromJson(json, &warnings);
+    m_readProblem = saved.error;
+    m_profiles = saved.profiles;
+    m_skipped = saved.skipped;
     for (MappingProfile &p : m_profiles)
-        dropUnusableKeys(p, &warnings);
+        dropUnusableKeys(p, &saved.warnings);
     const QString picked = QSettings().value(kActiveKey).toString();
     const auto it = std::find_if(m_profiles.cbegin(), m_profiles.cend(), [&](const MappingProfile &p) { return p.id == picked; });
     m_active = it == m_profiles.cend() ? 0 : int(it - m_profiles.cbegin());
     endResetModel();
     setReport({});
-    for (const QString &w : std::as_const(warnings))
+    if (!m_readProblem.isEmpty())
+        qCWarning(lcMappings).noquote() << "The mapping profiles couldn't be read, so the default keys are used:" << m_readProblem;
+    for (const QString &w : std::as_const(saved.warnings))
         qCWarning(lcMappings).noquote() << w;
     emit profilesChanged();
     emit mappingsChanged();
@@ -286,8 +310,10 @@ QString InputMappings::describe(const QString &command, const QVariant &argument
     return m_items ? m_items->text(command, argument) : commandText(command, argument);
 }
 
-bool InputMappings::runs(const QString &command, const QString &item) const
+QVariant InputMappings::runs(const QString &command, const QString &item) const
 {
+    if (!m_readProblem.isEmpty())
+        return {};
     const QUuid id = QUuid::fromString(item);
     return !id.isNull() && std::ranges::any_of(m_profiles, [&](const MappingProfile &p) {
         return std::ranges::any_of(p.mappings, [&](const Mapping &m) {
@@ -323,7 +349,13 @@ bool InputMappings::write(const MappingProfiles &next)
     Library *lib = library();
     if (!lib)
         return refuse(QStringLiteral("The library isn't open, so the mappings can't be changed."));
-    const Library::WriteNow w = lib->setSetting(kSettingKey, profilesToJson(next));
+    if (!m_readProblem.isEmpty()) {
+        read();
+        return refuse(m_readProblem.isEmpty()
+                          ? QStringLiteral("Your mappings can be read again and are shown now. Make the change again.")
+                          : QStringLiteral("Your mappings couldn't be read, so they can't be changed: %1").arg(m_readProblem));
+    }
+    const Library::WriteNow w = lib->setSetting(kSettingKey, profilesToJson(next, m_skipped));
     if (!w.ok()) {
         return refuse(w.busy() ? QStringLiteral("Couldn't save the mappings: the library is in use by another "
                                                 "program. Try again.")

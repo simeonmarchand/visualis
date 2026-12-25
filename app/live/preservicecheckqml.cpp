@@ -102,6 +102,7 @@ visualis::MidiCheck PreserviceCheck::midiCheck() const
     visualis::MidiCheck check{.supported = m_midi->supported(),
                               .unavailableReason = m_midi->unavailableReason(),
                               .enabled = m_mappings->midiEnabled(),
+                              .mappingsProblem = m_mappings->readProblem(),
                               .profileName = m_mappings->activeProfile().name,
                               .profileHasMidi = m_mappings->activeProfile().hasMidi()};
     for (const MidiInputs::Input &input : m_midi->inputs())

@@ -111,6 +111,17 @@ ColumnLayout {
         wrapMode: Text.WordWrap
     }
 
+    // The keys below are then the defaults, and edits are refused (#610).
+    VCallout {
+        objectName: "mappingReadProblem"
+        Layout.fillWidth: true
+        visible: InputMappings.readProblem !== ""
+        tone: "danger"
+        icon: "alert-triangle"
+        text: "Your saved mappings couldn't be read: " + InputMappings.readProblem
+              + ". These are the default keys, not yours. They work, but can't be changed until yours can be read. Nothing was saved over yours."
+    }
+
     ListView {
         id: list
         objectName: "mappingListView"

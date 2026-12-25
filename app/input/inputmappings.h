@@ -42,6 +42,9 @@ class InputMappings : public QAbstractListModel
     // [{name, title, argument, settable, step}] for every command. `argument` and `settable` are
     // ArgumentInfo's `name` and `settable`. `step` is the result of canBeStep.
     Q_PROPERTY(QVariantList commands READ commands CONSTANT)
+    // Why the library's profiles couldn't be read (#610); "" when they were. The default profile stands
+    // in meanwhile, so its keys work. Every edit is refused, so the stored profiles are never saved over.
+    Q_PROPERTY(QString readProblem READ readProblem NOTIFY profilesChanged)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The MIDI row that the next MIDI message fills in (#382), or -1.
@@ -71,6 +74,9 @@ public:
     explicit InputMappings(SongLibrary *songs, QObject *parent = nullptr);
     // Connects MIDI cues to the app's Commands, so they run the way keys and buttons do.
     static InputMappings *create(QQmlEngine *qml, QJSEngine *);
+    // Reads the profiles from the open library. If another program has the library, it tries again by
+    // itself until it can read them.
+    void reload();
 
     const visualis::MappingProfiles &profiles() const { return m_profiles; }
     const visualis::MappingProfile &activeProfile() const { return m_profiles[m_active]; }
@@ -79,6 +85,7 @@ public:
     void setActiveIndex(int index);
     QVariantList keyRows() const;
     QVariantList commands() const;
+    QString readProblem() const { return m_readProblem; }
     QString report() const { return m_report; }
     int learningRow() const { return m_learningRow; }
     bool midiEnabled() const { return m_midiEnabled; }
@@ -107,8 +114,9 @@ public:
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
 
     // Whether a row of any profile runs the command with the saved item that has this id. Deleting a macro asks
-    // first if one does.
-    Q_INVOKABLE bool runs(const QString &command, const QString &item) const;
+    // first if one does. A bool, or undefined when the profiles couldn't be read, so a dialog can tell that
+    // from an item no row runs.
+    Q_INVOKABLE QVariant runs(const QString &command, const QString &item) const;
 
     // A slide's hot key (#532) is a key row of the active profile that runs goto_song_slide for
     // the slide. slideHotKey returns the row's key, or "" for none. setSlideHotKey sets the row's
@@ -160,14 +168,16 @@ private:
     // Runs the message's command, or in learn mode fills in the learning row with it.
     CueResult respondTo(const visualis::MidiMessage &message);
     CueResult learnFrom(const visualis::MidiMessage &message);
-    void reload();
+    // Reads the profiles and shows them, unless they can't be read for the same reason as before.
+    void read();
     visualis::Library *library() const;
     void setReport(const QString &why);
     bool refuse(const QString &why);
     // Saves `profile` at the end with a new id, named `baseName` or, if that's taken, `baseName`
     // and a number, and makes it active. Returns its index, or -1.
     int appendProfile(visualis::MappingProfile profile, const QString &baseName);
-    // Saves `next` to the library. The caller then shows it.
+    // Saves `next` to the library. The caller then shows it. While the stored profiles are unread, it reads
+    // them again instead and refuses, because `next` was made from the default profile.
     bool write(const visualis::MappingProfiles &next);
     // Why `mapping` can't be row `row` of the active profile; "" when it can.
     QString rowProblem(const visualis::Mapping &mapping, int row) const;
@@ -196,6 +206,9 @@ private:
 
     QPointer<SongLibrary> m_songs;
     visualis::MappingProfiles m_profiles;
+    QJsonArray m_skipped;   // the stored profiles that can't be used, written back with every edit
+    QString m_readProblem;
+    QTimer m_retryRead;
     int m_active = 0;
     QString m_report;
     int m_learningRow = -1;

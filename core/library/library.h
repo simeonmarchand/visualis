@@ -116,8 +116,11 @@ public:
     struct SettingRead {
         QString value;   // empty when the setting isn't there
         QString error;   // the driver's text when the read failed
+        bool busy = false;   // it failed only because of another program's lock, so it may work later
     };
     SettingRead readSetting(const QString &key) const;
+    // As readSetting(), but doesn't wait on another program's lock.
+    SettingRead readSettingNow(const QString &key) const;
     WriteNow setSetting(const QString &key, const QString &value);
 
     // A transaction on the library's connection that rolls back unless commit() is called, so

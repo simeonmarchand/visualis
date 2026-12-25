@@ -532,6 +532,40 @@ private slots:
         QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
     }
 
+    // Code that writes back what it read must tell a setting that isn't there from one it couldn't read,
+    // and a read worth trying again from one that isn't (#610).
+    void readingASettingNowSaysWhyItFailed()
+    {
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
+        QCOMPARE(r.library->readSettingNow("church.name").value, "Grace Church");
+        const Library::SettingRead missing = r.library->readSettingNow("church.city");
+        QVERIFY(missing.value.isEmpty() && missing.error.isEmpty() && !missing.busy);
+
+        QSqlQuery mode(r.library->database());
+        QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
+        mode.finish();
+        {
+            OtherProgram other(tmp.path());
+            QVERIFY(other.holdExclusiveLock());
+            QElapsedTimer t;
+            t.start();
+            const Library::SettingRead locked = r.library->readSettingNow("church.name");
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+            QVERIFY(locked.busy);
+            QVERIFY(!locked.error.isEmpty());
+        }
+        QCOMPARE(r.library->readSettingNow("church.name").value, "Grace Church");
+        QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
+
+        QVERIFY(QSqlQuery(r.library->database()).exec("ALTER TABLE setting RENAME TO unreadable"));
+        const Library::SettingRead unreadable = r.library->readSettingNow("church.name");
+        QVERIFY(!unreadable.error.isEmpty());
+        QVERIFY(!unreadable.busy);
+    }
+
     void openingTwiceSkipsTheBackup()
     {
         QTemporaryDir tmp;

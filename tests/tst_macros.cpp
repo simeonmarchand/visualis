@@ -152,9 +152,9 @@ private slots:
         QCOMPARE(argument(), id(0));
         QVERIFY(mappings->setRow(row, {{"argument", id(1)}}));
         QCOMPARE(argument(), id(1));
-        QVERIFY(mappings->runs("run_macro", id(1)));
-        QVERIFY(!mappings->runs("run_macro", id(0)));
-        QVERIFY(mappings->runs("run_macro", "{" + id(1).toUpper() + "}"));   // the same id, written another way
+        QVERIFY(mappings->runs("run_macro", id(1)).toBool());
+        QCOMPARE(mappings->runs("run_macro", id(0)), QVariant(false));
+        QVERIFY(mappings->runs("run_macro", "{" + id(1).toUpper() + "}").toBool());   // the same id, written another way
         // Deleting the macro keeps the row, and the row shows that the macro is deleted.
         QVERIFY(m_macros->remove(id(1)));
         QCOMPARE(m_items->text("run_macro", argument()), "Run Macro (a macro that's no longer in the library)");
@@ -298,8 +298,26 @@ private slots:
         QCOMPARE(m_live->cover(), LiveState::Cover::Black);
         QMetaObject::invokeMethod(window->findChild<QObject *>("macroDeleteDialog"), "accept");
         QTRY_COMPARE(m_macros->rowCount(), 1);
-        QVERIFY2(mappings->runs("run_macro", mappings->data(mappings->index(row), InputMappings::ArgumentRole).toString()),
+        QVERIFY2(mappings->runs("run_macro", mappings->data(mappings->index(row), InputMappings::ArgumentRole).toString()).toBool(),
                  "the mapping row stays");
+    }
+
+    // #610: unread mappings must not look as if nothing runs the macro. Delete still works.
+    void deletingAsksWhenTheMappingsCantBeRead()
+    {
+        QVERIFY(add("Sermon", {step("show_black")}));
+        QVERIFY(m_songs->library()->setSetting("input_mappings", "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("mapping profiles couldn't be read"));
+        singleton<InputMappings>("InputMappings")->reload();
+        QQuickWindow *window = railWindow();
+        QVERIFY(pickFromRowMenu(window, "macro", 1, 0, "macroDelete"));
+        QTRY_VERIFY(dialogOpen(window));
+        QCOMPARE(m_macros->rowCount(), 1);
+        QObject *dialog = window->findChild<QObject *>("macroDeleteDialog");
+        const auto *text = dialog->property("contentItem").value<QQuickItem *>();
+        QVERIFY(text->property("text").toString().contains("couldn't check"));
+        QMetaObject::invokeMethod(dialog, "accept");
+        QTRY_COMPARE(m_macros->rowCount(), 0);
     }
 
     // Settings > Mappings and the dialog use the same field for a command's argument.

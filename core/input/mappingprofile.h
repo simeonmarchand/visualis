@@ -3,6 +3,7 @@
 #include "live/commands.h"
 #include "midi/midimessage.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -52,7 +53,7 @@ struct MappingProfile
     // they're written back and never run. A row profilesFromJson can't read is kept as the
     // library had it; a key row dropped for its key is kept as this version reads it. A row
     // that only repeats an earlier row's trigger isn't kept.
-    QList<QJsonObject> keptRows;
+    QJsonArray keptRows;
 
     bool hasMidi() const
     {
@@ -133,10 +134,23 @@ std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiM
 QJsonObject mappingToJson(const Mapping &mapping);
 
 // As stored in the library's settings: {"profiles": [{"id", "name", "mappings": [...]}]}.
-QString profilesToJson(const MappingProfiles &profiles);
-// Never fails. It adds a warning for each problem and skips the row or profile. A row that can't
-// be used, a row that answers the same trigger as an earlier row, and a profile with no id are
-// all skipped. Text that isn't a profile list, or a list with no profiles, gives {defaultProfile()}.
-MappingProfiles profilesFromJson(const QString &json, QStringList *warnings = nullptr);
+QString profilesToJson(const MappingProfiles &profiles, const QJsonArray &skipped = {});
+
+// The mapping profiles as the library has them. As constructed, they're those of a library that has
+// never saved any.
+struct SavedProfiles
+{
+    MappingProfiles profiles{defaultProfile()};   // never empty
+    // Profiles that can't be used: one with no id, with an earlier profile's id, or whose rows aren't a
+    // list. profilesToJson writes them back, so an edit never loses them.
+    QJsonArray skipped;
+    QStringList warnings;   // what was skipped or dropped
+    // Why the stored text can't be used at all. `profiles` is then the default profile standing in, and
+    // saving it would lose what's stored.
+    QString error;
+};
+// Skips a row that can't be used, a row that answers the same trigger as an earlier row, and a profile
+// that can't be used, each with a warning. An empty list gives the default profile.
+SavedProfiles profilesFromJson(const QString &json);
 
 } // namespace visualis

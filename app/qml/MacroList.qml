@@ -13,10 +13,11 @@ StageList {
     dialogOpen: macroDialog.visible
     onEditRequested: id => macroDialog.openFor(id)
     onDeleteRequested: id => {
-        if (InputMappings.runs("run_macro", id))
-            deleteDialog.ask(id)
-        else
+        const mapped = InputMappings.runs("run_macro", id)
+        if (mapped === false)
             Macros.remove(id)
+        else
+            deleteDialog.ask(id, mapped === undefined)
     }
 
     function addMacro() {
@@ -29,11 +30,13 @@ StageList {
         id: deleteDialog
         objectName: "macroDeleteDialog"
         property string macroId: ""
+        property bool unchecked: false   // the mappings couldn't be read
 
         duringService: true
 
-        function ask(id: string) {
+        function ask(id: string, unchecked: bool) {
             macroId = id
+            deleteDialog.unchecked = unchecked
             title = "Delete \"" + Macros.fields(id).name + "\"?"
             open()
         }
@@ -43,7 +46,10 @@ StageList {
         contentItem: VCallout {
             tone: "danger"
             icon: "alert-triangle"
-            text: "A key or a MIDI cue runs it. The row stays in Settings > Mappings and does nothing."
+            objectName: "macroDeleteText"
+            text: deleteDialog.unchecked
+                  ? "Visualis couldn't check whether a key or a MIDI cue runs it. If one does, the row stays in Settings > Mappings and does nothing."
+                  : "A key or a MIDI cue runs it. The row stays in Settings > Mappings and does nothing."
         }
     }
 
