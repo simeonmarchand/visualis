@@ -347,6 +347,27 @@ private slots:
         }
     }
 
+    // #611. The templates and the Bibles can change before the service list follows a new library. The service
+    // list must not use the old library's store by then, because that library is gone.
+    void noServiceOutlivesItsLibrary()
+    {
+        QVERIFY(m_services->createService("Running"));
+        QVERIFY(m_songs->createFromPaste("Joy", "Verse 1\nJoy to the world\n"));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        QVERIFY(m_services->goLive(0));
+        QVERIFY(m_services->createService("Open"));   // not the live one, which has to be loaded to follow a change
+        QStringList openThen;
+        connect(m_songs, &SongLibrary::templatesChanged, m_services, [&] { openThen << m_services->openId(); });
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        connect(bibles, &BibleLibrary::changed, m_services, [&] { openThen << m_services->openId(); });
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("another")));
+        QVERIFY(openThen.size() >= 2);
+        QCOMPARE(openThen, QStringList(openThen.size(), QString()));
+        QVERIFY(m_live->serviceId().isNull());
+        QVERIFY(m_services->services().isEmpty());
+        QVERIFY(m_services->createService("New"));
+    }
+
     // #611. The service that was open last time opens once it's known which one it was.
     void theLastServiceOpensLate()
     {

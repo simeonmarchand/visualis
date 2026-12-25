@@ -232,6 +232,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         });
     }
     if (m_songs) {
+        connect(m_songs, &SongLibrary::libraryClosing, this, &ServiceList::closeStore);
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
         connect(m_songs, &SongLibrary::itemsImported, this, &ServiceList::servicesChanged);
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
@@ -362,6 +363,12 @@ void ServiceList::closePreflight()
         m_recheck->stop();
     if (m_preflight)
         m_preflight->forget();
+}
+
+void ServiceList::closeStore()
+{
+    closeOpenService();
+    m_store.reset();
 }
 
 void ServiceList::licenseChanged(bool late)

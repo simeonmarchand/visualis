@@ -227,6 +227,7 @@ void SongLibrary::dropLibrary()
     // An import into the old library stops without waiting for the worker. Its report says
     // what was imported.
     stopImport();
+    emit libraryClosing();
     m_store.reset();
     m_library.reset();
     m_selected.reset();

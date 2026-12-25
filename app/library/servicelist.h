@@ -509,6 +509,9 @@ private:
     bool wentElsewhere() const;
     // The church's license number changed. `late` is CcliLicense::numberChanged's.
     void licenseChanged(bool late);
+    // The library is about to close. Other classes can announce changes before libraryChanged() runs, and
+    // m_store must not be used for them.
+    void closeStore();
     // Requires m_scripture. Uses the translations BibleLibrary has.
     visualis::ScriptureExpansion expandScripture(const visualis::ServiceItem &item,
                                                  const visualis::TemplateSet &templates) const;

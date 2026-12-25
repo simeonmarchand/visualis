@@ -174,6 +174,8 @@ public:
     static bool matches(const QString &title, const QString &search);
 
 signals:
+    // The open library is about to close, so nothing may use it from now on. libraryChanged always follows.
+    void libraryClosing();
     void libraryChanged();
     void songsChanged();
     // The stored songs changed (another library, an import, a save, a delete), not just the
