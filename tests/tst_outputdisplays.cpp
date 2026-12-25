@@ -305,8 +305,9 @@ private slots:
         QCOMPARE(aspect("stage"), 1000.0 / 700.0);
     }
 
-    // Only the audience's shape is saved for the next launch.
-    void theStagesAspectIsNotKeptForTheNextLaunch()
+    // Theme mode's canvas takes the stage display's shape (#437). The shape is saved because the monitor may
+    // be unplugged at the next launch. Saving it doesn't change which display the stage takes.
+    void theStagesAspectIsKeptForTheNextLaunch()
     {
         saveChoice("stage", "Fake C");
         {
@@ -318,7 +319,34 @@ private slots:
         settings.setValue("outputs/stage-position", QPoint(3000, 0));
         Outputs waiting;
         QVERIFY(!waiting.stage.isVisible());
-        QCOMPARE(waiting.controller.aspects().value("stage").toDouble(), 16.0 / 9.0);
+        QCOMPARE(waiting.controller.aspects().value("stage").toDouble(), 1000.0 / 700.0);
+    }
+
+    void aSavedAspectThatIsNotAShapeIsIgnored()
+    {
+        QSettings settings;
+        settings.setValue("outputs/stage", "Unplugged");
+        for (const QVariant &bad : {QVariant(0), QVariant(-1.5), QVariant("wide"), QVariant("nan"), QVariant("inf")}) {
+            settings.setValue("outputs/stage-aspect", bad);
+            Outputs waiting;
+            QCOMPARE(waiting.controller.aspects().value("stage").toDouble(), 16.0 / 9.0);
+        }
+    }
+
+    // Tiles of livestream-only lower thirds use this shape, and so does the livestream in a window.
+    void theLivestreamsAspectIsKeptForTheNextLaunch()
+    {
+        saveChoice("livestream", "Fake C");
+        {
+            Outputs outputs;
+            QCOMPARE(outputs.controller.aspects().value("livestream").toDouble(), 1000.0 / 700.0);
+        }
+        QSettings settings;
+        settings.setValue("outputs/livestream", "Unplugged");
+        settings.setValue("outputs/livestream-position", QPoint(3000, 0));
+        Outputs waiting;
+        QVERIFY(!waiting.livestream.isVisible());
+        QCOMPARE(waiting.controller.aspects().value("livestream").toDouble(), 1000.0 / 700.0);
     }
 
     // The livestream output (#386) is used only once the operator gives it a display. A free display

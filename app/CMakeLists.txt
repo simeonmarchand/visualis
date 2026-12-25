@@ -67,6 +67,7 @@ qt_add_qml_module(visualis_ui
         qml/BackgroundPicker.qml
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
+        qml/FittedStageView.qml
         qml/StageDisplay.qml
         qml/StageRegions.qml
         qml/StageView.qml

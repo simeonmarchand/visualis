@@ -2,6 +2,7 @@
 #include "templatejson.h"
 
 #include <QLocale>
+#include <QRegularExpression>
 #include <QTime>
 
 #include <algorithm>
@@ -337,6 +338,21 @@ std::optional<LowerThirdRoute> lowerThirdRouteFromName(const QString &name)
     if (i < 0)
         return std::nullopt;
     return LowerThirdRoute(i);
+}
+
+QString StageShape::name() const
+{
+    return isNull() ? QString() : QStringLiteral("%1:%2").arg(width).arg(height);
+}
+
+std::optional<StageShape> stageShapeFromName(const QString &name)
+{
+    static const QRegularExpression wh(QRegularExpression::anchoredPattern(QStringLiteral("([1-9][0-9]{0,4}):([1-9][0-9]{0,4})")));
+    const QRegularExpressionMatch m = wh.match(name);
+    const StageShape shape{m.captured(1).toInt(), m.captured(2).toInt()};
+    if (!m.hasMatch() || shape.width > 10 * shape.height || shape.height > 10 * shape.width)
+        return std::nullopt;
+    return shape;
 }
 
 QString transitionKindName(TransitionKind kind)

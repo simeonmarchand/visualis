@@ -39,6 +39,8 @@ class StageLayout : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     // What it draws behind them (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY changed)
+    // The width divided by the height that the layout is drawn at (#437). 0 means it fills the screen it's on.
+    Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY changed)
     // Whether the layout draws stage messages (#373). It needs a Message box that isn't hidden.
     Q_PROPERTY(bool showsMessages READ showsMessages NOTIFY changed)
     // Why the chosen template isn't the one drawn, for the operator; "" when it is.
@@ -48,6 +50,13 @@ public:
     explicit StageLayout(TemplateLibrary *templates, QObject *parent = nullptr);
     static StageLayout *create(QQmlEngine *qml, QJSEngine *);
 
+    // Returns the aspect a layout has on a screen of `screenAspect`. A layout with no aspect of its own gets
+    // the screen's (#437). A binding passes both in, so the result updates when either changes.
+    Q_INVOKABLE static double aspectOn(double layoutAspect, double screenAspect)
+    {
+        return layoutAspect > 0 ? layoutAspect : screenAspect;
+    }
+
     // Saves the choice and draws it. "" goes back to Default.
     Q_INVOKABLE void choose(const QString &templateId);
 
@@ -56,6 +65,7 @@ public:
     QString name() const { return m_drawn.name; }
     QVariantList regions() const { return m_regions; }
     QString backgroundColor() const { return m_drawn.backgroundColor; }
+    double layoutAspect() const { return m_drawn.stageShape.aspect(); }
     // The sources of the boxes that aren't hidden, in drawing order.
     QList<visualis::RegionSource> sources() const;
     // Whether a box that isn't hidden shows `source`.

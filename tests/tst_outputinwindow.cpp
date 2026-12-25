@@ -3,7 +3,9 @@
 #include "background/backgroundsource.h"
 #include "input/inputmappings.h"
 #include "output/livestreamlook.h"
+#include "library/templateeditor.h"
 #include "output/outputcontroller.h"
+#include "output/previewlayout.h"
 #include "output/testpattern.h"
 
 #include <QPointer>
@@ -370,6 +372,32 @@ private slots:
         QCOMPARE(m_fakePlayer->showing().mediaAsset(), video);
         m_engine.reset();   // the app quits while the video plays
         QVERIFY(sinks.isEmpty());
+    }
+
+    // Theme mode's canvas and the rail's preview follow the shape of the stage's display when a layout has no
+    // shape of its own (#437).
+    void theStagesOtherViewsFollowItsDisplay()
+    {
+        QSettings settings;
+        settings.setValue("outputs/stage-aspect", 1.25);
+        settings.setValue("outputs/stage", "Unplugged");
+        settings.setValue("outputs/stage-position", QPoint(5000, 0));
+        QQuickWindow *window = liveOperatorWindow();
+        const QString layout = visualis::builtInStageTemplateId().toString(QUuid::WithoutBraces);
+        QQuickItem *theme = item(window, "themeView");
+        theme->property("templateEditor").value<TemplateEditor *>()->select(layout);
+        m_engine->singletonInstance<PreviewLayout *>("Visualis.Ui", "PreviewLayout")->choose(layout);
+        QQuickItem *preview = nullptr;
+        QTRY_VERIFY((preview = item(window, "stagePreviewLoader")->property("item").value<QQuickItem *>()));
+        QTRY_COMPARE(theme->property("shape").toDouble(), 1.25);
+        QCOMPARE(preview->property("layoutAspect").toDouble(), 1.25);
+
+        for (const QVariant &d : outputs()->displays()) {
+            if (d.toMap().value("label").toString().startsWith("Fake C"))
+                outputs()->assign("stage", d.toMap().value("ref").toString());
+        }
+        QTRY_COMPARE(theme->property("shape").toDouble(), 1000.0 / 700.0);
+        QCOMPARE(preview->property("layoutAspect").toDouble(), 1000.0 / 700.0);
     }
 
 private:
