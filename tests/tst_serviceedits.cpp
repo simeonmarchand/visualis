@@ -822,6 +822,8 @@ private slots:
         QVERIFY2(m_services->setSlideTime(sunday, id, {key}, 20), qPrintable(m_services->report()));
         QCOMPARE(own(slide), QStringLiteral("0:20"));
         QCOMPARE(slideField(item, slide, "ownSeconds").toInt(), 20);
+        QCOMPARE(itemField(item, "advanceText"),
+                 QStringLiteral("Slides stay for 10 seconds, some have their own time, then it starts over"));
         for (int n = 0; n < m_services->slidesFor(item).size(); ++n)
             QCOMPARE(own(n), n == slide ? QStringLiteral("0:20") : QString());
         QCOMPARE(overrides::ownSlideSeconds(m_live->item().source->overrides, key), 20);
@@ -833,6 +835,7 @@ private slots:
 
         QVERIFY(m_services->setSlideTime(sunday, id, {key}, 0));
         QCOMPARE(own(slide), QString());
+        QCOMPARE(itemField(item, "advanceText"), QStringLiteral("Each slide stays for 10 seconds, then it starts over"));
         QCOMPARE(stored(), before);
 
         QVERIFY(m_services->setSlideTime(sunday, id, {key}, 3600));
@@ -896,48 +899,39 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // An edit to the song can leave a time that names no slide. The next edit of the timer drops it. A slide
-    // the arrangement leaves out is still a slide, so its time stays.
-    void timesThatNameNoSlideGoWithTheNextEdit()
+    // An edit to the song can leave a time that names no slide. It stays through edits of the timer, because
+    // the slide can come back, and only No Slide Timer removes it.
+    void aTimeStaysWhileItsSlideIsGone()
     {
         const QString sunday = deckSongAndText();
         const QString id = itemId(1);
         QVERIFY(m_services->setItemAdvance(sunday, id, 10, "stay"));
-        const auto times = [&] {
-            const auto service = ServiceStore(*m_songs->library()).load(QUuid::fromString(sunday));
-            return service->items[1].overrides["advance"].toObject()["slides"].toObject().keys();
-        };
-        std::optional<Song> song = m_songs->loadSong(QUuid::fromString(m_services->items()[1].toMap()["songId"].toString()));
-        QVERIFY(song && song->groups.size() == 2 && song->groups[0].slides.size() == 2);
-        const QString second = slideKey(song->groups[0].id, 1);
-        const QString chorus = slideKey(song->groups[1].id, 0);
-        QVERIFY2(m_services->setSlideTime(sunday, id, {second, chorus}, 20), qPrintable(m_services->report()));
+        const Song whole = *m_songs->loadSong(QUuid::fromString(itemField(1, "songId")));
+        QVERIFY(whole.groups.size() == 2 && whole.groups[0].slides.size() == 2);
+        const QString first = slideKey(whole.groups[0].id, 0), second = slideKey(whole.groups[0].id, 1);
+        QVERIFY2(m_services->setSlideTime(sunday, id, {second}, 20), qPrintable(m_services->report()));
 
-        song->groups[0].slides.removeLast();
-        const Arrangement verseOnly{QUuid::createUuid(), QStringLiteral("Verse"), {song->groups[0].id}, {}};
-        song->arrangements << verseOnly;
-        QVERIFY(m_songs->saveSong(*song).ok);
-        QVERIFY(m_services->setItemArrangement(sunday, id, verseOnly.id.toString(QUuid::WithoutBraces)));
-        QCOMPARE(m_services->slidesFor(1).size(), 1);
-        QCOMPARE(times().size(), 2);   // nothing has edited the timer yet
+        const auto save = [&](Song song) { return m_songs->saveSong(song).ok; };
+        Song shorter = whole;
+        shorter.groups[0].slides.removeLast();
+        QVERIFY(save(shorter));
+        QCOMPARE(m_services->slidesFor(1).size(), 2);
+        QCOMPARE(slideField(1, 0, "ownSeconds").toInt(), 0);
+        QCOMPARE(slideField(1, 1, "ownSeconds").toInt(), 0);
+        QVERIFY(!itemField(1, "advanceText").contains("own time"));
         QVERIFY(m_services->setItemAdvance(sunday, id, 12, "stay"));
-        QCOMPARE(times(), QStringList{chorus});
-    }
+        QVERIFY(m_services->setSlideTime(sunday, id, {first}, 5));
 
-    // The item can't say which slides it has while its song is missing, so nothing is dropped.
-    void anItemWithNoSlidesNowKeepsItsTimes()
-    {
-        const QString sunday = deckSongAndText();
-        const QString id = itemId(1);
+        QVERIFY(save(whole));
+        QCOMPARE(slideField(1, 0, "ownSeconds").toInt(), 5);
+        QCOMPARE(slideField(1, 1, "ownSeconds").toInt(), 20);
+
+        QVERIFY(save(shorter));
+        QVERIFY(m_services->setItemAdvance(sunday, id, 0, "stay"));
         QVERIFY(m_services->setItemAdvance(sunday, id, 10, "stay"));
-        const QString key = slideField(1, 0, "itemSlideKey").toString();
-        QVERIFY(m_services->setSlideTime(sunday, id, {key}, 20));
-        writeOutside("UPDATE service_item SET ref_id = ? WHERE id = ?", {QUuid::createUuid().toString(QUuid::WithoutBraces), id});
-        reopen();
-        QVERIFY(m_services->slidesFor(1).isEmpty());
-        QVERIFY(m_services->setItemAdvance(sunday, id, 12, "stay"));
-        const auto service = ServiceStore(*m_songs->library()).load(QUuid::fromString(sunday));
-        QCOMPARE(overrides::ownSlideSeconds(service->items[1].overrides, key), 20);
+        QVERIFY(save(whole));
+        QCOMPARE(slideField(1, 0, "ownSeconds").toInt(), 0);
+        QCOMPARE(slideField(1, 1, "ownSeconds").toInt(), 0);
     }
 
 private:
@@ -946,15 +940,6 @@ private:
         return m_services->slidesFor(item).value(slide).toMap().value(field);
     }
     QString itemId(int index) const { return m_services->items().value(index).toMap().value("id").toString(); }
-
-    QQuickWindow *activeOperatorWindow()
-    {
-        QQuickWindow *window = loadOperatorWindow();
-        window->requestActivate();
-        if (!QTest::qWaitForWindowActive(window))
-            qFatal("operator window didn't activate");
-        return window;
-    }
 
     // Each item's `duration`, in order.
     QStringList durations() const

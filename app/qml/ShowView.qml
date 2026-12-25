@@ -174,7 +174,7 @@ Rectangle {
                 refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
                 itemBackground: item !== undefined && item.backgroundId !== "",
-                timed: view.timedSlides(itemIndex, [slide.itemSlideKey]),
+                timed: view.timedSlides(itemIndex, [slide.itemSlideKey], slide.liveIndex + 1),
                 source: source
             }
         }
@@ -211,10 +211,11 @@ Rectangle {
         return songIds.length !== 1 || view.selectSlides(songIds[0], slides[songIds[0]]) ? "" : view.session.slideRefusal()
     }
 
-    // The slides of service item `itemIndex` that Time on Screen changes (#602): the item, the slides' keys,
-    // their own time in seconds (0 if they have none or differ), whether any has one, and the number of the
-    // first. `keys` is empty if the item doesn't have all of them. Null if there's no such item.
-    function timedSlides(itemIndex: int, keys: var): var {
+    // The slides of service item `itemIndex` that Time on Screen changes (#602), or null if there's no such
+    // item. `keys` is empty if the item doesn't have all of them. `ownSeconds` is their own time, 0 if they have
+    // none, or -1 if they differ. `slideNumber` is the clicked slide's, because a repeated section's slides
+    // have the same key. It's 0 for a disabled slide.
+    function timedSlides(itemIndex: int, keys: var, slideNumber: int): var {
         const item = ServiceList.items[itemIndex]
         if (item === undefined)
             return null
@@ -224,9 +225,8 @@ Rectangle {
             serviceId: ServiceList.openId,
             item: item,
             keys: keys.every(key => slides.some(s => s.itemSlideKey === key)) ? keys : [],
-            seconds: own.every(seconds => seconds === own[0]) ? own[0] ?? 0 : 0,
-            hasOwn: own.some(seconds => seconds > 0),
-            slideNumber: (slides[0]?.liveIndex ?? -1) + 1
+            ownSeconds: own.every(seconds => seconds === own[0]) ? own[0] ?? 0 : -1,
+            slideNumber: slideNumber
         }
     }
 
@@ -242,9 +242,10 @@ Rectangle {
         // An item's own background shows instead of the slides' backgrounds.
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
             || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
-        // This comes last, because it can save an edit the session holds, and that ends the selection.
+        // `refusal` comes after everything that reads the selection, because it can save an edit the session
+        // holds, and that ends the selection. `timed` comes after it, to read the slides as that edit left them.
         slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides),
-                            timed: view.timedSlides(itemIndex, [].concat(...Object.values(slides))) })
+                            timed: view.timedSlides(itemIndex, [].concat(...Object.values(slides)), slide.liveIndex + 1) })
         return true
     }
 

@@ -590,19 +590,6 @@ private slots:
         QVERIFY(!overrides::ownSlideSeconds(parse("{'advance': {'seconds': 10, 'slides': 20}}"), "a/0"));
     }
 
-    // Slides are added and deleted, so a key can name a slide that's gone.
-    void ownTimesThatNameNoSlideAreDropped()
-    {
-        QJsonObject o = parse("{'advance': {'seconds': 10, 'future': 1, 'slides': {'a/0': 20, 'a/7': 5, 'b/0': 0}}}");
-        overrides::keepOwnSlideSeconds(o, [](const QString &key) { return key == "a/0"; });
-        QCOMPARE(o, parse("{'advance': {'seconds': 10, 'future': 1, 'slides': {'a/0': 20}}}"));
-        overrides::keepOwnSlideSeconds(o, [](const QString &) { return false; });
-        QCOMPARE(o, parse("{'advance': {'seconds': 10, 'future': 1}}"));
-        QJsonObject none = parse("{'template': 'x'}");
-        overrides::keepOwnSlideSeconds(none, [](const QString &) { return false; });
-        QCOMPARE(none, parse("{'template': 'x'}"));
-    }
-
     // The planned length and the slide timer change nothing on screen. They are copied as stored.
     void runSettingsAreTakenWithoutTheRest()
     {

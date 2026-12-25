@@ -92,20 +92,18 @@ void SlideTimer::update()
     if (!advance)
         run();   // so a timer the operator gives this item starts at once
     const SongSlide *current = m_live->currentSlide();
-    const std::pair<QUuid, int> slide = current ? std::pair(current->groupId, current->indexInGroup)
-                                                : std::pair(QUuid(), -1);
+    const QString slide = current ? slideKey(current->groupId, current->indexInGroup) : QString();
     const int seconds = !advance ? 0
-        : overrides::ownSlideSeconds(item.source->overrides, slideKey(slide.first, slide.second))
-              .value_or(advance->seconds);
-    // Another slide's own time (#602) isn't a new setting for this one.
+        : overrides::ownSlideSeconds(item.source->overrides, slide).value_or(advance->seconds);
+    // An own time (#602) that differs because the slide does isn't a new setting.
     const bool newSetting = advance != m_advance || (slide == m_slide && seconds != m_seconds);
     if (newSetting || slide != m_slide)
         m_countdown.stop();
     if (newSetting)
         m_ended = false;
+    m_seconds = seconds;
     m_advance = advance;
     m_slide = slide;
-    m_seconds = seconds;
     // If a layer is shown again and then cleared, that counts as a new clear.
     const LiveState::Layers now = m_live->clearedLayers();
     m_cleared.text &= now.text;

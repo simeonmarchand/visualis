@@ -37,12 +37,14 @@ std::optional<SlideAdvance::Then> advanceThenFromName(const QString &name)
     return std::nullopt;
 }
 
-QString advanceText(const SlideAdvance &advance)
+QString advanceText(const SlideAdvance &advance, bool someHaveOwnTime)
 {
     const QString after = advance.then == SlideAdvance::Then::StartOver ? QStringLiteral(", then it starts over")
                         : advance.then == SlideAdvance::Then::NextItem  ? QStringLiteral(", then the next item starts")
                                                                         : QStringLiteral(", and the last one stays up");
-    return QStringLiteral("Each slide stays for %1%2").arg(lengthInWords(advance.seconds), after);
+    const QString stay = someHaveOwnTime ? QStringLiteral("Slides stay for %1, some have their own time%2")
+                                         : QStringLiteral("Each slide stays for %1%2");
+    return stay.arg(lengthInWords(advance.seconds), after);
 }
 
 } // namespace visualis

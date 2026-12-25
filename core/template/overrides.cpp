@@ -273,55 +273,29 @@ void setSlideAdvance(QJsonObject &overrides, const std::optional<SlideAdvance> &
     overrides["advance"] = stored;
 }
 
-namespace {
-
-QJsonObject ownSlideTimes(const QJsonObject &overrides)
-{
-    return overrides.value("advance").toObject().value("slides").toObject();
-}
-
-// Replaces the slides' own times. The item must have a slide timer.
-void storeOwnSlideTimes(QJsonObject &overrides, const QJsonObject &times)
-{
-    QJsonObject advance = overrides.value("advance").toObject();
-    if (times.isEmpty())
-        advance.remove("slides");
-    else
-        advance["slides"] = times;
-    overrides["advance"] = advance;
-}
-
-} // namespace
-
 std::optional<int> ownSlideSeconds(const QJsonObject &overrides, const QString &slideKey)
 {
     if (!slideAdvance(overrides))
         return std::nullopt;
-    return validAdvanceSeconds(ownSlideTimes(overrides).value(slideKey).toInt());   // 0 for text and fractions
+    const QJsonObject times = overrides.value("advance").toObject().value("slides").toObject();
+    return validAdvanceSeconds(times.value(slideKey).toInt());   // 0 for text and fractions
 }
 
 void setOwnSlideSeconds(QJsonObject &overrides, const QString &slideKey, std::optional<int> seconds)
 {
     if (!slideAdvance(overrides))
         return;
-    QJsonObject times = ownSlideTimes(overrides);
+    QJsonObject advance = overrides.value("advance").toObject();
+    QJsonObject times = advance.value("slides").toObject();
     if (seconds)
         times[slideKey] = *seconds;
     else
         times.remove(slideKey);
-    storeOwnSlideTimes(overrides, times);
-}
-
-void keepOwnSlideSeconds(QJsonObject &overrides, const std::function<bool(const QString &)> &isSlide)
-{
-    if (!slideAdvance(overrides))
-        return;
-    QJsonObject times = ownSlideTimes(overrides);
-    for (const QString &key : times.keys()) {
-        if (!isSlide(key))
-            times.remove(key);
-    }
-    storeOwnSlideTimes(overrides, times);
+    if (times.isEmpty())
+        advance.remove("slides");
+    else
+        advance["slides"] = times;
+    overrides["advance"] = advance;
 }
 
 void takeRunSettings(QJsonObject &to, const QJsonObject &from)

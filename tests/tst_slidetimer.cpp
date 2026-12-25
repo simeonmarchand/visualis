@@ -678,6 +678,26 @@ private slots:
         QVERIFY(m_live->itemId() != id || m_live->slideIndex() != last);
     }
 
+    // An edit can also take the ended slide away and leave one with its own time (#602) live. That isn't a new
+    // setting, but a change of the item's timer in the same edit is.
+    void anEditThatReplacesTheEndedSlideStartsOnlyWithANewSetting()
+    {
+        LiveItem before = textDeck(3, kStay);
+        setOwn(before, 1, 20);
+        LiveItem after = before;
+        after.slides[2] = textDeck(1).slides[0];   // of another group, so the slide before it goes live
+        for (const bool newSetting : {false, true}) {
+            open({before});
+            QVERIFY(m_live->goToItem(0, 2));
+            QVERIFY(!m_timer->active());
+            if (newSetting)
+                overrides::setSlideAdvance(after.source->overrides, SlideAdvance{8, Then::Stay});
+            open({after});
+            QCOMPARE(m_live->slideIndex(), 1);
+            QCOMPARE(m_timer->text(), newSetting ? QStringLiteral("Next slide in 0:20") : QStringLiteral("Paused"));
+        }
+    }
+
     void otherEditsAfterTheEndMoveNothing()
     {
         LiveItem item = textDeck(2, kOn);

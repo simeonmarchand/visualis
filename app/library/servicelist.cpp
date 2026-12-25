@@ -73,6 +73,20 @@ bool canHaveBackground(const ServiceItem &item)
     return item.kind == ServiceItem::Kind::Song || item.kind == ServiceItem::Kind::Text;
 }
 
+// Names any slide in its item, for ServiceList::setSlideTime.
+QString itemSlideKey(const LiveSlide &s)
+{
+    return slideKey(s.slide.groupId, s.slide.indexInGroup);
+}
+
+// Whether a slide the item lists has its own time (#602).
+bool hasOwnTimes(const LiveItem &item)
+{
+    return item.source && std::ranges::any_of(shownSlides(item), [&](const LiveSlide &s) {
+        return overrides::ownSlideSeconds(item.source->overrides, itemSlideKey(s)).has_value();
+    });
+}
+
 bool matchesBrokenOwnMedia(const ServiceItem &item, const ItemPreflight &problem)
 {
     if (!problem.canRelink || problem.brokenAsset.isNull())
@@ -1088,7 +1102,6 @@ bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId
             if (s.items[i].kind == ServiceItem::Kind::Header)
                 return tr("Nothing was changed: a header has no slides.");
             overrides::setSlideAdvance(s.items[i].overrides, chosen);
-            dropTimesOfGoneSlides(s.items[i]);
             return QString();
         },
         busy);
@@ -1099,13 +1112,16 @@ bool ServiceList::setSlideTime(const QString &serviceId, const QString &itemId, 
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
-    if (seconds != 0 && !validAdvanceSeconds(seconds)) {
+    const auto chosen = validAdvanceSeconds(seconds);
+    if (seconds != 0 && !chosen) {
         setReport(tr("Nothing was changed: a slide can stay for 1 second to 1 hour."));
         return false;
     }
-    const LiveItem item = m_liveItems.value(findItem(m_open->items, itemUuid));
+    QSet<QString> inItem;
+    for (const LiveSlide &s : shownSlides(m_liveItems.value(findItem(m_open->items, itemUuid))))
+        inItem << itemSlideKey(s);
     const bool known = !slideKeys.isEmpty()
-        && std::ranges::all_of(slideKeys, [&](const QString &key) { return hasSlide(item, key); });
+        && std::ranges::all_of(slideKeys, [&](const QString &key) { return inItem.contains(key); });
     const QString busy = tr("The time on screen wasn't changed: the library is in use by another program. Try again.");
     return applyToOpenItem(
         itemUuid,
@@ -1116,19 +1132,10 @@ bool ServiceList::setSlideTime(const QString &serviceId, const QString &itemId, 
             if (!known)
                 return tr("Nothing was changed: the slide is no longer in the item.");
             for (const QString &key : slideKeys)
-                overrides::setOwnSlideSeconds(overrides, key, seconds != 0 ? std::optional(seconds) : std::nullopt);
-            dropTimesOfGoneSlides(s.items[i]);
+                overrides::setOwnSlideSeconds(overrides, key, chosen);
             return QString();
         },
         busy);
-}
-
-void ServiceList::dropTimesOfGoneSlides(ServiceItem &item) const
-{
-    const LiveItem shown = m_liveItems.value(findItem(m_open->items, item.id));
-    // An item whose song, deck or Bible is missing has no slides now, but can have them again.
-    if (!shownSlides(shown).isEmpty())
-        overrides::keepOwnSlideSeconds(item.overrides, [&](const QString &key) { return hasSlide(shown, key); });
 }
 
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
@@ -2069,7 +2076,7 @@ QVariantList ServiceList::items() const
                                 {"importedLength", importedLength > 0 ? durationText(importedLength * 1000LL) : QString()},
                                 {"advanceSeconds", advance ? advance->seconds : 0},
                                 {"advanceThen", advanceThenName(advance ? advance->then : SlideAdvance::Then::Stay)},
-                                {"advanceText", advance ? advanceText(*advance) : QString()},
+                                {"advanceText", advance ? advanceText(*advance, hasOwnTimes(m_liveItems.value(i))) : QString()},
                                 {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
                                                             ? braceless(itempassage::referenceTemplate(it.passage))
                                                             : QString()},
@@ -2146,7 +2153,7 @@ QVariantList ServiceList::slidesFor(int index) const
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
         map.insert(songSlideFields(item, slide, song ? item.source->ref : QUuid()));
-        const QString key = slideKey(slide.slide.groupId, slide.slide.indexInGroup);
+        const QString key = itemSlideKey(slide);
         const int own = item.source ? overrides::ownSlideSeconds(item.source->overrides, key).value_or(0) : 0;
         map.insert("itemSlideKey", key);
         map.insert("ownSeconds", own);

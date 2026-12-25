@@ -16,16 +16,16 @@ LengthDialog {
     subject: !target ? "" : count > 1 ? count + " slides of " + target.item.title
         : target.slideNumber > 0 ? "Slide " + target.slideNumber + " of " + target.item.title
         : target.item.title
-    // Slides that follow the item keep following it when nothing is changed. -1 if they differ.
-    current: !target ? -1 : !target.hasOwn ? target.item.advanceSeconds : target.seconds > 0 ? target.seconds : -1
+    // Slides that follow the item keep following it when nothing is changed. -1 if their times differ.
+    current: target ? target.ownSeconds || target.item.advanceSeconds : -1
     zeroProblem: "Enter a length, or choose Same as the Others."
     note: "The item's slide timer sets the time for the others."
     resetText: "Same as the Others"
-    resetEnabled: target?.hasOwn ?? false
+    resetEnabled: (target?.ownSeconds ?? 0) !== 0
 
     function openFor(slides: var) {
         target = slides
-        openWith(slides.seconds > 0 ? slides.seconds : slides.item.advanceSeconds)
+        openWith(slides.ownSeconds > 0 ? slides.ownSeconds : slides.item.advanceSeconds)
     }
 
     // 0 removes the slides' own time.

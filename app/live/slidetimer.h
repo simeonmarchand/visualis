@@ -90,8 +90,8 @@ private:
     visualis::LiveState::Layers m_cleared;
     // The live state as last read.
     std::optional<visualis::SlideAdvance> m_advance;
-    std::pair<QUuid, int> m_slide;   // its group and its index there
-    int m_seconds = 0;               // how long that slide stays: its own time, or the item's
+    QString m_slide;     // its slideKey()
+    int m_seconds = 0;   // how long that slide stays: its own time, or the item's
     visualis::LiveState::AutoStep m_step;
     bool m_waits = false;
 

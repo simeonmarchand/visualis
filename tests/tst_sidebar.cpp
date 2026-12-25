@@ -1816,15 +1816,6 @@ private:
             qFatal("no presentation tile");
         return tile;
     }
-
-    QQuickWindow *activeOperatorWindow()
-    {
-        QQuickWindow *window = loadOperatorWindow();
-        window->requestActivate();
-        if (!QTest::qWaitForWindowActive(window))
-            qFatal("operator window didn't activate");
-        return window;
-    }
 };
 
 QTEST_MAIN(SidebarTest)

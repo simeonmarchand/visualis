@@ -185,15 +185,21 @@ protected:
 class OperatorHarness : public LibraryHarness
 {
 protected:
-    // The service from makeSundayService, with the window active.
-    QQuickWindow *serviceOperatorWindow()
+    // The operator window, active, with the library as the test filled it.
+    QQuickWindow *activeOperatorWindow()
     {
-        makeSundayService();
         QQuickWindow *window = loadOperatorWindow();
         window->requestActivate();
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // The service from makeSundayService, with the window active.
+    QQuickWindow *serviceOperatorWindow()
+    {
+        makeSundayService();
+        return activeOperatorWindow();
     }
 
     // The operator window with the 3-slide song live at its first slide, focus on nothing.

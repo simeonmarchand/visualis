@@ -73,7 +73,8 @@ class ServiceList : public QObject
     // `duration` is a media item's video length, such as "5:05" (#409). It is "" when the item
     // has no video or the length isn't known.
     // `advanceSeconds` and `advanceThen` are the item's slide timer, as setItemAdvance takes them (#377).
-    // `advanceText` describes the slide timer, or is "" when the item has none.
+    // `advanceText` describes the slide timer, or is "" when the item has none. It says when some slides have
+    // their own time (#602).
     // `canReimport` is true for a presentation item whose deck file is known (#347). `deckWarning`
     // tells the operator that this file changed since it was imported, or is "".
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
@@ -485,9 +486,6 @@ private:
     // nothing, or empty to save.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
-    // Removes the own times (#602) that name no slide of the item, an item of the open service. An item
-    // that shows no slides now keeps them all.
-    void dropTimesOfGoneSlides(visualis::ServiceItem &item) const;
     // Calls applyToOpenItem for an item of `kind` in the open service `serviceId`. It refuses an
     // item of any other kind and reports `wrongKind`. `edit` returns a refusal the same way the
     // edit passed to applyToOpenItem does.
