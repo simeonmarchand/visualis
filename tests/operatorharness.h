@@ -6,9 +6,12 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "media/mediafiles.h"
 #include "otherprogram.h"
+#include "presentation/presentationstore.h"
 #include "quickitems.h"
 
+#include <QBuffer>
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -80,6 +83,36 @@ protected:
             ids << m_songs->selectedId();
         }
         return ids;
+    }
+
+    // Stores a presentation titled `title` that no service shows, and returns its id. Removing a deck's
+    // item leaves the same state. Each slide is a picture in one color.
+    QString storeDeck(const QString &title, int slides = 1)
+    {
+        using namespace visualis;
+        Library &library = *m_songs->library();
+        Presentation p;
+        p.id = QUuid::createUuid();
+        p.title = title;
+        QStringList partials;
+        for (int i = 0; i < slides; ++i) {
+            QImage image(16, 9, QImage::Format_RGB32);
+            // A different file for each title and slide.
+            image.fill(QColor::fromHsv(int((qHash(title) + size_t(i) * 50) % 360), 255, 255));
+            QByteArray png;
+            QBuffer buffer(&png);
+            buffer.open(QIODevice::WriteOnly);
+            image.save(&buffer, "PNG");
+            const PartialCopy c = writeToPartial(png, library.mediaPath(), QStringLiteral("png"));
+            if (!c.ok())
+                qFatal("couldn't write a test slide");
+            p.slides << PresentationSlide{c.hash, mediaFileFor(c.hash, QStringLiteral("png")), QSize(1920, 1080)};
+            partials << c.path;
+        }
+        Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
+        if (!tx.ok() || !PresentationStore(library).publishAndWrite(p, partials).isEmpty() || !tx.commit().isEmpty())
+            qFatal("couldn't store the test presentation");
+        return p.id.toString(QUuid::WithoutBraces);
     }
 
     // Opens a new service "Sunday" with Song 1, Song 2, an Offering header, Song 3 and Song 4.

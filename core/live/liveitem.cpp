@@ -534,4 +534,13 @@ QList<LiveSlide> shownSlides(const LiveItem &live)
     return shown;
 }
 
+bool hasSlide(const LiveItem &live, const QString &key)
+{
+    if (slideIn(live.song, key))
+        return true;
+    return std::ranges::any_of(shownSlides(live), [&](const LiveSlide &s) {
+        return slideKey(s.slide.groupId, s.slide.indexInGroup) == key;
+    });
+}
+
 } // namespace visualis

@@ -279,4 +279,8 @@ LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet 
 // disabledSlides in their places.
 QList<LiveSlide> shownSlides(const LiveItem &live);
 
+// Whether the slideKey() `key` names a slide of `live`. That's a slide Show mode lists, or a slide of its
+// song that its arrangement leaves out.
+bool hasSlide(const LiveItem &live, const QString &key);
+
 } // namespace visualis

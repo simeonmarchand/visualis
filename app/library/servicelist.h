@@ -284,6 +284,12 @@ public:
     // 0 removes the timer. `then` is what follows the last slide: "stay", "startOver" or "nextItem".
     // Refuses a header. Never waits for another program's lock.
     Q_INVOKABLE bool setItemAdvance(const QString &serviceId, const QString &itemId, int seconds, const QString &then);
+    // Sets how long the item's slides `slideKeys` stay (#602), in place of the item's slide timer's
+    // `seconds`. The keys are slidesFor's `itemSlideKey`. 0 makes the slides follow the item's timer again.
+    // Refuses an item with no slide timer, and a key that names no slide of the item. Never waits for
+    // another program's lock.
+    Q_INVOKABLE bool setSlideTime(const QString &serviceId, const QString &itemId, const QStringList &slideKeys,
+                                  int seconds);
     // The item's background in this service (#99), "" for none of its own (songs and text
     // only), and the default of the service it names, whether or not it is open (#466). Each is
     // an asset id or a color "#RRGGBB" (#399). Anything else is refused, and the refusal goes in
@@ -378,6 +384,8 @@ public:
     // `duration` is the item's duration. When the tile draws no background, every field is empty.
     // On a slide of a song item's stored song, `songId` is the song and `slideKey` names the slide
     // in the same format as SongEditor's slide keys. Both are "" on other slides (isStoredSongSlide).
+    // `itemSlideKey` names any slide in the item, for setSlideTime. `ownSeconds` is how long the slide stays
+    // if it has its own time (#602), else 0. `ownTime` is that time as the tile shows it, or "".
     Q_INVOKABLE QVariantList slidesFor(int index) const;
     // Ignores an id the open service doesn't have.
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
@@ -477,6 +485,9 @@ private:
     // nothing, or empty to save.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
+    // Removes the own times (#602) that name no slide of the item, an item of the open service. An item
+    // that shows no slides now keeps them all.
+    void dropTimesOfGoneSlides(visualis::ServiceItem &item) const;
     // Calls applyToOpenItem for an item of `kind` in the open service `serviceId`. It refuses an
     // item of any other kind and reports `wrongKind`. `edit` returns a refusal the same way the
     // edit passed to applyToOpenItem does.

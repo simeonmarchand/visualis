@@ -26,6 +26,7 @@
 #include "service/servicejson.h"
 #include "service/servicestore.h"
 #include "service/servicetotals.h"
+#include "song/slidelist.h"
 #include "song/songmatch.h"
 #include "song/songstore.h"
 #include "template/overrides.h"
@@ -1087,9 +1088,47 @@ bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId
             if (s.items[i].kind == ServiceItem::Kind::Header)
                 return tr("Nothing was changed: a header has no slides.");
             overrides::setSlideAdvance(s.items[i].overrides, chosen);
+            dropTimesOfGoneSlides(s.items[i]);
             return QString();
         },
         busy);
+}
+
+bool ServiceList::setSlideTime(const QString &serviceId, const QString &itemId, const QStringList &slideKeys, int seconds)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    if (seconds != 0 && !validAdvanceSeconds(seconds)) {
+        setReport(tr("Nothing was changed: a slide can stay for 1 second to 1 hour."));
+        return false;
+    }
+    const LiveItem item = m_liveItems.value(findItem(m_open->items, itemUuid));
+    const bool known = !slideKeys.isEmpty()
+        && std::ranges::all_of(slideKeys, [&](const QString &key) { return hasSlide(item, key); });
+    const QString busy = tr("The time on screen wasn't changed: the library is in use by another program. Try again.");
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            QJsonObject &overrides = s.items[i].overrides;
+            if (!overrides::slideAdvance(overrides))
+                return tr("Nothing was changed: the item has no slide timer.");
+            if (!known)
+                return tr("Nothing was changed: the slide is no longer in the item.");
+            for (const QString &key : slideKeys)
+                overrides::setOwnSlideSeconds(overrides, key, seconds != 0 ? std::optional(seconds) : std::nullopt);
+            dropTimesOfGoneSlides(s.items[i]);
+            return QString();
+        },
+        busy);
+}
+
+void ServiceList::dropTimesOfGoneSlides(ServiceItem &item) const
+{
+    const LiveItem shown = m_liveItems.value(findItem(m_open->items, item.id));
+    // An item whose song, deck or Bible is missing has no slides now, but can have them again.
+    if (!shownSlides(shown).isEmpty())
+        overrides::keepOwnSlideSeconds(item.overrides, [&](const QString &key) { return hasSlide(shown, key); });
 }
 
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
@@ -2107,6 +2146,11 @@ QVariantList ServiceList::slidesFor(int index) const
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
         map.insert(songSlideFields(item, slide, song ? item.source->ref : QUuid()));
+        const QString key = slideKey(slide.slide.groupId, slide.slide.indexInGroup);
+        const int own = item.source ? overrides::ownSlideSeconds(item.source->overrides, key).value_or(0) : 0;
+        map.insert("itemSlideKey", key);
+        map.insert("ownSeconds", own);
+        map.insert("ownTime", own > 0 ? durationText(own * 1000LL) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399
