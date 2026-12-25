@@ -83,17 +83,20 @@ struct LibraryBackup::Run {
     std::shared_ptr<State> state = std::make_shared<State>();
 };
 
+bool serviceIsLive(const visualis::LiveState &live, const OutputController &outputs)
+{
+    if (outputs.onDisplay().isEmpty())
+        return false;
+    const bool slide = live.hasContent();
+    const bool background = !live.backgroundId().isEmpty() && !live.backgroundCleared();
+    return slide || background || live.hasLowerThird() || live.props()->drawsSomething();
+}
+
 std::function<bool()> serviceLiveCheck(QQmlEngine *qml)
 {
     QPointer<visualis::LiveState> live = qml->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
     QPointer<OutputController> outputs = qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-    return [live, outputs] {
-        if (!live || !outputs || outputs->onDisplay().isEmpty())
-            return false;
-        const bool slide = live->hasContent();
-        const bool background = !live->backgroundId().isEmpty() && !live->backgroundCleared();
-        return slide || background || live->hasLowerThird();
-    };
+    return [live, outputs] { return live && outputs && serviceIsLive(*live, *outputs); };
 }
 
 QString backupTime(const QDateTime &created)

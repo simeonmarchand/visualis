@@ -1,5 +1,7 @@
 #include "media/mediastore.h"
 #include "library/library.h"
+#include "live/prop.h"
+#include "live/savedliststore.h"
 #include "media/mediafiles.h"
 #include "media/medialimits.h"
 
@@ -234,6 +236,10 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
     q.exec();
     while (q.next())
         out.templates << q.value(0).toString();
+    for (const Prop &prop : loadSavedList(m_library, savedProps()).items) {
+        if (prop.kind == PropKind::Picture && prop.media == id)
+            out.props << prop.name;
+    }
     out.churchLogo = !id.isNull() && QUuid::fromString(m_library.setting(kChurchLogoSetting)) == id;
     return out;
 }

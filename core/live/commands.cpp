@@ -70,6 +70,12 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         live.clearAll();
         return true;
     }
+    if (name == "toggle_prop")
+        return live.props()->toggle(QUuid::fromString(arg.toString()));
+    if (name == "clear_props") {
+        live.props()->clear();
+        return true;
+    }
     if (name == "show_stage_message")
         return live.stageMessage()->show(QUuid::fromString(arg.toString()));
     if (name == "clear_stage_message") {
@@ -119,6 +125,8 @@ constexpr CommandInfo kCommands[] = {
     {"next_background", "Next Background", CommandArgument::None},
     {"prev_background", "Previous Background", CommandArgument::None},
     {"clear_all", "Clear All", CommandArgument::None},
+    {"toggle_prop", "Show/Hide Prop", CommandArgument::Prop},
+    {"clear_props", "Clear Props", CommandArgument::None},
     {"show_stage_message", "Show Stage Message", CommandArgument::StageMessage},
     {"clear_stage_message", "Clear Stage Message", CommandArgument::None},
     {"start_stage_timer", "Start Stage Timer", CommandArgument::StageTimer},
@@ -173,9 +181,22 @@ CommandArgument commandArgument(const QString &name)
     return c ? c->argument : CommandArgument::None;
 }
 
+// This has no default, so the compiler warns about a new kind until it's placed here.
 bool settingsCanSet(CommandArgument kind)
 {
-    return kind != CommandArgument::SongSlide && kind != CommandArgument::StageMessage && kind != CommandArgument::StageTimer;
+    switch (kind) {
+    case CommandArgument::None:
+    case CommandArgument::SlideIndex:
+    case CommandArgument::ItemIndex:
+    case CommandArgument::GroupKey:
+        return true;
+    case CommandArgument::SongSlide:
+    case CommandArgument::StageMessage:
+    case CommandArgument::StageTimer:
+    case CommandArgument::Prop:
+        return false;
+    }
+    return false;
 }
 
 QString commandTitle(const QString &name)
@@ -193,7 +214,8 @@ QString commandText(const QString &name, const QVariant &arg)
     case CommandArgument::None:
     case CommandArgument::SongSlide:   // only the app can name the song and slide
     case CommandArgument::StageMessage:   // the message
-    case CommandArgument::StageTimer:     // and the timer
+    case CommandArgument::StageTimer:     // the timer
+    case CommandArgument::Prop:           // and the prop
         return title;
     case CommandArgument::SlideIndex: {
         // A missing or unreadable argument isn't shown, rather than read as slide 1.

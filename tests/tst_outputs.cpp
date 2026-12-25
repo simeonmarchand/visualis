@@ -1,3 +1,4 @@
+#include "exifjpeg.h"
 #include "fakevideo.h"
 #include "outputharness.h"
 #include "live/livestate.h"
@@ -18,6 +19,8 @@
 #include "library/templatelibrary.h"
 #include "template/overrides.h"
 
+#include <QBuffer>
+#include <QImageReader>
 #include <QElapsedTimer>
 #include <QFont>
 #include <QFontInfo>
@@ -109,6 +112,11 @@ private slots:
             c.kind = m_media.value(id).first;
             c.path = m_media.value(id).second;
             c.scaling = m_scaling.value(id, MediaAsset::Scaling::Default);
+            if (c.kind == MediaAsset::Kind::Image && !c.path.isEmpty()) {   // as an import stores it: turned
+                const QImageReader reader(c.path);
+                c.size = reader.transformation() & QImageIOHandler::TransformationRotate90 ? reader.size().transposed()
+                                                                                           : reader.size();
+            }
             return c;
         });
     }
@@ -2038,6 +2046,206 @@ private slots:
         QTRY_VERIFY(streamLt->isVisible());
     }
 
+    // Props (#376) draw over the slide, each at its place, in the list's order, and only on the audience output.
+    void propsShowOverTheSlideOnTheAudienceOnly()
+    {
+        livestreamLook()->setKeyed(true);
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+        QVERIFY(m_live->pickBackground("#008000"));
+        QTRY_VERIFY(isMostly(audience->grabWindow(), QColor("#008000")));
+        QVERIFY(!findItem(audience, "propsLayer"));   // with none up, nothing is created
+
+        m_live->show(throughTemplate(oneSlide("Joy to the world"), [](Template &t) {
+            t.regions[0].style.shadow.enabled = false;   // the offscreen platform doesn't draw text with a shadow
+        }), 0);
+
+        // The square is 384 px wide in the corner, 32 px from its edges. The wide prop, 768 by 384 px, covers
+        // the square's bottom.
+        const Prop square = pictureProp(Qt::red, {200, 200}, PropPlace::TopLeft, 0.2);
+        Prop wide = pictureProp(Qt::blue, {400, 200}, PropPlace::Left, 0.4);
+        Prop words{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE\nto 12345", .color = "#FFFFFF",
+                   .fill = true, .place = PropPlace::BottomRight, .size = 0.05};
+        m_live->props()->setSaved({square, wide, words});
+        for (const Prop &p : {words, wide, square})
+            QVERIFY(m_live->props()->toggle(p.id));
+        QTRY_VERIFY(matches(audience->grabWindow().pixelColor(200, 100), Qt::red));
+        QTRY_VERIFY(matches(audience->grabWindow().pixelColor(200, 540), Qt::blue));
+        const QImage shot = audience->grabWindow();
+        QVERIFY(matches(shot.pixelColor(20, 100), QColor("#008000")));    // the margin
+        QVERIFY(matches(shot.pixelColor(100, 40), Qt::red));
+        QVERIFY(matches(shot.pixelColor(410, 40), Qt::red));
+        QVERIFY(matches(shot.pixelColor(424, 40), QColor("#008000")));
+        QVERIFY(matches(shot.pixelColor(200, 400), Qt::blue));    // where they overlap, the later one is on top
+        QVERIFY(matches(shot.pixelColor(200, 740), QColor("#008000")));
+
+        QQuickItem *text = findItem(audience, "propA");
+        QVERIFY(text);
+        QCOMPARE(text->property("text").toString(), words.text);
+        QCOMPARE(text->property("lineCount").toInt(), 2);
+        QCOMPARE(pixelSize(text), 54);
+        // The box fits its words. It ends at the margin, and the letters nearly fill it.
+        const QQuickItem *fill = findItem(audience, "propAFill");
+        QVERIFY(fill);
+        const QRectF box = fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height()));
+        QVERIFY2(qAbs(box.right() - 1888) <= 1 && qAbs(box.bottom() - 1048) <= 1, qPrintable(QDebug::toString(box)));
+        QVERIFY(box.width() > 200 && box.width() < 400);
+        snapshot(audience, "audience-props");
+
+        QVERIFY(!findItem(livestream, "propsLayer"));
+        QVERIFY(!anyTextContains(livestream->contentItem(), "GIVE"));
+
+        m_live->clearAll();
+        QVERIFY(!findItem(audience, "propsLayer"));
+        QTRY_VERIFY(isMostly(audience->grabWindow(), Qt::black));
+        QCOMPARE(audience->grabWindow().pixelColor(200, 100), QColor(Qt::black));
+    }
+
+    void blackAndTheLogoHideTheProps()
+    {
+        QQuickWindow *w = output("audience");
+        const Prop square = pictureProp(Qt::red, {200, 200}, PropPlace::Center, 0.2);
+        m_live->props()->setSaved({square});
+        m_live->props()->toggle(square.id);
+        const auto center = [w] { return w->grabWindow().pixelColor(960, 540); };
+        QTRY_VERIFY(matches(center(), Qt::red));
+        m_live->goToBlack();
+        QTRY_VERIFY(matches(center(), Qt::black));
+        m_live->goToBlack();
+        QTRY_VERIFY(matches(center(), Qt::red));
+        m_live->setLogo(addStill(Qt::blue));
+        m_live->goToLogo();
+        QTRY_VERIFY(matches(center(), Qt::blue));
+        m_live->goToLogo();
+        QTRY_VERIFY(matches(center(), Qt::red));
+    }
+
+    // The slide under a prop changes with each kind of transition. The prop's item stays, and its picture
+    // isn't loaded again.
+    void aSlideChangeDoesntTouchAProp()
+    {
+        QQuickWindow *w = output("audience");
+        const Prop square = pictureProp(Qt::red, {200, 200}, PropPlace::TopRight, 0.2);
+        const Prop words{.id = QUuid::createUuid(), .name = "Hi", .text = "Hello"};
+        m_live->props()->setSaved({square, words});
+        m_live->props()->toggle(square.id);
+        m_live->props()->toggle(words.id);
+        QTRY_VERIFY(matches(w->grabWindow().pixelColor(1700, 100), Qt::red));
+        const QPointer<QQuickItem> picture = findItem(w, "propPicture"), text = findItem(w, "propA");
+        QVERIFY(picture && text);
+        QSignalSpy status(picture, SIGNAL(statusChanged(QQuickImageBase::Status)));
+        QSignalSpy textChanged(text, SIGNAL(textChanged(QString)));
+        QVERIFY(status.isValid() && textChanged.isValid());
+
+        for (const TransitionKind kind : {TransitionKind::Cut, TransitionKind::Fade, TransitionKind::Push}) {
+            const LiveItem item = throughTemplate(sample(), [kind](Template &t) { t.transitions.content = {kind, 200}; });
+            m_live->show(item, 1);
+            QCoreApplication::processEvents();
+            QVERIFY(matches(w->grabWindow().pixelColor(1700, 100), Qt::red));   // during the change
+            m_live->next();
+            QTRY_VERIFY(!change(w)->property("running").toBool());
+            QVERIFY(matches(w->grabWindow().pixelColor(1700, 100), Qt::red));
+        }
+        QVERIFY(picture && text);
+        QCOMPARE(status.count(), 0);
+        QCOMPARE(textChanged.count(), 0);
+
+        // Putting another prop up doesn't change it either.
+        m_live->props()->toggle(words.id);
+        m_live->props()->toggle(words.id);
+        QVERIFY(picture);
+        QCOMPARE(status.count(), 0);
+    }
+
+    void aPropWithoutItsPictureDrawsNothing()
+    {
+        QQuickWindow *w = output("audience");
+        const Prop gone{.id = QUuid::createUuid(), .name = "Gone", .kind = PropKind::Picture, .media = QUuid::createUuid(), .size = 1};
+        const QString damaged = m_files.filePath("damaged.png");
+        QFile file(damaged);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("not a picture") > 0);
+        file.close();
+        Prop unreadable = gone;
+        unreadable.id = QUuid::createUuid();
+        unreadable.media = addMedia(MediaAsset::Kind::Image, damaged);
+        m_live->props()->setSaved({gone, unreadable});
+        m_live->props()->toggle(gone.id);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Error decoding"));
+        m_live->props()->toggle(unreadable.id);
+        QTest::qWait(100);
+        QVERIFY(isMostly(w->grabWindow(), Qt::black));
+    }
+
+    // A phone stores a photo taken upright as a sideways picture with a tag that says to turn it (EXIF). The
+    // prop shows it upright, in its own shape, with a pixel of the file for each of the output's.
+    void aTurnedPhotoIsUprightAndSharp()
+    {
+        QImage sideways(1600, 800, QImage::Format_RGB32);   // turned clockwise, its left half is the top
+        sideways.fill(Qt::red);
+        for (int y = 0; y < 800; ++y)
+            std::fill_n(reinterpret_cast<QRgb *>(sideways.scanLine(y)) + 800, 800, qRgb(0, 0, 255));
+        QByteArray jpg;
+        QBuffer buffer(&jpg);
+        QVERIFY(buffer.open(QIODevice::WriteOnly) && sideways.save(&buffer, "JPG", 95));
+        QFile file(m_files.filePath("photo.jpg"));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(withOrientation(jpg, 6)) > 0);
+        file.close();
+
+        QQuickWindow *w = output("audience");
+        const Prop photo{.id = QUuid::createUuid(), .name = "Photo", .kind = PropKind::Picture,
+                         .media = addMedia(MediaAsset::Kind::Image, file.fileName()), .place = PropPlace::Center, .size = 0.2};
+        m_live->props()->setSaved({photo});
+        m_live->props()->toggle(photo.id);
+        // 384 px wide and 768 px high, so from x 768 and y 156.
+        QTRY_VERIFY(matches(w->grabWindow().pixelColor(960, 250), Qt::red));
+        const QImage shot = w->grabWindow();
+        QVERIFY(matches(shot.pixelColor(780, 170), Qt::red));
+        QVERIFY(matches(shot.pixelColor(1140, 910), Qt::blue));
+        QVERIFY(matches(shot.pixelColor(960, 830), Qt::blue));
+        QVERIFY(matches(shot.pixelColor(755, 250), Qt::black));
+        QVERIFY(matches(shot.pixelColor(960, 145), Qt::black));
+        const QQuickItem *picture = findItem(w, "propPicture");
+        QCOMPARE(QSizeF(picture->implicitWidth(), picture->implicitHeight()), QSizeF(384, 768));
+    }
+
+    // A picture decoded much larger than it's drawn looks soft, and holds memory for nothing.
+    void aLogoIsDecodedAtTheSizeItsDrawn()
+    {
+        QQuickWindow *w = output("audience");
+        const Prop logo = pictureProp(Qt::red, {1600, 800}, PropPlace::Center, 0.15);
+        m_live->props()->setSaved({logo});
+        m_live->props()->toggle(logo.id);
+        QTRY_VERIFY(matches(w->grabWindow().pixelColor(960, 540), Qt::red));
+        const QQuickItem *picture = findItem(w, "propPicture");
+        QCOMPARE(picture->size(), QSizeF(288, 144));
+        QCOMPARE(QSizeF(picture->implicitWidth(), picture->implicitHeight()), QSizeF(288, 144));
+
+        // An import that couldn't tell the picture's size: it's drawn the same, and still sharp.
+        m_live->clearAll();
+        m_live->setMediaCheck([path = m_media.value(logo.media).second](const QUuid &) {
+            return MediaCheck{.status = MediaStatus::Ok, .path = path};
+        });
+        m_live->props()->toggle(logo.id);
+        QTRY_VERIFY(matches(w->grabWindow().pixelColor(960, 540), Qt::red));
+        picture = findItem(w, "propPicture");
+        QCOMPARE(picture->size(), QSizeF(288, 144));
+        QCOMPARE(QSizeF(picture->implicitWidth(), picture->implicitHeight()), QSizeF(576, 288));
+    }
+
+    // The stage's mirror of the audience shows the props. The stage's pictures of the slides don't.
+    void theStagesMirrorShowsTheProps()
+    {
+        saveImageTemplate();
+        QQuickWindow *stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        const Prop words{.id = QUuid::createUuid(), .name = "Hi", .text = "Hello"};
+        m_live->props()->setSaved({words});
+        m_live->props()->toggle(words.id);
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "propA"));
+        QVERIFY(!findIn(stage, "stageImage_now", "propA"));
+        QVERIFY(!findIn(stage, "stageImage_next", "propA"));
+    }
+
     // #387 acceptance: a lower third routed to "both" appears on main and livestream at the same
     // moment; one routed to "livestream" never appears on main; one routed to "main" never appears
     // on livestream; and an item override overrides the template's route.
@@ -2193,6 +2401,13 @@ private:
         if (!image.save(path))
             qFatal("can't write a test still");
         return addMedia(MediaAsset::Kind::Image, path);
+    }
+
+    // A prop showing a plain picture made for the test.
+    Prop pictureProp(const QColor &color, const QSize &pixels, PropPlace place, double size)
+    {
+        return {.id = QUuid::createUuid(), .name = color.name(), .kind = PropKind::Picture, .media = addStill(color, pixels),
+                .place = place, .size = size};
     }
 
     // Each channel within 40 of the color's.

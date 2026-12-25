@@ -195,6 +195,42 @@ private slots:
         QVERIFY(!recovery.message().contains("stage message"));
     }
 
+    // Props (#376) are restored both with a slide and on their own, and the banner names them.
+    void afterACrashThePropsComeBack()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.props()->setSaved({giving});
+            live.props()->toggle(giving.id);
+        }   // no finish(): the process died
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.props()->live().size(), 1);
+            QCOMPARE(live.props()->live().first().prop, giving);
+            QVERIFY2(recovery.message().contains("Back on a prop as of"), qPrintable(recovery.message()));
+            live.show(libraryItem(sample()), 1);
+        }
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.slideIndex(), 1);
+            QCOMPARE(live.props()->live().size(), 1);
+            QVERIFY2(recovery.message().contains(", with a prop up"), qPrintable(recovery.message()));
+            live.clearAll();
+        }
+        LiveState live;
+        Recovery recovery;
+        recovery.start(m_path, &live);
+        QVERIFY(live.props()->live().isEmpty());
+        QVERIFY(!recovery.message().contains("prop"));
+    }
+
     void aStageMessageAloneComesBackUnlessItsTimeRanOut()
     {
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
@@ -1100,18 +1136,20 @@ private slots:
         QVERIFY(live.itemTiming().isNull());
     }
 
-    void theBannerNamesTheStageThingsThatCameBack_data()
+    void theBannerNamesWhatElseCameBack_data()
     {
         QTest::addColumn<bool>("message");
         QTest::addColumn<bool>("timer");
-        QTest::addColumn<QString>("alone");
-        QTest::addColumn<QString>("refused");
-        QTest::newRow("message") << true << false << "Back on the stage message as of" << " The stage message is still up.";
-        QTest::newRow("timer") << false << true << "Back on the stage timer as of" << " The stage timer is still up.";
-        QTest::newRow("both") << true << true << "Back on the stage message and timer as of"
-                              << " The stage message and timer are still up.";
+        QTest::addColumn<int>("props");
+        QTest::addColumn<QString>("names");
+        QTest::newRow("message") << true << false << 0 << "the stage message";
+        QTest::newRow("timer") << false << true << 0 << "the stage timer";
+        QTest::newRow("message and timer") << true << true << 0 << "the stage message and the stage timer";
+        QTest::newRow("prop") << false << false << 1 << "a prop";
+        QTest::newRow("timer and props") << false << true << 2 << "the stage timer and 2 props";
+        QTest::newRow("all") << true << true << 1 << "the stage message, the stage timer, and a prop";
     }
-    void theBannerNamesTheStageThingsThatCameBack()
+    void theBannerNamesWhatElseCameBack()
     {
         QFETCH(bool, message);
         QFETCH(bool, timer);
@@ -1121,18 +1159,36 @@ private slots:
             s.stageMessage = {{QUuid::createUuid(), "Wrap up", 0}, {}};
         if (timer)
             s.stageTimer = {{QUuid::createUuid(), "Worship", StageTimer::Kind::CountUp, 300, {}, {}}, s.savedAt, {}};
-        for (const char *expected : {"alone", "refused"}) {
+        QFETCH(int, props);
+        QFETCH(QString, names);
+        for (int i = 0; i < props; ++i)
+            s.props << Prop{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        for (const QString &text : {QStringLiteral("Back on %1 as of").arg(names), QStringLiteral(" Still up: %1.").arg(names)}) {
             QVERIFY(writeJournal(m_path, s));
             LiveState live;
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
-            QFETCH(QString, alone);
-            QFETCH(QString, refused);
-            const QString text = expected == QByteArray("alone") ? alone : refused;
             QVERIFY2(recovery.message().contains(text), qPrintable(recovery.message()));
             QCOMPARE(live.stageTimer()->live().isNull(), !timer);
             s.song = repeated(500, 1000);   // next, with a song too big to bring back
         }
+    }
+
+    // A prop whose picture is gone (#376) comes back, but the audience sees nothing of it.
+    void theBannerCountsOnlyPropsThatShow()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        const Prop gone{.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = QUuid::createUuid()};
+        const auto banner = [this](const PropList &props) {
+            LiveSnapshot s;
+            s.savedAt = QDateTime::currentDateTimeUtc();
+            s.props = props;
+            LiveState live;
+            Recovery recovery;
+            return writeJournal(m_path, s) && recovery.start(m_path, &live) ? recovery.message() : QString();
+        };
+        QVERIFY2(banner({giving, gone}).contains("Back on a prop as of"), qPrintable(banner({giving, gone})));
+        QVERIFY2(banner({gone}).contains("Back on a prop (its picture is missing) as of"), qPrintable(banner({gone})));
     }
 
     // A timer that can't be correct isn't put on the stage. If the journal has nothing else in it,

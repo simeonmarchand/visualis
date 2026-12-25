@@ -103,7 +103,7 @@ ScrollView {
 
         Label {
             Layout.fillWidth: true
-            text: "A scheduled backup runs while Visualis is open, and waits while a slide or a background is on an output. After each backup the oldest go, so this many are kept."
+            text: "A scheduled backup runs while Visualis is open, and waits while a slide, a background or a prop is on an output. After each backup the oldest go, so this many are kept."
             font: Theme.fontCaption
             color: Theme.textTertiary
             wrapMode: Text.WordWrap

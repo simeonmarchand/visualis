@@ -3,6 +3,7 @@
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "live/prop.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "service/service.h"
@@ -55,6 +56,8 @@ struct LiveSnapshot
     LiveState::Cover cover = LiveState::Cover::None;
     // The stage message (#373). Older journals don't have it.
     LiveStageMessage stageMessage;
+    // The props that were up (#376), the bottom one first. Older journals don't have them.
+    PropList props;
     // The stage timer (#372). Older journals don't have it.
     LiveStageTimer stageTimer;
     // The live service item's time (#562). It means nothing when nothing is live, so isEmpty()
@@ -68,7 +71,7 @@ struct LiveSnapshot
     bool isEmpty() const
     {
         return !song && !serviceItem && background.background.isNull() && !heldLowerThird && stageMessage.isNull()
-               && stageTimer.isNull();
+               && stageTimer.isNull() && props.isEmpty();
     }
 };
 

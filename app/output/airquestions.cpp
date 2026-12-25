@@ -14,6 +14,8 @@
 #include <QLocale>
 #include <QQmlEngine>
 
+#include <algorithm>
+
 using namespace visualis;
 
 AirQuestions::AirQuestions(const OutputContent &content, TestPattern *pattern, std::function<bool()> sessionEnding,
@@ -27,6 +29,7 @@ AirQuestions::AirQuestions(const OutputContent &content, TestPattern *pattern, s
     connect(live, &LiveState::changed, this, &AirQuestions::update);
     connect(live->stageMessage(), &StageMessageState::changed, this, &AirQuestions::update);
     connect(live->stageTimer(), &StageTimerState::changed, this, &AirQuestions::update);
+    connect(live->props(), &PropState::changed, this, &AirQuestions::update);
     connect(content.outputs, &OutputController::placementChanged, this, &AirQuestions::update);
     connect(content.outputs, &OutputController::turnedOffChanged, this, &AirQuestions::update);
     connect(pattern, &TestPattern::changed, this, &AirQuestions::update);
@@ -110,14 +113,21 @@ QString AirQuestions::whatsOn(const QStringList &roles) const
     const LiveState &live = *m_content.live;
     if (roles.contains("audience") && audienceCover(live) == LiveState::Cover::Logo)
         return QStringLiteral("the logo");
-    // A lower third that goes only to the livestream isn't what the audience sees.
-    const LiveMark::State slide = LiveMark::uncoveredStateOf(live);
-    const bool slideShows = roles == QStringList{"audience"} ? slide == LiveMark::Live : slide != LiveMark::Cleared;
-    if (slideShows && !live.songTitle().isEmpty())
+    // A lower third that goes only to the livestream isn't what the audience sees, and neither is a blank
+    // slide, which still counts as live.
+    const bool audienceOnly = roles == QStringList{"audience"};
+    const auto shows = [audienceOnly, &live](LiveMark::State state) {
+        return audienceOnly ? state == LiveMark::Live && audienceDrawsLayers(live) : state != LiveMark::Cleared;
+    };
+    if (shows(LiveMark::uncoveredStateOf(live)) && !live.songTitle().isEmpty())
         return QStringLiteral("\"%1\"").arg(live.songTitle());
     if (!live.backgroundCleared() && !live.background().background.isNull())
         return QStringLiteral("a background");
-    if (LiveMark::uncoveredOutputStateOf(live) != LiveMark::Cleared)   // left up by an earlier slide
+    if (shows(LiveMark::uncoveredLayersStateOf(live)))   // left up by an earlier slide
         return QStringLiteral("text");
+    if (std::ranges::any_of(roles, [this](const QString &role) { return m_content.showsProps(role); })) {
+        return live.props()->count() == 1 ? QStringLiteral("the prop \"%1\"").arg(live.props()->live().first().prop.name)
+                                          : QStringLiteral("a prop");
+    }
     return live.stageMessage()->live().isNull() ? QStringLiteral("a stage timer") : QStringLiteral("a stage message");
 }

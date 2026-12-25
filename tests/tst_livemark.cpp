@@ -441,6 +441,28 @@ private slots:
         QCOMPARE(mark.state(), LiveMark::Cleared);
     }
 
+    // A prop (#376) is on the screen, but it isn't the slide.
+    void aPropCountsForTheOutputButNotForTheSlide()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        const Prop gone{.id = QUuid::createUuid(), .name = "Gone", .kind = PropKind::Picture, .media = kMissing};
+        LiveState live;
+        live.props()->setSaved({giving, gone});
+        QVERIFY(live.show(textItem("Welcome!")));
+        live.clearText();
+        const LiveMark mark(&live);
+        QCOMPARE(mark.outputState(), LiveMark::Cleared);
+        live.props()->toggle(gone.id);   // its picture isn't there, so it draws nothing
+        QCOMPARE(mark.outputState(), LiveMark::Cleared);
+        live.props()->toggle(giving.id);
+        QCOMPARE(mark.outputState(), LiveMark::Live);
+        QCOMPARE(mark.state(), LiveMark::Cleared);
+        live.goToBlack();
+        QCOMPARE(mark.outputState(), LiveMark::Black);
+        live.clearAll();
+        QCOMPARE(mark.outputState(), LiveMark::Cleared);
+    }
+
     // changed() fires only when a word changes, so a slide move doesn't redraw the marks.
     void itReportsOnlyAChangeOfAWord()
     {
