@@ -25,7 +25,7 @@ QString advanceThenName(SlideAdvance::Then then);
 std::optional<SlideAdvance::Then> advanceThenFromName(const QString &name);
 
 // The setting as the operator reads it, for example "Each slide stays for 10 seconds, then it starts over".
-// `someHaveOwnTime` says that some of the item's slides have their own time (#602).
+// `someHaveOwnTime` says whether some of the item's slides have their own time (#602).
 QString advanceText(const SlideAdvance &advance, bool someHaveOwnTime = false);
 
 } // namespace visualis

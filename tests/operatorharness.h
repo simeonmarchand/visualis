@@ -86,7 +86,7 @@ protected:
     }
 
     // Stores a presentation titled `title` that no service shows, and returns its id. Removing a deck's
-    // item leaves the same state. Each slide is a picture in one color.
+    // item from a service leaves the same state. Each slide is a picture in one color.
     QString storeDeck(const QString &title, int slides = 1)
     {
         using namespace visualis;
@@ -97,7 +97,7 @@ protected:
         QStringList partials;
         for (int i = 0; i < slides; ++i) {
             QImage image(16, 9, QImage::Format_RGB32);
-            // A different file for each title and slide.
+            // Each title and slide gets a different file.
             image.fill(QColor::fromHsv(int((qHash(title) + size_t(i) * 50) % 360), 255, 255));
             QByteArray png;
             QBuffer buffer(&png);
@@ -185,7 +185,7 @@ protected:
 class OperatorHarness : public LibraryHarness
 {
 protected:
-    // The operator window, active, with the library as the test filled it.
+    // Opens the operator window and makes it active, with the library as the test filled it.
     QQuickWindow *activeOperatorWindow()
     {
         QQuickWindow *window = loadOperatorWindow();
@@ -195,7 +195,7 @@ protected:
         return window;
     }
 
-    // The service from makeSundayService, with the window active.
+    // Opens the service from makeSundayService and makes the window active.
     QQuickWindow *serviceOperatorWindow()
     {
         makeSundayService();

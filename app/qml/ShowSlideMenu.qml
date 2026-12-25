@@ -39,8 +39,8 @@ Item {
     property var shownGroups: []
     // The tile or row that was right-clicked. Quick Edit opens over it.
     property Item source: null
-    // The slides Time on Screen acts on (#602), from ShowView.timedSlides(), or null for slides that aren't in
-    // a service. It doesn't use the session, so it also works for a slide that isn't a song slide.
+    // The slides that Time on Screen changes (#602), from ShowView.timedSlides(), or null for slides that
+    // aren't in a service. It doesn't use the session, so it also works for a slide that isn't a song slide.
     property var timed: null
     // Why the session refused to select the slides, or "". After a refusal, the same key can still be
     // selected in an open song that differs from the stored song the tile shows.

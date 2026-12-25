@@ -545,7 +545,7 @@ private slots:
         QCOMPARE(o, parse("{'advance': {'seconds': 10}}"));
     }
 
-    // One slide of an item's slide timer can stay longer or shorter than the others (#602).
+    // One slide of an item with a slide timer can stay longer or shorter than the others (#602).
     void aSlidesOwnTimeIsSetReadAndRemoved()
     {
         QJsonObject o = parse("{'advance': {'seconds': 10, 'then': 'startOver'}}");
@@ -570,7 +570,7 @@ private slots:
         QCOMPARE(o, parse("{'template': 'x'}"));
         QCOMPARE(overrides::ownSlideSeconds(parse("{'advance': {'slides': {'a/0': 20}}}"), "a/0"), std::nullopt);
 
-        // The item's own length can change without losing them. They go with the timer.
+        // Changing the item's length keeps the slides' own times. Removing the timer removes them.
         o = parse("{'advance': {'seconds': 10, 'slides': {'a/0': 20}}}");
         overrides::setSlideAdvance(o, SlideAdvance{8, SlideAdvance::Then::NextItem});
         QCOMPARE(overrides::ownSlideSeconds(o, "a/0"), 20);

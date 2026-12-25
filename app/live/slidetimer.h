@@ -18,11 +18,11 @@ class QQmlEngine;
 
 // Moves the live service item through its slides by itself, if the item has a slide timer (#377).
 //
-// The time starts when a command takes a slide of the item live, and each slide gets the full time. That is
-// its own time (#602) if it has one, else the item's. The operator's actions always take priority. The time
-// stops while black, the logo or a test pattern is on screen, and after the operator clears a layer. A step
-// would undo that, as Next does. When the time starts again, the slide gets its full time. After a crash the
-// item is paused.
+// The time starts when a command takes a slide of the item live, and each slide gets its full time. That is
+// the slide's own time (#602) if it has one, else the item's. The operator's actions always take priority.
+// The time stops while black, the logo or a test pattern is on screen, and after the operator clears a layer.
+// A step would undo that, as Next does. When the time starts again, the slide gets its full time. After a
+// crash the item is paused.
 class SlideTimer : public QObject
 {
     Q_OBJECT

@@ -485,7 +485,7 @@ private slots:
         QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:03"));
     }
 
-    // A slide's own time never makes an item move without a timer.
+    // An item without a timer never advances, even if a slide has its own time.
     void anOwnTimeWithNoSlideTimerDoesNothing()
     {
         LiveItem item = textDeck(2, std::nullopt);
@@ -541,7 +541,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Only the live slide's own time starts its countdown again, not another slide's.
+    // Changing the live slide's own time restarts its countdown. Changing another slide's time doesn't.
     void aNewOwnTimeRestartsOnlyTheLiveSlide()
     {
         LiveItem item = textDeck(3, kStay);
@@ -678,8 +678,8 @@ private slots:
         QVERIFY(m_live->itemId() != id || m_live->slideIndex() != last);
     }
 
-    // An edit can also take the ended slide away and leave one with its own time (#602) live. That isn't a new
-    // setting, but a change of the item's timer in the same edit is.
+    // An edit can also remove the ended slide and leave a slide with its own time (#602) live. That isn't a new
+    // setting, but a change to the item's timer in the same edit is.
     void anEditThatReplacesTheEndedSlideStartsOnlyWithANewSetting()
     {
         LiveItem before = textDeck(3, kStay);

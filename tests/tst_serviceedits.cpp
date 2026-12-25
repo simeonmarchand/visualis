@@ -788,7 +788,7 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // One slide of an item's slide timer stays for its own time (#602), whatever kind of item it is.
+    // One slide of an item with a slide timer stays for its own time (#602), whatever kind of item it is.
     void aSlidesOwnTimeIsSetAndRemoved_data()
     {
         QTest::addColumn<int>("item");
@@ -828,7 +828,7 @@ private slots:
             QCOMPARE(own(n), n == slide ? QStringLiteral("0:20") : QString());
         QCOMPARE(overrides::ownSlideSeconds(m_live->item().source->overrides, key), 20);
 
-        // Another length for the item leaves it alone.
+        // Changing the item's length doesn't change the slide's own time.
         QVERIFY(m_services->setItemAdvance(sunday, id, 8, "startOver"));
         QCOMPARE(own(slide), QStringLiteral("0:20"));
         QVERIFY(m_services->setItemAdvance(sunday, id, 10, "startOver"));
@@ -899,8 +899,8 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // An edit to the song can leave a time that names no slide. It stays through edits of the timer, because
-    // the slide can come back, and only No Slide Timer removes it.
+    // After an edit to the song, a time can name a slide that no longer exists. Edits of the timer keep that
+    // time, because the slide can come back. Only No Slide Timer removes it.
     void aTimeStaysWhileItsSlideIsGone()
     {
         const QString sunday = deckSongAndText();

@@ -79,7 +79,7 @@ QString itemSlideKey(const LiveSlide &s)
     return slideKey(s.slide.groupId, s.slide.indexInGroup);
 }
 
-// Whether a slide the item lists has its own time (#602).
+// Whether a slide in the item's list has its own time (#602).
 bool hasOwnTimes(const LiveItem &item)
 {
     return item.source && std::ranges::any_of(shownSlides(item), [&](const LiveSlide &s) {

@@ -458,8 +458,8 @@ private slots:
         snapshot(window, "header-mark-narrow");
     }
 
-    // One slide of the timer gets its own time from its menu in Show (#602). tst_serviceedits tests how it's
-    // stored.
+    // The operator gives one slide its own time from the slide's menu in Show (#602). tst_serviceedits tests
+    // how the time is stored.
     void theSlideMenuSetsOneSlidesTime_data()
     {
         QTest::addColumn<int>("itemIndex");
@@ -564,7 +564,7 @@ private slots:
         QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isVisible());
     }
 
-    // The menu acts on the item that was right-clicked, so that item needs every selected slide.
+    // The menu acts on the item that was right-clicked, so every selected slide must be in that item.
     void selectedSlidesOfOneItemGetOneTime()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -590,7 +590,7 @@ private slots:
         QCOMPARE(own(1), 0);
         QCOMPARE(own(2), 20);
 
-        // Slides whose times differ start from the item's time, and Save gives them that one.
+        // If the slides' times differ, the dialog starts from the item's time, and Save gives it to all of them.
         QVERIFY(select(0, 1));
         QVERIFY(openSlideMenu(window, 0, 2));
         click(window, popupItem(menu, "showSlideMenuTime"));
@@ -609,7 +609,7 @@ private slots:
         QVERIFY(entry->property("toolTip").toString().contains("aren't all in this item"));
     }
 
-    // The mark is inside the tile and covers no other mark, also on the smallest tile and with the longest
+    // The mark is inside the tile and covers no other mark, even on the smallest tile with the longest
     // time.
     void theTilesMarkFits_data()
     {

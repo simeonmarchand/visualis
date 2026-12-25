@@ -1,22 +1,22 @@
 import QtQuick
 import Visualis.Ui
 
-// Sets how long one slide, or several, of a service item stay, in place of the item's slide timer's length
-// (#602).
+// Sets how long one or more slides of a service item stay on screen, in place of the length in the item's
+// slide timer (#602).
 LengthDialog {
     id: dialog
     objectName: "slideTimeDialog"
     title: "Time on Screen"
     namePrefix: "slideTime"
 
-    // ShowSlideMenu's `timed` when the dialog opened.
+    // The value of ShowSlideMenu's `timed` when the dialog opened.
     property var target: null
     readonly property int count: target?.keys.length ?? 0
 
     subject: !target ? "" : count > 1 ? count + " slides of " + target.item.title
         : target.slideNumber > 0 ? "Slide " + target.slideNumber + " of " + target.item.title
         : target.item.title
-    // Slides that follow the item keep following it when nothing is changed. -1 if their times differ.
+    // If the operator changes nothing, slides that follow the item still follow it. -1 if their times differ.
     current: target ? target.ownSeconds || target.item.advanceSeconds : -1
     zeroProblem: "Enter a length, or choose Same as the Others."
     note: "The item's slide timer sets the time for the others."

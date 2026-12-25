@@ -95,7 +95,7 @@ void SlideTimer::update()
     const QString slide = current ? slideKey(current->groupId, current->indexInGroup) : QString();
     const int seconds = !advance ? 0
         : overrides::ownSlideSeconds(item.source->overrides, slide).value_or(advance->seconds);
-    // An own time (#602) that differs because the slide does isn't a new setting.
+    // If the own time (#602) differs only because the slide is a different one, the setting hasn't changed.
     const bool newSetting = advance != m_advance || (slide == m_slide && seconds != m_seconds);
     if (newSetting || slide != m_slide)
         m_countdown.stop();
