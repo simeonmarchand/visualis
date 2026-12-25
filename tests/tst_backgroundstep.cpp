@@ -226,8 +226,6 @@ private slots:
         QFETCH(QString, loading);
         QFETCH(QStringList, steps);
         for (const bool asMacro : {false, true}) {
-            if (loading == "c" && !asMacro)
-                continue;   // one by one, the second pick of a loading file shows the old one again (#605)
             cleanupFixture();
             initFixture();
             const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);

@@ -68,9 +68,11 @@ public:
 // background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
 // showing it again is instant. A pick that un-clears the layer while the cleared layer's sound
-// still fades out waits for that sound to fade (#537). A dip or push also clears and shows with a
-// fade, because there is no second picture to dip to or push against, only the layer and black. The
-// text layer clears with its own kind, because its clear is a change to an empty slide (#414).
+// still fades out waits for that sound to fade (#537). Picking the loading background again after a
+// clear keeps the cleared background hidden. Show Background brings it back (#605). A dip or push also
+// clears and shows with a fade, because there is no second picture to dip to or push against, only the
+// layer and black. The text layer clears with its own kind, because its clear is a change to an empty
+// slide (#414).
 class BackgroundPlayer : public QObject
 {
     Q_OBJECT
@@ -218,11 +220,13 @@ private:
     };
 
     void layerChanged();
-    // Applies the layer's clear, which sets its opacity and its sound. `replacesFront` says the
-    // layer now has a background other than the one in front. If that background un-clears the
-    // layer, this hides the cleared background first.
+    // Applies the layer's clear state to its opacity and sound. `replacesFront` is true when a pick put
+    // a different background in the layer than the one in front. If that pick un-clears the layer, this
+    // function hides the cleared background first. `replacesFront` is false for a Show while the pick
+    // loads, because that Show brings back the front background.
     void applyClear(const visualis::BackgroundLayer &layer, const visualis::Transition &drawn, bool replacesFront);
     void hideFront();
+    void showFront();   // if it was hidden, and no change is drawing it
     // A pick that un-clears the layer while the cleared layer's sound still fades out holds the
     // layer cleared until that sound reaches silence, so the sound never stops at once (#537). The
     // layer's picture hides at once, the sound finishes its fade within the minimum fade, and the
@@ -257,11 +261,13 @@ private:
     // Ends a change in progress so a new pick can start. If the incoming background isn't visible
     // yet, dropUnseenChange drops it. If the old background is a heard video, or the new one is a
     // video that can be heard (audible(), since a push shows it in full before its sound rises),
-    // the picture jumps to the end at once. The sound ramps the rest of the way over the minimum
-    // fade, or the time the change had left, if that's shorter, as on a cut (#525, #529, #537), so
-    // neither video's sound jumps. The pick waits for the old slot.
+    // rampChange ends the change, and the pick waits for the old slot.
     // Otherwise finishChange ends the change at once.
     void endChangeForPick();
+    // Jumps the picture of a change in progress to the end at once. The sound ramps the rest of the way
+    // over the minimum fade, or the time the change had left, if that's shorter, as on a cut (#525,
+    // #529, #537), so neither video's sound jumps.
+    void rampChange();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();
@@ -313,7 +319,7 @@ private:
     QVariantAnimation m_change;         // the front slot coming in, 0 to 1
     visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
     // The old slot's opacity when the change began, or 0 if the layer was cleared. In a pick's
-    // sound ramp, it scales the old slot's sound share (endChangeForPick).
+    // sound ramp, it scales the old slot's sound share (rampChange).
     double m_outFrom = 1;
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;

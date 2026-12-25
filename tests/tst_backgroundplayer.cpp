@@ -453,6 +453,338 @@ private slots:
         QCOMPARE(front().opacity, 1.0);
     }
 
+    // #605: picking the loading background again after a clear still counts as a pick. Nothing shows until
+    // that background is ready. If it fails to load, the cleared background stays cleared.
+    void aSecondPickOfTheLoadingOneKeepsTheOldOneCleared_data()
+    {
+        QTest::addColumn<bool>("clearedBefore");   // A was cleared before the first pick too
+        QTest::addColumn<bool>("loads");
+        QTest::newRow("cleared during the load, then it loads") << false << true;
+        QTest::newRow("cleared during the load, then it fails") << false << false;
+        QTest::newRow("cleared before and during, then it loads") << true << true;
+        QTest::newRow("cleared before and during, then it fails") << true << false;
+    }
+    void aSecondPickOfTheLoadingOneKeepsTheOldOneCleared()
+    {
+        QFETCH(bool, clearedBefore);
+        QFETCH(bool, loads);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        if (clearedBefore)
+            m_live->clearBackground();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        FakeSource *loading = sourceFor("/media/b");
+        const int loadsBefore = loading->loads;
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);   // nothing of A shows
+        QCOMPARE(m_player->status(), QStringLiteral("Loading"));
+        QCOMPARE(loading->loads, loadsBefore);   // the load goes on
+        if (loads) {
+            loading->becomeReady();
+            QCOMPARE(m_player->showing().mediaAsset(), b);
+            QCOMPARE(front().opacity, 1.0);
+            QCOMPARE(m_player->opacity(), 1.0);
+            return;
+        }
+        loading->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(m_live->backgroundCleared());
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+        m_live->showBackground();   // asked for now
+        QCOMPARE(m_player->opacity(), 1.0);
+        QCOMPARE(front().opacity, 1.0);
+    }
+
+    // #605: Show Background while a pick loads brings back the background that was on screen, even after
+    // a second pick.
+    void aShowWhileAPickLoadsBringsTheOldOneBack_data()
+    {
+        QTest::addColumn<bool>("fades");   // fade_background instead of Show Background
+        QTest::addColumn<bool>("pickedAgain");
+        QTest::newRow("show") << false << false;
+        QTest::newRow("fade") << true << false;
+        QTest::newRow("show after a second pick") << false << true;
+        QTest::newRow("fade after a second pick") << true << true;
+    }
+    void aShowWhileAPickLoadsBringsTheOldOneBack()
+    {
+        QFETCH(bool, fades);
+        QFETCH(bool, pickedAgain);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        m_live->clearBackground();
+        if (pickedAgain) {
+            QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+            m_live->clearBackground();
+        }
+        if (fades)
+            QVERIFY(m_live->fadeBackground());
+        else
+            m_live->showBackground();
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        QCOMPARE(front().opacity, 1.0);
+        QTRY_COMPARE(m_player->opacity(), 1.0);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));   // not cleared: A stays up
+        QCOMPARE(front().opacity, 1.0);
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+    }
+
+    // #605: a Show from before the clear doesn't count. A macro can pick another background and then the
+    // loading one again in one step. That still counts as a pick.
+    void anEarlierShowDoesNotBringTheOldOneBack_data()
+    {
+        QTest::addColumn<int>("picksSince");   // backgrounds shown between the Show and the load
+        QTest::addColumn<bool>("asMacro");
+        QTest::newRow("just before, as a macro") << 0 << true;
+        QTest::newRow("just before, one by one") << 0 << false;
+        QTest::newRow("several picks ago, as a macro") << 3 << true;
+        QTest::newRow("several picks ago, one by one") << 3 << false;
+    }
+    void anEarlierShowDoesNotBringTheOldOneBack()
+    {
+        QFETCH(int, picksSince);
+        QFETCH(bool, asMacro);
+        QUuid onScreen = add(false, "/media/a");
+        const QUuid b = add(false, "/media/b"), c = add(false, "/media/c");
+        show(onScreen, kCut);
+        m_live->clearBackground();
+        m_live->showBackground();
+        for (int i = 0; i < picksSince; ++i) {
+            onScreen = add(false, QStringLiteral("/media/since%1").arg(i));
+            show(onScreen, kCut);
+        }
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        m_live->clearBackground();
+        {
+            std::optional<LiveState::Batch> batch;
+            if (asMacro)
+                batch.emplace(*m_live);
+            QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+            QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        }
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), onScreen);
+        QVERIFY(m_live->backgroundCleared());
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+    }
+
+    // #605: if a macro clears everything and then shows the background again, the one on screen stays up,
+    // even if the loading background fails. Running the commands one by one gives the same result.
+    void aClearThenAShowInOneGoKeepsTheOldOneUpIfTheLoadFails()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        {
+            LiveState::Batch batch(*m_live);
+            m_live->clearAll();
+            m_live->showBackground();
+        }
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(m_player->opacity(), 1.0);
+        QCOMPARE(front().opacity, 1.0);
+    }
+
+    // #605, #537: a second pick lets the cleared layer's sound fade out, as a first pick does. This is
+    // true whether the picked file is loading or is waiting for an earlier cut's sound.
+    void aSecondPickLetsTheClearedSoundFadeOut_data()
+    {
+        QTest::addColumn<bool>("waits");
+        QTest::newRow("loading") << false;
+        QTest::newRow("waiting to load") << true;
+    }
+    void aSecondPickLetsTheClearedSoundFadeOut()
+    {
+        QFETCH(bool, waits);
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(false, "/media/c");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *heard = sourceFor("/media/a");
+        if (waits) {
+            QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+            sourceFor("/media/c")->becomeReady();
+            QVERIFY(m_player->changing());
+        }
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QCOMPARE(sourceFor("/media/b") == nullptr, waits);
+        m_live->clearBackground();
+        const double before = heard->volume;
+        QVERIFY(before > 0);
+        heard->volumes.clear();
+
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QCOMPARE(heard->volume, before);
+        QElapsedTimer waited;
+        waited.start();
+        while (!sourceFor("/media/b")) {   // waits for the sound
+            QVERIFY(waited.elapsed() < 5000);
+            QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+            QTest::qWait(10);
+        }
+        QCOMPARE(heard->volume, 0.0);
+        for (qsizetype i = 1; i < heard->volumes.size(); ++i)
+            QVERIFY2(heard->volumes[i] <= heard->volumes[i - 1],
+                     qPrintable(QStringLiteral("%1 after %2").arg(heard->volumes[i]).arg(heard->volumes[i - 1])));
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+    }
+
+    // #605, #537: Show Background while a pick waits for the cleared layer's sound also brings back the
+    // background that was on screen. It comes back once that sound is silent.
+    void aShowWhileAPickWaitsForTheSoundBringsTheOldOneBack_data()
+    {
+        QTest::addColumn<bool>("loads");
+        QTest::newRow("then it loads") << true;
+        QTest::newRow("then it fails") << false;
+    }
+    void aShowWhileAPickWaitsForTheSoundBringsTheOldOneBack()
+    {
+        QFETCH(bool, loads);
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b");
+        m_playOnce << a;
+        show(a, kCut);
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(!sourceFor("/media/b"));   // waits
+        m_live->clearBackground();
+        m_live->showBackground();
+        QTRY_VERIFY(sourceFor("/media/b"));
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+        QTRY_COMPARE(sourceFor("/media/a")->volume, 1.0);
+        if (loads) {
+            sourceFor("/media/b")->becomeReady();
+            QCOMPARE(m_player->showing().mediaAsset(), b);
+            QCOMPARE(m_player->opacity(), 1.0);
+            return;
+        }
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+    }
+
+    // #605: a background that became ready while the layer was cleared is changing in unseen. Picking it
+    // again ends that change, so nothing of the old background shows.
+    void aSecondPickDuringTheUnseenChangeDoesNotShowTheOldOne_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("fade") << TransitionKind::Fade;
+        QTest::newRow("push") << TransitionKind::Push;
+        QTest::newRow("dip") << TransitionKind::Dip;
+    }
+    void aSecondPickDuringTheUnseenChangeDoesNotShowTheOldOne()
+    {
+        QFETCH(TransitionKind, kind);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        const Transition slow{kind, 10'000};
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        m_live->clearBackground();
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(front().offset, 0.0);
+        QCOMPARE(back().opacity, 0.0);
+        QCOMPARE(running(), QStringList{"/media/b"});
+    }
+
+    // #605, #537: when a video is heard in that change, the picture still jumps to the end, but the sound
+    // ramps there from its level.
+    void aSecondPickDuringTheUnseenChangeRampsTheSound_data()
+    {
+        QTest::addColumn<bool>("oldHeard");   // or the new one is
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("the old one, fade") << true << TransitionKind::Fade;
+        QTest::newRow("the old one, push") << true << TransitionKind::Push;
+        QTest::newRow("the old one, dip") << true << TransitionKind::Dip;
+        QTest::newRow("the new one, fade") << false << TransitionKind::Fade;
+        QTest::newRow("the new one, push") << false << TransitionKind::Push;
+    }
+    void aSecondPickDuringTheUnseenChangeRampsTheSound()
+    {
+        QFETCH(bool, oldHeard);
+        QFETCH(TransitionKind, kind);
+        const QUuid a = add(oldHeard, "/media/a"), b = add(!oldHeard, "/media/b");
+        const Transition slow{kind, 10'000};
+        m_playOnce << (oldHeard ? a : b);
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        m_live->clearBackground();
+        sourceFor("/media/b")->becomeReady();
+        FakeSource *heard = sourceFor(oldHeard ? "/media/a" : "/media/b");
+        if (!oldHeard)
+            QTRY_VERIFY(heard->volume > 0.02);
+        const double before = heard->volume;
+        QVERIFY(before > 0);
+        heard->volumes.clear();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(front().offset, 0.0);
+        QCOMPARE(back().opacity, 0.0);
+        QVERIFY(heard->running);
+        for (const double v : std::as_const(heard->volumes))
+            QVERIFY2(qAbs(v - before) < 0.01, qPrintable(QStringLiteral("%1 after %2").arg(v).arg(before)));
+        QTRY_COMPARE(running(), QStringList{"/media/b"});
+    }
+
+    // #605: A was cleared before the pick, so it's hidden while the pick loads. A macro that clears and then
+    // shows brings A back at once, as the commands do one by one. A doesn't wait to appear until the pick fails.
+    void aShowInAMacroBringsTheHiddenOneBackAtOnce_data()
+    {
+        QTest::addColumn<QStringList>("before");
+        QTest::addColumn<QStringList>("macro");
+        QTest::newRow("while it loads") << QStringList{"b"} << QStringList{"clear", "show"};
+        QTest::newRow("with the pick") << QStringList{} << QStringList{"b", "clear", "show"};
+        QTest::newRow("with the pick, while another loads") << QStringList{"c"} << QStringList{"b", "clear", "show"};
+    }
+    void aShowInAMacroBringsTheHiddenOneBackAtOnce()
+    {
+        QFETCH(QStringList, before);
+        QFETCH(QStringList, macro);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), c = add(false, "/media/c");
+        show(a, kCut);
+        m_live->clearBackground();
+        const auto run = [&](const QStringList &steps) {
+            for (const QString &step : steps) {
+                if (step == "clear")
+                    m_live->clearBackground();
+                else if (step == "show")
+                    m_live->showBackground();
+                else
+                    QVERIFY(m_live->setBackground(BackgroundRef::media(step == "b" ? b : c), kCut));
+            }
+        };
+        run(before);
+        {
+            LiveState::Batch batch(*m_live);
+            run(macro);
+        }
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+    }
+
     // #126 review: a background that never gets a first picture (a video that won't play)
     // gives up, so the layer, the status, and the decoders don't wait on it forever.
     void aBackgroundThatNeverLoadsGivesUp()

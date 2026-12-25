@@ -2032,7 +2032,9 @@ private slots:
         QCOMPARE(live.background().transition, push);
         live.setOperatorTransition(LiveState::Layer::Background, std::nullopt);
         live.showBackground();
-        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(a), false, Transition{}}));
+        BackgroundLayer shown{BackgroundRef::media(a), false, Transition{}};
+        shown.shownAgain = true;
+        QCOMPARE(live.background(), shown);
 
         const Transition dip{TransitionKind::Dip, 400};
         live.setOperatorTransition(LiveState::Layer::Background, dip);
@@ -2241,9 +2243,52 @@ private slots:
         live.clearBackground();
         QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(still), true, kFade}));
         live.showBackground();
-        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(still), false, kFade}));
+        BackgroundLayer shown{BackgroundRef::media(still), false, kFade};
+        shown.shownAgain = true;
+        QCOMPARE(live.background(), shown);
         live.clearAll();
         QCOMPARE(live.background().transition, kFade);
+    }
+
+    // #605: the background player can tell a Show from a pick of the background already in the layer.
+    void aPickThatUnclearsIsNotAShow()
+    {
+        const QUuid still = QUuid::createUuid(), other = QUuid::createUuid();
+        const QString id = still.toString(QUuid::WithoutBraces);
+        Song song = sample();
+        song.defaultBackground = BackgroundRef::media(still);
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{still, other}}.fn());
+        QVERIFY(runCommand(live, "set_background", id));
+        QVERIFY(!live.background().shownAgain);
+
+        for (const char *show : {"show_background", "fade_background"}) {
+            live.clearBackground();
+            QVERIFY(runCommand(live, show));
+            QVERIFY2(live.background().shownAgain, show);
+            QVERIFY(!live.backgroundCleared());
+            live.setBackground(BackgroundRef::media(still), kFade);   // not cleared: changes nothing
+            QVERIFY2(live.background().shownAgain, show);
+            live.clearBackground();
+            QVERIFY2(!live.background().shownAgain, show);
+            QVERIFY(runCommand(live, "set_background", id));
+            QVERIFY2(!live.background().shownAgain, show);
+        }
+
+        // Clear All and picking another background both discard an earlier Show.
+        live.clearBackground();
+        live.showBackground();
+        live.clearAll();
+        QVERIFY(!live.background().shownAgain);
+        live.showBackground();
+        QVERIFY(live.setBackground(BackgroundRef::media(other), kFade));
+        QVERIFY(!live.background().shownAgain);
+        QVERIFY(live.setBackground(BackgroundRef::media(still), kFade));
+
+        live.clearBackground();
+        live.show(liveSong(song, {}, templateSet({}), {}), 0);   // the slide has the same background
+        QVERIFY(!live.backgroundCleared());
+        QVERIFY(!live.background().shownAgain);
     }
 
     // A slide label (#405) is for the operator, so labelling the live slide changes no output.
