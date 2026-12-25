@@ -5,10 +5,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Always asks: deleting removes the file from the library. When a service or song uses the
-// asset (as a media item, a background, or a default), it says which, since nothing will
-// show in its place. When it couldn't check, it says so. It also names the playlists the file
-// is in (#419), without a warning.
+// Always asks: deleting removes the file from the library. When something uses the asset, such as
+// a service, a song, or a key or MIDI cue that sets it as the background, it says so, since nothing
+// will show in its place. When it couldn't check, it says that. It also names the playlists the
+// file is in (#419), without a warning.
 DeleteConfirm {
     id: deleteDialog
     objectName: "mediaDeleteDialog"
