@@ -26,6 +26,7 @@
 #include "service/servicejson.h"
 #include "service/servicestore.h"
 #include "service/servicetotals.h"
+#include "song/slidelist.h"
 #include "song/songmatch.h"
 #include "song/songstore.h"
 #include "template/overrides.h"
@@ -70,6 +71,20 @@ qsizetype findItem(const QList<ServiceItem> &items, const QUuid &id)
 bool canHaveBackground(const ServiceItem &item)
 {
     return item.kind == ServiceItem::Kind::Song || item.kind == ServiceItem::Kind::Text;
+}
+
+// Names any slide in its item, for ServiceList::setSlideTime.
+QString itemSlideKey(const LiveSlide &s)
+{
+    return slideKey(s.slide.groupId, s.slide.indexInGroup);
+}
+
+// Whether a slide in the item's list has its own time (#602).
+bool hasOwnTimes(const LiveItem &item)
+{
+    return item.source && std::ranges::any_of(shownSlides(item), [&](const LiveSlide &s) {
+        return overrides::ownSlideSeconds(item.source->overrides, itemSlideKey(s)).has_value();
+    });
 }
 
 bool matchesBrokenOwnMedia(const ServiceItem &item, const ItemPreflight &problem)
@@ -1092,6 +1107,37 @@ bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId
         busy);
 }
 
+bool ServiceList::setSlideTime(const QString &serviceId, const QString &itemId, const QStringList &slideKeys, int seconds)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    const auto chosen = validAdvanceSeconds(seconds);
+    if (seconds != 0 && !chosen) {
+        setReport(tr("Nothing was changed: a slide can stay for 1 second to 1 hour."));
+        return false;
+    }
+    QSet<QString> inItem;
+    for (const LiveSlide &s : shownSlides(m_liveItems.value(findItem(m_open->items, itemUuid))))
+        inItem << itemSlideKey(s);
+    const bool known = !slideKeys.isEmpty()
+        && std::ranges::all_of(slideKeys, [&](const QString &key) { return inItem.contains(key); });
+    const QString busy = tr("The time on screen wasn't changed: the library is in use by another program. Try again.");
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            QJsonObject &overrides = s.items[i].overrides;
+            if (!overrides::slideAdvance(overrides))
+                return tr("Nothing was changed: the item has no slide timer.");
+            if (!known)
+                return tr("Nothing was changed: the slide is no longer in the item.");
+            for (const QString &key : slideKeys)
+                overrides::setOwnSlideSeconds(overrides, key, chosen);
+            return QString();
+        },
+        busy);
+}
+
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
@@ -2030,7 +2076,7 @@ QVariantList ServiceList::items() const
                                 {"importedLength", importedLength > 0 ? durationText(importedLength * 1000LL) : QString()},
                                 {"advanceSeconds", advance ? advance->seconds : 0},
                                 {"advanceThen", advanceThenName(advance ? advance->then : SlideAdvance::Then::Stay)},
-                                {"advanceText", advance ? advanceText(*advance) : QString()},
+                                {"advanceText", advance ? advanceText(*advance, hasOwnTimes(m_liveItems.value(i))) : QString()},
                                 {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
                                                             ? braceless(itempassage::referenceTemplate(it.passage))
                                                             : QString()},
@@ -2107,6 +2153,11 @@ QVariantList ServiceList::slidesFor(int index) const
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
         map.insert(songSlideFields(item, slide, song ? item.source->ref : QUuid()));
+        const QString key = itemSlideKey(slide);
+        const int own = item.source ? overrides::ownSlideSeconds(item.source->overrides, key).value_or(0) : 0;
+        map.insert("itemSlideKey", key);
+        map.insert("ownSeconds", own);
+        map.insert("ownTime", own > 0 ? durationText(own * 1000LL) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399

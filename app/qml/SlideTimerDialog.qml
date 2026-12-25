@@ -24,7 +24,7 @@ LengthDialog {
     current: hasTimer ? item.advanceSeconds : -1
     extraEdited: then !== item?.advanceThen
     zeroProblem: "Enter a length, or choose No Slide Timer."
-    note: "Each slide stays this long."
+    note: "Each slide stays this long, unless it has its own time."
     resetText: "No Slide Timer"
     resetEnabled: hasTimer
 

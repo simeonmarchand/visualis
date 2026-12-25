@@ -10,7 +10,6 @@
 #include "presentation/presentationstore.h"
 #include "service/servicestore.h"
 
-#include <QBuffer>
 #include <QImage>
 #include <QQmlProperty>
 
@@ -1802,27 +1801,6 @@ private:
         return m_engine->singletonInstance<PresentationLibrary *>("Visualis.Ui", "PresentationLibrary");
     }
 
-    // Stores a one-slide presentation titled `title` that no service shows. Removing a deck's
-    // item leaves the same state.
-    void storeDeck(const QString &title)
-    {
-        Library &library = *m_songs->library();
-        QImage image(16, 9, QImage::Format_RGB32);
-        image.fill(QColor::fromHsv(int(qHash(title) % 360), 255, 255));   // a different file for each title
-        QByteArray png;
-        QBuffer buffer(&png);
-        buffer.open(QIODevice::WriteOnly);
-        image.save(&buffer, "PNG");
-        const PartialCopy c = writeToPartial(png, library.mediaPath(), QStringLiteral("png"));
-        Presentation p;
-        p.title = title;
-        p.slides << PresentationSlide{c.hash, mediaFileFor(c.hash, QStringLiteral("png")), QSize(1920, 1080)};
-        Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
-        if (!c.ok() || !tx.ok() || !PresentationStore(library).publishAndWrite(p, {c.path}).isEmpty()
-            || !tx.commit().isEmpty())
-            qFatal("couldn't store the test presentation");
-    }
-
     // Shows the Media tab's presentations and returns the first tile.
     static QQuickItem *presentationTile(QQuickWindow *window)
     {
@@ -1837,15 +1815,6 @@ private:
         if (!tile)
             qFatal("no presentation tile");
         return tile;
-    }
-
-    QQuickWindow *activeOperatorWindow()
-    {
-        QQuickWindow *window = loadOperatorWindow();
-        window->requestActivate();
-        if (!QTest::qWaitForWindowActive(window))
-            qFatal("operator window didn't activate");
-        return window;
     }
 };
 

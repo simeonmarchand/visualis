@@ -2614,6 +2614,7 @@ private slots:
         auto *menu = window->findChild<QObject *>("showSlideMenu");
         auto *session = window->findChild<SongEditor *>();
         QVERIFY(menu && session);
+        QVERIFY(m_services->setItemAdvance(m_services->openId(), itemField(0, "id"), 10, "stay"));
         QQuickItem *tile = serviceTile(window, 0, 1);
         const QString key = shortSongKey(1);
         {
@@ -2626,6 +2627,15 @@ private slots:
                 QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
                 QVERIFY(!session->selectSlidesOf(session->songId(), {key}));
             }
+            // A dialog opened now could still be open when the retry saves the edit, and its key would then
+            // name another slide (#602).
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+            QVERIFY(clickCentre(window, tile, Qt::RightButton));
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QVERIFY(popupItem(menu, "showSlideMenuRefusal")->property("text").toString().contains("in use by another program"));
+            QVERIFY(!popupItem(menu, "showSlideMenuTime")->isEnabled());
+            QMetaObject::invokeMethod(menu, "close");
+            QTRY_VERIFY(!menu->property("visible").toBool());
         }
         QCOMPARE(m_services->slidesFor(0).size(), 2);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: an edit saved just now"));
@@ -2634,6 +2644,8 @@ private slots:
         QCOMPARE(popupItem(menu, "showSlideMenuRefusal")->property("text").toString(),
                  QStringLiteral("The song's slides have changed. Select the slide again."));
         QVERIFY(!popupItem(menu, "showSlideMenuCopy")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuTime")->isEnabled());   // it would change the new slide's time (#602)
+        QCOMPARE(popupItem(menu, "showSlideMenuTime")->property("toolTip").toString(), QString());
         QMetaObject::invokeMethod(menu, "close");
         QTRY_VERIFY(!menu->property("visible").toBool());
         QTRY_COMPARE(m_services->slidesFor(0).size(), 3);

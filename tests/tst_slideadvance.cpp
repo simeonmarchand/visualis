@@ -180,6 +180,15 @@ private slots:
         QFETCH(Then, then);
         QTEST(advanceText({seconds, then}), "text");
     }
+
+    // #602
+    void theSettingSaysThatSomeSlidesHaveTheirOwnTime()
+    {
+        QCOMPARE(advanceText({10, Then::StartOver}, true),
+                 QStringLiteral("Slides stay for 10 seconds, some have their own time, then it starts over"));
+        QCOMPARE(advanceText({10, Then::Stay}, true),
+                 QStringLiteral("Slides stay for 10 seconds, some have their own time, and the last one stays up"));
+    }
 };
 
 QTEST_GUILESS_MAIN(SlideAdvanceTest)

@@ -545,6 +545,51 @@ private slots:
         QCOMPARE(o, parse("{'advance': {'seconds': 10}}"));
     }
 
+    // One slide of an item with a slide timer can stay longer or shorter than the others (#602).
+    void aSlidesOwnTimeIsSetReadAndRemoved()
+    {
+        QJsonObject o = parse("{'advance': {'seconds': 10, 'then': 'startOver'}}");
+        const QJsonObject original = o;
+        QCOMPARE(overrides::ownSlideSeconds(o, "a/0"), std::nullopt);
+        overrides::setOwnSlideSeconds(o, "a/0", 20);
+        overrides::setOwnSlideSeconds(o, "a/1", 5);
+        QCOMPARE(o, parse("{'advance': {'seconds': 10, 'then': 'startOver', 'slides': {'a/0': 20, 'a/1': 5}}}"));
+        QCOMPARE(overrides::ownSlideSeconds(o, "a/0"), 20);
+        QCOMPARE(overrides::ownSlideSeconds(o, "a/1"), 5);
+        QCOMPARE(overrides::ownSlideSeconds(o, "a/2"), std::nullopt);
+        overrides::setOwnSlideSeconds(o, "a/0", std::nullopt);
+        QCOMPARE(overrides::ownSlideSeconds(o, "a/0"), std::nullopt);
+        overrides::setOwnSlideSeconds(o, "a/1", std::nullopt);
+        QCOMPARE(o, original);   // stored as if no slide ever had one
+    }
+
+    void onlyAnItemWithASlideTimerHasOwnTimes()
+    {
+        QJsonObject o = parse("{'template': 'x'}");
+        overrides::setOwnSlideSeconds(o, "a/0", 20);
+        QCOMPARE(o, parse("{'template': 'x'}"));
+        QCOMPARE(overrides::ownSlideSeconds(parse("{'advance': {'slides': {'a/0': 20}}}"), "a/0"), std::nullopt);
+
+        // Changing the item's length keeps the slides' own times. Removing the timer removes them.
+        o = parse("{'advance': {'seconds': 10, 'slides': {'a/0': 20}}}");
+        overrides::setSlideAdvance(o, SlideAdvance{8, SlideAdvance::Then::NextItem});
+        QCOMPARE(overrides::ownSlideSeconds(o, "a/0"), 20);
+        overrides::setSlideAdvance(o, std::nullopt);
+        overrides::setSlideAdvance(o, SlideAdvance{8, SlideAdvance::Then::NextItem});
+        QCOMPARE(overrides::ownSlideSeconds(o, "a/0"), std::nullopt);
+    }
+
+    void aSlidesOwnTimeThatIsntValidReadsAsNone()
+    {
+        for (const char *bad : {"0", "-5", "3601", "5000", "1.5", "'20'", "null", "true", "{}"}) {
+            const QJsonObject o = parse(qPrintable(
+                QStringLiteral("{'advance': {'seconds': 10, 'slides': {'a/0': %1, 'a/1': 20}}}").arg(QLatin1String(bad))));
+            QVERIFY2(!overrides::ownSlideSeconds(o, "a/0"), bad);
+            QCOMPARE(overrides::ownSlideSeconds(o, "a/1"), 20);
+        }
+        QVERIFY(!overrides::ownSlideSeconds(parse("{'advance': {'seconds': 10, 'slides': 20}}"), "a/0"));
+    }
+
     // The planned length and the slide timer change nothing on screen. They are copied as stored.
     void runSettingsAreTakenWithoutTheRest()
     {
@@ -553,6 +598,8 @@ private slots:
         QCOMPARE(to, parse("{'template': 'x', 'advance': {'seconds': 10, 'future': 1}}"));
         overrides::takeRunSettings(to, parse("{'plannedSeconds': 300}"));
         QCOMPARE(to, parse("{'template': 'x', 'plannedSeconds': 300}"));
+        overrides::takeRunSettings(to, parse("{'advance': {'seconds': 10, 'slides': {'a/0': 20}}}"));
+        QCOMPARE(overrides::ownSlideSeconds(to, "a/0"), 20);
     }
 
     // #180: Per-slide enabled & notes metadata live in slideOverrides without dirtying clean slides.
