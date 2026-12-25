@@ -202,6 +202,21 @@ protected:
         return activeOperatorWindow();
     }
 
+    // Presses Return, the right arrow and Esc in the window from serviceOperatorWindow(). Returns whether the
+    // keys took an item live, went to its next slide and cleared it.
+    [[nodiscard]] bool liveKeysWork(QQuickWindow *window)
+    {
+        QTest::keyClick(window, Qt::Key_Return);
+        const bool tookLive = m_live->hasSlide() && m_live->slideIndex() == 0;
+        QTest::keyClick(window, Qt::Key_Right);
+        const bool stepped = m_live->slideIndex() == 1;
+        QTest::keyClick(window, Qt::Key_Escape);
+        const bool cleared = m_live->textCleared();
+        if (!tookLive || !stepped || !cleared)
+            qWarning() << "Return worked:" << tookLive << "Right worked:" << stepped << "Esc worked:" << cleared;
+        return tookLive && stepped && cleared;
+    }
+
     // The operator window with the 3-slide song live at its first slide, focus on nothing.
     QQuickWindow *liveOperatorWindow()
     {
