@@ -49,6 +49,11 @@
 //    (#602). The times are stored here and not on the slides, because a deck's slides have no overrides of
 //    their own, and a song's overrides apply in every service. Omitted when no slide has its own time.
 //    A key can name a slide the item doesn't have now. It has no effect, and is kept in case the slide comes back.
+//  - "macros": {"<slideKey()>": {"id": "<uuid>", "name": "Sermon Start"}} on a service item (#604). The slide
+//    with that key runs this saved macro when it's taken live. It's stored here for the same reasons as a slide's
+//    own time, but not in "advance", because a slide needs no slide timer to run a macro. "name" is the macro's
+//    name when it was chosen, for the menu to show when the library has no macro with that id. Omitted when no
+//    slide runs a macro. It isn't style, so resetAll keeps it.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -133,8 +138,18 @@ std::optional<int> ownSlideSeconds(const QJsonObject &overrides, const QString &
 // `seconds` must be valid (validAdvanceSeconds). Nullopt makes the slide follow the item's timer again.
 // Does nothing if the item has no timer.
 void setOwnSlideSeconds(QJsonObject &overrides, const QString &slideKey, std::optional<int> seconds);
-// Copies the settings that change how an item runs but change nothing on screen: the planned length and
-// the slide timer. If `from` doesn't have a setting, this removes it from `to`.
+// The saved macro that a slide of a service item runs (#604), as the item stores it.
+struct SlideMacroRef {
+    QUuid id;
+    QString name;   // the macro's name when it was chosen
+    bool operator==(const SlideMacroRef &) const = default;
+};
+// Returns nothing if the slide `slideKey` runs no macro, or if the stored entry has no id.
+std::optional<SlideMacroRef> slideMacro(const QJsonObject &overrides, const QString &slideKey);
+// `macro` must have an id. Nullopt removes the slide's macro.
+void setSlideMacro(QJsonObject &overrides, const QString &slideKey, const std::optional<SlideMacroRef> &macro);
+// Copies the settings that change how an item runs but change nothing on screen: the planned length, the
+// slide timer and the slides' macros. If `from` doesn't have a setting, this removes it from `to`.
 void takeRunSettings(QJsonObject &to, const QJsonObject &from);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).

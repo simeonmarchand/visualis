@@ -298,9 +298,29 @@ void setOwnSlideSeconds(QJsonObject &overrides, const QString &slideKey, std::op
     overrides["advance"] = advance;
 }
 
+std::optional<SlideMacroRef> slideMacro(const QJsonObject &overrides, const QString &slideKey)
+{
+    const QJsonObject stored = overrides.value("macros").toObject().value(slideKey).toObject();
+    const SlideMacroRef macro{QUuid::fromString(stored.value("id").toString()), stored.value("name").toString()};
+    return macro.id.isNull() ? std::nullopt : std::optional(macro);
+}
+
+void setSlideMacro(QJsonObject &overrides, const QString &slideKey, const std::optional<SlideMacroRef> &macro)
+{
+    QJsonObject macros = overrides.value("macros").toObject();
+    if (macro)
+        macros[slideKey] = QJsonObject{{"id", macro->id.toString(QUuid::WithoutBraces)}, {"name", macro->name}};
+    else
+        macros.remove(slideKey);
+    if (macros.isEmpty())
+        overrides.remove("macros");
+    else
+        overrides["macros"] = macros;
+}
+
 void takeRunSettings(QJsonObject &to, const QJsonObject &from)
 {
-    for (const QString key : {"plannedSeconds", "advance"}) {
+    for (const QString key : {"plannedSeconds", "advance", "macros"}) {
         if (from.contains(key))
             to[key] = from.value(key);
         else

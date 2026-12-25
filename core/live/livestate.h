@@ -522,6 +522,9 @@ signals:
     // Sent when pickBackground() takes a background, even if it was already live and changed() isn't
     // sent. It comes after changed(). Picking the file on screen again restarts its time (#574).
     void backgroundPicked();
+    // Sent after a slide's macro ran because the slide was taken live (#604). `did` is false if no step had
+    // anything to do. During a macro the operator ran, it comes before that macro's changed().
+    void slideMacroRan(const QString &macroId, bool did);
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);
@@ -531,6 +534,14 @@ private:
     void sendChanged();
     void sendSlideWentLive();
     void noteHistory();
+    // Announces the slide that was just taken live, and runs its macro (#604) if `another` slide was live
+    // before it. Every way of taking a slide live ends here. The slide and its macro reach the outputs as one
+    // change, and the macro's steps come after the slide.
+    void sendSlide(bool another);
+    // The saved macro that the live slide runs, or none.
+    std::optional<Macro> slideMacro() const;
+    // Whether slide `index` of `item` is the slide that is live now.
+    bool isLiveSlide(const LiveItem &item, int index) const;
     // The slide's index and the live slide's index, when the slide is in the live slide's group of the
     // live song; nullopt otherwise.
     std::optional<std::pair<int, int>> placeInLiveGroup(const QString &songId, const QString &slideKey) const;
@@ -540,14 +551,12 @@ private:
         int item;
         int slide;
     };
-    // Whether entering a slide fills an empty background layer with the service's default.
-    enum class EmptyBackground { TakesDefault, StaysEmpty };
     // Where next() goes; none at the end.
     std::optional<Step> nextStep() const;
     // Where takeAutoStep() goes, or none for Stay.
     std::optional<Step> resolveAutoStep(SlideAdvance::Then then) const;
     const LiveSlide &slideAt(const Step &step) const;
-    void take(const Step &step, EmptyBackground empty = EmptyBackground::TakesDefault);
+    void take(const Step &step);
     BackgroundRef nextBackground() const;
     // The first slide of the next service item with slides. With nothing live, it's the first
     // slide of the service's first item with slides. None at the end, or when the live item isn't
@@ -558,22 +567,22 @@ private:
     // The slide `step` goes to, for the stage's look-ahead sources. Null when there is none or
     // when no slide is showing.
     const LiveSlide *lookAhead(const std::optional<Step> &step) const;
-    bool moveTo(int n, EmptyBackground empty = EmptyBackground::TakesDefault);
+    bool moveTo(int n);
     // Makes `id` the service being run, with `items`, without touching what's live.
     void takeService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground);
     // False, after refused(), when the item can't be shown.
     bool acceptable(const LiveItem &item);
     // Swaps in `item` as the live one, clamping the slide index to its slides.
     void replaceLive(const LiveItem &item);
-    void showItem(int n, int slide, EmptyBackground empty = EmptyBackground::TakesDefault);
+    void showItem(int n, int slide);
     // Puts `item` live at `index` (-1 for none) and emits changed().
-    void enterItem(const LiveItem &item, int index, EmptyBackground empty = EmptyBackground::TakesDefault);
+    void enterItem(const LiveItem &item, int index);
     // Copies `item`'s run settings, and Planning Center's length, to the live item. Doesn't emit changed().
     void takeRunSettings(const ServiceItem &item);
     // Applies the layers the current slide carries: its content (un-clearing the text), its
-    // background, or the service default into an empty layer unless `empty` says it stays empty.
-    // Doesn't emit changed().
-    void enterSlide(EmptyBackground empty);
+    // background, or the service default into an empty layer. An automatic step leaves an empty layer
+    // empty, and so does a slide that the step's macro takes live. Doesn't emit changed().
+    void enterSlide();
     // The current slide's content becomes the text layer; with no slide it empties. A slide
     // carrying none (a media or lower-third item) leaves it.
     void takeContent();
@@ -611,6 +620,7 @@ private:
     LiveItem m_live;   // its id is the service item's, null for a library song
     int m_index = -1;
     bool m_inAutoStep = false;
+    bool m_inSlideMacro = false;   // a slide that goes live now doesn't run its macro, so no two slides loop
     bool m_textCleared = false;
     Content m_content;   // the text layer shown, which a media or lower-third slide leaves up
     bool m_lowerThirdCleared = false;
