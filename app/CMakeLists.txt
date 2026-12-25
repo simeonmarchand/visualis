@@ -147,6 +147,7 @@ qt_add_qml_module(visualis_ui
         qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
         qml/UsageCallout.qml
+        qml/ReadProblemCallout.qml
         qml/PresentationDeleteDialog.qml
         qml/SongDeleteDialog.qml
         qml/LibraryDrag.qml
@@ -290,7 +291,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.cpp
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
-        library/guardedsetting.h
+        library/guardedsetting.h library/guardedsetting.cpp
         library/savedtext.h library/savedtext.cpp
         library/listdiff.h
         library/librarybackup.h library/librarybackup.cpp

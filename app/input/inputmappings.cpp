@@ -353,18 +353,9 @@ bool InputMappings::write(const MappingProfiles &next)
 
 bool InputMappings::startOver()
 {
-    using Outcome = GuardedSetting::StartOver::Outcome;
-    const GuardedSetting::StartOver result = m_setting.startOver(library(), profilesToJson({defaultProfile()}));
-    if (result.outcome == Outcome::Failed)
-        return refuse(QStringLiteral("Couldn't start over, so nothing was changed: %1").arg(result.error));
+    const QString error = m_setting.startOver(library(), profilesToJson({defaultProfile()}));
     reload();
-    if (result.outcome == Outcome::Changed) {
-        return refuse(readProblem().isEmpty()
-                          ? QStringLiteral("Your mappings can be read again and are shown now, so nothing was replaced.")
-                          : QStringLiteral("Your saved mappings changed in the meantime, so nothing was replaced."));
-    }
-    saveActive();
-    return true;
+    return error.isEmpty() || refuse(QStringLiteral("Nothing was replaced: %1.").arg(error));
 }
 
 int InputMappings::appendProfile(MappingProfile profile, const QString &baseName)

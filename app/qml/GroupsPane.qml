@@ -156,22 +156,13 @@ ColumnLayout {
     }
 
     // The groups above are then the built-in ones, and edits are refused (#610).
-    VCallout {
+    ReadProblemCallout {
         objectName: "groupListReadProblem"
-        Layout.fillWidth: true
         visible: GroupLibrary.readProblem !== ""
-        tone: "danger"
-        icon: "alert-triangle"
-        text: "Your saved group list couldn't be read: " + GroupLibrary.readProblem
+        damaged: GroupLibrary.damaged
+        message: "Your saved group list couldn't be read: " + GroupLibrary.readProblem
               + ". These are the built-in groups, not yours. They can't be changed until yours can be read. Nothing was saved over yours."
-              + (GroupLibrary.damaged ? " Restoring an earlier backup of the library brings yours back (Settings > Backup). If no backup is good, start over." : "")
-
-        VButton {
-            objectName: "startOver"
-            visible: GroupLibrary.damaged
-            text: "Start Over…"
-            onClicked: startOverDialog.open()
-        }
+        onStartOver: startOverDialog.open()
     }
 
     RowLayout {

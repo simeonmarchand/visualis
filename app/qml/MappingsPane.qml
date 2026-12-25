@@ -129,22 +129,13 @@ ColumnLayout {
     }
 
     // The keys below are then the defaults, and edits are refused (#610).
-    VCallout {
+    ReadProblemCallout {
         objectName: "mappingReadProblem"
-        Layout.fillWidth: true
         visible: InputMappings.readProblem !== ""
-        tone: "danger"
-        icon: "alert-triangle"
-        text: "Your saved mappings couldn't be read: " + InputMappings.readProblem
+        damaged: InputMappings.damaged
+        message: "Your saved mappings couldn't be read: " + InputMappings.readProblem
               + ". These are the default keys, not yours. They work, but can't be changed until yours can be read. Nothing was saved over yours."
-              + (InputMappings.damaged ? " Restoring an earlier backup of the library brings yours back (Settings > Backup). If no backup is good, start over." : "")
-
-        VButton {
-            objectName: "startOver"
-            visible: InputMappings.damaged
-            text: "Start Over…"
-            onClicked: startOverDialog.open()
-        }
+        onStartOver: startOverDialog.open()
     }
 
     ListView {

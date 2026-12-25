@@ -531,7 +531,9 @@ Library::WriteNow Library::copySetting(const QString &from, const QString &to)
     q.prepare("INSERT INTO setting (key, value) SELECT ?, value FROM setting WHERE key = ?");
     q.addBindValue(to);
     q.addBindValue(from);
-    const WriteNow w = writeNow(db, q);
+    WriteNow w = writeNow(db, q);
+    if (w.ok() && w.rowsAffected == 0)
+        w = {WriteNow::Outcome::Failed, QStringLiteral("there's no such setting")};
     if (!w.ok())
         qCWarning(lcLibrary).noquote() << "couldn't copy setting" << from << "to" << to << ":" << w.error;
     return w;

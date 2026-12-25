@@ -81,9 +81,8 @@ public:
     // Adds a group at the end with an unused name and returns its index, or -1 if saving failed.
     Q_INVOKABLE int add();
     Q_INVOKABLE bool remove(int index);
-    // Replaces a damaged list with the built-in one (#612). The library keeps the damaged text under another
-    // key. If the stored text isn't the damaged text that was shown, it changes nothing and reads the list
-    // again. Returns false, with the reason in `report`, if it replaced nothing.
+    // Replaces a damaged list with the built-in one, and reads it again (#612). The library keeps the damaged
+    // text under another key. Returns false, with the reason in `report`, if it replaced nothing.
     Q_INVOKABLE bool startOver();
 
 signals:

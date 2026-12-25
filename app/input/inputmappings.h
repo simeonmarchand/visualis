@@ -109,10 +109,9 @@ public:
     // The last profile can't be removed.
     Q_INVOKABLE bool removeProfile(int index);
 
-    // Replaces damaged profiles, all of them, with the default profile, which this computer then uses (#612).
-    // The library keeps the damaged text under another key. If the stored text isn't the damaged text that
-    // was shown, it changes nothing and reads the profiles again. Returns false, with the reason in
-    // `report`, if it replaced nothing.
+    // Replaces damaged profiles, all of them, with the default profile, and reads them again (#612). The
+    // library keeps the damaged text under another key. This computer's saved pick stays, so a restored backup
+    // opens on it. Returns false, with the reason in `report`, if it replaced nothing.
     Q_INVOKABLE bool startOver();
 
     // Adds a row to the active profile and returns its index. The row is a key row with no key

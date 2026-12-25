@@ -266,22 +266,18 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList{"{oops"});
     }
 
-    // #612. The kept copy's key has the date, and a second start over on the same day gets its own key.
-    void aSecondStartOverKeepsBothCopies_data() { bothLists(); }
-    void aSecondStartOverKeepsBothCopies()
+    // #612. Each kept copy has its own dated key, so a later start over doesn't overwrite an earlier copy.
+    void everyStartOverKeepsItsCopy_data() { bothLists(); }
+    void everyStartOverKeepsItsCopy()
     {
         const Guarded list = guarded();
-        const QString before = QDate::currentDate().toString(Qt::ISODate);
         for (const char *text : {"{first", "{second", "{third"}) {
             QVERIFY(damage(list, text));
             QVERIFY2(list.startOver(), qPrintable(list.report()));
+            const QDateTime kept = QDateTime::currentDateTime();
+            QTRY_VERIFY(QDateTime::currentDateTime() > kept);   // two copies in one millisecond would have the same key
         }
-        if (QDate::currentDate().toString(Qt::ISODate) != before)
-            QSKIP("Midnight passed during the test, so the keys have two dates.");
-        const QString key = list.key + ".damaged." + before;
-        QCOMPARE(m_songs->library()->setting(key), "{first");
-        QCOMPARE(m_songs->library()->setting(key + "-2"), "{second");
-        QCOMPARE(m_songs->library()->setting(key + "-3"), "{third");
+        QCOMPARE(keptCopies(list), QStringList({"{first", "{second", "{third"}));
     }
 
     // #612. A list with only entries that can't be used is damaged too. They stay in the kept copy and don't
@@ -389,7 +385,7 @@ private slots:
         QVERIFY(damage(list, "{oops"));
         QVERIFY(m_songs->library()->setSetting(list.key, own).ok());
         QVERIFY(!list.startOver());
-        QVERIFY2(list.report().contains("can be read again"), qPrintable(list.report()));
+        QVERIFY2(list.report().contains("changed in the meantime"), qPrintable(list.report()));
         QCOMPARE(list.problem(), QString());
         QVERIFY(!list.isBuiltIn());
         QCOMPARE(m_songs->library()->setting(list.key), own);
@@ -405,7 +401,7 @@ private slots:
         QVERIFY(m_songs->library()->setSetting(list.key, "{else").ok());
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read.*damaged"));
         QVERIFY(!list.startOver());
-        QVERIFY2(list.report().contains("changed"), qPrintable(list.report()));
+        QVERIFY2(list.report().contains("changed in the meantime"), qPrintable(list.report()));
         QVERIFY(list.damaged());
         QCOMPARE(m_songs->library()->setting(list.key), "{else");
         QCOMPARE(keptCopies(list), QStringList());
@@ -414,17 +410,20 @@ private slots:
         QCOMPARE(keptCopies(list), QStringList{"{else"});
     }
 
-    // #612. This computer's pick goes back to the default profile.
-    void startingOverPicksTheDefaultProfile()
+    // #612. The default profile is then the only one. This computer's saved pick stays, so that a restored backup
+    // opens on the operator's own profile again.
+    void startingOverKeepsThisComputersPick()
     {
         QVERIFY(m_mappings->addProfile() >= 0);
-        const QString picked = QSettings().value("input/profile").toString();
-        QVERIFY(!picked.isEmpty() && picked != defaultProfile().id);
+        const QString own = m_songs->library()->setting("input_mappings");
         QVERIFY(damage(mappingList(), "{oops"));
-        QCOMPARE(QSettings().value("input/profile").toString(), picked);   // a backup would bring it back
         QVERIFY(m_mappings->startOver());
         QCOMPARE(m_mappings->activeIndex(), 0);
-        QCOMPARE(QSettings().value("input/profile").toString(), defaultProfile().id);
+        QCOMPARE(m_mappings->profileNames().size(), 1);
+
+        QVERIFY(m_songs->library()->setSetting("input_mappings", own).ok());   // as a restored backup would
+        m_mappings->reload();
+        QCOMPARE(m_mappings->activeIndex(), 1);
     }
 
     // #611. The app doesn't treat a logo that it can't read as a logo that was never set.
@@ -666,13 +665,14 @@ private:
         return list.damaged() && list.isBuiltIn();
     }
 
-    // The damaged texts that were kept for the list, by key.
+    // The damaged texts that were kept for the list, oldest first. Their keys end in a date and a time, such as
+    // "2026-12-25 10:42:07.315".
     QStringList keptCopies(const Guarded &list)
     {
         QStringList texts;
         QSqlQuery q(m_songs->library()->database());
         q.prepare("SELECT value FROM setting WHERE key LIKE ? ORDER BY key");
-        q.addBindValue(list.key + ".damaged.%");
+        q.addBindValue(list.key + ".damaged.____-__-__ __:__:__.___");
         q.exec();
         while (q.next())
             texts << q.value(0).toString();

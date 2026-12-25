@@ -498,6 +498,9 @@ private slots:
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't copy setting list"));
         QVERIFY(!r.library->copySetting("list", "kept").ok());
         QCOMPARE(keptBytes(), "7BFF00FE");
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't copy setting missing"));
+        QVERIFY(!r.library->copySetting("missing", "copy").ok());
     }
 
     // #133: setSetting runs on the GUI thread (e.g. ServiceList::openService), so it never
