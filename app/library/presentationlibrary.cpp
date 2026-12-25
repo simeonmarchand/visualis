@@ -99,10 +99,13 @@ int PresentationLibrary::unusedCount() const
     return int(std::ranges::count_if(m_list, [](const PresentationStore::Summary &p) { return p.services == 0; }));
 }
 
-QStringList PresentationLibrary::usedBy(const QString &id) const
+QVariant PresentationLibrary::usedBy(const QString &id) const
 {
     Library *library = this->library();
-    return library ? PresentationStore(*library).usedBy(QUuid::fromString(id)) : QStringList{};
+    if (!library)
+        return {};
+    const std::optional<QStringList> titles = PresentationStore(*library).usedBy(QUuid::fromString(id));
+    return titles ? QVariant(*titles) : QVariant();
 }
 
 bool PresentationLibrary::remove(const QString &id)

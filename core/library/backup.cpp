@@ -582,14 +582,23 @@ void discardRestore(const QString &libraryFolder)
     QDir(QDir(libraryFolder).filePath(kRestoreFolder)).removeRecursively();
 }
 
-QString backupLibraryId(Library &library)
+QString backupLibraryId(Library &library, NoBackupId *problem)
 {
-    QString id = library.setting(kLibraryIdSetting);
-    if (id.isEmpty()) {
-        id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        if (!library.setSetting(kLibraryIdSetting, id).ok())
-            return {};
-    }
+    const auto failed = [problem](bool busy, const QString &error) {
+        if (problem) {
+            *problem = {busy ? QStringLiteral("another program is using the library. Try again in a moment.") : error + u'.',
+                        busy};
+        }
+        return QString();
+    };
+    const Library::SettingRead stored = library.readSetting(kLibraryIdSetting);
+    if (!stored.error.isEmpty())
+        return failed(stored.busy, stored.error);   // a new id would cut the library off from its backups
+    if (!stored.value.isEmpty())
+        return stored.value;
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (const Library::WriteNow saved = library.setSetting(kLibraryIdSetting, id); !saved.ok())
+        return failed(saved.busy(), saved.error);
     return id;
 }
 

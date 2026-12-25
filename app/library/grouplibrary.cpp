@@ -21,6 +21,7 @@ const QString kSettingKey = QStringLiteral("group_list");
 GroupLibrary::GroupLibrary(SongLibrary *songs)
     : QAbstractListModel(songs)
     , m_songs(songs)
+    , m_setting(kSettingKey, [this] { read(); })
 {
     connect(songs, &SongLibrary::libraryChanged, this, &GroupLibrary::reload);
     reload();
@@ -40,14 +41,23 @@ Library *GroupLibrary::library() const
 
 void GroupLibrary::reload()
 {
-    const Library *lib = library();
-    const QString json = lib ? lib->setting(kSettingKey) : QString();
-    QStringList warnings;
+    m_setting.forgetProblem();
+    read();
+}
+
+void GroupLibrary::read()
+{
+    std::optional<SavedGroups> saved = m_setting.read(library(), &groupListFromJson);
+    if (!saved)
+        return;   // the built-in list already stands in
     beginResetModel();
-    setGroups(json.isEmpty() ? builtInGroups() : groupListFromJson(json, &warnings));
+    setGroups(std::move(saved->groups));
+    m_skipped = saved->skipped;
     endResetModel();
     setReport({});
-    for (const QString &w : std::as_const(warnings))
+    if (!readProblem().isEmpty())
+        qCWarning(lcGroups).noquote() << "The group list couldn't be read, so the built-in one is used:" << readProblem();
+    for (const QString &w : std::as_const(saved->warnings))
         qCWarning(lcGroups).noquote() << w;
     emit groupsChanged();
 }
@@ -114,7 +124,13 @@ bool GroupLibrary::write(const GroupList &next)
     Library *lib = library();
     if (!lib)
         return refuse(QStringLiteral("The library isn't open, so the group list can't be changed."));
-    const Library::WriteNow w = lib->setSetting(kSettingKey, groupListToJson(next));
+    if (!readProblem().isEmpty()) {
+        read();
+        return refuse(readProblem().isEmpty()
+                          ? QStringLiteral("Your group list can be read again and is shown now. Make the change again.")
+                          : QStringLiteral("Your group list couldn't be read, so it can't be changed: %1").arg(readProblem()));
+    }
+    const Library::WriteNow w = lib->setSetting(kSettingKey, groupListToJson(next, m_skipped));
     if (!w.ok()) {
         return refuse(w.busy() ? QStringLiteral("Couldn't save the group list: the library is in use by another "
                                                 "program. Try again.")
@@ -190,6 +206,10 @@ bool GroupLibrary::remove(int index)
 {
     if (index < 0 || index >= groups().size())
         return refuse(QStringLiteral("There's no group %1 in the list.").arg(index + 1));
+    // With no usable group left, the skipped entries would make the next read take the list for damaged.
+    if (groups().size() == 1 && !m_skipped.isEmpty())
+        return refuse(QStringLiteral("The last group can't be removed, because the list also has groups that this version "
+                                     "of Visualis can't use. Add another group first."));
     GroupList next = groups();
     next.removeAt(index);
     if (!write(next))

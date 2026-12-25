@@ -42,11 +42,23 @@ public:
         QSqlQuery q(database());
         return q.exec(QStringLiteral("BEGIN")) && q.exec(QStringLiteral("SELECT count(*) FROM sqlite_master")) && q.next();
     }
+    // The lock that `BEGIN EXCLUSIVE` takes. It blocks reads too, but only in rollback-journal mode
+    // (`PRAGMA journal_mode = DELETE`). In WAL mode, a library can be read during a write.
+    [[nodiscard]] bool holdExclusiveLock() { return QSqlQuery(database()).exec(QStringLiteral("BEGIN EXCLUSIVE")); }
     bool releaseLock() { return QSqlQuery(database()).exec(QStringLiteral("ROLLBACK")); }
 
 private:
     QString m_name;
 };
+
+// Takes the library out of WAL mode, so that another program's lock blocks reads (holdExclusiveLock) or a
+// reader blocks writes.
+[[nodiscard]] inline bool useRollbackJournal(const visualis::Library &library)
+{
+    QSqlQuery q(library.database());
+    return q.exec(QStringLiteral("PRAGMA journal_mode = DELETE")) && q.next()
+        && q.value(0).toString().compare(QLatin1String("delete"), Qt::CaseInsensitive) == 0;
+}
 
 // Fails unless `ms` shows that nothing waited on another program's lock. `ms` is an
 // elapsed time or the longest stall. A write that waited would take the whole busy timeout

@@ -40,11 +40,15 @@ struct BackupResult {
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 
+// Why backupLibraryId gave no id.
+struct NoBackupId {
+    QString why;         // worded to end a sentence that the operator reads
+    bool busy = false;   // another program had locked the library, so a later try may work
+};
 // The id that files this library's backups. The first call makes it and saves it in the
 // library's settings. The id is stored in the database, so a restored library continues the same
-// backups. Empty when it couldn't be saved because another program holds the library's write
-// lock.
-QString backupLibraryId(Library &library);
+// backups. Empty when it couldn't be read or saved, and `problem` then says why.
+QString backupLibraryId(Library &library, NoBackupId *problem = nullptr);
 
 // Backs up `library` into `backupFolder`, then keeps only its newest `keep` backups. Reads the
 // database through its own connection, so the library stays open and writable meanwhile. Writes

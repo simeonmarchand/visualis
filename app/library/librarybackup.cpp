@@ -122,6 +122,7 @@ LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
             m_lastBackup.clear();
             m_backups.clear();
             setReport({}, false);   // about the library that was open
+            m_scheduleProblem.clear();
             checkSchedule();
         });
     }
@@ -167,6 +168,7 @@ bool LibraryBackup::setFolder(const QUrl &folder)
         m_backups.clear();
         emit settingsChanged();
         setReport({}, false);
+        m_scheduleProblem.clear();   // so that the check below reports it again
         // If a backup or a read is running, finish() reads the new folder once it ends.
         checkSchedule();
     }
@@ -190,6 +192,8 @@ void LibraryBackup::setSchedule(const QString &schedule)
     m_schedule = *named;
     QSettings().setValue(kScheduleKey, schedule);
     emit settingsChanged();
+    if (m_schedule == BackupSchedule::Off)
+        reportSchedule({});
 }
 
 void LibraryBackup::setKeep(int keep)
@@ -255,12 +259,16 @@ bool LibraryBackup::start(bool backUp)
     visualis::BackupSource source;
     QString libraryFolder;
     if (library) {
-        id = visualis::backupLibraryId(*library);
+        visualis::NoBackupId problem;
+        id = visualis::backupLibraryId(*library, &problem);
         if (id.isEmpty()) {
             if (backUp)
-                setReport(tr("The backup couldn't start: another program is using the library. Try again in a moment."), true);
+                setReport(tr("The backup couldn't start: %1").arg(problem.why), true);
+            else if (m_schedule != BackupSchedule::Off && !problem.busy)
+                reportSchedule(tr("Scheduled backups can't run: %1").arg(problem.why));
             return false;
         }
+        reportSchedule({});
         source = {library->databasePath(), library->mediaPath(), id};
         libraryFolder = QFileInfo(library->databasePath()).absolutePath();
     }
@@ -346,6 +354,18 @@ void LibraryBackup::finish()
     }
     if (running() != wasRunning)
         emit runningChanged();
+}
+
+void LibraryBackup::reportSchedule(const QString &problem)
+{
+    if (problem == m_scheduleProblem)
+        return;
+    // Once the library can be read again, only this problem's own report goes.
+    if (!problem.isEmpty())
+        setReport(problem, true);
+    else if (m_report == m_scheduleProblem)
+        setReport({}, false);
+    m_scheduleProblem = problem;
 }
 
 void LibraryBackup::setReport(const QString &report, bool failed)

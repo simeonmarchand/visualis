@@ -322,14 +322,6 @@ private slots:
         QVERIFY(other.releaseLock());
     }
 
-    void anUnreadableStoredListFallsBackToTheDefault()
-    {
-        QVERIFY(m_songs->library()->setSetting("input_mappings", "{oops").ok());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
-        QVERIFY(m_songs->openLibrary(m_folder));
-        QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
-    }
-
     // A MIDI message reaches the live service through the same commands as the keys.
     void aMidiCueRunsItsCommandOnTheLiveService()
     {

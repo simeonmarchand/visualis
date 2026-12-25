@@ -9,6 +9,7 @@
 #include "service/servicestore.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
+#include "unreadabletable.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -418,6 +419,18 @@ private slots:
         QCOMPARE(store.usedBy(sermon.id), (QStringList{"Christmas", "Sunday"}));
         QCOMPARE(store.usedBy(other.id), QStringList{"Youth"});
         QCOMPARE(store.usedBy(QUuid::createUuid()), QStringList());
+    }
+
+    // #609. A failed read must not look as if no service shows the presentation.
+    void aFailedReadIsntAnUnusedPresentation()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation sermon{.title = QStringLiteral("Sermon"), .slides = {slide("one")}};
+        QCOMPARE(saveAlone(*library, sermon), QString());
+        saveServiceShowing(*library, "Sunday", QDate(2026, 12, 20), {sermon.id});
+        QVERIFY(UnreadableTable(library->database(), "service").hide());
+        QCOMPARE(PresentationStore(*library).usedBy(sermon.id), std::nullopt);
     }
 
     // Deleting a presentation deletes its slides' files, unless another presentation or a

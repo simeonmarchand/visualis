@@ -26,6 +26,7 @@
 #include <QFontInfo>
 #include <QGuiApplication>
 #include <QJSValue>
+#include <QMetaProperty>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -42,6 +43,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -150,14 +152,16 @@ private slots:
         QQuickWindow *w = output("audience");
         m_live->show(libraryItem(oneSlide("Joy to the world")), 0);
         QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy to the world"));
-        QTest::qWait(LyricsFadeWaitMs);
-        const QImage image = w->grabWindow();
-        int bright = 0;
-        for (int y = 0; y < image.height(); y += 4) {
-            for (int x = 0; x < image.width(); x += 4)
-                bright += qGray(image.pixel(x, y)) > 200;
-        }
-        QVERIFY2(bright > 100, qPrintable(QStringLiteral("%1 bright pixels").arg(bright)));
+        const auto bright = [w] {
+            const QImage image = w->grabWindow();
+            int count = 0;
+            for (int y = 0; y < image.height(); y += 4) {
+                for (int x = 0; x < image.width(); x += 4)
+                    count += qGray(image.pixel(x, y)) > 200;
+            }
+            return count;
+        };
+        QTRY_VERIFY2(bright() > 100, qPrintable(QStringLiteral("%1 bright pixels").arg(bright())));
     }
 
     void slidesCutByDefault()
@@ -568,7 +572,9 @@ private slots:
         QQuickItem *stroke = findItem(stage, "stageStroke_current");
         QTRY_VERIFY(stroke);
         QVERIFY(!stroke->isVisible());   // nothing live yet
-        QTest::qWait(200);   // a frame or two drawn with the box hidden
+        // Two frames were drawn with the box hidden.
+        QSignalSpy frames(stage, &QQuickWindow::frameSwapped);
+        QTRY_VERIFY((stage->update(), frames.count() >= 2));
         m_live->show(libraryItem(sample()), 1);
         QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
         QVERIFY(findItem(stage, "stageBoxShadow_current"));
@@ -580,13 +586,12 @@ private slots:
     void theFadeTransitionCrossfades()
     {
         QQuickWindow *w = output("audience");
-        m_live->show(throughTemplate(sample(), [](Template &t) { t.transitions.content = {TransitionKind::Fade, 300}; }), 1);
-        QTRY_COMPARE(visibleLyrics(w)->opacity(), 1.0);
+        m_live->show(throughTemplate(sample(), [](Template &t) { t.transitions.content = {TransitionKind::Fade, kLongFadeMs}; }), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
         m_live->next();
-        QTest::qWait(50);
-        QVERIFY(visibleLyrics(w)->opacity() < 1.0);   // still fading in
-        QTRY_COMPARE(visibleLyrics(w)->opacity(), 1.0);
-        QTRY_COMPARE(hiddenLyrics(w)->opacity(), 0.0);
+        QTRY_VERIFY(visibleLyrics(w)->opacity() > 0 && visibleLyrics(w)->opacity() < 1);   // still fading in
+        QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
+        QTRY_COMPARE_WITH_TIMEOUT(hiddenLyrics(w)->opacity(), 0.0, 3 * kLongFadeMs);
     }
 
     // AudienceLyrics skips rebuilding regions whose style hasn't changed by comparing styles
@@ -640,10 +645,9 @@ private slots:
         m_live->show(throughTemplate(sample(), [](Template &t) { t.transitions.content = {TransitionKind::Fade, kLongFadeMs}; }), 1);
         QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
         m_live->next();
-        QTest::qWait(150);
         QQuickItem *second = visibleLyrics(w);
+        QTRY_VERIFY(second->opacity() > 0 && second->opacity() < 1);
         const double secondAt = second->opacity();
-        QVERIFY(secondAt > 0 && secondAt < 1);
         m_live->next();
         QQuickItem *third = visibleLyrics(w);
         QCOMPARE(third->property("text").toString(), QStringLiteral("And heaven and nature sing"));
@@ -660,7 +664,7 @@ private slots:
         m_live->show(throughTemplate(sample(), [](Template &t) { t.transitions.content = {TransitionKind::Fade, kLongFadeMs}; }), 1);
         QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
         m_live->next();
-        QTest::qWait(150);
+        QTRY_VERIFY(visibleLyrics(w)->opacity() > 0 && visibleLyrics(w)->opacity() < 1);
         m_live->clearText();
         QTRY_VERIFY_WITH_TIMEOUT(!change(w)->property("running").toBool(), 3 * kLongFadeMs);
         QCOMPARE(shownLyrics(w), QString());
@@ -2172,7 +2176,8 @@ private slots:
         m_live->props()->toggle(gone.id);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Error decoding"));
         m_live->props()->toggle(unreadable.id);
-        QTest::qWait(100);
+        // Both props are up, and the app has tried to load the damaged picture (#608).
+        QTRY_COMPARE(propPictureStates(w), (QStringList{"Error", "Null"}));
         QVERIFY(isMostly(w->grabWindow(), Qt::black));
     }
 
@@ -2519,6 +2524,24 @@ private:
     {
         auto *i = findItem(w, name);
         return i ? i->mapRectToScene(QRectF(0, 0, i->width(), i->height())) : QRectF();
+    }
+
+    // The Image.status of each prop that is up, as sorted names. "Null" is a prop with no picture to load.
+    static QStringList propPictureStates(QQuickWindow *w)
+    {
+        QStringList states;
+        const std::function<void(QQuickItem *)> visit = [&](QQuickItem *item) {
+            if (item->objectName() == "propPicture") {
+                const QMetaObject *type = item->metaObject();
+                const QMetaProperty status = type->property(type->indexOfProperty("status"));
+                states << QString::fromLatin1(status.enumerator().valueToKey(status.read(item).toInt()));
+            }
+            for (QQuickItem *child : item->childItems())
+                visit(child);
+        };
+        visit(w->contentItem());
+        states.sort();
+        return states;
     }
 
     // Whether any item under `root`, shown or not, has `part` in its text.

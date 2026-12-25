@@ -4,6 +4,7 @@
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/mediaplaylists.h"
+#include "media/mediaplaylist.h"
 #include "output/testpattern.h"
 #include "ui/mediapanesettings.h"
 
@@ -439,6 +440,62 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, dove), Q_ARG(QString, "Dove.png")));
         QCOMPARE(text->property("text").toString(), QStringLiteral("It's removed from the library."));
         QCOMPARE(text->property("tone").toString(), QStringLiteral("neutral"));
+    }
+
+    // #610. The dialog still names a key that uses the file when the library couldn't be read.
+    void theDeleteDialogNamesAKeyWhenItCouldntCheckTheLibrary()
+    {
+        const QString cross = importImage("Cross");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(mappings->setRow(mappings->addMidiRow(), {{"command", "set_background"}, {"argument", cross}}));
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QVERIFY(QSqlQuery(m_songs->library()->database()).exec("DROP TABLE template"));
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, cross), Q_ARG(QString, "Cross.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(popupItem(dialog, "mediaDeleteText")->property("text").toString(),
+                 QStringLiteral("It's used by a key or a MIDI cue. Nothing will show in its place. "
+                                "Visualis couldn't check what else uses it."));
+    }
+
+    // #610. When the mappings can't be read, the dialog says so and still names what else uses the file.
+    void theDeleteDialogSaysWhenItCouldntCheckTheMappings()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        QVERIFY(m_songs->library()->setSetting(visualis::kChurchLogoSetting, dove).ok());
+        QVERIFY(m_songs->library()->setSetting("input_mappings", "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("mapping profiles couldn't be read"));
+        m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings")->reload();
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, cross), Q_ARG(QString, "Cross.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QObject *text = popupItem(dialog, "mediaDeleteText");
+        QCOMPARE(text->property("text").toString(),
+                 QStringLiteral("Visualis couldn't check what uses it. If something does, nothing will show in its place."));
+        QCOMPARE(text->property("tone").toString(), QStringLiteral("danger"));
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, dove), Q_ARG(QString, "Dove.png")));
+        QCOMPARE(text->property("text").toString(),
+                 QStringLiteral("It's used by the church logo. Nothing will show in its place. "
+                                "Visualis couldn't check what else uses it."));
+    }
+
+    // #610. A playlist may hold the file when the playlists can't be read.
+    void theDeleteDialogSaysWhenItCouldntCheckThePlaylists()
+    {
+        const QString cross = importImage("Cross");
+        QVERIFY(m_songs->library()->setSetting(visualis::savedMediaPlaylists().setting, "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("media playlists couldn't be read"));
+        emit m_songs->libraryChanged();
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, cross), Q_ARG(QString, "Cross.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(popupItem(dialog, "mediaDeleteText")->property("text").toString().startsWith("Visualis couldn't check"));
     }
 
     // An import in the media pane adds the files to the open playlist.

@@ -15,15 +15,17 @@ DeleteConfirm {
 
     property string assetId: ""
     property string assetName: ""
-    property var users: []   // undefined when the library couldn't be read
+    property var users: []           // what uses the asset, as far as it could check
+    property bool unchecked: false   // the library, the mappings or the playlists couldn't be read
     property list<string> playlists: []
 
     function ask(id: string, name: string) {
         assetId = id
         assetName = name
         const used = MediaLibrary.usedBy(assetId)
-        users = used !== undefined && InputMappings.runs("set_background", assetId)
-                ? used.concat("a key or a MIDI cue") : used
+        const mapped = InputMappings.runs("set_background", assetId)
+        unchecked = used === undefined || mapped === undefined || MediaPlaylists.readError !== ""
+        users = (used ?? []).concat(mapped ? ["a key or a MIDI cue"] : [])
         playlists = MediaPlaylists.namesWith(assetId)
         open()
     }
@@ -35,16 +37,12 @@ DeleteConfirm {
     contentItem: ColumnLayout {
         spacing: Theme.sm
 
-        VCallout {
+        UsageCallout {
             objectName: "mediaDeleteText"
             Layout.fillWidth: true
-            tone: deleteDialog.users?.length === 0 ? "neutral" : "danger"
-            icon: deleteDialog.users?.length === 0 ? "" : "alert-triangle"
-            text: deleteDialog.users === undefined
-                  ? "Visualis couldn't check what uses it. If something does, nothing will show in its place."
-                  : deleteDialog.users.length === 0
-                  ? "It's removed from the library."
-                  : "It's used by " + deleteDialog.users.join(", ") + ". Nothing will show in its place."
+            users: deleteDialog.users
+            unchecked: deleteDialog.unchecked
+            unusedText: "It's removed from the library."
         }
         Label {
             objectName: "mediaDeletePlaylists"

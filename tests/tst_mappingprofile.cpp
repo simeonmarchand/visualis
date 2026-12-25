@@ -429,28 +429,38 @@ private slots:
                          << keyRow("S", "goto_song_slide", kSongSlide)
                          << midiRow(Source::NoteOn, 1, 61, "goto_song_slide", kSongSlide);
         const MappingProfile rehearsal{"r-1", "Rehearsal", {keyRow("N", "next_slide")}};
-        QStringList warnings;
-        QCOMPARE(profilesFromJson(profilesToJson({service, rehearsal}), &warnings), (MappingProfiles{service, rehearsal}));
-        QCOMPARE(warnings, QStringList());
+        const SavedProfiles read = profilesFromJson(profilesToJson({service, rehearsal}));
+        QCOMPARE(read.profiles, (MappingProfiles{service, rehearsal}));
+        QCOMPARE(read.warnings, QStringList());
+        QCOMPARE(read.error, QString());
     }
 
-    void unreadableProfilesGiveTheDefault_data()
+    // #610. The default profile is used, and the error stops the caller from saving it over the stored text.
+    void unreadableProfilesGiveTheDefaultAndAnError_data()
     {
         QTest::addColumn<QString>("json");
         QTest::newRow("empty") << "";
         QTest::newRow("not JSON") << "{profiles";
         QTest::newRow("an array") << "[]";
         QTest::newRow("no profile list") << R"({"profiles": 3})";
-        QTest::newRow("no profiles") << R"({"profiles": []})";
         QTest::newRow("profiles without ids") << R"({"profiles": [{"name": "A", "mappings": []}]})";
     }
 
-    void unreadableProfilesGiveTheDefault()
+    void unreadableProfilesGiveTheDefaultAndAnError()
     {
         QFETCH(QString, json);
-        QStringList warnings;
-        QCOMPARE(profilesFromJson(json, &warnings), MappingProfiles{defaultProfile()});
-        QVERIFY(!warnings.isEmpty());
+        const SavedProfiles read = profilesFromJson(json);
+        QCOMPARE(read.profiles, MappingProfiles{defaultProfile()});
+        QVERIFY(!read.error.isEmpty());
+    }
+
+    // An empty list holds nothing that an edit could lose.
+    void anEmptyListGivesTheDefaultWithoutAnError()
+    {
+        const SavedProfiles read = profilesFromJson(R"({"profiles": []})");
+        QCOMPARE(read.profiles, MappingProfiles{defaultProfile()});
+        QCOMPARE(read.error, QString());
+        QCOMPARE(read.warnings.size(), 1);
     }
 
     // A bad row is skipped with a warning, and the other rows still load.
@@ -467,25 +477,31 @@ private slots:
                 {"midi": "program_change", "channel": 2, "number": 4, "command": "logo"}
             ]},
             {"id": "a", "name": "Same id", "mappings": []},
-            {"id": "b", "mappings": "none"}
+            {"id": "b", "mappings": "none"},
+            {"id": "c"}
         ]})";
-        QStringList warnings;
-        const MappingProfiles profiles = profilesFromJson(json, &warnings);
+        const SavedProfiles read = profilesFromJson(json);
+        const MappingProfiles &profiles = read.profiles;
         QCOMPARE(profiles.size(), 2);
         QCOMPARE(profiles[0].mappings, (QList<Mapping>{keyRow("N", "next_slide"), midiRow(Source::ProgramChange, 2, 4, "logo")}));
-        QCOMPARE(profiles[1].id, "b");
+        QCOMPARE(profiles[1].id, "c");
         QVERIFY(!profiles[1].name.isEmpty());
         QCOMPARE(profiles[1].mappings, QList<Mapping>());
-        QCOMPARE(warnings.size(), 6);
+        QCOMPARE(read.warnings.size(), 7);
+        QCOMPARE(read.error, QString());
 
         // A row this version can't use may come from a newer one sharing the library, so it's
         // kept and written back as it was (review r1 #4). A row that only repeats an earlier
         // trigger is dropped: kept, it would start to run once the earlier row is gone (r2).
         QCOMPARE(profiles[0].keptRows.size(), 4);
         QCOMPARE(profiles[0].keptRows[0]["command"].toString(), "launch_rockets");
-        const MappingProfiles again = profilesFromJson(profilesToJson(profiles));
+        const MappingProfiles again = profilesFromJson(profilesToJson(profiles)).profiles;
         QCOMPARE(again[0].mappings, profiles[0].mappings);
         QCOMPARE(again[0].keptRows, profiles[0].keptRows);
+
+        // A profile that can't be used is written back too (#610).
+        QCOMPARE(read.skipped.size(), 2);
+        QCOMPARE(profilesFromJson(profilesToJson(profiles, read.skipped)).skipped, read.skipped);
     }
 };
 
