@@ -47,7 +47,7 @@ class InputMappings : public QAbstractListModel
     // read, the default profile is used and its keys work. Every edit is refused, so that none overwrites
     // the stored profiles.
     Q_PROPERTY(QString readProblem READ readProblem NOTIFY profilesChanged)
-    // Whether the problem is damage, which only a backup can undo.
+    // Whether the problem is damage. A backup can bring the profiles back, or startOver replaces them.
     Q_PROPERTY(bool damaged READ damaged NOTIFY profilesChanged)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -108,6 +108,12 @@ public:
     Q_INVOKABLE bool renameProfile(int index, const QString &name);
     // The last profile can't be removed.
     Q_INVOKABLE bool removeProfile(int index);
+
+    // Replaces damaged profiles, all of them, with the default profile, which this computer then uses (#612).
+    // The library keeps the damaged text under another key. If the stored text isn't the damaged text that
+    // was shown, it changes nothing and reads the profiles again. Returns false, with the reason in
+    // `report`, if it replaced nothing.
+    Q_INVOKABLE bool startOver();
 
     // Adds a row to the active profile and returns its index. The row is a key row with no key
     // yet, or a Note On row for an unused note.

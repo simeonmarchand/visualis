@@ -140,6 +140,21 @@ bool GroupLibrary::write(const GroupList &next)
     return true;
 }
 
+bool GroupLibrary::startOver()
+{
+    using Outcome = GuardedSetting::StartOver::Outcome;
+    const GuardedSetting::StartOver result = m_setting.startOver(library(), groupListToJson(builtInGroups()));
+    if (result.outcome == Outcome::Failed)
+        return refuse(QStringLiteral("Couldn't start over, so nothing was changed: %1").arg(result.error));
+    reload();
+    if (result.outcome == Outcome::Changed) {
+        return refuse(readProblem().isEmpty()
+                          ? QStringLiteral("Your group list can be read again and is shown now, so nothing was replaced.")
+                          : QStringLiteral("Your saved group list changed in the meantime, so nothing was replaced."));
+    }
+    return true;
+}
+
 bool GroupLibrary::editEntry(int index, const std::function<void(GroupPreset &)> &change)
 {
     if (index < 0 || index >= groups().size())
