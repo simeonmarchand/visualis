@@ -393,7 +393,7 @@ private slots:
         QCOMPARE(loadSavedList(*to.library, savedProps()).items, (PropList{own, mapped}));
     }
 
-    // Macros (#428) import by id. A background step follows its file to the id the library has it under.
+    // Macros (#428) import by id. A background step changes to the id that its file has in this library.
     void macrosTheLibraryLacksAreAdded()
     {
         TestLibrary from;

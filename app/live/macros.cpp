@@ -14,7 +14,7 @@ QList<MacroStep> stepsFrom(const QVariantList &list)
     for (const QVariant &v : list) {
         const QVariantMap step = v.toMap();
         QVariant argument = step["argument"];
-        // QML gives a whole number as a double. The library reads it back as an int.
+        // QML passes a whole number as a double. The library reads it back as an int.
         if (argument.typeId() == QMetaType::Double)
             argument = argumentFromJson(argumentToJson(argument));
         steps << MacroStep{step["command"].toString(), argument, QJsonObject::fromVariantMap(step["extra"].toMap())};
@@ -22,7 +22,7 @@ QList<MacroStep> stepsFrom(const QVariantList &list)
     return steps;
 }
 
-// `macro` with this name and these steps.
+// Returns `macro` with this name and these steps.
 Macro edited(Macro macro, const QString &name, const QVariantList &steps)
 {
     macro.name = name.trimmed();

@@ -100,7 +100,7 @@ LiveState::LiveState(QObject *parent)
     , m_stageTimer(new StageTimerState(this))
     , m_props(new PropState(this))
 {
-    // A macro that changes only these still ends with one changed(), for Recovery.
+    // A macro that changes only these still ends with one changed(), because Recovery needs it.
     const auto hold = [this] {
         if (m_batches > 0)
             m_changeHeld = true;

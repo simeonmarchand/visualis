@@ -118,7 +118,7 @@ private slots:
         QVERIFY(readJournal(m_path).snapshot->textCleared);
     }
 
-    // A macro (#428) writes the journal once, after its last step, never half done.
+    // A macro (#428) writes the journal once, after its last step, so the journal never holds a partly run macro.
     void aMacroIsJournaledOnce()
     {
         LiveState live;

@@ -14,8 +14,8 @@
 
 using namespace visualis;
 
-// Tests for the saved macros in the app (#428): the list the library stores, what's gone from it, the names of the
-// saved items, running one, and the rail and dialog. Set VISUALIS_SNAPSHOT_DIR to save PNGs.
+// Tests for the saved macros in the app (#428). They cover the list the library stores, the items deleted from it, the
+// names of the saved items, running a macro, the rail and the dialog. Set VISUALIS_SNAPSHOT_DIR to save PNGs.
 class MacrosTest : public OperatorHarness
 {
     Q_OBJECT
@@ -50,7 +50,7 @@ private slots:
         QCOMPARE(m_macros->rowCount(), 1);
     }
 
-    // The dialog hands every step back as the model gave it, so an edit never loses a newer version's step.
+    // The dialog returns every step as the model gave it, so an edit never loses a step from a newer version.
     void anEditKeepsAStepFromANewerVersion()
     {
         const Macro newer{.id = QUuid::createUuid(), .name = "Sermon",
@@ -155,7 +155,7 @@ private slots:
         QVERIFY(mappings->runs("run_macro", id(1)));
         QVERIFY(!mappings->runs("run_macro", id(0)));
         QVERIFY(mappings->runs("run_macro", "{" + id(1).toUpper() + "}"));   // the same id, written another way
-        // Deleting the macro leaves the row, which says so.
+        // Deleting the macro keeps the row, and the row shows that the macro is deleted.
         QVERIFY(m_macros->remove(id(1)));
         QCOMPARE(m_items->text("run_macro", argument()), "Run Macro (a macro that's no longer in the library)");
         QVERIFY(mappings->setRow(row, {{"command", "set_background"}}));
@@ -208,7 +208,7 @@ private slots:
             QVERIFY(!item(window, "macroSave")->isEnabled());
             QVERIFY(choose(item(window, "macroCommand" + QString::number(i)), "name", commands[i]));
         }
-        // Another command of the same kind keeps the prop.
+        // Changing to another command of the same kind keeps the prop.
         QVERIFY(choose(item(window, "macroItem0"), "name", "Welcome"));
         QVERIFY(choose(item(window, "macroCommand0"), "name", "hide_prop"));
         QCOMPARE(item(window, "macroItem0")->property("displayText").toString(), "Welcome");
@@ -302,7 +302,7 @@ private slots:
                  "the mapping row stays");
     }
 
-    // Settings > Mappings has the same field for a command's argument as the dialog.
+    // Settings > Mappings and the dialog use the same field for a command's argument.
     void aMappingRowPicksTheMacro()
     {
         QVERIFY(add("Sermon", {step("uncover")}));

@@ -3,20 +3,20 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The field for a command's argument, in Settings > Mappings and in the macro dialog (#428): a slide or item
-// number, a group's hot key, a saved item from its list, or a background. A song slide has none, because only the
+// The field for a command's argument, in Settings > Mappings and in the macro dialog (#428). It takes a slide or item
+// number, a group's hot key, a saved item from its list, or a background. A song slide has no field, because only the
 // slide's own menu sets it.
 RowLayout {
     id: root
     spacing: Theme.sm
 
-    // InputMappings.commands' `argument` for the command, such as "slide" or "prop".
+    // The command's `argument` in InputMappings.commands, such as "slide" or "prop".
     required property string kind
     required property var argument
-    // The object names end with this, such as "mappingArgument3".
+    // The suffix of the object names, such as the 3 in "mappingArgument3".
     required property string namePrefix
     required property int index
-    // Opens for a background. One picker serves every row.
+    // The picker that opens for a background. Every row uses the same one.
     required property BackgroundPicker picker
 
     signal edited(argument: var)
@@ -27,7 +27,7 @@ RowLayout {
     readonly property bool isSavedItem: CommandItems.isSavedItem(kind)
     readonly property string argumentText: typeof argument === "string" ? argument : ""
 
-    // Shown counting from 1, as the operator numbers slides and items.
+    // The field counts from 1, because the operator numbers slides and items from 1.
     VStepper {
         objectName: root.namePrefix + "Argument" + root.index
         visible: root.isNumber
@@ -65,7 +65,7 @@ RowLayout {
     VComboBox {
         id: itemChoice
         objectName: root.namePrefix + "Item" + root.index
-        // `revision` makes the list follow a rename, an addition and a delete.
+        // Reading `revision` updates the list after an item is renamed, added or deleted.
         readonly property var choices: root.isSavedItem && CommandItems.revision >= 0 ? CommandItems.items(root.kind) : []
         function shown(): int { return choices.findIndex(c => c.id === root.argumentText) }
         visible: root.isSavedItem
@@ -102,7 +102,7 @@ RowLayout {
         Layout.fillWidth: true
     }
 
-    // Why the item can't be used, such as "a prop that's no longer in the library".
+    // The reason the item can't be used, such as "a prop that's no longer in the library".
     readonly property string problem: CommandItems.revision >= 0 && argumentText !== "" && (isSavedItem || kind === "background")
                                       ? CommandItems.itemProblem(kind, argumentText) : ""
     readonly property string backgroundName: CommandItems.revision >= 0 && kind === "background"

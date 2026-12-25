@@ -60,8 +60,8 @@ public:
     // Saves the choice and draws it. "" goes back to Default.
     Q_INVOKABLE void choose(const QString &templateId);
 
-    // Chooses a layout for a command (#428). Returns false and changes nothing when the library has no such stage
-    // template, where choose() would draw Default, or when it's the one drawn.
+    // Chooses a layout for a command (#428). Returns false and changes nothing when that layout is already drawn, or
+    // when the library has no such stage template. choose() would draw Default for a missing template.
     bool switchTo(const QUuid &layout);
 
     QString templateId() const { return m_chosen; }

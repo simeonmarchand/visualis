@@ -267,9 +267,9 @@ public:
     // check, the cover shows black instead, because the operator wanted the slide off screen, and
     // logoAlert() says why. A second press still uncovers it.
     Q_INVOKABLE bool goToLogo();
-    // Covers the audience output with `cover`, or uncovers it with None (#428 show_black, show_logo and
-    // uncover). Returns false and changes nothing when that's what covers it already, or when no logo is
-    // set. A logo whose file fails the media check shows black, as in goToLogo().
+    // Covers the audience output with `cover`, or uncovers it with None. show_black, show_logo and uncover
+    // call it (#428). Returns false and changes nothing when the output already has that cover, or when no
+    // logo is set. A logo whose file fails the media check shows black, as in goToLogo().
     bool setCover(Cover cover);
     // Sets the church logo, a library setting that the app passes in. Changing the logo while it
     // is up shows the new one. Removing it while it is up goes to black, never back to the slide.
@@ -302,23 +302,23 @@ public:
     // The props over the slides (#376). Of everything here, only clearAll() changes them.
     PropState *props() const { return m_props; }
 
-    // Draws another layout on the stage output (#428 set_stage_layout). The app keeps the layouts, so the
-    // app sets the function that chooses one. It returns false when there's no such layout or it's the one
-    // drawn. Without that function, this returns false.
+    // Draws another layout on the stage output, for set_stage_layout (#428). The app keeps the layouts, so the
+    // app sets the function that chooses one. That function returns false when there's no such layout, or when
+    // the layout is already drawn. If the app hasn't set the function, this returns false.
     bool chooseStageLayout(const QUuid &layout)
     {
         return !layout.isNull() && m_chooseStageLayout && m_chooseStageLayout(layout);
     }
     void setChooseStageLayout(std::function<bool(const QUuid &)> choose) { m_chooseStageLayout = std::move(choose); }
 
-    // The library's saved macros (#428), which run_macro picks from.
+    // The library's saved macros (#428). run_macro picks from them.
     void setMacros(const MacroList &macros) { m_macros = macros; }
     std::optional<Macro> macro(const QUuid &id) const;
-    // While one exists, changed() and slideWentLive() wait, and then each is sent at most once. The outputs
-    // start a transition at each changed(), so without this a macro that changes a layer twice would drop
-    // the old slide at once and fade the new one in from nothing. The stage message, the stage timer and the
-    // props have no transitions and still send their own changed() at once. A change to one of them also
-    // sends LiveState's changed() at the end.
+    // While a Batch exists, changed() and slideWentLive() wait. When it ends, each is sent at most once. The
+    // outputs start a transition at each changed(). Without a Batch, a macro that changes a layer twice would
+    // remove the old slide at once and fade the new one in from nothing. The stage message, the stage timer and
+    // the props have no transitions, so they still send their own changed() at once. A change to one of them
+    // also sends LiveState's changed() at the end.
     class Batch
     {
     public:
@@ -330,8 +330,8 @@ public:
         LiveState &m_live;
     };
     bool inBatch() const { return m_batches > 0; }
-    // How often each layer was cleared and another item went live, counting every step of a macro. A listener
-    // that hears only the end of a Batch compares two of these to learn what happened on the way.
+    // How many times each layer was cleared and another item went live, counting every step of a macro. A
+    // listener gets a signal only at the end of a Batch. It compares two of these to find what the steps did.
     struct History {
         int text = 0;
         int background = 0;
@@ -339,7 +339,7 @@ public:
         int item = 0;
     };
     const History &history() const { return m_history; }
-    // The history when the last slide went live, which can be before a macro's later steps.
+    // The history when the last slide went live. A macro can have later steps after that.
     const History &historyAtSlide() const { return m_historyAtSlide; }
 
     // The service item whose time is running (#562), for the stage only. The time starts when the
@@ -527,7 +527,7 @@ signals:
     void refused(const QString &reason);
 
 private:
-    // changed() and slideWentLive(), held while there's a Batch.
+    // The changed() and slideWentLive() signals that wait while there's a Batch.
     void sendChanged();
     void sendSlideWentLive();
     void noteHistory();

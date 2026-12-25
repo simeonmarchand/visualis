@@ -248,8 +248,8 @@ private slots:
         QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
     }
 
-    // A macro (#428) sends one signal at its end. The order of its steps means the same to the timer as the
-    // commands run one by one.
+    // A macro (#428) sends one signal at its end. The timer treats the order of its steps as if the commands
+    // ran one by one.
     void aMacrosStepsMeanTheSameAsTheCommands_data()
     {
         QTest::addColumn<QList<MacroStep>>("steps");
@@ -281,7 +281,7 @@ private slots:
         }
     }
 
-    // Leaving the item ends its pause, also when the macro comes back to it.
+    // Leaving the item ends its pause, even when the macro comes back to it.
     void aMacroThatLeavesAPausedItemStartsItAgain()
     {
         open({textDeck(2, kLoop), textDeck(1, std::nullopt)});

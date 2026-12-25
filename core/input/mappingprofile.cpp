@@ -206,7 +206,7 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        // A song slide or a saved item has none here. InputMappings::setRow knows the saved items.
+        // A song slide or a saved item has no default here. InputMappings::setRow sets the saved item.
         if (!m.argument.isValid())
             m.argument = defaultArgument(takes);
     }

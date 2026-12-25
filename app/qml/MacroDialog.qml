@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Adds a macro (#428), or edits the one whose id openFor() gets. It runs nothing. If a save fails, the dialog stays
-// open and says why.
+// Adds a macro (#428), or edits the one whose id is passed to openFor(). It doesn't run the macro. If a save fails, the
+// dialog stays open and shows the reason.
 VDialog {
     id: dialog
     objectName: "macroDialog"
@@ -15,7 +15,7 @@ VDialog {
     preferredWidth: 640
 
     property string macroId: ""
-    // As Macros.steps has them. Replaced whole on each edit, so bindings on it update.
+    // The steps, in the form that Macros.steps uses. Each edit replaces the whole array, so bindings on it update.
     property var steps: []
     property string typedProblem: ""
     readonly property var choices: InputMappings.commands.filter(c => c.step)
@@ -43,7 +43,8 @@ VDialog {
     function setStep(index: int, step: var) {
         steps = steps.map((s, i) => i === index ? step : s)
     }
-    // A command of the same kind, such as Hide Prop after Show Prop, keeps the argument, as in a mapping row.
+    // Changing to a command of the same kind, such as Show Prop to Hide Prop, keeps the argument. A mapping row does
+    // the same.
     function setCommand(index: int, command: var) {
         finishTyping()
         const before = choices.find(c => c.name === steps[index].command)
@@ -104,7 +105,7 @@ VDialog {
             clip: true
             spacing: Theme.xs
             boundsBehavior: Flickable.StopAtBounds
-            // The count, not the steps, so a row keeps its fields and their focus while it's edited.
+            // The model is the number of steps, not the steps, so a row keeps its fields and their focus during an edit.
             model: dialog.steps.length
             ScrollBar.vertical: VScrollBar {}
 
@@ -139,7 +140,7 @@ VDialog {
                         currentIndex = Qt.binding(() => shown())
                     }
                 }
-                // A step this version can't run. It's kept, and can be moved or removed.
+                // This version can't run this step. The macro keeps it, and the operator can move or remove it.
                 Label {
                     objectName: "macroUnknown" + row.index
                     Layout.fillWidth: true
@@ -194,7 +195,7 @@ VDialog {
                 enabled: dialog.steps.length < Macros.maxSteps
                 onClicked: dialog.addStep()
             }
-            // Why Save is off, or why the last save failed.
+            // Shows why Save is disabled, or why the last save failed.
             Label {
                 objectName: "macroProblem"
                 Layout.fillWidth: true

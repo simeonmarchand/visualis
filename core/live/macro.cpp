@@ -7,7 +7,7 @@ namespace visualis {
 
 namespace {
 
-// What's wrong with the macro apart from its steps' arguments.
+// Returns what's wrong with the macro, apart from its steps' arguments.
 QString shapeProblem(const Macro &macro)
 {
     if (macro.name.trimmed().isEmpty() || macro.name.size() > kMaxMacroNameLength)

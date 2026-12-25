@@ -85,7 +85,7 @@ private:
     bool m_paused = false;    // the operator paused m_item
     // m_item came to a slide with nowhere to go. An edit can give it somewhere to go, but doesn't start it.
     bool m_ended = false;
-    // The live state's history when the slide's time began, so a layer cleared before it doesn't hold it up.
+    // The live state's history when the slide's time began. A layer cleared before then doesn't hold the timer.
     visualis::LiveState::History m_since;
     // The live state as last read.
     std::optional<visualis::SlideAdvance> m_advance;

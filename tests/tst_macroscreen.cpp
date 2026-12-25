@@ -3,7 +3,8 @@
 
 using namespace visualis;
 
-// What the audience sees while a macro runs (#428): the state before it, then the state after its last step.
+// Tests what the audience sees while a macro runs (#428). It's the state before the macro, then the state after its
+// last step.
 class MacroScreenTest : public QObject, protected OutputHarness
 {
     Q_OBJECT
@@ -42,7 +43,7 @@ private slots:
         const auto corner = [w] { return w->grabWindow().pixelColor(2, 2); };
         QTRY_COMPARE_WITH_TIMEOUT(corner(), QColor("#000000"), 2 * kLongFadeMs);
 
-        // Each frame's words, as its layers are when it draws.
+        // The words in each frame, read from its layers when the frame draws.
         QStringList drawn;
         connect(w, &QQuickWindow::afterAnimating, this, [&] {
             for (const char *name : {"lyricsA", "lyricsB"}) {

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <utility>
 
-// LiveState's macros (#428): the signals held while one runs, and what its steps did in the meantime.
+// The part of LiveState that runs macros (#428). It holds the signals during a macro and records what the steps did.
 
 namespace visualis {
 

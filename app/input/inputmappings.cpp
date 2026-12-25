@@ -513,7 +513,7 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
         m.argument = fields["argument"];
 
     m = fitted(m, activeProfile().mappings[row]);
-    // Core doesn't know the saved items, so a command that takes one starts with the first here.
+    // Core has no list of the saved items, so this sets the first one for a command that takes one.
     if (const ArgumentInfo &takes = argumentInfo(commandArgument(m.command));
         m_items && takes.isSavedItem && !m.argument.isValid()) {
         m.argument = m_items->first(takes.name);

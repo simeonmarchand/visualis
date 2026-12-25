@@ -52,7 +52,7 @@ bool SlideTimer::isPaused() const
 
 void SlideTimer::slideWentLive()
 {
-    // A macro can leave the item and come back, or clear a layer after the slide, before this runs.
+    // Before this runs, a macro can leave the item and come back, or clear a layer after the slide.
     const LiveState::History &then = m_live->historyAtSlide();
     const bool staysPaused = m_paused && m_item == m_live->itemId() && m_since.item == then.item;
     run();

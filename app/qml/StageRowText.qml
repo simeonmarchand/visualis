@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The two lines of a StageRow for a prop (#376) or a macro (#428): its name, and a note under it. A warning takes the
-// note's place and wraps, so the operator can read all of it.
+// The two lines of a StageRow for a prop (#376) or a macro (#428). The first is its name, and the second is a note. A
+// warning replaces the note and wraps, so the operator can read all of it.
 ColumnLayout {
     id: root
     Layout.fillWidth: true

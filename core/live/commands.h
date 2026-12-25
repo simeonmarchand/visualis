@@ -40,7 +40,7 @@ struct StepRun;
 //              restart_stage_timer, clear_stage_timer (#372, see StageTimerState),
 //   black, logo (#360, each toggles through LiveState::goToBlack or goToLogo)
 //
-// These have one definite result, for a macro (#428), and also work from a key or a cue:
+// Each of these has one definite result, so a macro can use it (#428). They also work from a key or a cue:
 //   set_background (arg: a media id or "#RRGGBB"; see LiveState::pickBackground),
 //   set_stage_layout (arg: the stage template's id; see LiveState::chooseStageLayout),
 //   show_prop, hide_prop (arg: the prop's id in the saved list),
@@ -52,7 +52,7 @@ struct StepRun;
 // play_pause_slides on an item with no slide timer, a stage timer command that changes nothing, or
 // show_black when the screen is black already).
 //
-// `ran`, if given, gets what each step of run_macro did.
+// If `ran` is given, it receives what each step of run_macro did.
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {}, QList<StepRun> *ran = nullptr);
 
 QStringList commandNames();
@@ -72,26 +72,26 @@ struct ArgumentInfo {
     QString name;       // in QML, such as "slide" or "stage_message"; "" for None
     QString noun;       // what the operator calls the item in the library it names, or "" when it names none
     bool isSavedItem;   // whether it's picked from one of the library's saved lists (CommandItems)
-    // Whether Settings can fill it in. It can't pick a song's slide, which the slide's own menu sets (#532). The
-    // menu in Settings offers such a command only on a row that already has it.
+    // Whether Settings can set the argument. It can't set a song slide, which the slide's own menu sets (#532).
+    // The menu in Settings offers such a command only on a row that already has it.
     bool settable;
 };
 const ArgumentInfo &argumentInfo(CommandArgument kind);
-// The kind with this ArgumentInfo::name, or None.
+// Returns the kind with this ArgumentInfo::name, or None.
 CommandArgument commandArgumentFromName(const QString &name);
-// What a new mapping row or macro step starts with: slide 1, item 1, group A or black. Nothing for a song slide,
-// or for a saved item, whose list only the app knows.
+// The argument that a new mapping row or macro step starts with: slide 1, item 1, group A or black. Returns
+// nothing for a song slide, or for a saved item, because only the app has the lists of saved items.
 QVariant defaultArgument(CommandArgument kind);
-// Why the command can't take this argument, for the operator, or "". It doesn't check whether the library
-// has what the argument names.
+// Tells the operator why the command can't take this argument. Returns "" if it can. It doesn't check whether
+// the library has the item that the argument names.
 QString argumentProblem(const QString &name, const QVariant &arg);
-// An argument as a mapping row or a macro step stores it. A whole number reads back as an int, so what's read
-// equals what was saved.
+// Returns an argument in the form that a mapping row or a macro step stores. A whole number reads back as an
+// int, so the value read equals the value saved.
 QJsonValue argumentToJson(const QVariant &argument);
 QVariant argumentFromJson(const QJsonValue &v);
-// Whether the command can be a step of a macro (#428). A macro sets how things should be, so a command that
-// toggles can't. Neither can run_macro, so a macro never starts another, nor goto_song_slide, which is set
-// from a slide's own menu.
+// Whether the command can be a step of a macro (#428). A macro sets a definite state, so a command that toggles
+// can't be a step. Next, Previous and goto_group can, though they go further on each run. run_macro can't be one, so a macro never starts another. goto_song_slide can't be one,
+// because only a slide's own menu sets it.
 bool canBeStep(const QString &name);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);

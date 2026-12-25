@@ -52,9 +52,9 @@ StageList {
         required property string macroId
         required property string name
         required property var steps
-        // What's gone from the library, such as a deleted prop. The other steps still run.
+        // Names what the library no longer has, such as a deleted prop. The other steps still run.
         readonly property string whyNot: CommandItems.revision >= 0 ? CommandItems.firstBrokenStep(macroId) : ""
-        // What the last click did, for a moment.
+        // Shows what the last click did, for a short time.
         property string result: ""
 
         list: root

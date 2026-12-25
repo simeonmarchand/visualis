@@ -68,9 +68,9 @@ public:
     // Puts the prop up, or takes it off if it's up. Returns false and changes nothing for an id that
     // is neither up nor in the list.
     bool toggle(const QUuid &id);
-    // Puts the prop up. Returns false and changes nothing if it's up already or isn't in the list.
+    // Shows the prop. Returns false and changes nothing if it's already shown or isn't in the list.
     bool putUp(const QUuid &id);
-    // Returns false if the prop isn't up.
+    // Returns false if the prop isn't shown.
     bool takeOff(const QUuid &id);
     void clear();
     // The operator edited `prop`. If it's up, the edit reaches the screen.

@@ -17,8 +17,8 @@ class StageTimers;
 class TemplateLibrary;
 
 // The saved items that a command's argument can name (#428): macros, props, stage messages, stage timers, stage
-// layouts and backgrounds. Settings > Mappings and the macro dialog pick from them here, and the app log, the cue
-// log and the rail name them here. In QML a kind is its ArgumentInfo::name, such as "prop".
+// layouts and backgrounds. Settings > Mappings and the macro dialog get their choices here. The app log, the cue
+// log and the rail get the items' names here. In QML a kind is its ArgumentInfo::name, such as "prop".
 class CommandItems : public QObject
 {
     Q_OBJECT
@@ -28,7 +28,7 @@ class CommandItems : public QObject
     Q_PROPERTY(int revision READ revision NOTIFY changed)
 
 public:
-    // The lists the items are in. Any of them can be null.
+    // The lists that hold the items. Any of them can be null.
     struct Lists {
         QPointer<Macros> macros;
         QPointer<Props> props;
@@ -43,28 +43,28 @@ public:
 
     int revision() const { return m_revision; }
 
-    // Whether the kind is picked from one of these lists. A background isn't: BackgroundPicker shows those.
+    // Whether the operator picks this kind from one of these lists. BackgroundPicker shows the backgrounds instead.
     Q_INVOKABLE static bool isSavedItem(const QString &kind);
-    // [{id, name}] in the list's order. Empty for a kind that isn't a saved item.
+    // [{id, name}] in the list's order. The result is empty for a kind that isn't a saved item.
     Q_INVOKABLE QVariantList items(const QString &kind) const;
-    // What a new row or step of this kind starts with: the first item, or defaultArgument for a kind that isn't a
-    // saved item. Nothing when none is saved.
+    // The argument that a new row or step of this kind starts with. It's the first saved item, or nothing when none
+    // is saved. For a kind that isn't a saved item, it's defaultArgument.
     Q_INVOKABLE QVariant first(const QString &kind) const;
-    // Why first() has nothing, for the operator, such as "Save a macro first, in the right rail."
+    // Tells the operator why first() returns nothing, such as "Save a macro first, in the right rail."
     Q_INVOKABLE static QString noneSaved(const QString &kind);
-    // The item's name, or "" when it's gone, and why it can't be used, or "".
+    // The item's name, or "" when it's deleted, and the reason it can't be used, or "" when it can.
     Q_INVOKABLE QString itemName(const QString &kind, const QString &id) const;
     Q_INVOKABLE QString itemProblem(const QString &kind, const QString &id) const;
-    // The command as the operator reads it, with the item's name: "Show Prop (Giving)".
+    // The command as the operator reads it, with the item's name, such as "Show Prop (Giving)".
     Q_INVOKABLE QString text(const QString &command, const QVariant &argument) const;
-    // The first step of the macro that can't run, and why; "" when there's none.
+    // The first step of the macro that can't run, and the reason. Returns "" when every step can run.
     Q_INVOKABLE QString firstBrokenStep(const QString &macroId) const;
 
 signals:
     void changed();
 
 private:
-    // What the invokable functions above do, for a kind they've looked up.
+    // These do the work of the invokable functions above, for a kind that those have looked up.
     QVariantList items(visualis::CommandArgument kind) const;
     QString nameOf(visualis::CommandArgument kind, const QString &id) const;
     QString problem(visualis::CommandArgument kind, const QString &id) const;

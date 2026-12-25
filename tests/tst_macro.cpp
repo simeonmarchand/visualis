@@ -37,7 +37,7 @@ Macro macro(const QList<MacroStep> &steps)
     return Macro{.id = QUuid::createUuid(), .name = "Sermon", .steps = steps};
 }
 
-// Runs `macro` as a key or a cue does. `ran`, if given, gets each step's result.
+// Runs `macro` as a key or a cue does. If `ran` is given, it receives each step's result.
 bool run(LiveState &live, const Macro &macro, QList<StepRun> *ran = nullptr)
 {
     live.setMacros({macro});
@@ -150,7 +150,7 @@ private slots:
         QVERIFY(run(live, macro({{"set_background", "#112233"}, {"goto_slide", 2}, {"set_background", "#445566"}})));
         QCOMPARE(live.slideIndex(), 2);
         QCOMPARE(live.background().background, BackgroundRef::solid("#445566"));
-        // A slide taken live uncovers the screen, so where the cover's step is matters.
+        // Taking a slide live uncovers the screen, so the position of the cover's step matters.
         QVERIFY(run(live, macro({{"show_black"}, {"goto_slide", 0}})));
         QCOMPARE(live.cover(), LiveState::Cover::None);
         QVERIFY(run(live, macro({{"goto_slide", 1}, {"show_black"}})));
@@ -265,7 +265,7 @@ private slots:
         QCOMPARE(macroProblem(macro({{"set_background", "blue-ish"}})), "step 1: Set Background needs a background");
     }
 
-    // argumentInfo's table has every kind once, so its names lead back to the kinds.
+    // argumentInfo's table has every kind once, so each name maps back to its kind.
     void everyCommandsArgumentIsDescribed()
     {
         for (const QString &command : commandNames()) {
@@ -285,7 +285,7 @@ private slots:
         QCOMPARE(problem, "");
     }
 
-    // A newer version's step stays in the library, and the steps around it still run.
+    // The library keeps a step from a newer version, and the steps around it still run.
     void aStepThisVersionDoesntKnowIsKept()
     {
         const char *json = R"({"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10","name":"Sermon","steps":[

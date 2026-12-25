@@ -41,7 +41,7 @@ public:
 
     Q_INVOKABLE bool add(const QString &name, const QVariantList &steps);
     Q_INVOKABLE bool edit(const QString &id, const QString &name, const QVariantList &steps);
-    // Why a macro like this can't be saved, for the dialog, or "" if it can.
+    // Tells the dialog why a macro with these values can't be saved. Returns "" if it can.
     Q_INVOKABLE static QString problem(const QString &name, const QVariantList &steps);
 
 private:

@@ -40,7 +40,7 @@ class InputMappings : public QAbstractListModel
     // repeatedly while the key is held (#579).
     Q_PROPERTY(QVariantList keyRows READ keyRows NOTIFY mappingsChanged)
     // [{name, title, argument, settable, step}] for every command. `argument` and `settable` are
-    // ArgumentInfo's `name` and `settable`, and `step` is canBeStep's.
+    // ArgumentInfo's `name` and `settable`. `step` is the result of canBeStep.
     Q_PROPERTY(QVariantList commands READ commands CONSTANT)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)

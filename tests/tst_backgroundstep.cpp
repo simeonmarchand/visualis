@@ -179,7 +179,7 @@ private slots:
         QCOMPARE(m_player->showing().mediaAsset(), d);
     }
 
-    // In a macro (#428) the player and the run hear of both steps only at the end.
+    // In a macro (#428), the player and the run get the signal for both steps only at the end.
     void twoStepsInAMacroAddUp()
     {
         const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0), d = still("d", 0);
@@ -196,7 +196,7 @@ private slots:
         QCOMPARE(m_player->showing().mediaAsset(), d);
     }
 
-    // The run hears of the new background only at the end of the macro, but the step counts from it.
+    // The run gets the signal for the new background only at the end of the macro, but the step counts from it.
     void aStepAfterABackgroundFromNoPlaylistDoesNothing()
     {
         const QUuid a = still("a", 0), b = still("b", 0);
