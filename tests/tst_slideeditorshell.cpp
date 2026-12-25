@@ -515,7 +515,7 @@ private slots:
     void aListShowsItsMarkersWhileItIsTyped()
     {
         m_session->placeRegion(QStringLiteral("main"), QRectF(0.1, 0.1, 0.8, 0.8));
-        m_session->listRegion(QStringLiteral("main"), TextList::Number);
+        m_session->restyleRegion(QStringLiteral("main"), [](RegionStyle &style) { style.list = TextList::Number; });
         QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
         click(m_window.get(), findItem(m_shell, "slideObject_main"));
         QTRY_VERIFY(m_shell->property("objectSelected").toBool());
@@ -593,6 +593,31 @@ private slots:
         QCOMPARE(m_session->textWrites.size(), 1);
         QVERIFY(m_session->textWrites[0].endsWith(": pray\n\ngive"));
         QVERIFY(!findItem(m_shell, "inlineListMarkers"));
+    }
+
+    // A style with no font family is typed in the app's own font, and the indent has to fit the markers in that
+    // font (#600).
+    void typedMarkersFitTheirIndentInTheAppsFont()
+    {
+        m_session->placeRegion(QStringLiteral("main"), QRectF(0.1, 0.1, 0.8, 0.8));
+        m_session->restyleRegion(QStringLiteral("main"), [](RegionStyle &style) {
+            style.list = TextList::Number;
+            style.fontFamily.clear();
+            style.hAlign = HAlign::Left;
+        });
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QMetaObject::invokeMethod(findItem(m_shell, "editStagePreview"), "startInlineEdit");
+        QQuickItem *editor = findItem(m_shell, "inlineSlideEditor");
+        QTRY_VERIFY(editor && editor->isVisible());
+        QQuickItem *list = findItem(m_shell, "inlineListMarkers");
+        QVERIFY(list);
+        QQuickItem *marker = findItem(list, "listMarker");
+        QVERIFY(marker);
+        QCOMPARE(marker->property("font").value<QFont>().family(), editor->property("font").value<QFont>().family());
+        const double left = marker->mapToItem(editor, QPointF(0, 0)).x();
+        QVERIFY2(left >= 0 && left < 1, qPrintable(QString::number(left)));
     }
 
     // The rulers (#406) are on by default. The status bar's button hides them and gives their space to

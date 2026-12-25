@@ -12,6 +12,7 @@
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
+using namespace audiencetext;
 
 class RegionLayoutTest : public QObject, private AudienceText
 {

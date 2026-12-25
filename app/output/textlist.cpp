@@ -26,29 +26,32 @@ QList<ListMarker> listMarkers(TextList list, const QString &text)
     return markers;
 }
 
-QFont markerFont(QFont words)
+double markerLead(const ListMarker &marker, const QFont &words)
 {
-    words.setUnderline(false);
-    words.setStrikeOut(false);
-    words.setCapitalization(QFont::MixedCase);
-    words.setLetterSpacing(QFont::AbsoluteSpacing, 0);
-    return words;
-}
-
-double markerGap(int pixelSize)
-{
-    return 0.35 * pixelSize;
+    QFont font = words;
+    font.setUnderline(false);
+    font.setStrikeOut(false);
+    font.setCapitalization(QFont::MixedCase);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, 0);
+    return QFontMetricsF(font).horizontalAdvance(marker.text) + 0.35 * words.pixelSize();
 }
 
 int listIndent(const QList<ListMarker> &markers, const QFont &words, double width)
 {
-    if (markers.isEmpty())
-        return 0;
-    const QFontMetricsF metrics(markerFont(words));
-    double widest = 0;
+    double largest = 0;
     for (const ListMarker &marker : markers)
-        widest = std::max(widest, metrics.horizontalAdvance(marker.text));
-    return int(std::min(std::ceil(widest + markerGap(words.pixelSize())), std::floor(width / 2)));
+        largest = std::max(largest, markerLead(marker, words));
+    return int(std::min(std::ceil(largest), std::floor(width / 2)));
+}
+
+TypedList typedList(TextList list, const QString &text, const QFont &font, double width)
+{
+    const QList<ListMarker> markers = listMarkers(list, text);
+    TypedList typed;
+    typed.indent = listIndent(markers.isEmpty() ? listMarkers(list, QStringLiteral("a")) : markers, font, width);
+    for (const ListMarker &marker : markers)
+        typed.markers << TypedMarker{marker, markerLead(marker, font)};
+    return typed;
 }
 
 } // namespace visualis

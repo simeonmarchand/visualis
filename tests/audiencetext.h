@@ -15,6 +15,8 @@
 #include <memory>
 #include <optional>
 
+namespace audiencetext {
+
 // The audience output's size, 1080 lines high.
 inline const QSize kWide(1920, 1080);
 
@@ -32,6 +34,8 @@ inline visualis::ContentRegion region(const QString &text, const visualis::Regio
 {
     return visualis::ContentRegion{text, style, styled, 0};
 }
+
+} // namespace audiencetext
 
 // Draws a region with the real AudienceLyrics, so a test can compare the C++ layout with the output's own text.
 // The test links visualis_uiplugin and imports Visualis_UiPlugin.
@@ -55,7 +59,7 @@ public:
     };
 
     // `outputAspect` is the shape of the output that a preview stands for, or 0 for an output of its own shape.
-    TextDrawn drawn(const visualis::ContentRegion &r, const QRectF &dragged = {}, QSizeF size = kWide, double outputAspect = 0)
+    TextDrawn drawn(const visualis::ContentRegion &r, const QRectF &dragged = {}, QSizeF size = audiencetext::kWide, double outputAspect = 0)
     {
         QQuickItem *item = drawnItem(r, size, dragged, outputAspect);
         if (!item)
@@ -77,7 +81,7 @@ public:
         if (!m_window) {
             m_window = std::make_unique<QQuickWindow>();
             m_window->setColor(Qt::black);
-            m_window->resize(kWide);
+            m_window->resize(audiencetext::kWide);
             m_window->show();
         }
         m_lyrics->setParentItem(m_window->contentItem());

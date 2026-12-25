@@ -96,6 +96,9 @@ QList<PlacedLine> placedLines(const RegionLayout &box, Qt::Alignment alignment, 
     option.setAlignment(across);
     layout.setTextOption(option);
 
+    const QFont words = box.font(pixelSize);
+    const QList<ListMarker> &markers = box.markers();
+    auto nextMarker = markers.cbegin();
     QList<PlacedLine> lines;
     double height = 0;
     int from = 0;   // where the last line starts
@@ -104,17 +107,22 @@ QList<PlacedLine> placedLines(const RegionLayout &box, Qt::Alignment alignment, 
         height = bottom;
         from = line.textStart();
         length = line.textLength();
-        const QStringView words = QStringView(text).mid(from, length);
+        const QStringView shown = QStringView(text).mid(from, length);
         QRectF rect = line.naturalTextRect();
         rect.setHeight(line.height());   // rounded up, as Text counts it
         // Text stretches every line except the last one in a paragraph.
         const bool stretched = across.testFlag(Qt::AlignJustify) && from + length < text.size()
-            && !words.endsWith(QChar(QChar::LineSeparator)) && words.trimmed().contains(QLatin1Char(' '));
+            && !shown.endsWith(QChar(QChar::LineSeparator)) && shown.trimmed().contains(QLatin1Char(' '));
         if (stretched)
             rect = QRectF(0, rect.y(), area.width(), rect.height());
-        else if (words.trimmed().isEmpty())
+        else if (shown.trimmed().isEmpty())
             rect.setWidth(0);
-        lines << PlacedLine{rect, line.y() + line.ascent(), firstWordLeft(line, text), from, length};
+        lines << PlacedLine{rect, {}};
+        if (nextMarker != markers.cend() && nextMarker->at < from + length) {
+            const double x = firstWordLeft(line, text) - markerLead(*nextMarker, words);
+            lines.last().marker = PlacedMarker{nextMarker->text, x, line.y() + line.ascent()};
+            ++nextMarker;
+        }
     });
     if (lines.isEmpty())
         return lines;
@@ -128,7 +136,8 @@ QList<PlacedLine> placedLines(const RegionLayout &box, Qt::Alignment alignment, 
     if (cut && lines.last().rect.width() > 0 && last.placed(rest).width() > area.width()) {
         const QRectF elided = last.elided(text.mid(from, length));
         PlacedLine &line = lines.last();
-        line.firstWord += elided.left() - line.rect.left();
+        if (line.marker)
+            line.marker->x += elided.left() - line.rect.left();
         line.rect.setLeft(elided.left());
         line.rect.setWidth(elided.width());
     }
@@ -140,8 +149,10 @@ QList<PlacedLine> placedLines(const RegionLayout &box, Qt::Alignment alignment, 
     const double top = alignment.testFlag(Qt::AlignBottom) ? spare : alignment.testFlag(Qt::AlignVCenter) ? spare / 2 : 0;
     for (PlacedLine &line : lines) {
         line.rect.translate(indent, top);
-        line.baseline += top;
-        line.firstWord += indent;
+        if (line.marker) {
+            line.marker->x += indent;
+            line.marker->baseline += top;
+        }
     }
     return lines;
 }

@@ -2,7 +2,6 @@
 
 #include "output/lineplacement.h"
 
-#include <QFontMetricsF>
 #include <QHash>
 #include <QRegularExpression>
 #include <QTextCharFormat>
@@ -196,10 +195,8 @@ public:
         // Text doesn't draw an empty line after a break at the very end.
         if (m_marked.text.endsWith(QChar(QChar::LineSeparator)))
             m_marked.text.chop(1);
-        if (region.style.isList() && !region.styled) {
-            m_markers = listMarkers(region.style.list, m_marked.text);
-            m_layout.setMarkers(m_markers);
-        }
+        if (!region.styled)
+            m_layout.setMarkers(listMarkers(region.style.list, m_marked.text));
     }
 
     QSizeF area() const { return m_layout.area(); }
@@ -216,20 +213,11 @@ public:
         return hasRoom() ? placedLines(m_layout, m_alignment, m_marked.text, m_marked.formatsAt(pixelSize), startSize, pixelSize)
                          : QList<PlacedLine>();
     }
-    // Returns the marker of `line`, or nullopt if it has none: it is empty, or it continues a wrapped line.
-    std::optional<PlacedMarker> markerOf(const PlacedLine &line, int startSize, int pixelSize) const
-    {
-        const auto marker = std::ranges::lower_bound(m_markers, line.start, {}, &ListMarker::at);
-        if (marker == m_markers.cend() || marker->at >= line.start + line.length)
-            return std::nullopt;
-        const double width = QFontMetricsF(markerFont(m_layout.font(pixelSize))).horizontalAdvance(marker->text);
-        return PlacedMarker{marker->text, line.firstWord - markerGap(startSize) - width, line.baseline};
-    }
     // Returns the size at which text that doesn't grow starts, for fittedPixelSize.
     int startSize() const
     {
         // Text.Fit shrinks text without size tags, but not a list's indent.
-        return m_marked.hasSizeTags() || !m_markers.isEmpty() ? largestThatFits(m_full) : m_full;
+        return m_marked.hasSizeTags() || !m_layout.markers().isEmpty() ? largestThatFits(m_full) : m_full;
     }
     // Returns the largest size up to `size` at which the text fits, or the smallest size if none does.
     int largestThatFits(int size) const
@@ -268,7 +256,6 @@ private:
     int m_full;
     int m_smallest;
     MarkedText m_marked;
-    QList<ListMarker> m_markers;   // empty for text that isn't a list
 };
 
 } // namespace
@@ -299,7 +286,7 @@ QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int sta
     return lines;
 }
 
-int listIndent(const ContentRegion &region, QSizeF outputSize, int startSize)
+int drawnIndent(const ContentRegion &region, QSizeF outputSize, int startSize)
 {
     return RegionText(region, outputSize).indentAt(startSize);
 }
@@ -309,8 +296,8 @@ QList<PlacedMarker> drawnMarkers(const ContentRegion &region, QSizeF outputSize,
     const RegionText text(region, outputSize);
     QList<PlacedMarker> markers;
     for (const PlacedLine &line : text.linesAt(startSize, pixelSize)) {
-        if (const std::optional<PlacedMarker> marker = text.markerOf(line, startSize, pixelSize))
-            markers << *marker;
+        if (line.marker)
+            markers << *line.marker;
     }
     return markers;
 }
@@ -327,8 +314,8 @@ QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int start
         if (line.rect.width() <= 0)
             continue;
         QRectF bar = line.rect;
-        if (const std::optional<PlacedMarker> marker = text.markerOf(line, startSize, pixelSize))
-            bar.setLeft(std::min(bar.left(), marker->x));
+        if (line.marker)
+            bar.setLeft(std::min(bar.left(), line.marker->x));
         bars << QRectF(bar.adjusted(0, 0, 2 * padding, 2 * padding).toAlignedRect() & inside);
     }
     return bars;

@@ -8,9 +8,12 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include <functional>
+
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
+using namespace audiencetext;
 
 namespace {
 
@@ -85,6 +88,25 @@ private slots:
         QCOMPARE(indent(12), 174);
         QCOMPARE(indent(12, 201), 100);   // at most half of the width
         QCOMPARE(listIndent({}, font, 1000), 0);
+    }
+
+    // The typed text's markers and its indent use the editor's own font, so the widest marker starts at the left edge.
+    void typedMarkersFitTheirIndent()
+    {
+        QFont font(QStringLiteral("Georgia"));
+        font.setPixelSize(100);
+        const TypedList typed = typedList(TextList::Number, numbered(10), font, 1000);
+        QCOMPARE(typed.markers.size(), 10);
+        QCOMPARE(typed.markers[1].at(), 6);
+        const PlacedMarker widest = typed.markers[9].placedBefore(QPointF(typed.indent, 80));
+        QCOMPARE(widest.text, QStringLiteral("10."));
+        QCOMPARE(widest.baseline, 80.0);
+        QVERIFY2(widest.x >= 0 && widest.x < 1, qPrintable(QString::number(widest.x)));
+
+        const TypedList empty = typedList(TextList::Number, QStringLiteral(" \n"), font, 1000);
+        QCOMPARE(empty.markers.size(), 0);
+        QCOMPARE(empty.indent, typedList(TextList::Number, QStringLiteral("a"), font, 1000).indent);
+        QCOMPARE(typedList(TextList::None, QStringLiteral("a"), font, 1000).indent, 0);
     }
 
     // As agreesWithTheAudienceOutput in tst_regionlayout, for lists. Each row adds `unit` to `start` until after
@@ -345,6 +367,12 @@ private slots:
         QCOMPARE(rows, QList<QRect>());
     }
 
+    void aListWithNothingToSeeHasNoMarkers()
+    {
+        drawn(region(" \n ", listBox(TextList::Number)));
+        QCOMPARE(shownMarkers(), QStringList());
+    }
+
     void markersFadeWithTheWords()
     {
         RegionStyle style = listBox(TextList::Number);
@@ -427,16 +455,6 @@ private slots:
         }
     }
 
-    // Every lyric on a Sunday morning takes this path.
-    void aBoxWithNoListHasNoExtraItem()
-    {
-        const QQuickItem *words = drawnItem(region("Joy to the world\nThe Lord is come"), kWide);
-        QVERIFY(words);
-        QCOMPARE(words->parentItem()->childItems().size(), 1);
-        QCOMPARE(words->x(), 0.0);
-        QCOMPARE(drawnItem(region("Joy", listBox(TextList::Bullet)), kWide)->parentItem()->childItems().size(), 2);
-    }
-
 private:
     // Returns the markers in the shown layer, from the top down.
     QStringList shownMarkers()
@@ -444,12 +462,13 @@ private:
         QStringList out;
         const QString name = lyrics()->property("showingA").toBool() ? "lyricsA" : "lyricsB";
         const QQuickItem *words = lyrics()->findChild<QQuickItem *>(name);
-        for (const QQuickItem *sibling : words->parentItem()->childItems()) {
-            for (const QQuickItem *item : sibling->childItems()) {
-                if (item->objectName() == QLatin1String("listMarker"))
-                    out << item->property("text").toString();
-            }
-        }
+        const std::function<void(const QQuickItem *)> collect = [&](const QQuickItem *item) {
+            if (item->objectName() == QLatin1String("listMarker"))
+                out << item->property("text").toString();
+            for (const QQuickItem *child : item->childItems())
+                collect(child);
+        };
+        collect(words->parentItem());
         return out;
     }
 

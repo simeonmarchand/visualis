@@ -302,45 +302,12 @@ FocusScope {
                     ? Math.min(Math.round(board.artboard.height * styleObj.boxPadding),
                                Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                     : 0
-                readonly property bool isList: canvas.editingText && (styleObj?.isList ?? false)
-                                               && !canvas.activeRegionContent.styled
-                // The indent of the text as it's typed (#600). Empty text has the indent of its first marker, so
-                // the caret doesn't move when that marker appears.
-                readonly property int listIndent: isList
-                    ? RegionFit.listIndent(inlineEditor.text.trim() !== "" ? inlineEditor.text : "1", styleObj, canvas.restingFrame,
-                                           Qt.size(board.artboard.width, board.artboard.height), scaledFontPx) : 0
-                readonly property var listMarkers: isList ? placedMarkers() : []
 
-                // Returns the marker of each typed line, where the line is now.
-                function placedMarkers(): var {
-                    // positionToRectangle doesn't notify. These change when the lines move.
-                    void [inlineEditor.width, inlineEditor.height, inlineEditor.contentWidth, inlineEditor.contentHeight,
-                          inlineEditor.leftPadding, inlineEditor.horizontalAlignment, inlineEditor.verticalAlignment]
-                    return RegionFit.typedMarkers(inlineEditor.text, styleObj, inlineEditor.font).map(marker => {
-                        const word = inlineEditor.positionToRectangle(marker.at)
-                        return {text: marker.text, x: word.x - marker.lead, baseline: word.y + typedMetrics.ascent}
-                    })
-                }
-
-                FontMetrics {
-                    id: typedMetrics
-                    font: inlineEditor.font
-                }
-
-                // Beside the text and not in it, so the markers can't be selected or typed over.
-                Loader {
-                    x: inlineEditor.x
-                    y: inlineEditor.y
-                    active: inlineContainer.isList
-                    sourceComponent: ListMarkers {
-                        objectName: "inlineListMarkers"
-                        opacity: inlineEditor.opacity
-                        textStyle: inlineContainer.styleObj
-                        fontFamily: inlineEditor.font.family
-                        pixelSize: inlineContainer.scaledFontPx
-                        outlined: false   // the TextEdit draws no outline
-                        markers: inlineContainer.listMarkers
-                    }
+                TypedListMarkers {
+                    id: typedMarkers
+                    editor: inlineEditor
+                    textStyle: inlineContainer.styleObj
+                    typing: canvas.editingText
                 }
 
                 TextEdit {
@@ -348,7 +315,7 @@ FocusScope {
                     objectName: "inlineSlideEditor"
                     anchors.fill: parent
                     anchors.margins: inlineContainer.boxPadPx
-                    leftPadding: inlineContainer.listIndent
+                    leftPadding: typedMarkers.indent
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.WordWrap
                     selectByMouse: true

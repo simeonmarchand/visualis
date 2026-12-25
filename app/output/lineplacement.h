@@ -1,9 +1,13 @@
 #pragma once
 
+#include "output/textlist.h"
+
 #include <QList>
 #include <QRectF>
 #include <QString>
 #include <QTextLayout>
+
+#include <optional>
 
 namespace visualis {
 
@@ -11,11 +15,10 @@ class RegionLayout;
 
 // A line of text as QML's Text draws it. The places are in pixels from the top left of the box's area.
 struct PlacedLine {
-    QRectF rect;       // the line's height is its font's height, without the style's line height
-    double baseline;
-    double firstWord;  // the left edge of the first word, after any spaces the line starts with
-    int start;         // the index of the line's first character in the text
-    int length;
+    QRectF rect;   // the line's height is its font's height, without the style's line height
+    // The marker right before the line's first word. A line that isn't in a list, that has nothing to see, or that
+    // continues a wrapped line has none.
+    std::optional<PlacedMarker> marker;
 };
 
 // Returns where QML's Text draws each line of `text` in the area of `box`, for a fill behind the lines (#402) and

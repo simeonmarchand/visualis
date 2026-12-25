@@ -1,5 +1,4 @@
 pragma ComponentBehavior: Bound
-import QtQml.Models
 import QtQuick
 import Visualis.Ui
 
@@ -225,11 +224,11 @@ Item {
         readonly property int startPixelSize: styled || textStyle.growToFit || isList
             ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
             : targetPixelSize
-        readonly property bool isList: textStyle.isList && !styled && text !== ""
+        readonly property bool isList: textStyle.isList && text !== ""
         // The indent comes from the starting size. If it came from the size that Text.Fit chose, the two
         // would depend on each other.
         readonly property int listIndent: isList
-            ? RegionFit.listIndent(text, textStyle, activeFrame, Qt.size(width, height), startPixelSize) : 0
+            ? RegionFit.drawnIndent(text, textStyle, styled, activeFrame, Qt.size(width, height), startPixelSize) : 0
         anchors.fill: parent
 
         RegionBox {
@@ -282,21 +281,16 @@ Item {
                 styleColor: slot.textStyle.outline.color
             }
 
-            // An Instantiator isn't an item, as a Loader is, so a box with no list has no extra item.
-            Instantiator {
+            Loader {
                 active: slot.isList
-                // The old item is deleted later, so without this it would still draw in the next frame.
-                onObjectRemoved: (index, object) => (object as ListMarkers).parent = null
-                delegate: ListMarkers {
-                    parent: words.parent
+                sourceComponent: ListMarkers {
                     objectName: slot.textName + "Markers"
                     opacity: words.opacity
                     textStyle: slot.textStyle
                     pixelSize: words.fontInfo.pixelSize
-                    markers: slot.isList
-                        ? RegionFit.listMarkers(slot.text, slot.textStyle, slot.activeFrame,
-                                                Qt.size(slot.width, slot.height), slot.startPixelSize,
-                                                words.fontInfo.pixelSize) : []
+                    markers: RegionFit.drawnMarkers(slot.text, slot.textStyle, slot.styled, slot.activeFrame,
+                                                    Qt.size(slot.width, slot.height), slot.startPixelSize,
+                                                    words.fontInfo.pixelSize)
                 }
             }
         }

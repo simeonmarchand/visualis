@@ -2,12 +2,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Draws a list's markers beside its text (#600), in the look of its words. Each of `markers` has a `text`, its
-// left edge `x` and its `baseline`, such as a placedMarker.
+// Draws a list's markers beside its text (#600), in the look of its words.
 Item {
     id: list
 
-    property var markers: []
+    property list<placedMarker> markers
     property regionStyle textStyle
     property string fontFamily: textStyle.fontFamily
     property int pixelSize: 1
@@ -16,7 +15,7 @@ Item {
     Repeater {
         model: list.markers
         delegate: Text {
-            required property var modelData
+            required property placedMarker modelData
             objectName: "listMarker"
             x: modelData.x
             y: modelData.baseline - baselineOffset

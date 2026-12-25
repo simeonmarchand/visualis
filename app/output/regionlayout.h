@@ -11,7 +11,6 @@
 #include <QSizeF>
 #include <QString>
 #include <QTextLayout>
-#include <QtQml/qqmlregistration.h>
 
 namespace visualis {
 
@@ -40,6 +39,7 @@ public:
     QSizeF area() const { return m_area; }
     // Sets the markers of a list's text (#600). The splitter never does, so a reading keeps its breaks.
     void setMarkers(const QList<ListMarker> &markers) { m_markers = markers; }
+    const QList<ListMarker> &markers() const { return m_markers; }
     // Returns a list's indent for words of `pixelSize`, or 0 for text that isn't a list.
     int indent(int pixelSize) const { return m_markers.isEmpty() ? 0 : listIndent(m_markers, font(pixelSize), m_area.width()); }
     // Returns the area that the lines get beside the indent. It is area() for text that isn't a list.
@@ -105,27 +105,11 @@ int fittedPixelSize(const ContentRegion &region, QSizeF viewSize, qreal outputAs
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
 // Returns the indent in pixels of a list's words that start at `startSize`, which is fittedPixelSize (#600). It is
-// 0 for text that isn't a list, such as all styled text.
-int listIndent(const ContentRegion &region, QSizeF outputSize, int startSize);
+// 0 for text that isn't a list. Styled text, such as a passage, never is, whatever its style says.
+int drawnIndent(const ContentRegion &region, QSizeF outputSize, int startSize);
 
-// A list's marker as the output draws it. `x` is its left edge. Both numbers are in pixels, from the top left of
-// the frame less the box's padding.
-struct PlacedMarker
-{
-    Q_GADGET
-    QML_VALUE_TYPE(placedMarker)
-    Q_PROPERTY(QString text MEMBER text)
-    Q_PROPERTY(double x MEMBER x)
-    Q_PROPERTY(double baseline MEMBER baseline)
-
-public:
-    QString text;
-    double x = 0;
-    double baseline = 0;
-};
-
-// Returns the markers of a list's lines that the audience output draws, from the top down. A marker stands right
-// before the first word of its line. `startSize` and `pixelSize` are as for drawnLines.
+// Returns the markers of a list's lines that the audience output draws, from the top down. `startSize` and
+// `pixelSize` are as for drawnLines.
 QList<PlacedMarker> drawnMarkers(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize);
 
 // Returns where the audience output draws each line of `region`'s text, as placedLines does. Text.Fit started
