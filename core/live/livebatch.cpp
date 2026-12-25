@@ -65,7 +65,7 @@ void LiveState::sendSlide(bool another)
         const Batch batch(*this);
         sendChanged();
         sendSlideWentLive();
-        // This ends before the batch does, so whatever hears of the change can take a slide live as usual.
+        // This ends before the batch does, so a handler of the change can take a slide live as usual.
         const QScopedValueRollback running(m_inSlideMacro, true);
         steps = runMacro(*this, *macro);
     }

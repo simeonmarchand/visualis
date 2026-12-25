@@ -29,7 +29,7 @@ StageList {
 
         duringService: true
 
-        // Asks only if something runs the macro, or if it couldn't check.
+        // Asks only if something runs the macro, or if the check failed.
         function ask(id: string) {
             const services = Macros.usedBy(id)
             const mapped = InputMappings.runs("run_macro", id)
@@ -80,7 +80,7 @@ StageList {
             showResult(Commands.run("run_macro", macroId))
         }
 
-        // A slide that runs the macro as it goes live (#604) shows it here too.
+        // This also shows a run that a slide started as it went live (#604).
         Connections {
             target: LiveState
             function onSlideMacroRan(macroId: string, did: bool) {

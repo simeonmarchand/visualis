@@ -347,8 +347,8 @@ public:
     // item goes live. Clears, covers and service changes don't affect it. Taking something live from
     // outside the service doesn't affect it either.
     const LiveItemTiming &itemTiming() const { return m_itemClock.running(); }
-    // Copies `item`'s run settings (overrides::takeRunSettings) to the live item: its planned length,
-    // its slide timer and its slides' macros, which don't run now. Leaves the slides as they are. Does
+    // Copies `item`'s run settings (overrides::takeRunSettings) to the live item. They are its planned length,
+    // its slide timer and its slides' macros. Doesn't run the macros, and doesn't change the slides. Does
     // nothing unless `item` is live.
     void updateRunSettings(const ServiceItem &item);
     // Restores the crash journal's timing and counts the time the app was closed. If the timing
@@ -524,9 +524,9 @@ signals:
     // Sent when pickBackground() takes a background, even if it was already live and changed() isn't
     // sent. It comes after changed(). Picking the file on screen again restarts its time (#574).
     void backgroundPicked();
-    // Sent after a slide's macro ran because the slide was taken live (#604). `steps` says what each step did, and
-    // `did` is false if none had anything to do. During a macro the operator ran, it comes before that macro's
-    // changed(), so a handler must be quick.
+    // Sent after a slide's macro ran because the slide was taken live (#604). `steps` says what each step did.
+    // `did` is false if no step had anything to do. If a macro that the operator ran took the slide live, this
+    // signal comes before that macro's changed(), so a handler must be quick.
     void slideMacroRan(const QString &macroId, bool did, const QList<visualis::StepRun> &steps);
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
@@ -537,14 +537,14 @@ private:
     void sendChanged();
     void sendSlideWentLive();
     void noteHistory();
-    // Announces the slide that was just taken live, and runs its macro (#604) if `another` slide was live
-    // before it. Every way of taking a slide live ends here. The slide and its macro reach the outputs as one
-    // change, and the macro's steps come after the slide.
+    // Announces the slide that was just taken live. Also runs its macro (#604) if `another` slide was live
+    // before it. Every way of taking a slide live ends with this call. The outputs get the slide and its macro
+    // as one change, and the macro's steps come after the slide.
     void sendSlide(bool another);
     // The saved macro that the live slide runs, or none.
     std::optional<Macro> slideMacro() const;
-    // Whether slide `index` of the service item `item` is the slide that is live now. False for a library song,
-    // whose slides run no macro.
+    // Whether slide `index` of the service item `item` is the slide that is live now. Returns false for a library
+    // song, because its slides run no macro.
     bool isLiveSlide(const LiveItem &item, int index) const;
     // The slide's index and the live slide's index, when the slide is in the live slide's group of the
     // live song; nullopt otherwise.

@@ -910,7 +910,7 @@ private slots:
         QCOMPARE(m_services->usingMacro(QUuid::createUuid()), QStringList());
         QCOMPARE(m_services->usingMacro(QUuid()), QStringList());
 
-        // A failed read must not look as if no slide runs it.
+        // A failed read must not look as if no slide runs the macro.
         QVERIFY(UnreadableTable(m_library->database(), "service_item").hide());
         QCOMPARE(m_services->usingMacro(sermon), std::nullopt);
     }

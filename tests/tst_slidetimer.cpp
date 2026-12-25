@@ -309,8 +309,8 @@ private slots:
         QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:05"));
     }
 
-    // The timer's own step runs the next slide's macro (#604). What that macro clears counts as cleared after the
-    // slide went live, so the slide waits until it shows again.
+    // The timer's own step runs the next slide's macro (#604). If that macro clears something, it counts as cleared
+    // after the slide went live, so the timer waits until the slide shows again.
     void aSlidesMacroRunsAtTheTimersStep()
     {
         const Macro quiet{.id = QUuid::createUuid(), .name = "Quiet", .steps = {{"clear_text"}}};

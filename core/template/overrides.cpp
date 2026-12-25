@@ -50,7 +50,8 @@ QJsonObject without(QJsonObject o, QStringList keys)
     return o;
 }
 
-// A reference as stored, not checked. The id is null, or the name empty, if the entry has none.
+// Returns a reference as stored, without checking it. The id is null if the entry has no id, and the name is
+// empty if the entry has no name.
 NamedRef namedRef(const QJsonValue &stored)
 {
     const QJsonObject o = stored.toObject();

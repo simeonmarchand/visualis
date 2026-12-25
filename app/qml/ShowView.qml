@@ -211,12 +211,12 @@ Rectangle {
         return songIds.length !== 1 || view.selectSlides(songIds[0], slides[songIds[0]]) ? "" : view.session.slideRefusal()
     }
 
-    // The slides of service item `itemIndex` that Time on Screen (#602) and Run Macro (#604) change, or null if
-    // there's no such item. `keys` is empty if any of the slides isn't in the item. `ownSeconds` is the slides'
-    // own time, 0 if they have none, or -1 if their times differ. `macro` is the first slide's macro, as
-    // {id, name} or {}, and `macroMixed` is true if another slide has a different one. `slideNumber` is the
-    // number of the clicked slide, because a repeated section's slides have the same key. It's 0 for a disabled
-    // slide.
+    // Returns the slides of service item `itemIndex` that Time on Screen (#602) and Run Macro (#604) change, or
+    // null if there's no such item. `keys` is empty if any of the slides isn't in the item. `ownSeconds` is the
+    // slides' own time, 0 if they have none, or -1 if their times differ. `macro` is the first slide's macro, as
+    // {id, name}, or {} for none. `macroMixed` is true if another slide has a different macro. `slideNumber` is
+    // the number of the clicked slide, or 0 for a disabled slide. The key can't replace the number, because a
+    // repeated section's slides have the same key.
     function itemSlides(itemIndex: int, keys: var, slideNumber: int): var {
         const item = ServiceList.items[itemIndex]
         if (item === undefined)
@@ -247,8 +247,8 @@ Rectangle {
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
             || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
         // Read `refusal` after everything that reads the selection. It can save an edit the session holds, and
-        // the save ends the selection. Read `itemSlides` after `refusal`, to get the slides as that edit
-        // left them.
+        // the save ends the selection. Read `itemSlides` after `refusal`, to get the slides as they are after
+        // that edit.
         slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides),
                             itemSlides: view.itemSlides(itemIndex, [].concat(...Object.values(slides)), slide.liveIndex + 1) })
         return true

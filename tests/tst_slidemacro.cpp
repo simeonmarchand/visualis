@@ -38,7 +38,7 @@ void choose(LiveItem &item, int slide, const Macro &macro)
 
 } // namespace
 
-// Tests when a slide of a service item runs its macro (#604), and what the outputs hear of it.
+// Tests when a slide of a service item runs its macro (#604), and which changes the outputs get.
 class SlideMacroTest : public QObject
 {
     Q_OBJECT
@@ -81,7 +81,7 @@ private slots:
         QFETCH(Act, take);
         const Macro sermon = macro({{"set_background", kByMacro}, {"show_black"}});
         QList<LiveItem> items{textDeck(3), textDeck(2)};
-        // The macro's background comes after the slide's own.
+        // The macro's background comes after the slide's own background.
         items[item].slides[slide].background = color("#445566");
         choose(items[item], slide, sermon);
         LiveState live;
@@ -90,7 +90,7 @@ private slots:
         if (fromSlide >= 0)
             QVERIFY(live.goToItem(0, fromSlide));
 
-        // The outputs start a transition at each changed(), so the slide and its macro are one change.
+        // The outputs start a transition at each changed(), so the slide and its macro must be one change.
         QStringList heard;
         connect(&live, &LiveState::changed, this, [&] {
             heard << QStringLiteral("changed %1 %2 %3 %4").arg(live.itemIndex()).arg(live.slideIndex())
@@ -105,7 +105,7 @@ private slots:
         QCOMPARE(ran[0].first(2), (QVariantList{text(sermon.id), true}));
     }
 
-    // Slide 2 of 3 is live, and its macro has run or was chosen since.
+    // Slide 2 of 3 is live. Its macro has run, or was chosen after the slide went live.
     void onlyTakingASlideLiveRunsItsMacro_data()
     {
         QTest::addColumn<Act>("act");
@@ -179,6 +179,44 @@ private slots:
         QCOMPARE(live.backgroundId(), QString());
     }
 
+    // A repeated section's slides share a key, so they share the macro. Going from one repeat to another is still
+    // going to another slide.
+    void everyRepeatOfASectionRunsIt_data()
+    {
+        QTest::addColumn<Act>("take");
+        QTest::newRow("a click in the grid") << Act([](LiveState &live) { live.goToItem(0, 2); });
+        QTest::newRow("a click") << Act([](LiveState &live) { live.goToSlide(2); });
+        QTest::newRow("Go to Group") << Act([](LiveState &live) { runCommand(live, "goto_group", "C"); });
+        QTest::newRow("a slide's hot key") << Act([](LiveState &live) {
+            const SongSlide &chorus = live.slides()[0].slide;
+            live.goToSongSlide({live.song().id, chorus.groupId, chorus.indexInGroup});
+        });
+    }
+
+    void everyRepeatOfASectionRunsIt()
+    {
+        QFETCH(Act, take);
+        Song song{.id = QUuid::createUuid(), .title = "Song 1"};
+        song.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"Line one"}},
+                       Group{QUuid::createUuid(), "Chorus", "", {"Line two"}}};
+        const QUuid verse = song.groups[0].id, chorus = song.groups[1].id;
+        song.arrangements = {Arrangement{QUuid::createUuid(), "Default", {chorus, verse, chorus}, {}}};
+        const ServiceItem inService{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Song, .title = song.title, .ref = song.id};
+        LiveItem item = liveItem(inService, song, templateSet({}), {});
+        QCOMPARE(item.slides.size(), 3);
+        const Macro sermon = macro({{"show_black"}});
+        choose(item, 0, sermon);
+        LiveState live;
+        live.setMacros({sermon});
+        live.setService(QUuid::createUuid(), {item});
+        QVERIFY(live.goToItem(0));
+        QSignalSpy ran(&live, &LiveState::slideMacroRan);
+        take(live);
+        QCOMPARE(live.slideIndex(), 2);
+        QCOMPARE(ran.size(), 1);
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+    }
+
     void itRunsEachTimeTheSlideComesBack()
     {
         const Macro sermon = macro({{"set_background", kByMacro}});
@@ -218,7 +256,8 @@ private slots:
         QCOMPARE(ran.size(), 0);
     }
 
-    // A slide that a slide's macro takes live doesn't run its own, so two slides can't run each other forever.
+    // When a slide's macro takes another slide live, that slide doesn't run its own macro. Otherwise two slides
+    // could run each other's macros forever.
     void aSlidesMacroNeverStartsAnotherSlides()
     {
         const Macro forth = macro({{"goto_slide", 2}, {"set_background", kByMacro}});
@@ -241,7 +280,7 @@ private slots:
         QCOMPARE(changed.size(), 1);
         QCOMPARE(wentLive.size(), 1);
 
-        // The next slide the operator takes live runs its macro again.
+        // The next slide that the operator takes live runs its macro again.
         QVERIFY(live.previous());
         QCOMPARE(ran.size(), 2);
         QCOMPARE(ran[1][0], text(forth.id));
@@ -271,7 +310,7 @@ private slots:
         QCOMPARE(changed.size(), 1);
     }
 
-    // The slide timer compares these two to see what was cleared after the slide went live.
+    // The slide timer compares these two to find what was cleared after the slide went live.
     void aStepCountsAsAfterTheSlide()
     {
         const Macro quiet = macro({{"clear_text"}});
@@ -287,7 +326,7 @@ private slots:
         QCOMPARE(live.history().text, live.historyAtSlide().text + 1);
     }
 
-    // The operator may have picked None. A slide timer's step doesn't fill it with the service's default, so
+    // The operator may have picked None. A slide timer's step doesn't replace None with the service's default, and
     // neither does a slide that the step's macro takes live.
     void anAutomaticStepsMacroLeavesAnEmptyBackgroundEmpty()
     {

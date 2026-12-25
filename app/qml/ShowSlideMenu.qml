@@ -40,12 +40,12 @@ Item {
     property var shownGroups: []
     // The tile or row that was right-clicked. Quick Edit opens over it.
     property Item source: null
-    // The slides that Time on Screen (#602) and Run Macro (#604) change, from ShowView.itemSlides(), or null for
-    // slides that aren't in a service. They don't use the session, so they also work for a slide that isn't a
-    // song slide.
+    // The slides that Time on Screen (#602) and Run Macro (#604) change, from ShowView.itemSlides(). It's null
+    // for slides that aren't in a service. The two commands don't use the session, so they also work for a slide
+    // that isn't a song slide.
     property var itemSlides: null
-    // Whether those two can act on the slides, which must all be in one item. After a refusal the slide's key can
-    // name another slide, now or once a held edit is saved.
+    // Whether Time on Screen and Run Macro can change the slides. The slides must all be in one item. After a
+    // refusal, the slide's key can name another slide, either now or once a held edit is saved.
     readonly property bool itemReady: refusal === "" && (itemSlides?.keys.length ?? 0) > 0
     // Why the session refused to select the slides, or "". After a refusal, the same key can still be
     // selected in an open song that differs from the stored song the tile shows.

@@ -370,7 +370,7 @@ private slots:
         }
         click(window, "serviceViewGrid");
 
-        // Taking the slide live runs it, and the macro's row in the rail says so.
+        // Taking the slide live runs the macro, and the macro's row in the rail shows the run.
         QVERIFY(m_services->goLive(0, 0));
         QVERIFY(!shown(window, "macroResult0"));
         QVERIFY(m_services->goLive(0, 1));
@@ -378,7 +378,7 @@ private slots:
         QCOMPARE(item(window, "macroResult0")->property("text").toString(), "Ran");
         QVERIFY(!shown(window, "macroResult1"));
 
-        // The menu and the icon keep a deleted macro's name.
+        // The menu and the icon still show a deleted macro's name.
         QVERIFY(m_macros->remove(id(0)));
         QTRY_COMPARE(badge(1)->property("message").toString(), "Macro: Sermon Start (missing)");
         rightClick(window, serviceTile(window, 0, 1));
@@ -391,7 +391,7 @@ private slots:
         QTRY_VERIFY(!badge(1)->property("active").toBool());
     }
 
-    // The menu acts on the item that was right-clicked, so every selected slide must be in that item.
+    // The menu changes the item that was right-clicked, so every selected slide must be in that item.
     void selectedSlidesOfOneItemGetOneMacro()
     {
         QVERIFY(add("Sermon Start", {step("show_black")}));
@@ -444,7 +444,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
         QTRY_VERIFY(!dialogOpen(window));
 
-        // A failed read must not look as if no slide runs it.
+        // A failed read must not look as if no slide runs the macro.
         UnreadableTable services(m_songs->library()->database(), "service_item");
         QVERIFY(services.hide());
         QVERIFY(!m_macros->usedBy(id(0)).isValid());
@@ -553,7 +553,7 @@ private:
     {
         return {{"command", command}, {"argument", argument}};
     }
-    // The id of the macro that the slide runs, or "".
+    // Returns the id of the macro that the slide runs, or "".
     QString slideMacro(int itemIndex, int slide) const
     {
         return m_services->slidesFor(itemIndex)[slide].toMap()["macro"].toMap()["id"].toString();

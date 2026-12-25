@@ -69,8 +69,8 @@ public:
         Macros *macros = qml->singletonInstance<Macros *>("Visualis.Ui", "Macros");
         live->setMacros(macros->macros());
         QObject::connect(macros, &Macros::listChanged, live, [live, macros] { live->setMacros(macros->macros()); });
-        // Logs a macro that a slide ran (#604). It's queued, because the signal can come before the outputs hear of the
-        // slide. It finds Commands when it runs, so the live state doesn't create it early.
+        // Logs a macro that a slide ran (#604). The call is queued, because the signal can come before the outputs
+        // get the slide. It looks up Commands when it runs, so the live state doesn't create Commands early.
         QObject::connect(live, &visualis::LiveState::slideMacroRan, live,
                          [qml = QPointer(qml)](const QString &macroId, bool did, const QList<visualis::StepRun> &steps) {
                              auto *commands = qml ? qml->singletonInstance<Commands *>("Visualis.Ui", "Commands") : nullptr;

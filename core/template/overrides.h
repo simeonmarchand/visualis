@@ -51,10 +51,11 @@
 //    their own, and a song's overrides apply in every service. Omitted when no slide has its own time.
 //    A key can name a slide the item doesn't have now. It has no effect, and is kept in case the slide comes back.
 //  - "macros": {"<slideKey()>": {"id": "<uuid>", "name": "Sermon Start"}} on a service item (#604). The slide
-//    with that key runs this saved macro when it's taken live. It's stored here for the same reasons as a slide's
-//    own time, but not in "advance", because a slide needs no slide timer to run a macro. "name" is the macro's
-//    name when it was chosen, for the menu to show when the library has no macro with that id. Omitted when no
-//    slide runs a macro. It isn't style, so resetAll keeps it.
+//    with that key runs this saved macro when it's taken live. The macro is stored here for the same reasons as a
+//    slide's own time. It isn't in "advance", because a slide needs no slide timer to run a macro. "name" is the
+//    macro's name when it was chosen. The menu shows it when the library has no macro with that id. "macros" is
+//    omitted when no slide runs a macro. It isn't style, so resetAll keeps it. As in "advance", a key can name a
+//    slide the item doesn't have now. It has no effect, and is kept in case the slide comes back.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -146,11 +147,11 @@ struct NamedRef {
     QString name;   // the entry's name when it was chosen, to show when the list has no such entry
     bool operator==(const NamedRef &) const = default;
 };
-// The reference for QML, as {id, name}, or {} for none.
+// Returns the reference for QML, as {id, name}, or {} for none.
 QVariantMap toVariantMap(const std::optional<NamedRef> &ref);
 
-// The saved macro that a slide of a service item runs (#604). Returns nothing if the slide `slideKey` runs no
-// macro, or if the stored entry has no id.
+// Returns the saved macro that the slide `slideKey` of a service item runs (#604). Returns nothing if the slide
+// runs no macro, or if the stored entry has no id.
 std::optional<NamedRef> slideMacro(const QJsonObject &overrides, const QString &slideKey);
 // `macro` must have an id. Nullopt removes the slide's macro.
 void setSlideMacro(QJsonObject &overrides, const QString &slideKey, const std::optional<NamedRef> &macro);
@@ -173,8 +174,8 @@ QString notesWithinLimit(const QString &notes);
 // Returns a label's name as it is stored, which is trimmed. Returns nothing when the name is empty or
 // longer than kMaxSlideLabelNameLength.
 std::optional<QString> slideLabelName(const QString &name);
-// A slide's label (#405). Returns nothing if the slide has no label, or if the label has no id or no name. A
-// name longer than kMaxSlideLabelNameLength is cut.
+// Returns a slide's label (#405). Returns nothing if the slide has no label, or if the label has no id or no
+// name. Cuts a name longer than kMaxSlideLabelNameLength.
 std::optional<NamedRef> slideLabel(const QJsonObject &overrides);
 // Nullopt removes the label. Returns an error string and leaves `overrides` unchanged when the label has
 // no id, or its name is empty or too long.

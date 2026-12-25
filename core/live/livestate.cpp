@@ -32,7 +32,7 @@ QString liveItemKindName(const LiveItem &item)
     return QStringLiteral("item");
 }
 
-// Whether both are the same slide of a song or item. A repeated group's slides are the same slide.
+// Whether both are the same slide of a song or item. A repeated group's slides count as the same slide.
 bool sameSlide(const SongSlide &a, const SongSlide &b)
 {
     return a.groupId == b.groupId && a.indexInGroup == b.indexInGroup;

@@ -15,8 +15,8 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// The settings that a service item stores for single slides: a slide's own time (#602) and its macro (#604).
-// tst_serviceedits has the settings of a whole item.
+// Tests the settings that a service item stores for single slides: a slide's own time (#602) and its macro (#604).
+// tst_serviceedits tests the settings of a whole item.
 class ServiceSlidesTest : public OperatorHarness
 {
     Q_OBJECT
@@ -26,7 +26,7 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // One slide of an item with a slide timer stays for its own time (#602), whatever kind of item it is.
+    // One slide of an item with a slide timer stays live for its own time (#602), in every kind of item.
     void aSlidesOwnTimeIsSetAndRemoved_data()
     {
         aSlideOfEachKind();
@@ -133,7 +133,7 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // After an edit to the song, a time can name a slide that no longer exists. Edits of the timer keep that
+    // After an edit to the song, a stored time can name a slide that no longer exists. Edits of the timer keep that
     // time, because the slide can come back. Only No Slide Timer removes it.
     void aTimeStaysWhileItsSlideIsGone()
     {
@@ -168,7 +168,7 @@ private slots:
         QCOMPARE(slideField(1, 1, "ownSeconds").toInt(), 0);
     }
 
-    // A slide runs a saved macro when it goes live (#604), whatever kind of item it's in. tst_slidemacro tests when.
+    // A slide runs a saved macro when it goes live (#604), in every kind of item. tst_slidemacro tests when it runs.
     void aSlidesMacroIsSetAndRemoved_data()
     {
         aSlideOfEachKind();
@@ -196,7 +196,7 @@ private slots:
         for (int n = 0; n < m_services->slidesFor(item).size(); ++n)
             QCOMPARE(slideField(item, n, "macro").toMap(),
                      n == slide ? (QVariantMap{{"id", macroId}, {"name", "Sermon Start"}}) : QVariantMap());
-        // Choosing it for the live slide runs nothing. Taking the slide live again later does.
+        // Choosing a macro for the live slide doesn't run it. Taking the slide live again later does.
         QCOMPARE(ran.count(), 0);
         QCOMPARE(wentLive.count(), 0);
         QCOMPARE(m_live->cover(), LiveState::Cover::None);

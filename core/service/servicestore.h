@@ -69,8 +69,9 @@ public:
     // The service imported from this Planning Center plan, if any (the first, if several).
     std::optional<ServiceSummary> findByPcoPlan(const QString &pcoPlanId) const;
     // Returns the titles of the services with an item that stores macro `id` for a slide (#604), newest first.
-    // It counts a slide that the item doesn't have now, because the slide can come back. The delete dialog names
-    // them before deleting. Returns nothing when the read failed. A caller must not treat that as an unused macro.
+    // Includes an item whose slide is missing now, because the slide can come back. The delete dialog shows the
+    // titles before the delete. Returns nothing when the read failed. A caller must not treat a failed read as
+    // an unused macro.
     std::optional<QStringList> usingMacro(const QUuid &id) const;
 
 private:

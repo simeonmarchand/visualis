@@ -23,12 +23,13 @@ public:
     // service doesn't have, logs a warning, since no one saw it fail.
     bool runCue(const QString &origin, const QString &name, const QVariant &arg);
 
-    // Logs a macro that a slide ran as it went live (#604), with its steps, as a macro the operator runs is logged.
+    // Logs a macro that a slide ran as it went live (#604). The entry includes the macro's steps, like the entry
+    // for a macro that the operator runs.
     void logSlideMacro(const QString &macroId, bool did, const QList<visualis::StepRun> &steps);
 
 private:
     bool runFrom(const QString &origin, const QString &name, const QVariant &arg);
-    // Returns the lines that the log gets for a command that ran, with a line for each step of a macro.
+    // Returns the log lines for a command that ran. A macro has a line for each step.
     QStringList logLines(const QString &origin, const QString &name, const QVariant &arg, bool did,
                          const QList<visualis::StepRun> &steps) const;
 };
