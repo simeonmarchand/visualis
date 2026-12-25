@@ -1509,12 +1509,13 @@ private slots:
         QVERIFY(bibles.setFallbackTranslation("KJV"));
         UnreadableTable settings(songs.library()->database(), "setting");
         QVERIFY(settings.hide());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default and fallback translations couldn't be read"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default translation couldn't be read"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("fallback translation couldn't be read"));
         bibles.setBiblesPath(bibles.biblesPath());   // reads them again
         QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
         QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("BSB"));
         QCOMPARE(bibles.translations().size(), 3);
-        QVERIFY2(bibles.status().contains("default and fallback translations couldn't be read"), qPrintable(bibles.status()));
+        QVERIFY2(bibles.status().contains("default translation couldn't be read"), qPrintable(bibles.status()));
 
         QVERIFY(settings.restore());
         QCOMPARE(songs.library()->setting(TranslationStore::kDefaultSetting), QStringLiteral("WEB"));
@@ -1543,9 +1544,10 @@ private slots:
         {
             OtherProgram other(folder);
             QVERIFY(other.holdExclusiveLock());
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("translations couldn't be read.*in use"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default translation couldn't be read.*in use"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("fallback translation couldn't be read.*in use"));
             bibles.setBiblesPath(bibles.biblesPath());
-            QVERIFY2(bibles.status().contains("translations couldn't be read"), qPrintable(bibles.status()));
+            QVERIFY2(bibles.status().contains("default translation couldn't be read"), qPrintable(bibles.status()));
         }
         QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
         QVERIFY(services.goLive(0));
@@ -1684,7 +1686,7 @@ private slots:
         };
 
         const ScriptureExpansion e =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInSideBySideScriptureTemplateId());
@@ -1703,16 +1705,16 @@ private slots:
         QCOMPARE(content.regions.value("attribution_2").text, QStringLiteral("WEB"));
 
         // The layout and the translations are part of what's kept.
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide, {});
         QVERIFY(single.song);
         QCOMPARE(single.song->defaultTemplate, builtInScriptureTemplateId());
         QCOMPARE(columns(single, "main_2").trimmed(), QString());
         const ScriptureExpansion swapped =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates, kWide);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates, kWide, {});
         QVERIFY(swapped.song);
         QVERIFY(columns(swapped, "main").contains("Web doxology one."));
         const ScriptureExpansion alternating =
-            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         QVERIFY(alternating.song);
         QVERIFY(alternating.song->groups.last().label.endsWith("(WEB)"));
 
@@ -1722,9 +1724,9 @@ private slots:
         fixed.overrides = QJsonObject{
             {"template", builtInSideBySideScriptureTemplateId().toString(QUuid::WithoutBraces)}};
         const ScriptureExpansion pairedUp =
-            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         const ScriptureExpansion takingTurns =
-            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         QVERIFY(pairedUp.song && takingTurns.song);
         QVERIFY(!columns(pairedUp, "main_2").trimmed().isEmpty());
         QCOMPARE(columns(takingTurns, "main_2").trimmed(), QString());
@@ -1746,11 +1748,11 @@ private slots:
             if (r.id.startsWith(QLatin1String("main")))
                 r.style.maxSize = r.style.minSize = 0.3;
         }
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide, {});
         QVERIFY(single.song);
 
         itempassage::setLayout(item.passage, PassageLayout::SideBySide);   // and the church's default only
-        const ScriptureExpansion e = expander.expand(item, nullptr, templates, kWide);
+        const ScriptureExpansion e = expander.expand(item, nullptr, templates, kWide, {});
         QVERIFY(e.song);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
@@ -1770,7 +1772,7 @@ private slots:
         templates[builtInScriptureTemplateId()].region("main")->style.maxSize = 0.16;
         templates[builtInScriptureTemplateId()].region("main")->style.minSize = 0.16;
         const auto slides = [&](QSize outputSize) {
-            const ScriptureExpansion e = expander.expand(item, nullptr, templates, outputSize);
+            const ScriptureExpansion e = expander.expand(item, nullptr, templates, outputSize, {});
             return e.song ? e.song->groups.size() : 0;
         };
 

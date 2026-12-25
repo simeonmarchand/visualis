@@ -144,9 +144,7 @@ ScrollView {
             objectName: "logoReport"
             Layout.fillWidth: true
             visible: text !== ""
-            text: ChurchLogo.report !== "" ? ChurchLogo.report
-                : ChurchLogo.readProblem !== "" ? "The saved logo couldn't be read: " + ChurchLogo.readProblem + "."
-                : ""
+            text: ChurchLogo.report
             font: Theme.fontCaption
             color: Theme.danger
             wrapMode: Text.WordWrap
@@ -194,9 +192,7 @@ ScrollView {
             objectName: "ccliLicenseReport"
             Layout.fillWidth: true
             visible: text !== ""
-            text: CcliLicense.report !== "" ? CcliLicense.report
-                : CcliLicense.readProblem !== "" ? "The saved license number couldn't be read: " + CcliLicense.readProblem + "."
-                : ""
+            text: CcliLicense.report
             font: Theme.fontCaption
             color: Theme.danger
             wrapMode: Text.WordWrap

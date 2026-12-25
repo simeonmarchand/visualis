@@ -7,6 +7,7 @@
 #include "live/livestate.h"
 #include "media/mediastore.h"
 #include "otherprogram.h"
+#include "scripture/biblelibrary.h"
 #include "song/slidelist.h"
 #include "song/songstore.h"
 #include "unreadabletable.h"
@@ -250,8 +251,8 @@ private slots:
         QVERIFY(m_logo->choose(stored));
         UnreadableTable settings(m_songs->library()->database(), "setting");
         QVERIFY(settings.hide());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read"));
-        QSignalSpy problemChanged(m_logo, &ChurchLogo::readProblemChanged);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("saved logo couldn't be read"));
+        QSignalSpy problemChanged(m_logo, &ChurchLogo::reportChanged);
         m_logo->reload();
         QCOMPARE(m_logo->assetId(), QString());
         QVERIFY2(m_logo->readProblem().contains("setting"), qPrintable(m_logo->readProblem()));
@@ -272,7 +273,7 @@ private slots:
         QVERIFY(m_logo->choose(newId()));
         UnreadableTable settings(m_songs->library()->database(), "setting");
         QVERIFY(settings.hide());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("saved logo couldn't be read"));
         m_logo->reload();
         QVERIFY(settings.restore());
         QVERIFY(m_logo->choose(""));
@@ -288,7 +289,7 @@ private slots:
         QVERIFY(useRollbackJournal(*m_songs->library()));
         OtherProgram other(m_folder);
         QVERIFY(other.holdExclusiveLock());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read.*in use"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("saved logo couldn't be read.*in use"));
         m_logo->reload();
         QVERIFY(m_logo->readProblem().contains("in use"));
         QCOMPARE(m_live->logoId(), QString());
@@ -313,7 +314,7 @@ private slots:
         QVERIFY(useRollbackJournal(*m_songs->library()));
         OtherProgram other(m_folder);
         QVERIFY(other.holdExclusiveLock());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("saved logo couldn't be read"));
         m_logo->reload();
         QVERIFY(other.releaseLock());
         const QString picked = newId();
@@ -332,7 +333,7 @@ private slots:
             UnreadableTable settings(m_songs->library()->database(), "setting");
             QVERIFY(settings.hide());
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("license number couldn't be read"));
-            QSignalSpy problemChanged(m_license, &CcliLicense::readProblemChanged);
+            QSignalSpy problemChanged(m_license, &CcliLicense::reportChanged);
             m_license->reload();
             QCOMPARE(m_license->number(), QString());
             QVERIFY(!m_license->readProblem().isEmpty());
@@ -361,7 +362,7 @@ private slots:
         const QString stored = m_services->openId();
         UnreadableTable settings(m_songs->library()->database(), "setting");
         QVERIFY(settings.hide());
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("service that was open last time.*couldn't be read"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("service that was open last time couldn't be read"));
         emit m_songs->libraryChanged();
         QCOMPARE(m_services->openId(), QString());
         QVERIFY(settings.restore());
@@ -407,7 +408,7 @@ private:
         OtherProgram other(m_folder);
         if (!other.holdExclusiveLock())
             return nullptr;
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("service that was open last time.*couldn't be read.*in use"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("service that was open last time couldn't be read.*in use"));
         auto started = std::make_unique<ServiceList>(m_songs, m_live);
         return started->openId().isEmpty() ? std::move(started) : nullptr;
     }

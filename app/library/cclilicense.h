@@ -1,6 +1,6 @@
 #pragma once
 
-#include "library/guardedsetting.h"
+#include "library/savedtext.h"
 
 #include <QObject>
 #include <QString>
@@ -20,12 +20,12 @@ class CcliLicense : public QObject
     QML_SINGLETON
     // Empty when the church hasn't set one.
     Q_PROPERTY(QString number READ number NOTIFY numberChanged)
-    // The reason the last change wasn't saved, for Settings to show. Empty after a change that
-    // saved.
+    // For Settings to show: the reason the last change wasn't saved, or else readProblem. Empty after a change
+    // that saved.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // Why the library's number couldn't be read (#611), or "" when it was read. Until it can be read, there's
     // no number.
-    Q_PROPERTY(QString readProblem READ readProblem NOTIFY readProblemChanged)
+    Q_PROPERTY(QString readProblem READ readProblem NOTIFY reportChanged)
     Q_PROPERTY(int maxLength READ maxLength CONSTANT)
 
 public:
@@ -39,9 +39,9 @@ public:
     // can read the number.
     void reload();
 
-    QString number() const { return m_number; }
-    QString report() const { return m_report; }
-    QString readProblem() const { return m_setting.problem(); }
+    QString number() const { return m_number.value(); }
+    QString report() const { return m_report.isEmpty() ? readProblem() : m_report; }
+    QString readProblem() const { return m_number.problem(); }
     static int maxLength() { return kMaxLength; }
 
     // Makes `number` the license, with its spaces collapsed. "" clears it. It saves without
@@ -54,15 +54,11 @@ signals:
     // it is on screen.
     void numberChanged(bool late);
     void reportChanged();
-    void readProblemChanged();
 
 private:
-    void read(bool late);
-    void show(const QString &number, bool late);
     void setReport(const QString &why);
 
     SongLibrary *m_songs;   // the parent
-    GuardedSetting m_setting;
-    QString m_number;
-    QString m_report;
+    SavedText m_number;
+    QString m_report;   // why the last change wasn't saved
 };

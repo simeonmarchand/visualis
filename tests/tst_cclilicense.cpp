@@ -121,9 +121,20 @@ private slots:
     }
 
     // #611. The same for a song in a service. The service's other songs do take in the number, so the next one
-    // to go live shows it.
+    // to go live shows it. So does the first once it has left the screen.
+    void aNumberReadLateReachesTheServicesOtherSongs_data()
+    {
+        QTest::addColumn<bool>("previous");
+        QTest::newRow("back with a click") << false;
+        QTest::newRow("back with Previous") << true;
+    }
+
     void aNumberReadLateReachesTheServicesOtherSongs()
     {
+        QFETCH(bool, previous);
+        const auto back = [previous](LiveState *live, ServiceList *services) {
+            return previous ? live->previous() : services->goLive(0);
+        };
         const std::optional<Song> song = creditedSong();
         QVERIFY(song);
         auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
@@ -135,7 +146,12 @@ private slots:
         QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
         QCOMPARE(live->serviceItems().value(0).ccliLicense, QString());
         QCOMPARE(live->serviceItems().value(1).ccliLicense, QStringLiteral("7654321"));
+        QVERIFY(services->goLive(0));   // a click on the live song only moves within it
+        QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
         QVERIFY(services->goLive(1));
+        QCOMPARE(live->content().regions.value("credit").text, kWithLicense);
+        QVERIFY(back(live, services));
+        QCOMPARE(live->itemId(), services->liveItems().value(0).id());
         QCOMPARE(live->content().regions.value("credit").text, kWithLicense);
     }
 

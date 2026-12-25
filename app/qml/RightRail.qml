@@ -91,7 +91,7 @@ Rectangle {
                 objectName: "previewReadProblem"
                 Layout.fillWidth: true
                 visible: PreviewLayout.readProblem !== ""
-                text: "The preview's saved choice couldn't be read: " + PreviewLayout.readProblem + "."
+                text: PreviewLayout.readProblem
                 font: Theme.fontCaption
                 color: Theme.danger
                 wrapMode: Text.WordWrap
@@ -299,7 +299,7 @@ Rectangle {
                         VTooltip {
                             visible: logoPill.hovered && text !== ""
                             objectName: "logoTooltip"
-                            text: ChurchLogo.readProblem !== "" ? "The saved logo couldn't be read: " + ChurchLogo.readProblem + "."
+                            text: ChurchLogo.readProblem !== "" ? ChurchLogo.readProblem
                                 : logoPill.hasLogo ? LiveState.logoAlert : "Set a logo in Settings \u2192 General"
                         }
                     }

@@ -48,11 +48,11 @@ private:
     // With the choices as stored.
     QString defaultOf(const TranslationStore &store) const
     {
-        return store.defaultTranslation(m_library->setting(TranslationStore::kDefaultSetting));
+        return TranslationStore::usableDefault(store.list(), m_library->setting(TranslationStore::kDefaultSetting));
     }
     QString fallbackOf(const TranslationStore &store) const
     {
-        return store.fallbackTranslation(m_library->setting(TranslationStore::kFallbackSetting));
+        return TranslationStore::usableFallback(store.list(), m_library->setting(TranslationStore::kFallbackSetting));
     }
 
 private slots:

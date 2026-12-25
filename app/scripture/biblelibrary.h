@@ -1,6 +1,6 @@
 #pragma once
 
-#include "library/guardedsetting.h"
+#include "library/savedtext.h"
 #include "scripture/translationstore.h"
 
 #include <QObject>
@@ -57,19 +57,13 @@ signals:
 
 private:
     void libraryChanged();
-    // Reads the stored default and fallback again after another program had locked the library.
-    void retry();
-    void readChoices();
+    // A default or fallback that another program's lock kept from being read was read.
+    void choiceReadLate();
     void registerBundled();
     void reload();
-    QString unreadChoices() const;
     bool apply(const visualis::TranslationStore::Result &result);
-    // `abbrev` was picked, and `saved` says whether it was stored. If so, it's `chosen` now, though the
-    // stored one may not have been read.
-    bool choose(GuardedSetting &setting, QString &chosen, const QString &abbrev,
-                const visualis::TranslationStore::Result &saved);
     // Whether a choice waits for another program's lock to be read.
-    bool locked() const { return m_defaultSetting.retrying() || m_fallbackSetting.retrying(); }
+    bool locked() const { return m_chosenDefault.retrying() || m_chosenFallback.retrying(); }
     // Why `abbrev` can't be chosen in this build, or empty.
     QString missingFromThisBuild(const QString &abbrev) const;
 
@@ -77,11 +71,9 @@ private:
     QString m_biblesPath;
     QStringList m_present;   // abbreviations in bibles.sqlite
     QVariantList m_translations;
-    GuardedSetting m_defaultSetting;
-    GuardedSetting m_fallbackSetting;
-    QString m_chosenDefault;    // as stored; "" when none is, or it couldn't be read
-    QString m_chosenFallback;
-    QString m_default;
+    SavedText m_chosenDefault;
+    SavedText m_chosenFallback;
+    QString m_default;    // the choices that can be used, or what stands in for them
     QString m_fallback;
     QString m_status;           // what the last action or registration reported
     QString m_choiceProblems;   // a default or fallback this build doesn't have

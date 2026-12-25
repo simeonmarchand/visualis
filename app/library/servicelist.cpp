@@ -157,7 +157,11 @@ BackgroundRef tileBackground(const LiveSlide &slide)
 ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
-    , m_lastService(kLastServiceSetting, [this] { openLastServiceLate(); })
+    , m_lastService(kLastServiceSetting, tr("The service that was open last time"),
+                    [this] { return m_songs ? m_songs->library() : nullptr; }, [this](const SavedText::Change &change) {
+                        if (change.late && !wentElsewhere())
+                            openService(m_lastService.value());
+                    })
     , m_live(live)
 {
     m_decks = new DeckWatch(this);
@@ -231,17 +235,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
         connect(m_songs, &SongLibrary::itemsImported, this, &ServiceList::servicesChanged);
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
-        connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, [this](bool late) {
-            if (!late) {
-                refresh(true);
-                return;
-            }
-            // Nothing that's on screen changes because of a retry (#611). The live item stays as it is until
-            // it's taken live again, and the others take in the number.
-            if (m_live && m_live->item().source)
-                m_keptLive = m_live->itemId();
-            rebuildAroundLive();
-        });
+        connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, &ServiceList::licenseChanged);
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
         connect(m_songs, &SongLibrary::storedSongsChanged, this, &ServiceList::refreshShownServices);
         // A style edit or a background set on a slide itself (#513) changes only the items that use its song.
@@ -370,6 +364,19 @@ void ServiceList::closePreflight()
         m_preflight->forget();
 }
 
+void ServiceList::licenseChanged(bool late)
+{
+    if (!late) {
+        refresh(true);
+        return;
+    }
+    // Nothing that's on screen changes because of a retry (#611). The live item stays as it is until another
+    // one has gone live, even if one of its slides is clicked. The others take in the number.
+    if (m_live && m_live->item().source)
+        m_keptLive = m_live->itemId();
+    rebuildAroundLive();
+}
+
 void ServiceList::libraryChanged()
 {
     if (m_otherCheck)
@@ -385,31 +392,17 @@ void ServiceList::libraryChanged()
         m_scripture->forget();   // another library's templates may share ids and revisions
     emit servicesChanged();
     // Back to the service the operator had open last time.
-    m_lastService.forgetProblem();
-    if (!openLastService()) {
+    m_lastService.open();
+    if (!openService(m_lastService.value())) {
         announceService();
         emit selectionChanged();
     }
 }
 
-bool ServiceList::openLastService()
+bool ServiceList::wentElsewhere() const
 {
-    const std::optional<QString> id = m_lastService.readText(m_songs ? m_songs->library() : nullptr);
-    if (!id)
-        return false;   // it still can't be read
-    if (const QString why = m_lastService.problem(); !why.isEmpty()) {
-        qCWarning(lcServices).noquote() << "The service that was open last time isn't opened: its id couldn't be read:"
-                                        << why;
-        return false;
-    }
-    return openService(*id);
-}
-
-void ServiceList::openLastServiceLate()
-{
-    // Opening a service, or showing a passage or a library song, ended the retry. A song picked to edit didn't.
-    if (!m_songs || m_songs->selectedId().isEmpty())
-        openLastService();
+    // A song can also be selected without Show listing it, to edit it.
+    return m_open || m_shows != ShowSource::Service || (m_songs && !m_songs->selectedId().isEmpty());
 }
 
 QVariantList ServiceList::services() const
@@ -462,7 +455,6 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
     std::optional<Service> s = m_store->load(QUuid::fromString(id));
     if (!s)
         return false;
-    m_lastService.forgetProblem();   // this one is the last service now
     if (!m_reportedCheck.isNull() && m_reportedCheck != s->id)
         dropReportedCheck();   // its run stops here, so it'll never say what it found
     if (!m_open || m_open->id != s->id)
@@ -1826,7 +1818,6 @@ void ServiceList::showPassage()
 
 void ServiceList::show(ShowSource source)
 {
-    m_lastService.forgetProblem();   // the operator went elsewhere
     if (m_shows == source)
         return;
     m_shows = source;
@@ -1988,13 +1979,10 @@ void ServiceList::followLive()
     const QUuid previous = std::exchange(m_lastLiveItem, item);
     if (!m_keptLive.isNull() && item != m_keptLive) {
         const QUuid kept = m_keptLive;
-        const bool frozen = m_frozenReading == kept;
-        dropKeptLive();   // the stored copy shows from the next rebuild
-        // A reading frozen through a Bibles change shows in the new translation now, so it's
-        // what goes live next. Any other kept item, such as one recovered after a crash, can
-        // wait for the next rebuild.
-        if (frozen)
-            takeInStoredCopy(kept);
+        dropKeptLive();
+        // The stored copy is what goes live next, such as a reading in the new translation after a Bibles
+        // change, or a song with a license number that was read late.
+        takeInStoredCopy(kept);
     }
     const int index = openLiveIndex();
     if (index < 0)

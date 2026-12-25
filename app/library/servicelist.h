@@ -1,6 +1,6 @@
 #pragma once
 
-#include "library/guardedsetting.h"
+#include "library/savedtext.h"
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "live/preservicecheck.h"
@@ -504,11 +504,11 @@ private:
     std::optional<visualis::Song> songFor(const visualis::ServiceItem &item, QList<visualis::DeckSource> *decks = nullptr) const;
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     visualis::RenderedItem expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
-    // Opens the service that was open last time. Returns false if there is none or it can't be read.
-    bool openLastService();
-    // Does that once another program's lock is gone, unless the operator opened or picked something meanwhile
-    // (#611).
-    void openLastServiceLate();
+    // Whether the operator opened a service, or picked or showed something else, since the library opened. The
+    // last service then doesn't open by itself any more (#611).
+    bool wentElsewhere() const;
+    // The church's license number changed. `late` is CcliLicense::numberChanged's.
+    void licenseChanged(bool late);
     // Requires m_scripture. Uses the translations BibleLibrary has.
     visualis::ScriptureExpansion expandScripture(const visualis::ServiceItem &item,
                                                  const visualis::TemplateSet &templates) const;
@@ -588,7 +588,7 @@ private:
     int openLiveIndex() const;
 
     QPointer<SongLibrary> m_songs;
-    GuardedSetting m_lastService;   // the id of the service to open when the library opens
+    SavedText m_lastService;   // the id of the service to open when the library opens
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
     QPointer<BibleLibrary> m_bibles;   // the church's default translation, for the Reading tab's picker
@@ -624,7 +624,8 @@ private:
     QString m_pickedReadingId;
     QUuid m_lastLiveItem;
     // The live item whose copy on screen stands in for the stored one until another item
-    // goes live (#176): its service was reloaded, after another program may have changed it.
+    // goes live (#176): its service was reloaded, after another program may have changed it, or
+    // the license number was read late (#611).
     // Only an edit of that item other than its planned length (#562) or slide timer (#377), or a
     // Planning Center import, takes in the stored one.
     QUuid m_keptLive;

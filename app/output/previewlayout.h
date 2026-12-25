@@ -1,6 +1,6 @@
 #pragma once
 
-#include "library/guardedsetting.h"
+#include "library/savedtext.h"
 #include "template/template.h"
 
 #include <QObject>
@@ -42,7 +42,7 @@ public:
     static PreviewLayout *create(QQmlEngine *qml, QJSEngine *);
     ~PreviewLayout() override;
 
-    // Reads the choice from the open library. If another program has locked the library, it retries until it
+    // Reads the choice from the open library and shows it. If another program has locked the library, it retries until it
     // can read the choice.
     void reload();
     // Shows `id` ("" for the audience) and saves it without waiting on the library's lock: a
@@ -56,7 +56,7 @@ public:
     QVariantList regions() const { return m_regions; }
     QString backgroundColor() const { return m_drawn.backgroundColor; }
     double layoutAspect() const { return m_drawn.stageShape.aspect(); }
-    QString readProblem() const { return m_setting.problem(); }
+    QString readProblem() const { return m_chosen.problem(); }
 
 signals:
     void changed();
@@ -65,14 +65,13 @@ signals:
 
 private:
     void listOptions();
-    void readChoice();              // without drawing it
+    void readChoice();              // of a library just opened, without drawing it
     void refresh();
     void save();                    // the pending choice, now; a busy library is tried again
     void dropPending(const QString &why);
 
     QPointer<SongLibrary> m_songs;
-    GuardedSetting m_setting;
-    QString m_chosen;
+    SavedText m_chosen;
     QVariantList m_options;
     visualis::Template m_drawn;
     QVariantList m_regions;
