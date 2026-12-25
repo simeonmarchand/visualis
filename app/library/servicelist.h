@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/guardedsetting.h"
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "live/preservicecheck.h"
@@ -501,6 +502,14 @@ private:
     std::optional<visualis::Song> songFor(const visualis::ServiceItem &item, QList<visualis::DeckSource> *decks = nullptr) const;
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
+    // Opens the service that was open last time. Returns false if there is none or it can't be read.
+    bool openLastService();
+    // Does that once another program's lock is gone, unless the operator opened or picked something meanwhile
+    // (#611).
+    void openLastServiceLate();
+    // Requires m_scripture. Uses the translations BibleLibrary has.
+    visualis::ScriptureExpansion expandScripture(const visualis::ServiceItem &item,
+                                                 const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
     // not wait on another program's lock. If that lock is held, the report is `busy`. `edit`
     // returns false to save nothing. If the service is open, its view refreshes. If LiveState
@@ -552,6 +561,8 @@ private:
     void biblesChanged();
     // Expands the service's readings again but keeps a live reading as it is on screen.
     void expandReadingsAgain();
+    // Renders the open and the live service again, and leaves the item kept by m_keptLive as on screen.
+    void rebuildAroundLive();
     // The audience output's shape at a height of 1080 lines, for ScriptureExpander.
     QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
@@ -571,6 +582,7 @@ private:
     int openLiveIndex() const;
 
     QPointer<SongLibrary> m_songs;
+    GuardedSetting m_lastService;   // the id of the service to open when the library opens
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
     QPointer<BibleLibrary> m_bibles;   // the church's default translation, for the Reading tab's picker

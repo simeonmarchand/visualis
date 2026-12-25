@@ -1,6 +1,11 @@
 #include "input/inputmappings.h"
+#include "library/cclilicense.h"
+#include "library/churchlogo.h"
 #include "library/grouplibrary.h"
+#include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "live/livestate.h"
+#include "media/mediastore.h"
 #include "otherprogram.h"
 #include "song/slidelist.h"
 #include "song/songstore.h"
@@ -9,6 +14,7 @@
 #include <QElapsedTimer>
 #include <QQmlApplicationEngine>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -16,8 +22,9 @@
 
 using namespace visualis;
 
-// The settings that a library stores as one text and the app edits (GuardedSetting). They are the mapping
-// profiles and the group list. When the text can't be read, nothing is saved over it (#610).
+// The library settings that the app reads through GuardedSetting. When the mapping profiles or the group list
+// can't be read, every edit is refused (#610). The others are single values, so a new pick replaces one that
+// can't be read (#611).
 class UnreadSettingsTest : public QObject
 {
     Q_OBJECT
@@ -33,7 +40,11 @@ private slots:
         QVERIFY(m_songs->openLibrary(m_folder));
         m_mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
         m_groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
-        QVERIFY(m_mappings && m_groups);
+        m_logo = m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo");
+        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        m_license = m_songs->ccliLicenseSetting();
+        QVERIFY(m_mappings && m_groups && m_logo && m_live && m_services);
     }
 
     void cleanup() { m_engine.reset(); }
@@ -231,7 +242,178 @@ private slots:
         QCOMPARE(m_groups->readProblem(), QString());
     }
 
+    // #611. A logo that can't be read isn't a logo that was never set.
+    void anUnreadLogoSaysWhyAndANewPickReplacesIt()
+    {
+        QCOMPARE(m_logo->readProblem(), QString());   // never set
+        const QString stored = newId();
+        QVERIFY(m_logo->choose(stored));
+        UnreadableTable settings(m_songs->library()->database(), "setting");
+        QVERIFY(settings.hide());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read"));
+        QSignalSpy problemChanged(m_logo, &ChurchLogo::readProblemChanged);
+        m_logo->reload();
+        QCOMPARE(m_logo->assetId(), QString());
+        QVERIFY2(m_logo->readProblem().contains("setting"), qPrintable(m_logo->readProblem()));
+        QCOMPARE(problemChanged.count(), 1);
+
+        QVERIFY(settings.restore());
+        QCOMPARE(m_songs->library()->setting(kChurchLogoSetting), stored);
+        const QString picked = newId();
+        QVERIFY(m_logo->choose(picked));
+        QCOMPARE(m_logo->readProblem(), QString());
+        QCOMPARE(problemChanged.count(), 2);
+        QCOMPARE(m_songs->library()->setting(kChurchLogoSetting), picked);
+    }
+
+    // #611. Picking no logo is a pick too, though no logo is what's shown while it can't be read.
+    void anUnreadLogoCanBeCleared()
+    {
+        QVERIFY(m_logo->choose(newId()));
+        UnreadableTable settings(m_songs->library()->database(), "setting");
+        QVERIFY(settings.hide());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read"));
+        m_logo->reload();
+        QVERIFY(settings.restore());
+        QVERIFY(m_logo->choose(""));
+        QCOMPARE(m_logo->readProblem(), QString());
+        QCOMPARE(m_songs->library()->setting(kChurchLogoSetting), QString());
+    }
+
+    // #611. The logo that arrives late is there for the next Go to Logo. What's on screen stays.
+    void aBusyReadOfTheLogoIsTriedAgainByItself()
+    {
+        const QString stored = newId();
+        QVERIFY(m_logo->choose(stored));
+        QVERIFY(useRollbackJournal(*m_songs->library()));
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdExclusiveLock());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read.*in use"));
+        m_logo->reload();
+        QVERIFY(m_logo->readProblem().contains("in use"));
+        QCOMPARE(m_live->logoId(), QString());
+        QVERIFY(!m_live->goToLogo());
+        QVERIFY(m_live->goToBlack());
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!m_logo->choose(newId()));   // refused by the lock, and the report says so
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(m_logo->assetId(), stored);
+        QCOMPARE(m_logo->readProblem(), QString());
+        QVERIFY(m_logo->report().contains("Couldn't save"));   // the pick still wasn't saved
+        QCOMPARE(m_live->logoId(), stored);
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+    }
+
+    // #611. After a pick is saved, the retry of the failed read doesn't run.
+    void aPickEndsTheRetry()
+    {
+        QVERIFY(useRollbackJournal(*m_songs->library()));
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdExclusiveLock());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("church logo couldn't be read"));
+        m_logo->reload();
+        QVERIFY(other.releaseLock());
+        const QString picked = newId();
+        QVERIFY(m_logo->choose(picked));
+        QVERIFY(m_songs->library()->setSetting(kChurchLogoSetting, newId()).ok());   // as another program would
+        QTest::qWait(700);
+        QCOMPARE(m_logo->assetId(), picked);
+    }
+
+    // #611. A license number that can't be read isn't a number that was never set.
+    void anUnreadLicenseNumberSaysWhyAndANewOneReplacesIt()
+    {
+        QCOMPARE(m_license->readProblem(), QString());   // never set
+        QVERIFY(m_license->setNumber("7654321"));
+        for (const QString &typed : {QStringLiteral("1112223"), QString()}) {
+            UnreadableTable settings(m_songs->library()->database(), "setting");
+            QVERIFY(settings.hide());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("license number couldn't be read"));
+            QSignalSpy problemChanged(m_license, &CcliLicense::readProblemChanged);
+            m_license->reload();
+            QCOMPARE(m_license->number(), QString());
+            QVERIFY(!m_license->readProblem().isEmpty());
+            QCOMPARE(problemChanged.count(), 1);
+
+            QVERIFY(settings.restore());
+            QVERIFY(!m_songs->library()->setting("ccli_license").isEmpty());
+            QVERIFY(m_license->setNumber(typed));
+            QCOMPARE(m_license->readProblem(), QString());
+            QCOMPARE(m_songs->library()->setting("ccli_license"), typed);
+        }
+    }
+
+    // #611. The service that was open last time opens once it's known which one it was.
+    void theLastServiceOpensLate()
+    {
+        const std::unique_ptr<ServiceList> services = startLocked();
+        QVERIFY(services);
+        QTRY_COMPARE(services->openId(), m_services->openId());
+        QCOMPARE(services->report(), QString());
+    }
+
+    void theLastServiceStaysClosedIfItCantBeRead()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString stored = m_services->openId();
+        UnreadableTable settings(m_songs->library()->database(), "setting");
+        QVERIFY(settings.hide());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("service that was open last time.*couldn't be read"));
+        emit m_songs->libraryChanged();
+        QCOMPARE(m_services->openId(), QString());
+        QVERIFY(settings.restore());
+        QCOMPARE(m_songs->library()->setting("operator.lastService"), stored);
+    }
+
+    // #611. It never replaces what the operator went to meanwhile.
+    void theLastServiceStaysClosedOnceSomethingIsPicked_data()
+    {
+        QTest::addColumn<QString>("pick");
+        QTest::newRow("another service") << "service";
+        QTest::newRow("a library song") << "song";
+        QTest::newRow("a song to edit") << "edit";
+        QTest::newRow("a passage") << "passage";
+    }
+
+    void theLastServiceStaysClosedOnceSomethingIsPicked()
+    {
+        QFETCH(QString, pick);
+        const std::unique_ptr<ServiceList> services = startLocked();
+        QVERIFY(services);
+        if (pick == "service")
+            QVERIFY(services->createService("Evening"));
+        else if (pick == "song")
+            services->showLibrarySong();
+        else if (pick == "edit")
+            QVERIFY(m_songs->createFromPaste("Joy", "Verse 1\nJoy to the world\n"));   // selects it
+        else
+            services->showPassage();
+        const QString shown = services->openId();
+        QCOMPARE(shown.isEmpty(), pick != "service");
+        QTest::qWait(700);
+        QCOMPARE(services->openId(), shown);
+    }
+
 private:
+    // A service list made while another program has the library locked, as at a start. "Sunday" was open last
+    // time, which can't be read. The lock is gone on return, before the retry.
+    std::unique_ptr<ServiceList> startLocked()
+    {
+        if (!m_services->createService("Sunday") || !useRollbackJournal(*m_songs->library()))
+            return nullptr;
+        OtherProgram other(m_folder);
+        if (!other.holdExclusiveLock())
+            return nullptr;
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("service that was open last time.*couldn't be read.*in use"));
+        auto started = std::make_unique<ServiceList>(m_songs, m_live);
+        return started->openId().isEmpty() ? std::move(started) : nullptr;
+    }
+
+    static QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+
     QTemporaryDir m_dir;
     int m_n = 0;
     QString m_folder;
@@ -239,6 +421,10 @@ private:
     SongLibrary *m_songs = nullptr;
     InputMappings *m_mappings = nullptr;
     GroupLibrary *m_groups = nullptr;
+    ChurchLogo *m_logo = nullptr;
+    CcliLicense *m_license = nullptr;
+    LiveState *m_live = nullptr;
+    ServiceList *m_services = nullptr;
 };
 
 QTEST_MAIN(UnreadSettingsTest)

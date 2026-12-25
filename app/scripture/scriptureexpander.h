@@ -2,6 +2,7 @@
 
 #include "scripture/bundledsource.h"
 #include "scripture/expansion.h"
+#include "scripture/translationstore.h"
 #include "service/service.h"
 #include "template/template.h"
 
@@ -14,6 +15,13 @@
 namespace visualis {
 
 class Library;
+
+// The church's default and fallback translations, as BibleLibrary has them. A setting that is read late
+// must not change a live reading (#611), so ScriptureExpander doesn't read them from the library itself.
+struct TranslationChoice {
+    QString defaultTranslation = QString::fromLatin1(TranslationStore::kDefaultTranslation);
+    QString fallbackTranslation = QString::fromLatin1(TranslationStore::kFallbackTranslation);
+};
 
 // Makes a scripture item's song for liveItem (Phase 4 spec, section 5): its passage from the
 // bundled Bibles or the text pasted for it (#207), in the reading's translation (else the
@@ -28,12 +36,11 @@ public:
     explicit ScriptureExpander(QString biblesPath);
     ~ScriptureExpander();
 
-    // `library` gives the church's translations; without one, KJV then BSB. The item's passage
-    // gives the layout and the translations to show (readingTranslations). Side by side
+    // `library` gives what each translation's slides credit. The item's passage gives the layout and the translations to show (readingTranslations). Side by side
     // measures each slide against both columns. `outputSize` is the audience output's size (#509).
     // Text sizes are fractions of the output's height, so only its shape changes the split.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
-                              QSize outputSize);
+                              QSize outputSize, const TranslationChoice &church = {});
     // Drops the expansions kept, for another library.
     void forget() { m_made.clear(); }
     QString biblesPath() const { return m_biblesPath; }

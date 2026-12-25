@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/guardedsetting.h"
 #include "scripture/translationstore.h"
 
 #include <QObject>
@@ -25,7 +26,8 @@ class BibleLibrary : public QObject
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
-    // What went wrong last, for the operator; empty when all is well.
+    // What went wrong last, for the operator, and a default or fallback that couldn't be read
+    // (#611) or used; empty when all is well.
     Q_PROPERTY(QString status READ status NOTIFY changed)
 
 public:
@@ -55,8 +57,19 @@ signals:
 
 private:
     void libraryChanged();
+    // Reads the stored default and fallback again after another program had locked the library.
+    void retry();
+    void readChoices();
+    void registerBundled();
     void reload();
+    QString unreadChoices() const;
     bool apply(const visualis::TranslationStore::Result &result);
+    // `abbrev` was picked, and `saved` says whether it was stored. If so, it's `chosen` now, though the
+    // stored one may not have been read.
+    bool choose(GuardedSetting &setting, QString &chosen, const QString &abbrev,
+                const visualis::TranslationStore::Result &saved);
+    // Whether a choice waits for another program's lock to be read.
+    bool locked() const { return m_defaultSetting.retrying() || m_fallbackSetting.retrying(); }
     // Why `abbrev` can't be chosen in this build, or empty.
     QString missingFromThisBuild(const QString &abbrev) const;
 
@@ -64,6 +77,10 @@ private:
     QString m_biblesPath;
     QStringList m_present;   // abbreviations in bibles.sqlite
     QVariantList m_translations;
+    GuardedSetting m_defaultSetting;
+    GuardedSetting m_fallbackSetting;
+    QString m_chosenDefault;    // as stored; "" when none is, or it couldn't be read
+    QString m_chosenFallback;
     QString m_default;
     QString m_fallback;
     QString m_status;           // what the last action or registration reported

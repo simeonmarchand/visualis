@@ -44,6 +44,17 @@ class TranslationsTest : public QObject
     QTemporaryDir m_dir;
     std::unique_ptr<Library> m_library;
 
+private:
+    // With the choices as stored.
+    QString defaultOf(const TranslationStore &store) const
+    {
+        return store.defaultTranslation(m_library->setting(TranslationStore::kDefaultSetting));
+    }
+    QString fallbackOf(const TranslationStore &store) const
+    {
+        return store.fallbackTranslation(m_library->setting(TranslationStore::kFallbackSetting));
+    }
+
 private slots:
     void init()
     {
@@ -180,8 +191,8 @@ private slots:
     void theDefaultIsKjvAndTheFallbackBsbUntilChanged()
     {
         TranslationStore store(*m_library);
-        QCOMPARE(store.defaultTranslation(), QStringLiteral("KJV"));
-        QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
+        QCOMPARE(defaultOf(store), QStringLiteral("KJV"));
+        QCOMPARE(fallbackOf(store), QStringLiteral("BSB"));
     }
 
     void theDefaultCanBeAnyEnabledTranslation()
@@ -191,7 +202,7 @@ private slots:
         BibleTranslation api = esv();
         QVERIFY(store.save(api).ok);
         QVERIFY(store.setDefaultTranslation(QStringLiteral("ESV")).ok);
-        QCOMPARE(store.defaultTranslation(), QStringLiteral("ESV"));
+        QCOMPARE(defaultOf(store), QStringLiteral("ESV"));
 
         QVERIFY(!store.setDefaultTranslation(QStringLiteral("NIV")).ok);   // not registered
         api.enabled = false;
@@ -207,9 +218,9 @@ private slots:
         QVERIFY(store.save(api).ok);
         const TranslationStore::Result r = store.setFallbackTranslation(QStringLiteral("ESV"));
         QVERIFY(!r.ok);
-        QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
+        QCOMPARE(fallbackOf(store), QStringLiteral("BSB"));
         QVERIFY(store.setFallbackTranslation(QStringLiteral("KJV")).ok);
-        QCOMPARE(store.fallbackTranslation(), QStringLiteral("KJV"));
+        QCOMPARE(fallbackOf(store), QStringLiteral("KJV"));
     }
 
     // A default that's turned off, renamed or removed afterwards falls back to KJV, so scripture
@@ -240,7 +251,7 @@ private slots:
                 api.abbrev = QStringLiteral("ESV2016");
             QVERIFY(store.save(api).ok);
         }
-        QCOMPARE(store.defaultTranslation(), QStringLiteral("KJV"));
+        QCOMPARE(defaultOf(store), QStringLiteral("KJV"));
     }
 
     void aFallbackThatsNoLongerBundledFallsBackToBsb()
@@ -250,7 +261,7 @@ private slots:
         QVERIFY(store.setFallbackTranslation(QStringLiteral("KJV")).ok);
         // A library opened by a build whose bundle never had KJV, written by hand here.
         QVERIFY(QSqlQuery(m_library->database()).exec("DELETE FROM bible_translation WHERE abbrev = 'KJV'"));
-        QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
+        QCOMPARE(fallbackOf(store), QStringLiteral("BSB"));
     }
 
     // The fallback has to work without the network: a "BSB" that's the church's own (an API
@@ -262,7 +273,7 @@ private slots:
         mine.abbrev = QStringLiteral("BSB");
         QVERIFY(store.save(mine).ok);
         QCOMPARE(store.registerBundled({kjv(), bsb()}).skipped, QStringList{QStringLiteral("BSB")});
-        QCOMPARE(store.fallbackTranslation(), QStringLiteral("KJV"));
+        QCOMPARE(fallbackOf(store), QStringLiteral("KJV"));
     }
 
     void aBundledIdCantBeClaimed()
@@ -338,8 +349,8 @@ private slots:
             QVERIFY(other.releaseLock());
         }
         QCOMPARE(store.list(), before);
-        QCOMPARE(store.defaultTranslation(), QStringLiteral("KJV"));
-        QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
+        QCOMPARE(defaultOf(store), QStringLiteral("KJV"));
+        QCOMPARE(fallbackOf(store), QStringLiteral("BSB"));
     }
 };
 

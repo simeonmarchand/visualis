@@ -17,8 +17,7 @@ constexpr qsizetype kKept = 200;
 
 // The church's default and fallback translations, and what each translation's slides credit.
 struct ChurchTranslations {
-    QString defaultTranslation = QString::fromLatin1(TranslationStore::kDefaultTranslation);
-    QString fallbackTranslation = QString::fromLatin1(TranslationStore::kFallbackTranslation);
+    TranslationChoice choice;
     QList<BibleTranslation> registered;
 
     ScriptureTranslation credited(const QString &abbrev) const
@@ -34,23 +33,17 @@ struct ChurchTranslations {
     }
 };
 
-ChurchTranslations churchTranslations(Library *library)
+ChurchTranslations churchTranslations(Library *library, const TranslationChoice &choice)
 {
-    ChurchTranslations out;
-    if (!library)
-        return out;
-    const TranslationStore store(*library);
-    out.defaultTranslation = store.defaultTranslation();
-    out.fallbackTranslation = store.fallbackTranslation();
-    out.registered = store.list();
-    return out;
+    return {choice, library ? TranslationStore(*library).list() : QList<BibleTranslation>{}};
 }
 
 // What each translation the reading shows credits, with its fallback after it.
 QList<QList<ScriptureTranslation>> shownTranslations(const ChurchTranslations &church, const QJsonObject &passage)
 {
     QList<QList<ScriptureTranslation>> out;
-    for (const QStringList &tried : readingTranslations(passage, church.defaultTranslation, church.fallbackTranslation)) {
+    for (const QStringList &tried : readingTranslations(passage, church.choice.defaultTranslation,
+                                                       church.choice.fallbackTranslation)) {
         QList<ScriptureTranslation> choices;
         for (const QString &abbrev : tried)
             choices << church.credited(abbrev);
@@ -84,7 +77,7 @@ ScriptureExpander::ScriptureExpander(QString biblesPath)
 ScriptureExpander::~ScriptureExpander() = default;
 
 ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
-                                             QSize outputSize)
+                                             QSize outputSize, const TranslationChoice &church)
 {
     const PassageLayout layout = itempassage::layout(item.passage);
     if (!m_source)
@@ -100,7 +93,7 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     const std::optional<Template> single = chosen.isNull() && layout == PassageLayout::SideBySide
         ? std::optional(chooseTemplate(templates, builtInScriptureTemplateId(), TemplateKind::Scripture).tmpl)
         : std::nullopt;
-    const QList<QList<ScriptureTranslation>> shown = shownTranslations(churchTranslations(library), item.passage);
+    const QList<QList<ScriptureTranslation>> shown = shownTranslations(churchTranslations(library, church), item.passage);
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
     for (const QString &part : {item.id.toString(), item.title, item.body, tmpl.id.toString(),

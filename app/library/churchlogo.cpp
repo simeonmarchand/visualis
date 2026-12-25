@@ -4,13 +4,17 @@
 #include "library/songlibrary.h"
 #include "media/mediastore.h"
 
+#include <QLoggingCategory>
 #include <QQmlEngine>
 
 using visualis::Library;
 
+Q_LOGGING_CATEGORY(lcLogo, "visualis.logo")
+
 ChurchLogo::ChurchLogo(SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
+    , m_setting(visualis::kChurchLogoSetting, [this] { read(); })
 {
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &ChurchLogo::reload);
@@ -22,11 +26,31 @@ ChurchLogo *ChurchLogo::create(QQmlEngine *qml, QJSEngine *)
     return new ChurchLogo(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
 }
 
+Library *ChurchLogo::library() const
+{
+    return m_songs ? m_songs->library() : nullptr;
+}
+
 void ChurchLogo::reload()
 {
-    const Library *library = m_songs ? m_songs->library() : nullptr;
-    const QString id = library ? library->setting(visualis::kChurchLogoSetting) : QString();
+    m_setting.forgetProblem();
     setReport({});   // a reason belongs to the library it happened in
+    read();
+}
+
+void ChurchLogo::read()
+{
+    const std::optional<QString> id = m_setting.readText(library());
+    if (!id)
+        return;   // it still can't be read, and there's no logo already
+    if (!readProblem().isEmpty())
+        qCWarning(lcLogo).noquote() << "The church logo couldn't be read:" << readProblem();
+    emit readProblemChanged();
+    show(*id);
+}
+
+void ChurchLogo::show(const QString &id)
+{
     if (id != m_assetId) {
         m_assetId = id;
         emit assetIdChanged();
@@ -35,12 +59,12 @@ void ChurchLogo::reload()
 
 bool ChurchLogo::choose(const QString &id)
 {
-    Library *library = m_songs ? m_songs->library() : nullptr;
+    Library *library = this->library();
     if (!library) {
         setReport(tr("The library isn't open, so the logo can't be changed."));
         return false;
     }
-    if (id == m_assetId) {
+    if (id == m_assetId && readProblem().isEmpty()) {
         setReport({});   // nothing left unsaved
         return true;
     }
@@ -51,8 +75,9 @@ bool ChurchLogo::choose(const QString &id)
         return false;
     }
     setReport({});
-    m_assetId = id;
-    emit assetIdChanged();
+    m_setting.forgetProblem();
+    emit readProblemChanged();
+    show(id);
     return true;
 }
 

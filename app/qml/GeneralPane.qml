@@ -144,7 +144,9 @@ ScrollView {
             objectName: "logoReport"
             Layout.fillWidth: true
             visible: text !== ""
-            text: ChurchLogo.report
+            text: ChurchLogo.report !== "" ? ChurchLogo.report
+                : ChurchLogo.readProblem !== "" ? "The saved logo couldn't be read: " + ChurchLogo.readProblem + "."
+                : ""
             font: Theme.fontCaption
             color: Theme.danger
             wrapMode: Text.WordWrap
@@ -176,7 +178,7 @@ ScrollView {
                 objectName: "ccliLicense"
                 Layout.fillWidth: true
                 text: CcliLicense.number
-                placeholderText: "None"
+                placeholderText: CcliLicense.readProblem === "" ? "None" : "Unknown"
                 maximumLength: CcliLicense.maxLength
                 // The field always ends up showing the stored number. When a number is refused,
                 // the report holds the reason.
@@ -192,7 +194,9 @@ ScrollView {
             objectName: "ccliLicenseReport"
             Layout.fillWidth: true
             visible: text !== ""
-            text: CcliLicense.report
+            text: CcliLicense.report !== "" ? CcliLicense.report
+                : CcliLicense.readProblem !== "" ? "The saved license number couldn't be read: " + CcliLicense.readProblem + "."
+                : ""
             font: Theme.fontCaption
             color: Theme.danger
             wrapMode: Text.WordWrap

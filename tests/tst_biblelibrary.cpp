@@ -1,5 +1,6 @@
 #include "otherprogram.h"
 #include "testbibles.h"
+#include "unreadabletable.h"
 
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
@@ -1425,7 +1426,7 @@ private slots:
         pasted.licenseBasis = QStringLiteral("quotation_limits");
         pasted.attributionShort = QStringLiteral("NIV");
         QVERIFY(TranslationStore(*songs.library()).save(pasted).ok);
-        QVERIFY(TranslationStore(*songs.library()).setDefaultTranslation("NIV").ok);
+        QVERIFY(bibles.setDefaultTranslation("NIV"));
         openReading(songs, services, QStringLiteral("Acts 8:36"));
 
         const Content content = services.slidesFor(0).value(0).toMap().value("content").value<Content>();
@@ -1494,6 +1495,74 @@ private slots:
         QVERIFY(songs.openLibrary(folder));
         QCOMPARE(bibles.defaultTranslation(), QStringLiteral("WEB"));
         QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("KJV"));
+    }
+
+    // #611. Choices that can't be read aren't choices that were never made. A new pick replaces the one it's
+    // for, and leaves the other alone.
+    void unreadChoicesSayWhyAndANewPickReplacesOne()
+    {
+        SongLibrary songs;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QCOMPARE(bibles.status(), QString());   // never chosen
+        QVERIFY(bibles.setDefaultTranslation("WEB"));
+        QVERIFY(bibles.setFallbackTranslation("KJV"));
+        UnreadableTable settings(songs.library()->database(), "setting");
+        QVERIFY(settings.hide());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default and fallback translations couldn't be read"));
+        bibles.setBiblesPath(bibles.biblesPath());   // reads them again
+        QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
+        QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("BSB"));
+        QCOMPARE(bibles.translations().size(), 3);
+        QVERIFY2(bibles.status().contains("default and fallback translations couldn't be read"), qPrintable(bibles.status()));
+
+        QVERIFY(settings.restore());
+        QCOMPARE(songs.library()->setting(TranslationStore::kDefaultSetting), QStringLiteral("WEB"));
+        QVERIFY(bibles.setDefaultTranslation("KJV"));   // what stood in for it is a pick too
+        QCOMPARE(songs.library()->setting(TranslationStore::kDefaultSetting), QStringLiteral("KJV"));
+        QCOMPARE(songs.library()->setting(TranslationStore::kFallbackSetting), QStringLiteral("KJV"));
+        QVERIFY2(bibles.status().contains("fallback translation couldn't be read"), qPrintable(bibles.status()));
+        QVERIFY(bibles.setFallbackTranslation("WEB"));
+        QCOMPARE(bibles.status(), QString());
+    }
+
+    // #611. The retry changes what the next reading shows, but not the live one. That also holds for a song
+    // edit made after the lock is gone and before the retry.
+    void aBusyReadOfTheChoicesIsTriedAgainAndLeavesTheLiveReading()
+    {
+        const QString folder = newLibrary();
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(bibles.setDefaultTranslation("WEB"));
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        QVERIFY(useRollbackJournal(*songs.library()));
+        {
+            OtherProgram other(folder);
+            QVERIFY(other.holdExclusiveLock());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("translations couldn't be read.*in use"));
+            bibles.setBiblesPath(bibles.biblesPath());
+            QVERIFY2(bibles.status().contains("translations couldn't be read"), qPrintable(bibles.status()));
+        }
+        QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
+        QVERIFY(services.goLive(0));
+        const auto attribution = [&] { return live.content().regions.value("attribution").text; };
+        QCOMPARE(attribution(), QStringLiteral("KJV"));
+        emit songs.storedSongsChanged();   // as a song edit does
+        QCOMPARE(attribution(), QStringLiteral("KJV"));
+
+        QTRY_COMPARE(bibles.defaultTranslation(), QStringLiteral("WEB"));
+        QCOMPARE(bibles.status(), QString());
+        QCOMPARE(bibles.translations().size(), 3);
+        QCOMPARE(attribution(), QStringLiteral("KJV"));
+        const QString id = services.openId();
+        live.clearService();
+        QVERIFY(services.openService(id));
+        QVERIFY(services.goLive(0));
+        QCOMPARE(attribution(), QStringLiteral("WEB"));
     }
 
     void withNoLibraryNothingIsListedOrChanged()

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/guardedsetting.h"
 #include "template/template.h"
 
 #include <QObject>
@@ -32,12 +33,18 @@ class PreviewLayout : public QObject
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY changed)
     // The shape of the stage template being shown, as StageLayout.layoutAspect (#437).
     Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY changed)
+    // Why the saved choice couldn't be read (#611), or "" when it was read. Until it can be read or another is
+    // chosen, the preview shows the audience.
+    Q_PROPERTY(QString readProblem READ readProblem NOTIFY readProblemChanged)
 
 public:
     explicit PreviewLayout(SongLibrary *songs, QObject *parent = nullptr);
     static PreviewLayout *create(QQmlEngine *qml, QJSEngine *);
     ~PreviewLayout() override;
 
+    // Reads the choice from the open library. If another program has locked the library, it retries until it
+    // can read the choice.
+    void reload();
     // Shows `id` ("" for the audience) and saves it without waiting on the library's lock: a
     // busy library is tried again until it saves, another library opens, or the app quits.
     Q_INVOKABLE void choose(const QString &id);
@@ -49,19 +56,22 @@ public:
     QVariantList regions() const { return m_regions; }
     QString backgroundColor() const { return m_drawn.backgroundColor; }
     double layoutAspect() const { return m_drawn.stageShape.aspect(); }
+    QString readProblem() const { return m_setting.problem(); }
 
 signals:
     void changed();
+    void readProblemChanged();
     void optionsChanged();
 
 private:
     void listOptions();
-    void readChoice();
+    void readChoice();              // without drawing it
     void refresh();
     void save();                    // the pending choice, now; a busy library is tried again
     void dropPending(const QString &why);
 
     QPointer<SongLibrary> m_songs;
+    GuardedSetting m_setting;
     QString m_chosen;
     QVariantList m_options;
     visualis::Template m_drawn;

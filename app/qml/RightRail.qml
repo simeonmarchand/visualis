@@ -87,6 +87,16 @@ Rectangle {
                 }
             }
 
+            Label {
+                objectName: "previewReadProblem"
+                Layout.fillWidth: true
+                visible: PreviewLayout.readProblem !== ""
+                text: "The preview's saved choice couldn't be read: " + PreviewLayout.readProblem + "."
+                font: Theme.fontCaption
+                color: Theme.danger
+                wrapMode: Text.WordWrap
+            }
+
             // The recessed area behind the output, darker than the panel around it.
             Rectangle {
                 objectName: "outputWell"
@@ -279,7 +289,8 @@ Rectangle {
                         id: logoPill
                         objectName: "logoButton"
                         readonly property bool hasLogo: LiveState.logoId !== ""
-                        text: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
+                        text: ChurchLogo.readProblem !== "" || LiveState.logoAlert !== "" ? "Logo Missing"
+                            : hasLogo ? "Logo" : "No Logo"
                         shortcutHint: "F12"
                         layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")
@@ -287,7 +298,9 @@ Rectangle {
                         // Says where to set a logo, or why the logo didn't show.
                         VTooltip {
                             visible: logoPill.hovered && text !== ""
-                            text: !logoPill.hasLogo ? "Set a logo in Settings \u2192 General" : LiveState.logoAlert
+                            objectName: "logoTooltip"
+                            text: ChurchLogo.readProblem !== "" ? "The saved logo couldn't be read: " + ChurchLogo.readProblem + "."
+                                : logoPill.hasLogo ? LiveState.logoAlert : "Set a logo in Settings \u2192 General"
                         }
                     }
                 }

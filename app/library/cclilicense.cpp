@@ -4,9 +4,12 @@
 #include "library/songlibrary.h"
 
 #include <QJSEngine>
+#include <QLoggingCategory>
 #include <QQmlEngine>
 
 using visualis::Library;
+
+Q_LOGGING_CATEGORY(lcLicense, "visualis.license")
 
 namespace {
 const QString kSettingKey = QStringLiteral("ccli_license");
@@ -15,6 +18,7 @@ const QString kSettingKey = QStringLiteral("ccli_license");
 CcliLicense::CcliLicense(SongLibrary *songs)
     : QObject(songs)
     , m_songs(songs)
+    , m_setting(kSettingKey, [this] { read(true); })
 {
     connect(songs, &SongLibrary::libraryChanged, this, &CcliLicense::reload);
     reload();
@@ -29,12 +33,27 @@ CcliLicense *CcliLicense::create(QQmlEngine *qml, QJSEngine *)
 
 void CcliLicense::reload()
 {
-    const Library *library = m_songs->library();
-    const QString number = library ? library->setting(kSettingKey) : QString();
+    m_setting.forgetProblem();
     setReport({});   // a reason belongs to the library it happened in
+    read(false);
+}
+
+void CcliLicense::read(bool late)
+{
+    const std::optional<QString> number = m_setting.readText(m_songs->library());
+    if (!number)
+        return;   // it still can't be read, and there's no number already
+    if (!readProblem().isEmpty())
+        qCWarning(lcLicense).noquote() << "The CCLI license number couldn't be read:" << readProblem();
+    emit readProblemChanged();
+    show(*number, late);
+}
+
+void CcliLicense::show(const QString &number, bool late)
+{
     if (number != m_number) {
         m_number = number;
-        emit numberChanged();
+        emit numberChanged(late);
     }
 }
 
@@ -50,7 +69,7 @@ bool CcliLicense::setNumber(const QString &number)
         setReport(tr("The library isn't open, so the license number can't be changed."));
         return false;
     }
-    if (next == m_number) {
+    if (next == m_number && readProblem().isEmpty()) {
         setReport({});   // nothing left unsaved
         return true;
     }
@@ -61,8 +80,9 @@ bool CcliLicense::setNumber(const QString &number)
         return false;
     }
     setReport({});
-    m_number = next;
-    emit numberChanged();
+    m_setting.forgetProblem();
+    emit readProblemChanged();
+    show(next, false);
     return true;
 }
 

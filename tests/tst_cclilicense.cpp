@@ -1,4 +1,5 @@
 #include "library/cclilicense.h"
+#include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
@@ -11,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <functional>
 #include <memory>
 
 using namespace visualis;
@@ -94,18 +96,8 @@ private slots:
     // template with its credit on.
     void aNewNumberShowsOnTheLiveSong()
     {
-        Template t = builtInLyricsTemplate();
-        t.id = QUuid();
-        t.name = "Credited";
-        t.creditSlides = CreditSlides::First;
-        t.regions << creditRegion(t);
-        QVERIFY(m_songs->templateLibrary()->save(t, TemplateStore::Lock::Wait).ok);
-        QVERIFY(m_songs->createFromPaste("Joy", "Verse 1\nJoy to the world\n"));
-        std::optional<Song> song = m_songs->loadSong(QUuid::fromString(m_songs->selectedId()));
+        const std::optional<Song> song = creditedSong();
         QVERIFY(song);
-        song->defaultTemplate = t.id;
-        song->credits.ccliNumber = "1234567";
-        QVERIFY(m_songs->saveSong(*song).ok);
         QVERIFY(m_songs->goLive(0));
 
         auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
@@ -115,7 +107,80 @@ private slots:
                  QStringLiteral("Joy\nCCLI Song # 1234567 · CCLI License # 7654321"));
     }
 
+    // #611. A retry that reads the number changes nothing on screen. The number shows once a song goes live
+    // again.
+    void aNumberReadLateLeavesTheLiveSongAsItIs()
+    {
+        const std::optional<Song> song = creditedSong();
+        QVERIFY(song);
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(readLate([&] { return m_songs->goLive(0); }));
+        QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
+        QVERIFY(m_songs->goLive(0));
+        QCOMPARE(live->content().regions.value("credit").text, kWithLicense);
+    }
+
+    // #611. The same for a song in a service. The service's other songs do take in the number, so the next one
+    // to go live shows it.
+    void aNumberReadLateReachesTheServicesOtherSongs()
+    {
+        const std::optional<Song> song = creditedSong();
+        QVERIFY(song);
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(services->createService("Sunday"));
+        const QString songId = song->id.toString(QUuid::WithoutBraces);
+        QVERIFY(services->addSong(songId) && services->addSong(songId));
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(readLate([&] { return services->goLive(0); }));
+        QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
+        QCOMPARE(live->serviceItems().value(0).ccliLicense, QString());
+        QCOMPARE(live->serviceItems().value(1).ccliLicense, QStringLiteral("7654321"));
+        QVERIFY(services->goLive(1));
+        QCOMPARE(live->content().regions.value("credit").text, kWithLicense);
+    }
+
 private:
+    const QString kWithoutLicense = QStringLiteral("Joy\nCCLI Song # 1234567");
+    const QString kWithLicense = QStringLiteral("Joy\nCCLI Song # 1234567 · CCLI License # 7654321");
+
+    // A selected library song in a template whose credit is on.
+    std::optional<Song> creditedSong()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid();
+        t.name = "Credited";
+        t.creditSlides = CreditSlides::First;
+        t.regions << creditRegion(t);
+        if (!m_songs->templateLibrary()->save(t, TemplateStore::Lock::Wait).ok)
+            return std::nullopt;
+        if (!m_songs->createFromPaste("Joy", "Verse 1\nJoy to the world\n"))
+            return std::nullopt;
+        std::optional<Song> song = m_songs->loadSong(QUuid::fromString(m_songs->selectedId()));
+        if (!song)
+            return std::nullopt;
+        song->defaultTemplate = t.id;
+        song->credits.ccliNumber = "1234567";
+        return m_songs->saveSong(*song).ok ? song : std::nullopt;
+    }
+
+    // Stores a number that the app can't read yet, because another program has the library locked. Runs
+    // `meanwhile` before the retry reads it.
+    bool readLate(const std::function<bool()> &meanwhile)
+    {
+        {
+            if (!m_songs->library()->setSetting("ccli_license", "7654321").ok()
+                || !useRollbackJournal(*m_songs->library()))
+                return false;
+            OtherProgram other(m_folder);
+            if (!other.holdExclusiveLock())
+                return false;
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("license number couldn't be read.*in use"));
+            m_license->reload();
+        }
+        return m_license->number().isEmpty() && meanwhile()
+            && QTest::qWaitFor([&] { return m_license->number() == "7654321"; }) && m_license->readProblem().isEmpty();
+    }
+
     QTemporaryDir m_dir;
     QString m_folder;
     int m_n = 0;

@@ -25,17 +25,20 @@ constexpr int kMaxRetryMs = 2000;   // how far retries back off while the librar
 PreviewLayout::PreviewLayout(SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
+    , m_setting(kSettingKey, [this] {
+        readChoice();
+        refresh();
+    })
 {
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &PreviewLayout::save);
     connect(qApp, &QCoreApplication::aboutToQuit, this, &PreviewLayout::finish);
     TemplateLibrary *templates = songs->templateLibrary();
     // Another library's templates follow at once, with templatesChanged.
-    connect(templates, &TemplateLibrary::libraryChanged, this, &PreviewLayout::readChoice);
+    connect(templates, &TemplateLibrary::libraryChanged, this, &PreviewLayout::reload);
     connect(templates, &TemplateLibrary::templatesChanged, this, &PreviewLayout::refresh);
     connect(templates, &TemplateLibrary::entriesChanged, this, &PreviewLayout::listOptions);
-    readChoice();
-    refresh();
+    reload();
     listOptions();
 }
 
@@ -79,8 +82,10 @@ PreviewLayout *PreviewLayout::create(QQmlEngine *qml, QJSEngine *)
 
 void PreviewLayout::choose(const QString &id)
 {
-    if (id == m_chosen)
+    if (id == m_chosen && readProblem().isEmpty())
         return;
+    m_setting.forgetProblem();   // the pick replaces the choice that couldn't be read
+    emit readProblemChanged();
     m_chosen = id;
     refresh();
     m_pending = true;
@@ -122,12 +127,24 @@ void PreviewLayout::listOptions()
     emit optionsChanged();
 }
 
-void PreviewLayout::readChoice()
+void PreviewLayout::reload()
 {
     // The library the pending choice was made in is closed by now; it isn't saved in this one.
     dropPending(QStringLiteral("another library was opened"));
-    Library *library = m_songs ? m_songs->library() : nullptr;
-    m_chosen = library ? library->setting(kSettingKey) : QString();
+    m_setting.forgetProblem();
+    readChoice();
+    refresh();
+}
+
+void PreviewLayout::readChoice()
+{
+    const std::optional<QString> chosen = m_setting.readText(m_songs ? m_songs->library() : nullptr);
+    if (!chosen)
+        return;   // it still can't be read, and the audience is shown already
+    if (!readProblem().isEmpty())
+        qCWarning(lcOutput).noquote() << "The preview's saved choice couldn't be read:" << readProblem();
+    m_chosen = *chosen;
+    emit readProblemChanged();
 }
 
 void PreviewLayout::refresh()

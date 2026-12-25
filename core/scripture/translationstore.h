@@ -68,11 +68,12 @@ public:
     // named in `skipped`.
     Result registerBundled(const QList<BundledTranslation> &bundled);
 
-    // The stored choice while it holds: the default a registered, enabled translation, the
-    // fallback a registered bundled one. Otherwise KJV for the default; for the fallback the
-    // bundled BSB, or else the first registered bundled translation.
-    QString defaultTranslation() const;
-    QString fallbackTranslation() const;
+    // `chosen`, the text stored under kDefaultSetting or kFallbackSetting, while it holds: the
+    // default a registered, enabled translation, the fallback a registered bundled one. Otherwise
+    // KJV for the default; for the fallback the bundled BSB, or else the first registered bundled
+    // translation. The caller reads the setting, so that it can tell a failed read (#611).
+    QString defaultTranslation(const QString &chosen) const;
+    QString fallbackTranslation(const QString &chosen) const;
     // A registered, enabled translation.
     Result setDefaultTranslation(const QString &abbrev);
     // A registered bundled translation: the fallback has to be there with no network.
