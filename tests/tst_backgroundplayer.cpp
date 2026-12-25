@@ -638,6 +638,43 @@ private slots:
         QCOMPARE(m_player->opacity(), 1.0);
     }
 
+    // #605, #537: Show Background while a pick waits for the cleared layer's sound also brings back the
+    // background that was on screen. It comes back once that sound is silent.
+    void aShowWhileAPickWaitsForTheSoundBringsTheOldOneBack_data()
+    {
+        QTest::addColumn<bool>("loads");
+        QTest::newRow("then it loads") << true;
+        QTest::newRow("then it fails") << false;
+    }
+    void aShowWhileAPickWaitsForTheSoundBringsTheOldOneBack()
+    {
+        QFETCH(bool, loads);
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b");
+        m_playOnce << a;
+        show(a, kCut);
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(!sourceFor("/media/b"));   // waits
+        m_live->clearBackground();
+        m_live->showBackground();
+        QTRY_VERIFY(sourceFor("/media/b"));
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+        QTRY_COMPARE(sourceFor("/media/a")->volume, 1.0);
+        if (loads) {
+            sourceFor("/media/b")->becomeReady();
+            QCOMPARE(m_player->showing().mediaAsset(), b);
+            QCOMPARE(m_player->opacity(), 1.0);
+            return;
+        }
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(m_player->opacity(), 1.0);
+    }
+
     // #126 review: a background that never gets a first picture (a video that won't play)
     // gives up, so the layer, the status, and the decoders don't wait on it forever.
     void aBackgroundThatNeverLoadsGivesUp()

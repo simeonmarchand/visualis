@@ -380,8 +380,12 @@ void BackgroundPlayer::releaseClear()
         m_change.stop();
         endChange();
     }
-    hideFront();   // even if the operator cleared the layer again meanwhile
-    applyClear(m_live->storedBackground(), m_live->background().transition, true);
+    // The cleared background stays hidden, even if the operator cleared the layer again meanwhile. Only a
+    // Show brings it back (#605).
+    const BackgroundLayer &layer = m_live->storedBackground();
+    if (!layer.shownAgain)
+        hideFront();
+    applyClear(layer, m_live->background().transition, !layer.shownAgain);
     takeLayer();
     applyAudio();
     loadWaitingPick();
