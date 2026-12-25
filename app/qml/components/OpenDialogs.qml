@@ -19,8 +19,8 @@ QtObject {
     // set rather than changing it in place, so `count` updates.
     property var _open: []
 
-    // Closes every open VColorDialog as Cancel would (#442), and the test pattern's question in Settings
-    // (#426), which the operator can leave open the same way. On macOS a colour picker is the native
+    // Closes every open VColorDialog (#442), and every open VDialog in a side window such as Settings
+    // (#614), as Cancel would. On macOS a colour picker is the native
     // colour panel, which doesn't block the main window. The operator can click back into the main
     // window with the picker still open, and the open picker would keep blocking the output keys.
     // Main calls this when the operator goes back to a window the output keys drive, or changes

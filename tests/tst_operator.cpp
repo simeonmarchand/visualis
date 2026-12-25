@@ -5546,6 +5546,77 @@ private slots:
         QCOMPARE(m_songs->library()->setting(key), "{oops");
     }
 
+    // #614. A dialog left open in Settings doesn't stop the live keys once the operator is back in the
+    // operator window. The app's own dialogs close, and nothing they ask about happens. The system's folder
+    // picker stays open, and the keys work anyway.
+    void aDialogLeftOpenInSettingsDoesntStopTheKeys_data()
+    {
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QString>("dialogName");
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("question") << "Mappings" << "deleteMappingProfile" << "deleteProfileDialog" << true;
+        QTest::newRow("name") << "Mappings" << "renameMappingProfile" << "renameProfileDialog" << true;
+        QTest::newRow("background picker") << "General" << "chooseLogo" << "logoPicker" << true;
+        QTest::newRow("folder picker") << "General" << "addSearchFolder" << "searchFolderDialog" << false;
+    }
+    void aDialogLeftOpenInSettingsDoesntStopTheKeys()
+    {
+        QFETCH(QString, tab);
+        QFETCH(QString, button);
+        QFETCH(QString, dialogName);
+        QFETCH(bool, closes);
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        mappings->addProfile();   // the last profile can't be deleted
+        const QStringList profiles = mappings->profileNames();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, tab)));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), button), "clicked"));
+        auto *dialog = settings->findChild<QObject *>(dialogName);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(liveKeysWork(window));
+        QCOMPARE(dialog->property("visible").toBool(), !closes);
+        QCOMPARE(mappings->profileNames(), profiles);
+    }
+
+    // #614. Going back to the operator window cancels the restore question. If the backup is read only after
+    // the operator has gone back, the question waits until Settings is in front again.
+    void theRestoreQuestionDoesntStopTheKeys()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        auto *restore = m_engine->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
+        QTemporaryDir folder;
+        QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
+        QTRY_VERIFY(backup->canBackUp());
+        QVERIFY(backup->backUpNow());
+        QTRY_VERIFY(!backup->running());
+        const QString path = backup->backups().first().toMap().value("path").toString();
+        auto *dialog = settings->findChild<QObject *>("restoreConfirm");
+
+        QVERIFY(restore->inspect(path));
+        QTRY_VERIFY(!restore->confirmation().isEmpty());
+        QVERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!dialogOpen(window));
+
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(liveKeysWork(window));
+        QVERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(restore->confirmation(), QString());
+        QVERIFY(!restore->running());
+    }
+
     // #610. The church's own list replaces the built-in one while the color dialog is open or a field has the
     // focus. The edit was meant for the built-in list, so it isn't made to the church's own.
     void anEditOfTheBuiltInGroupsIsntMadeToTheChurchsOwn()
@@ -6101,6 +6172,21 @@ private slots:
     }
 
 private:
+    // Presses Return, the right arrow and Esc in the window from serviceOperatorWindow(). Returns whether they
+    // took an item live, went to its next slide and cleared it.
+    bool liveKeysWork(QQuickWindow *window)
+    {
+        QTest::keyClick(window, Qt::Key_Return);
+        const bool tookLive = m_live->hasSlide() && m_live->slideIndex() == 0;
+        QTest::keyClick(window, Qt::Key_Right);
+        const bool stepped = m_live->slideIndex() == 1;
+        QTest::keyClick(window, Qt::Key_Escape);
+        const bool cleared = m_live->textCleared();
+        if (!tookLive || !stepped || !cleared)
+            qWarning() << "Return worked:" << tookLive << "Right worked:" << stepped << "Esc worked:" << cleared;
+        return tookLive && stepped && cleared;
+    }
+
     using OperatorHarness::item;   // beside item(int) above
 
     bool waitForImport()

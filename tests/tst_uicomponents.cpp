@@ -810,6 +810,62 @@ private slots:
         QCOMPARE(openDialogs->property("count").toInt(), 1);
     }
 
+    // #614. A question left open in a side window, such as Settings, would stop the live keys, so it's
+    // cancelled when the operator goes back to the operator window or closes the side window. A dialog in
+    // any other window stays open.
+    void aQuestionLeftOpenInASideWindowIsCancelled_data()
+    {
+        QTest::addColumn<bool>("closeWindow");
+        QTest::newRow("going back") << false;
+        QTest::newRow("closing the window") << true;
+    }
+    void aQuestionLeftOpenInASideWindowIsCancelled()
+    {
+        QFETCH(bool, closeWindow);
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    id: main\n"
+                          "    width: 800; height: 600; visible: true\n"
+                          "    VDialog { objectName: 'mainDialog'; title: 'Main' }\n"
+                          "    SideWindow {\n"
+                          "        objectName: 'side'\n"
+                          "        operatorWindow: main\n"
+                          "        width: 600; height: 400; visible: true\n"
+                          "        VDialog { objectName: 'open'; title: 'Open' }\n"
+                          "        VDialog { objectName: 'closed'; title: 'Closed' }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/sidewindowquestion.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *openDialogs = engine.singletonInstance<QObject *>("Visualis.Ui", "OpenDialogs");
+        auto *side = root->findChild<QQuickWindow *>("side");
+        auto *mainDialog = root->findChild<QObject *>("mainDialog");
+        auto *open = root->findChild<QObject *>("open");
+        auto *closed = root->findChild<QObject *>("closed");
+        QVERIFY(openDialogs && side && mainDialog && open && closed);
+        QSignalSpy accepted(open, SIGNAL(accepted()));
+        QSignalSpy rejected(open, SIGNAL(rejected()));
+        QSignalSpy closedRejected(closed, SIGNAL(rejected()));
+        QVERIFY(QMetaObject::invokeMethod(mainDialog, "open"));
+        QVERIFY(QMetaObject::invokeMethod(open, "open"));
+        QTRY_COMPARE(openDialogs->property("count").toInt(), 2);
+
+        if (closeWindow)
+            side->close();
+        else
+            QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelUnattended"));
+        QTRY_VERIFY(!open->property("visible").toBool());
+        QCOMPARE(rejected.count(), 1);
+        QCOMPARE(accepted.count(), 0);
+        QCOMPARE(closedRejected.count(), 0);
+        QVERIFY(mainDialog->property("visible").toBool());
+        QCOMPARE(openDialogs->property("count").toInt(), 1);
+    }
+
     // OK in the native panel closes the panel before it accepts, and the closing panel can give
     // the focus back to the main window, which cancels the pickers. OK must still win.
     void anOkInTheSameStepAsTheCancelStillApplies()

@@ -19,9 +19,8 @@ ScrollView {
 
     signal outputWindowRequested(string role)
 
-    // Closing Settings ends a test pattern (#426) and closes any question about one.
+    // Closing Settings ends a test pattern (#426).
     function settingsClosed() {
-        patternQuestion.close()
         TestPattern.stop()
     }
 
@@ -35,15 +34,6 @@ ScrollView {
         patternQuestion.kind = kind
         patternQuestion.role = role
         patternQuestion.open()
-    }
-
-    // The operator went back to a window the output keys drive. An open question would block them.
-    Connections {
-        target: OpenDialogs
-        function onCancelUnattended() {
-            patternQuestion.close()
-            outputOffQuestion.close()
-        }
     }
 
     OutputOffDialog {

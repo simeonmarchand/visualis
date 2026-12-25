@@ -9,7 +9,8 @@ import Visualis.Ui
 // Its header has an optional icon, the title and a close button. It has no header when `title` is
 // empty. While it's open it counts in OpenDialogs, so Main ignores the output keys (#280). A
 // double-click that closes it has no effect on what's underneath (#464). Put the buttons in a
-// VDialogFooter.
+// VDialogFooter. In a side window, such as Settings, it's cancelled when the operator goes back to
+// the operator window or closes the side window (#614).
 Dialog {
     id: dialog
 
@@ -38,6 +39,25 @@ Dialog {
         liveQuestion: dialog.duringService ? dialog : null
     }
     SecondClickGuard { popup: dialog }
+
+    // Left open in a side window, the dialog would stop the live keys, and nothing in the operator
+    // window would say why. It's rejected, not only closed, so that onRejected runs.
+    readonly property SideWindow sideWindow: parent?.Window.window as SideWindow
+    function cancelInSideWindow() {
+        if (sideWindow && visible)
+            reject()
+    }
+    Connections {
+        target: OpenDialogs
+        function onCancelUnattended() { dialog.cancelInSideWindow() }
+    }
+    Connections {
+        target: dialog.sideWindow
+        function onVisibleChanged() {
+            if (!dialog.sideWindow.visible)
+                dialog.cancelInSideWindow()
+        }
+    }
 
     Overlay.modal: Rectangle {
         color: Theme.scrim
