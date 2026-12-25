@@ -2250,7 +2250,7 @@ private slots:
         QCOMPARE(live.background().transition, kFade);
     }
 
-    // #605: the background player tells a pick of the background already in the layer from a Show.
+    // #605: the background player can tell a Show from a pick of the background already in the layer.
     void aPickThatUnclearsIsNotAShow()
     {
         const QUuid still = QUuid::createUuid(), other = QUuid::createUuid();
@@ -2275,7 +2275,7 @@ private slots:
             QVERIFY2(!live.background().shownAgain, show);
         }
 
-        // Neither Clear All nor another background keeps an earlier Show.
+        // Clear All and picking another background both discard an earlier Show.
         live.clearBackground();
         live.showBackground();
         live.clearAll();

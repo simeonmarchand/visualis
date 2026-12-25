@@ -112,8 +112,8 @@ struct BackgroundLayer {
     Transition transition = Transitions{}.background;
     bool paused = false;      // its video holds its frame (#361); a new background plays
     bool forceFade = false;   // the last clear or show was fade_background: it fades even if the transition cuts
-    // Show Background or fade_background brought it back after its last clear, not a pick (#605). Never set
-    // while the layer is cleared. While the background loads, only a Show brings back the one on screen.
+    // True if Show Background or fade_background, not a pick, brought the layer back after its last clear
+    // (#605). Never true while it's cleared. While a background loads, only a Show brings back the old one.
     bool shownAgain = false;
     // The operator's mute for its video (#506). When unset, the video is muted if it loops.
     std::optional<bool> muted;

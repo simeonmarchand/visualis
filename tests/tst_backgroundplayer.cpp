@@ -453,8 +453,8 @@ private slots:
         QCOMPARE(front().opacity, 1.0);
     }
 
-    // #605: picking the loading background again after a clear is still a pick. Nothing shows until
-    // it's ready, and the cleared one stays cleared if it fails.
+    // #605: picking the loading background again after a clear still counts as a pick. Nothing shows until
+    // that background is ready. If it fails to load, the cleared background stays cleared.
     void aSecondPickOfTheLoadingOneKeepsTheOldOneCleared_data()
     {
         QTest::addColumn<bool>("clearedBefore");   // A was cleared before the first pick too
@@ -496,7 +496,8 @@ private slots:
         QCOMPARE(front().opacity, 1.0);
     }
 
-    // #605: Show Background while a pick loads brings back what was on screen, even after a second pick.
+    // #605: Show Background while a pick loads brings back the background that was on screen, even after
+    // a second pick.
     void aShowWhileAPickLoadsBringsTheOldOneBack_data()
     {
         QTest::addColumn<bool>("fades");   // fade_background instead of Show Background
@@ -532,8 +533,8 @@ private slots:
         QVERIFY(!m_live->backgroundCleared());
     }
 
-    // #605: a Show from before the clear doesn't count. A pick that goes through another background and
-    // back to the loading one in one step (a macro) is still a pick.
+    // #605: a Show from before the clear doesn't count. A macro can pick another background and then the
+    // loading one again in one step. That still counts as a pick.
     void anEarlierShowDoesNotBringTheOldOneBack_data()
     {
         QTest::addColumn<int>("picksSince");   // backgrounds shown between the Show and the load
@@ -572,8 +573,8 @@ private slots:
         QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
     }
 
-    // #605: a macro that clears everything and shows the background again leaves the one on screen up, also
-    // when the one loading fails, as when the commands run one by one.
+    // #605: if a macro clears everything and then shows the background again, the one on screen stays up,
+    // even if the loading background fails. Running the commands one by one gives the same result.
     void aClearThenAShowInOneGoKeepsTheOldOneUpIfTheLoadFails()
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
@@ -591,8 +592,8 @@ private slots:
         QCOMPARE(front().opacity, 1.0);
     }
 
-    // #605, #537: a second pick lets the cleared layer's sound fade out, as a first pick does. That
-    // holds whether the picked file is loading or waits for an earlier cut's sound.
+    // #605, #537: a second pick lets the cleared layer's sound fade out, as a first pick does. This is
+    // true whether the picked file is loading or is waiting for an earlier cut's sound.
     void aSecondPickLetsTheClearedSoundFadeOut_data()
     {
         QTest::addColumn<bool>("waits");
