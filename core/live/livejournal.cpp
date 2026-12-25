@@ -274,6 +274,12 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
             message["clearsAt"] = s.stageMessage.clearsAt.toUTC().toString(Qt::ISODateWithMs);
         o["stageMessage"] = message;
     }
+    if (!s.props.isEmpty()) {
+        QJsonArray props;
+        for (const Prop &prop : s.props)
+            props.append(propToJson(prop));
+        o["props"] = props;
+    }
     if (!s.stageTimer.isNull()) {
         QJsonObject timer = stageTimerToJson(s.stageTimer.timer);
         timer["mark"] = s.stageTimer.mark.toUTC().toString(Qt::ISODateWithMs);
@@ -352,6 +358,16 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
             s.stageMessage = {{m->id, m->text, m->clearAfter, {}}, QDateTime::fromString(stored["clearsAt"].toString(), Qt::ISODateWithMs)};
         if (!problem.isEmpty())
             s.warnings << QStringLiteral("the stage message: %1").arg(problem);
+    }
+    if (const QJsonValue stored = o.value("props"); stored.isArray()) {
+        const SavedList<Prop> props =
+            savedListFromJson(savedProps(), QString::fromUtf8(QJsonDocument(stored.toArray()).toJson(QJsonDocument::Compact)));
+        s.props = props.items;
+        for (Prop &prop : s.props)
+            prop.extra = {};
+        s.warnings << props.warnings;
+    } else if (!stored.isUndefined()) {
+        s.warnings << QStringLiteral("the props: they can't be read");
     }
     if (o.contains("stageTimer")) {
         const QJsonValue stored = o.value("stageTimer");

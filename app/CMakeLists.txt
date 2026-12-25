@@ -57,6 +57,8 @@ qt_add_qml_module(visualis_ui
         qml/OutputsInWindows.qml
         qml/LivestreamDisplay.qml
         qml/LiveCover.qml
+        qml/PropsLayer.qml
+        qml/PropView.qml
         qml/AudienceLyrics.qml
         qml/BoxShape.qml
         qml/ListMarkers.qml
@@ -77,6 +79,8 @@ qt_add_qml_module(visualis_ui
         qml/OutputSettings.qml
         qml/StageList.qml
         qml/StageRow.qml
+        qml/PropList.qml
+        qml/PropDialog.qml
         qml/StageMessageList.qml
         qml/StageMessageDialog.qml
         qml/StageMessageStrip.qml
@@ -214,6 +218,7 @@ qt_add_qml_module(visualis_ui
         output/scrollline.h output/scrollline.cpp
         output/lineplacement.h output/lineplacement.cpp
         output/regionfit.h output/regionfit.cpp
+        output/propbox.h output/propbox.cpp
         output/testpattern.h output/testpattern.cpp
         output/testpatternitem.h output/testpatternitem.cpp
         output/airquestions.h output/airquestions.cpp
@@ -233,6 +238,7 @@ qt_add_qml_module(visualis_ui
         live/commandsqml.h live/commandsqml.cpp
         live/savedlistmodel.h live/savedlistmodel.cpp
         live/stagemessages.h live/stagemessages.cpp
+        live/props.h live/props.cpp
         live/stagetimers.h live/stagetimers.cpp
         live/slidetimer.h live/slidetimer.cpp
         live/countdown.h live/countdown.cpp

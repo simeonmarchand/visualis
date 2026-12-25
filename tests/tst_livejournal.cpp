@@ -73,6 +73,28 @@ private slots:
         QVERIFY(again.snapshot->warnings.isEmpty());
     }
 
+    // The props that were up (#376), in order, without the damaged ones.
+    void thePropsReadBack()
+    {
+        LiveSnapshot s;
+        s.props = {{.id = QUuid::createUuid(), .name = "Giving", .text = "Text\nGIVE", .bold = true, .place = PropPlace::Top},
+                   {.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = QUuid::createUuid(), .size = 0.2}};
+        QVERIFY(!s.isEmpty());
+        const LiveSnapshot read = *snapshotFromJson(snapshotToJson(s)).snapshot;
+        QCOMPARE(read.props, s.props);
+        QVERIFY(read.warnings.isEmpty());
+
+        const LiveSnapshot damaged = *snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1,\"props\":[7,"
+                                                       "{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\",\"name\":\"Giving\","
+                                                       "\"kind\":\"text\",\"text\":\"Hi\",\"glow\":1}]}").snapshot;
+        QCOMPARE(damaged.props.size(), 1);
+        QVERIFY(damaged.props.first().extra.isEmpty());
+        QCOMPARE(damaged.warnings.size(), 1);
+        const LiveSnapshot unreadable = *snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1,\"props\":3}").snapshot;
+        QVERIFY(unreadable.props.isEmpty());
+        QCOMPARE(unreadable.warnings.size(), 1);
+    }
+
     // The stage message (#373), and a damaged one that must not overflow the timer.
     void theStageMessageReadsBack()
     {

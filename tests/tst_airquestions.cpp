@@ -1,5 +1,6 @@
 #include "fakevideo.h"
 #include "background/backgroundplayer.h"
+#include "library/librarybackup.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
@@ -14,6 +15,7 @@
 #include <QScreen>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace visualis;
@@ -63,6 +65,26 @@ struct Room
     void putTheLivestreamOnADisplay()
     {
         outputs.assign("livestream", outputs.displays().constLast().toMap().value("ref").toString());
+    }
+    // This needs an open library.
+    void mirrorTheAudienceOnTheStage()
+    {
+        Template t = builtInStageTemplate();
+        t.id = QUuid();
+        t.name = "Mirror";
+        t.regions.resize(1);
+        t.regions[0].source = RegionSource::AudienceOutput;
+        if (!templates.save(t).ok)
+            qFatal("stage template didn't save");
+        layout.choose(t.id.toString(QUuid::WithoutBraces));
+        if (layout.sources() != QList<RegionSource>{RegionSource::AudienceOutput})
+            qFatal("the stage doesn't draw the mirror");
+    }
+    void putUpAProp()
+    {
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        live.props()->setSaved({giving});
+        live.props()->toggle(giving.id);
     }
     bool asks() const { return !questions.quitTitle().isEmpty(); }
 };
@@ -137,6 +159,86 @@ private slots:
         QVERIFY(!room.asks());
     }
 
+    // Only a prop (#376) is up. The stage and the livestream don't show it.
+    void aPropAloneIsAskedAbout()
+    {
+        Room room;
+        const Prop giving{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"};
+        room.live.props()->setSaved({giving});
+        room.putTheLivestreamOnADisplay();
+        QVERIFY(!room.asks());
+        room.live.props()->toggle(giving.id);
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+        QCOMPARE(room.questions.quitMessage(),
+                 QStringLiteral("The Audience output closes, and its display goes back to the desktop."));
+        QVERIFY2(room.questions.audienceOffMessage().startsWith("The prop \"Giving\" is on screen."),
+                 qPrintable(room.questions.audienceOffMessage()));
+
+        QVERIFY(room.live.show(taken(joy())));   // the stage dims a cleared slide, which isn't live
+        room.live.clearText();
+        QCOMPARE(room.questions.quitMessage(),
+                 QStringLiteral("The Audience output closes, and its display goes back to the desktop."));
+
+        const Prop second{.id = QUuid::createUuid(), .name = "Welcome", .text = "Hello"};
+        room.live.props()->setSaved({giving, second});
+        room.live.props()->toggle(second.id);
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while a prop is on screen?"));
+        room.live.clearAll();
+        QVERIFY(!room.asks());
+    }
+
+    // Under black nobody sees the prop (#376), so the question names what the stage shows.
+    void theQuestionNamesOnlyAPropThatShows()
+    {
+        Room room;
+        room.putUpAProp();
+        room.live.goToBlack();
+        QVERIFY(!room.asks());
+        const StageMessage wrapUp{.id = QUuid::createUuid(), .text = "Wrap up"};
+        room.live.stageMessage()->setSaved({wrapUp});
+        QVERIFY(room.live.stageMessage()->show(wrapUp.id));
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while a stage message is on screen?"));
+        room.live.goToBlack();   // uncovers it
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+        room.outputs.setTurnedOff("audience", true);
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while a stage message is on screen?"));
+    }
+
+    // A stage layout with a mirror of the audience shows the props for as long as the audience output does.
+    void theStagesMirrorCountsForAProp()
+    {
+        QTemporaryDir dir;
+        Room room;
+        QVERIFY(room.songs.openLibrary(dir.filePath("library")));
+        room.mirrorTheAudienceOnTheStage();
+        QVERIFY(!room.asks());
+        room.putUpAProp();
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+        QCOMPARE(room.questions.quitMessage(),
+                 QStringLiteral("The Audience and Stage outputs close, and their displays go back to the desktop."));
+
+        room.live.goToBlack();
+        QVERIFY(!room.asks());
+        room.live.goToBlack();
+        QVERIFY(room.asks());
+        room.outputs.setTurnedOff("audience", true);   // the mirror is black too
+        QVERIFY(!room.asks());
+    }
+
+    void theLivestreamNeverCountsForAProp()
+    {
+        Room room;
+        room.putTheLivestreamOnADisplay();
+        room.outputs.setTurnedOff("audience", true);
+        room.outputs.setTurnedOff("stage", true);
+        room.putUpAProp();
+        QVERIFY(!room.asks());
+        LiveItem untitled = taken(joy());
+        untitled.song.title.clear();
+        QVERIFY(room.live.show(untitled));
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while text is on screen?"));
+    }
+
     // The song's lower third goes only to the livestream, so the audience question names what the audience sees.
     void theAudienceQuestionNamesWhatTheAudienceSees()
     {
@@ -150,6 +252,53 @@ private slots:
         QVERIFY(room.live.show(item));
         QVERIFY2(room.questions.audienceOffMessage().startsWith("A background is on screen."),
                  qPrintable(room.questions.audienceOffMessage()));
+    }
+
+    // The same with a prop (#376) in place of the background, for both questions.
+    void aLivestreamOnlyLowerThirdIsntWhatTheAudienceSees()
+    {
+        Room room;
+        LiveItem item = taken(joy());
+        for (LiveSlide &s : item.slides) {
+            s.lowerThird = std::exchange(s.content, std::nullopt);
+            s.lowerThird->route = LowerThirdRoute::Livestream;
+        }
+        QVERIFY(room.live.show(item));
+        room.outputs.setTurnedOff("stage", true);
+        QVERIFY(!room.asks());
+        room.putUpAProp();
+        QVERIFY2(room.questions.audienceOffMessage().startsWith("The prop \"Giving\" is on screen."),
+                 qPrintable(room.questions.audienceOffMessage()));
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+    }
+
+    // A blank slide with no background counts as live, but the audience sees only the prop.
+    void aBlankSlideIsntWhatTheAudienceSees()
+    {
+        Song blank = joy();
+        blank.groups[0].slides = {QString()};
+        Room room;
+        QVERIFY(room.live.show(taken(blank)));
+        room.outputs.setTurnedOff("stage", true);
+        QVERIFY(!room.asks());
+        room.putUpAProp();
+        QVERIFY2(room.questions.audienceOffMessage().startsWith("The prop \"Giving\" is on screen."),
+                 qPrintable(room.questions.audienceOffMessage()));
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+    }
+
+    // Backups, restores and library changes wait while the audience sees a prop.
+    void aPropAloneMakesTheServiceLive()
+    {
+        Room room;
+        QVERIFY(!serviceIsLive(room.live, room.outputs));
+        room.putUpAProp();
+        QVERIFY(serviceIsLive(room.live, room.outputs));
+        room.live.props()->clear();
+        const Prop gone{.id = QUuid::createUuid(), .name = "Gone", .kind = PropKind::Picture, .media = QUuid::createUuid()};
+        room.live.props()->setSaved({gone});
+        room.live.props()->toggle(gone.id);
+        QVERIFY(!serviceIsLive(room.live, room.outputs));   // its picture isn't there, so it draws nothing
     }
 
     // Under black the audience sees nothing, but the stage still shows the slide.

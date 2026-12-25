@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QList>
+#include <QSize>
 #include <QString>
 #include <QUuid>
 
@@ -51,6 +52,7 @@ struct MediaCheck {
     MediaAsset::AtEnd atEnd = MediaAsset::AtEnd::Loop;   // the asset's (#495), whenever it's known
     MediaAsset::Scaling scaling = MediaAsset::Scaling::Default;   // likewise (#420)
     qint64 stillMs = 0;   // likewise (#574)
+    QSize size;   // the picture's or video's, turned as it's shown; likewise, and empty when the import couldn't tell
     QString message;   // for the operator; empty when Ok
     std::optional<KnownGood> verified;   // verifyMedia, when Ok
 

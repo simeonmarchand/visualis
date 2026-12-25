@@ -2,6 +2,7 @@
 
 #include "live/slidelabel.h"
 #include "live/songusage.h"
+#include "live/prop.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediaasset.h"
@@ -48,6 +49,7 @@ struct LibraryImportCounts {
     int media = 0;
     int mediaPlaylists = 0;
     int stageMessages = 0;
+    int props = 0;
     int stageTimers = 0;
     int slideLabels = 0;
     int songUsage = 0;
@@ -84,6 +86,7 @@ struct LibraryExportContents {
     QList<Service> services;
     QList<MediaPlaylist> mediaPlaylists;
     StageMessageList stageMessages;
+    PropList props;
     QList<StageTimer> stageTimers;
     QList<SlideLabel> slideLabels;
     QList<SongUsage> songUsage;

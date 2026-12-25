@@ -5046,16 +5046,16 @@ private slots:
         QCOMPARE(findItem(pane, "mappingKey" + r)->property("text").toString(), "1");
         QQuickItem *command = findItem(pane, "mappingCommand" + r);
         QCOMPARE(command->property("currentText").toString(), "Go to Song Slide");
-        // Every command except Show Stage Message (#373) and Start Stage Timer (#372), since Settings
-        // can't pick a message or a timer.
-        QCOMPARE(command->property("count").toInt(), commandNames().size() - 2);
+        // Every command except Show Stage Message (#373), Start Stage Timer (#372) and Show/Hide Prop (#376),
+        // since Settings can't pick a message, a timer or a prop.
+        QCOMPARE(command->property("count").toInt(), commandNames().size() - 3);
 
         // Other rows don't offer Go to Song Slide either, since Settings can't pick a slide.
         click(settings, findItem(pane, "addKeyMapping"));
         const QString added = QString::number(mappings->rowCount() - 1);
         QQuickItem *other = nullptr;
         QTRY_VERIFY((other = findItem(pane, "mappingCommand" + added)));
-        QCOMPARE(other->property("count").toInt(), commandNames().size() - 3);
+        QCOMPARE(other->property("count").toInt(), commandNames().size() - 4);
         QCOMPARE(other->property("currentText").toString(), "Next Slide");
         settings->close();
     }

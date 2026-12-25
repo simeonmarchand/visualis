@@ -42,6 +42,8 @@ qt_add_library(visualis_core STATIC
     live/slidechange.h live/slidechange.cpp
     live/savedlist.h live/savedliststore.h
     live/slidelabel.h live/slidelabel.cpp
+    live/prop.h live/prop.cpp
+    live/propstate.h live/propstate.cpp
     live/stagemessage.h live/stagemessage.cpp
     live/stagemessagestate.h live/stagemessagestate.cpp
     live/stagetimer.h live/stagetimer.cpp

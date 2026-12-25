@@ -4,6 +4,7 @@
 #include "live/savedliststore.h"
 #include "live/slidelabel.h"
 #include "live/songusagestore.h"
+#include "live/prop.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
@@ -170,6 +171,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
 
     if (!writeSavedList(library, savedStageMessages(), out.filePath(kStageMessages), result.stageMessages, result.problems))
         return fail(QStringLiteral("couldn't write the stage messages"));
+    if (!writeSavedList(library, savedProps(), out.filePath(kProps), result.props, result.problems))
+        return fail(QStringLiteral("couldn't write the props"));
     if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
         return fail(QStringLiteral("couldn't write the stage timers"));
     if (!writeSavedList(library, savedSlideLabels(), out.filePath(kSlideLabels), result.slideLabels, result.problems))
@@ -261,6 +264,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"media", int(assets.size())},
                                {"mediaPlaylists", result.mediaPlaylists},
                                {"stageMessages", result.stageMessages},
+                               {"props", result.props},
                                {"stageTimers", result.stageTimers},
                                {"slideLabels", result.slideLabels},
                                {"songUsage", result.songUsage}}},

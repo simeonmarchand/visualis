@@ -92,9 +92,10 @@ Each button is in the right rail under the preview. The keys work in Show mode.
 
 | Action | Button | Key | What it does |
 | --- | --- | --- | --- |
-| Clear everything | **Clear All** | Esc | Clears the text, the lower third and the background, turns off black or the logo, and ends a test pattern. |
+| Clear everything | **Clear All** | Esc | Clears the text, the lower third, the background and the props. Also turns off black or the logo, and ends a test pattern. |
 | Clear the text | **Clear Text** | C | Removes the text. The background stays. |
 | Clear the background | **Clear Bg** | B | Removes the background. The text stays. The button then reads **Show Bg**. Click it to bring the background back. |
+| Clear the props | **Clear Props** | | Takes every [prop](#props) off the screen. The slide stays. |
 | Go to black | **Black** | . (period) | Covers the audience output with black. Press again to turn it off. |
 | Go to the logo | **Logo** | F12 or L | Covers the audience output with the church logo. Press again to turn it off. |
 
@@ -234,6 +235,18 @@ A clock on the item's header shows that the item has a slide timer. Point at the
 - Once you scroll Show or pick another item, slides that move on their own leave Show where it is until you go to a slide yourself. The same happens when you add or link an item and Show scrolls to it.
 - To remove the slide timer, open **Slide timer…** again and click **No Slide Timer**.
 
+## Props
+
+A prop is a picture or a few words that stay on the audience's screen while the slides change under it. Examples are the church logo in a corner, "Text GIVE to 12345", or a call for a child's parent. Your saved props are in the right rail, under **Props**.
+
+- To save a prop, click **+**, name it, and pick **Text** or **Picture**. Pictures come from the media library, and a prop can't be a video. A PNG keeps its transparent background. Choose the size and one of nine places. The preview shows the result. The audience doesn't see the prop yet.
+- To put a prop on the screen, click it. To take it off, click it again. You can have several props on the screen at once. If two overlap, the one lower in the list is on top.
+- Changing the slide, item or service never puts a prop on the screen or takes one off. **Clear Props** and **Clear All** both take every prop off. Black and the logo hide the props until you turn them off.
+- To edit, move or delete a prop, click **…** or right-click the prop. If you edit a prop that's on the screen, the screen changes when you save. If you delete a prop that's on the screen, Visualis asks you to confirm first.
+- If a picture is missing or can't be loaded, the audience sees nothing in its place. The prop's row says what went wrong.
+
+Props show only on the audience output and in pictures of it, such as the preview and the audience box in a stage template. The livestream output doesn't show them.
+
 ## Transitions
 
 Each template sets one transition for its text and one for its background. Both are a cut unless someone changed them in Theme mode.
@@ -328,10 +341,10 @@ If a banner says "Identical displays", two displays report the same name, so Vis
 ### Visualis froze, quit or crashed
 
 1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
-2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. If a stage timer was up, it also comes back, and it counts the time Visualis was closed. If the live item has a slide timer, the slide timer comes back paused. To start it, click play at the bottom of the right rail or go to a slide. You also see a banner that starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message or stage timer is still up.
+2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. If a stage timer was up, it also comes back, and it counts the time Visualis was closed. Any props that were on the screen come back too. If the live item has a slide timer, the slide timer comes back paused. To start it, click play at the bottom of the right rail or go to a slide. You also see a banner that starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message, a stage timer or a prop is still on the screen.
 3. Check the preview, then click **OK** on the banner and carry on.
 
-If the banner says the live slide "wasn't restored", the slide stays off. Only the background and any stage message or timer come back. If black or the logo was on, the output comes back as black. To go live again, click the slide you need.
+If the banner says the live slide "wasn't restored", the slide stays off. Only the background and any stage message, stage timer or props come back. If black or the logo was on, the output comes back as black. To go live again, click the slide you need.
 
 If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
 

@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A saved list in the right rail, either the stage messages (#373) or the stage timers (#372). It has
+// A saved list in the right rail: the stage messages (#373), the stage timers (#372) or the props (#376). It has
 // a StageRow for each item, a menu that edits, moves and deletes an item, and notes above and below.
 // Nothing here takes the keyboard focus, so the live keys keep working after a click.
 ColumnLayout {
@@ -26,6 +26,7 @@ ColumnLayout {
     property bool dialogOpen: false
 
     signal editRequested(string id)
+    signal deleteRequested(string id)
 
     function openMenu(id: string, row: int, at: Item) {
         rowMenu.itemId = id
@@ -69,7 +70,7 @@ ColumnLayout {
             VMenuItem {
                 objectName: root.itemName + "Delete"
                 text: "Delete"
-                onTriggered: root.model.remove(rowMenu.itemId)
+                onTriggered: root.deleteRequested(rowMenu.itemId)
             }
         }
     }

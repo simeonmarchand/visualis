@@ -17,6 +17,7 @@ StageList {
                    + "on the stage. Add one in Templates…, or choose another layout."
     dialogOpen: timerDialog.visible
     onEditRequested: id => timerDialog.openFor(id)
+    onDeleteRequested: id => StageTimers.remove(id)
 
     function addTimer() {
         timerDialog.openFor("")

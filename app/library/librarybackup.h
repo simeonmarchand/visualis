@@ -12,12 +12,19 @@
 #include <functional>
 #include <memory>
 
+class OutputController;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
 
-// Whether a service is live. A service is live when an output is showing a slide or a
-// background. Scheduled backups and restores wait while one is.
+namespace visualis {
+class LiveState;
+}
+
+// Whether a service is live. A service is live when an output is showing a slide, a background or a
+// prop (#376). Scheduled backups and restores wait while one is.
+bool serviceIsLive(const visualis::LiveState &live, const OutputController &outputs);
+// The same for the app's own live state and outputs.
 std::function<bool()> serviceLiveCheck(QQmlEngine *qml);
 // A backup's time as the operator sees it, in local time and short format.
 QString backupTime(const QDateTime &created);

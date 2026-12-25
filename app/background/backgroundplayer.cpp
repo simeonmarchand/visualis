@@ -192,7 +192,7 @@ BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
             [player] { QSettings().setValue(kVolumeKey, player->volume()); });
     qml->addImageProvider(QStringLiteral("background"), new BackgroundImages(player));
     if (auto *media = qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary")) {
-        media->setInUse([player = QPointer(player)](const QUuid &asset) {
+        media->addInUse([player = QPointer(player)](const QUuid &asset) {
             const QString why = player ? player->whyInUse(asset) : QString();
             return why.isEmpty() ? why : why + QStringLiteral(". Pick another background before deleting it.");
         });

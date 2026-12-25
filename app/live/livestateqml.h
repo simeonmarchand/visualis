@@ -5,6 +5,7 @@
 #include "library/medialibrary.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "live/props.h"
 #include "live/stagemessages.h"
 #include "live/stagetimers.h"
 
@@ -61,6 +62,18 @@ public:
         QObject::connect(timers, &StageTimers::listChanged, live,
                          [live, timers] { live->stageTimer()->setSaved(timers->timers()); });
         QObject::connect(timers, &StageTimers::timerEdited, live->stageTimer(), &visualis::StageTimerState::applyEdit);
+        // The saved props (#376). toggle_prop picks from them.
+        Props *props = qml->singletonInstance<Props *>("Visualis.Ui", "Props");
+        live->props()->setSaved(props->props());
+        QObject::connect(props, &Props::listChanged, live, [live, props] { live->props()->setSaved(props->props()); });
+        QObject::connect(props, &Props::propEdited, live->props(), &visualis::PropState::applyEdit);
+        QObject::connect(props, &Props::propRemoved, live->props(), &visualis::PropState::takeOff);
+        if (media) {
+            QObject::connect(media, &MediaLibrary::snapshotChanged, live->props(), &visualis::PropState::recheckPictures);
+            media->addInUse([up = QPointer(live->props())](const QUuid &asset) {
+                return up ? visualis::whyPropsUse(*up, asset) : QString();
+            });
+        }
         return live;
     }
 };
@@ -71,6 +84,21 @@ struct StageMessageStateForeign
     Q_GADGET
     QML_FOREIGN(visualis::StageMessageState)
     QML_ANONYMOUS
+};
+
+// The types of LiveState.props and its rows' `live` (#376), so QML can bind to them.
+struct PropStateForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::PropState)
+    QML_ANONYMOUS
+};
+
+struct LivePropForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::LiveProp)
+    QML_VALUE_TYPE(liveProp)
 };
 
 // The types of LiveState.stageTimer and its `live` (#372), so QML can call live.text(now).

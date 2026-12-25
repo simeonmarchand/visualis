@@ -38,6 +38,7 @@ MediaCheck checkMedia(const MediaSnapshot &snapshot, const QUuid &id)
     out.atEnd = asset.atEnd;
     out.scaling = asset.scaling;
     out.stillMs = asset.stillMs;
+    out.size = QSize(asset.width, asset.height);
     const QString path = isValidMediaFile(asset.file, asset.contentHash) ? containedPath(snapshot.folder, asset.file)
                                                                          : QString();
     if (path.isEmpty()) {

@@ -201,7 +201,8 @@ ApplicationWindow {
     readonly property bool backgroundLive: LiveState.backgroundId !== "" && !LiveState.backgroundCleared
     readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
     readonly property bool lowerThirdLive: LiveState.hasLowerThird
-    readonly property bool anyLive: textLive || backgroundLive || lowerThirdLive
+    readonly property bool propsLive: LiveState.props.count > 0
+    readonly property bool anyLive: textLive || backgroundLive || lowerThirdLive || propsLive
     // Whether Clear All has something to clear. It also removes a cover (#360) and a test pattern (#426).
     readonly property bool clearable: anyLive || LiveState.cover !== LiveState.None
                                       || TestPattern.kind !== TestPattern.None
@@ -743,6 +744,7 @@ ApplicationWindow {
                 backgroundLive: root.backgroundLive
                 backgroundRestorable: root.backgroundRestorable
                 lowerThirdLive: root.lowerThirdLive
+                propsLive: root.propsLive
                 anyLive: root.anyLive
                 clearable: root.clearable
                 onTemplatesRequested: root.setMode("theme")

@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// One row of a StageList, for a saved message (#373) or timer (#372). The caller puts the row's
+// One row of a StageList, for a saved message (#373), timer (#372) or prop (#376). The caller puts the row's
 // content inside it. The row adds the badge for the item that's up and the "…" button. A right-click
 // opens the same menu. The row never takes the keyboard focus, so the live keys keep working.
 AbstractButton {
@@ -16,10 +16,11 @@ AbstractButton {
     required property string itemId
     // Whether this item is up.
     property bool up: false
-    // Why the stage doesn't show an item that's up, or "" when it does.
+    // Why an item that's up doesn't show, or "" when it does.
     property string problem: ""
     property string upText: "On stage"
     property string upTone: "next"
+    readonly property bool upLive: upTone === "live"   // the row's color while its item is up
     default property alias content: slot.data
 
     objectName: list.itemName + index
@@ -60,10 +61,10 @@ AbstractButton {
 
     background: Rectangle {
         radius: Theme.radiusSm
-        color: row.up ? Theme.nextMuted
+        color: row.up ? (row.upLive ? Theme.liveMuted : Theme.nextMuted)
              : row.down ? Theme.bgSurfacePressed : row.hovered ? Theme.bgSurfaceHover : Theme.bgPanel
         border.width: 1
-        border.color: row.up ? Theme.next : row.hovered ? Theme.borderStrong : Theme.borderSubtle
+        border.color: row.up ? (row.upLive ? Theme.live : Theme.next) : row.hovered ? Theme.borderStrong : Theme.borderSubtle
     }
 
     TapHandler {

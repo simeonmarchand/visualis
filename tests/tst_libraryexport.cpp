@@ -1,6 +1,7 @@
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
 #include "library/library.h"
+#include "live/prop.h"
 #include "live/savedliststore.h"
 #include "live/slidelabel.h"
 #include "live/songusagestore.h"
@@ -216,6 +217,24 @@ private slots:
         QCOMPARE(result.stageMessages, 2);
         QCOMPARE(savedListFromJson(savedStageMessages(), QString::fromUtf8(readAll(result.folder + "/stage-messages.json"))).items,
                  messages);
+    }
+
+    void propsAreWrittenInOneFile()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult none = lib.exportTo(out.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QVERIFY(!QFile::exists(none.folder + "/props.json"));
+
+        const PropList props{{.id = QUuid::createUuid(), .name = "Giving", .text = "Text GIVE"},
+                             {.id = QUuid::createUuid(), .name = "Logo", .kind = PropKind::Picture, .media = QUuid::createUuid()}};
+        QVERIFY(lib.library->setSetting(kPropsSetting, savedListToJson(savedProps(), props)).ok());
+        QTemporaryDir second;
+        const LibraryExportResult result = lib.exportTo(second.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.props, 2);
+        QCOMPARE(savedListFromJson(savedProps(), QString::fromUtf8(readAll(result.folder + "/props.json"))).items, props);
     }
 
     void stageTimersAreWrittenInOneFile()

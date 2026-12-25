@@ -105,6 +105,7 @@ private slots:
                 break;
             case visualis::CommandArgument::StageMessage:
             case visualis::CommandArgument::StageTimer:
+            case visualis::CommandArgument::Prop:
                 argument = QUuid::createUuid().toString(QUuid::WithoutBraces);
                 break;
             }

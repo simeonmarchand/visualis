@@ -16,6 +16,7 @@ Rectangle {
     property bool backgroundLive: false
     property bool backgroundRestorable: false
     property bool lowerThirdLive: false
+    property bool propsLive: false
     property bool anyLive: false
     property bool clearable: false   // whether Clear All has something to clear
 
@@ -138,6 +139,11 @@ Rectangle {
                             showsImage: false
                         }
 
+                        PropsLayer {
+                            anchors.fill: parent
+                            outputAspect: OutputController.audienceAspect
+                        }
+
                         // Empty state shown when nothing is live.
                         Item {
                             objectName: "outputClearOverlay"
@@ -235,11 +241,25 @@ Rectangle {
                     }
                 }
 
-                RailPill {
-                    objectName: "clearLowerThirdButton"
-                    text: "Clear Lower Third"
-                    layerActive: rightRail.lowerThirdLive
-                    onClicked: Commands.run("clear_lower_third")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.xs + 2
+
+                    RailPill {
+                        objectName: "clearLowerThirdButton"
+                        text: "Clear Lower Third"
+                        rightPadding: Theme.xs   // so both fit the narrowest rail
+                        layerActive: rightRail.lowerThirdLive
+                        onClicked: Commands.run("clear_lower_third")
+                    }
+
+                    RailPill {
+                        objectName: "clearPropsButton"
+                        text: "Clear Props"
+                        rightPadding: Theme.xs   // so both fit the narrowest rail
+                        layerActive: rightRail.propsLive
+                        onClicked: Commands.run("clear_props")
+                    }
                 }
 
                 // Covers the audience output (#360). The next slide or a second press uncovers it.
