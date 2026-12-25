@@ -222,6 +222,33 @@ CommandArgument commandArgument(const QString &name)
     return c ? c->argument : CommandArgument::None;
 }
 
+QString commandArgumentName(CommandArgument kind)
+{
+    switch (kind) {
+    case CommandArgument::SlideIndex: return QStringLiteral("slide");
+    case CommandArgument::ItemIndex: return QStringLiteral("item");
+    case CommandArgument::GroupKey: return QStringLiteral("group");
+    case CommandArgument::SongSlide: return QStringLiteral("song_slide");
+    case CommandArgument::StageMessage: return QStringLiteral("stage_message");
+    case CommandArgument::StageTimer: return QStringLiteral("stage_timer");
+    case CommandArgument::Prop: return QStringLiteral("prop");
+    case CommandArgument::Background: return QStringLiteral("background");
+    case CommandArgument::StageLayout: return QStringLiteral("stage_layout");
+    case CommandArgument::Macro: return QStringLiteral("macro");
+    case CommandArgument::None: break;
+    }
+    return {};
+}
+
+CommandArgument commandArgumentFromName(const QString &name)
+{
+    for (const CommandInfo &c : kCommands) {
+        if (commandArgumentName(c.argument) == name)
+            return c.argument;
+    }
+    return CommandArgument::None;
+}
+
 // This has no default, so the compiler warns about a new kind until it's placed here.
 bool settingsCanSet(CommandArgument kind)
 {
@@ -230,14 +257,14 @@ bool settingsCanSet(CommandArgument kind)
     case CommandArgument::SlideIndex:
     case CommandArgument::ItemIndex:
     case CommandArgument::GroupKey:
-        return true;
-    case CommandArgument::SongSlide:
     case CommandArgument::StageMessage:
     case CommandArgument::StageTimer:
     case CommandArgument::Prop:
     case CommandArgument::Background:
     case CommandArgument::StageLayout:
     case CommandArgument::Macro:
+        return true;
+    case CommandArgument::SongSlide:
         return false;
     }
     return false;

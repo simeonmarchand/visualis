@@ -206,9 +206,13 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        // A command whose argument Settings can't set has no default.
-        if (!m.argument.isValid() && settingsCanSet(takes))
-            m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
+        // A song slide or a saved item has no default here. InputMappings::setRow knows the saved items.
+        if (!m.argument.isValid()) {
+            if (takes == CommandArgument::GroupKey)
+                m.argument = QStringLiteral("A");
+            else if (takes == CommandArgument::SlideIndex || takes == CommandArgument::ItemIndex)
+                m.argument = 0;
+        }
     }
     return m;
 }

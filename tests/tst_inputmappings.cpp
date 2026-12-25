@@ -106,8 +106,11 @@ private slots:
             case visualis::CommandArgument::StageMessage:
             case visualis::CommandArgument::StageTimer:
             case visualis::CommandArgument::Prop:
+            case visualis::CommandArgument::StageLayout:
+            case visualis::CommandArgument::Macro:
                 argument = QUuid::createUuid().toString(QUuid::WithoutBraces);
                 break;
+            case visualis::CommandArgument::Background: argument = "#112233"; break;
             }
             QVERIFY2(m_mappings->setRow(right, {{"command", command}, {"argument", argument}}),
                      qPrintable(command + ": " + m_mappings->report()));

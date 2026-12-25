@@ -80,6 +80,16 @@ void StageLayout::choose(const QString &templateId)
         emit changed();   // the choice itself changed even when the drawing didn't
 }
 
+bool StageLayout::switchTo(const QUuid &layout)
+{
+    const QString id = layout.toString(QUuid::WithoutBraces);
+    if (!m_templates || (id == drawnId() && m_problem.isEmpty())
+        || !chooseStageTemplate(m_templates->templates(), id).problem.isEmpty())
+        return false;
+    choose(id);
+    return true;
+}
+
 bool StageLayout::refresh()
 {
     const TemplateChoice choice = chooseStageTemplate(m_templates ? m_templates->templates() : templateSet({}), m_chosen);

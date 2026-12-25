@@ -1,0 +1,97 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Visualis.Ui
+
+// The field for a command's argument, in Settings > Mappings and in the macro dialog (#428): a slide or item
+// number, a group's hot key, a saved item from its list, or a background. A song slide has none, because only the
+// slide's own menu sets it.
+RowLayout {
+    id: root
+    spacing: Theme.sm
+
+    // InputMappings.commands' `argument` for the command, such as "slide" or "prop".
+    required property string kind
+    required property var argument
+    // The object names end with this, such as "mappingArgument3".
+    required property string namePrefix
+    required property int index
+    // Opens for a background. One picker serves every row.
+    required property BackgroundPicker picker
+
+    signal edited(argument: var)
+
+    readonly property bool isNumber: kind === "slide" || kind === "item"
+    readonly property bool isSavedItem: ["prop", "stage_message", "stage_timer", "stage_layout", "macro"].includes(kind)
+    readonly property string argumentText: typeof argument === "string" ? argument : ""
+
+    // Shown counting from 1, as the operator numbers slides and items.
+    VStepper {
+        objectName: root.namePrefix + "Argument" + root.index
+        visible: root.isNumber
+        Layout.preferredWidth: 90
+        from: 1
+        to: 999
+        value: (typeof root.argument === "number" ? root.argument : 0) + 1
+        onValueEdited: value => root.edited(value - 1)
+    }
+    TextField {
+        objectName: root.namePrefix + "GroupKey" + root.index
+        visible: root.kind === "group"
+        Layout.preferredWidth: 56
+        horizontalAlignment: Text.AlignHCenter
+        Accessible.name: "Group's hot key"
+        text: root.argumentText
+        maximumLength: 1
+        validator: RegularExpressionValidator {
+            regularExpression: /[A-Za-z]/
+        }
+        onEditingFinished: {
+            if (text.toUpperCase() !== root.argument)
+                root.edited(text.toUpperCase())
+            text = Qt.binding(() => root.argumentText)
+        }
+    }
+    VComboBox {
+        id: itemChoice
+        objectName: root.namePrefix + "Item" + root.index
+        // `revision` makes the list follow a rename, an addition and a delete.
+        readonly property var choices: root.isSavedItem && CommandItems.revision >= 0 ? CommandItems.items(root.kind) : []
+        function shown(): int { return choices.findIndex(c => c.id === root.argumentText) }
+        visible: root.isSavedItem
+        Layout.fillWidth: true
+        Accessible.name: "Which one"
+        model: choices
+        textRole: "name"
+        currentIndex: shown()
+        displayText: currentIndex >= 0 ? currentText
+                   : choices.length === 0 && root.argumentText === "" ? CommandItems.noneSaved(root.kind)
+                   : root.argumentText === "" ? "Choose…" : root.capitalized(root.problem)
+        onActivated: index => {
+            root.edited(choices[index].id)
+            currentIndex = Qt.binding(() => shown())
+        }
+    }
+    VButton {
+        objectName: root.namePrefix + "Background" + root.index
+        visible: root.kind === "background"
+        Layout.fillWidth: true
+        variant: "secondary"
+        text: root.problem !== "" ? root.capitalized(root.problem) : root.backgroundName
+        Accessible.name: "Background: " + text
+        onClicked: root.picker.pick(root.argumentText, id => {
+            if (id !== "")   // None is Clear Background
+                root.edited(id)
+        })
+    }
+
+    // Why the item can't be used, such as "a prop that's no longer in the library".
+    readonly property string problem: CommandItems.revision >= 0 && argumentText !== "" && (isSavedItem || kind === "background")
+                                      ? CommandItems.itemProblem(kind, argumentText) : ""
+    readonly property string backgroundName: CommandItems.revision >= 0 && kind === "background"
+                                             ? CommandItems.itemName(kind, argumentText) || "Choose…" : ""
+
+    function capitalized(text: string): string {
+        return text.charAt(0).toUpperCase() + text.slice(1)
+    }
+}

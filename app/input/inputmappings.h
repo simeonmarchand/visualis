@@ -13,6 +13,7 @@
 
 #include <functional>
 
+class CommandItems;
 class Commands;
 class QJSEngine;
 class QQmlEngine;
@@ -38,8 +39,8 @@ class InputMappings : public QAbstractListModel
     // operator window makes a shortcut from each entry. `repeats` says whether the command runs
     // repeatedly while the key is held (#579).
     Q_PROPERTY(QVariantList keyRows READ keyRows NOTIFY mappingsChanged)
-    // [{name, title, argument}] for every command. argument is "", "slide", "item", "group" or
-    // "song_slide".
+    // [{name, title, argument, settable, step}] for every command. `argument` is commandArgumentName's,
+    // `settable` is settingsCanSet's and `step` is canBeStep's.
     Q_PROPERTY(QVariantList commands READ commands CONSTANT)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -104,6 +105,9 @@ public:
     // Changes the row's fields named in `fields`, whose keys are the role names. Changing the
     // command resets an argument the new command doesn't take and supplies one it needs.
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
+
+    // Whether a row of any profile runs the command with this argument, so deleting a macro can ask first.
+    Q_INVOKABLE bool runs(const QString &command, const QString &argument) const;
 
     // A slide's hot key (#532) is a key row of the active profile that runs goto_song_slide for
     // the slide. slideHotKey returns the row's key, or "" for none. setSlideHotKey sets the row's
@@ -184,7 +188,7 @@ private:
     // What SlideTextRole shows for a goto_song_slide row, such as "Song: Chorus, slide 2".
     QString songSlideText(const visualis::SongSlideRef &slide) const;
     // The command and argument as the operator reads them, for refusals and the cue log. It
-    // matches commandText, except that it names a song slide.
+    // matches commandText, except that it names a song slide and a saved item.
     QString describe(const QString &command, const QVariant &argument) const;
     // A row other than `except` with the same key or message as `mapping`, or -1.
     int conflictingRow(const visualis::Mapping &mapping, int except) const;
@@ -198,6 +202,7 @@ private:
     // Whether this learn skipped Bank Select, so the timeout report doesn't blame the inputs.
     bool m_skippedBankSelect = false;
     QPointer<Commands> m_commands;
+    QPointer<CommandItems> m_items;
     QPointer<MidiCueLog> m_cueLog;
     bool m_midiEnabled = true;
 };

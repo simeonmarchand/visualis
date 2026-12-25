@@ -47,6 +47,8 @@ QString macroProblem(const Macro &macro)
         return why;
     for (qsizetype i = 0; i < macro.steps.size(); ++i) {
         const MacroStep &step = macro.steps[i];
+        if (step.command.isEmpty())
+            return QStringLiteral("step %1: choose a command").arg(i + 1);
         if (!canBeStep(step.command))
             continue;
         if (QString why = argumentProblem(step.command, step.argument); !why.isEmpty()) {

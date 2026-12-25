@@ -272,6 +272,7 @@ private slots:
         nameless.name = "  ";
         QCOMPARE(macroProblem(nameless), "it needs a name, up to 100 characters");
         QCOMPARE(macroProblem(macro({step, {"show_prop"}})), "step 2: Show Prop needs a prop");
+        QCOMPARE(macroProblem(macro({MacroStep{}})), "step 1: choose a command");
         QCOMPARE(macroProblem(macro({{"set_background", "blue-ish"}})), "step 1: Set Background needs a background");
     }
 

@@ -67,9 +67,12 @@ enum class CommandArgument {
     None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage, StageTimer, Prop, Background, StageLayout, Macro
 };
 CommandArgument commandArgument(const QString &name);
-// Whether Settings can fill in an argument of this kind. It can't pick a stage message (#373), a
-// stage timer (#372), a prop (#376) or a song's slide, which the slide's own menu sets (#532). The menu in Settings offers
-// such a command only on a row that already has it.
+// The kind's name in QML, such as "slide" or "stage_message"; "" for None. The other way round, an unknown name
+// is None.
+QString commandArgumentName(CommandArgument kind);
+CommandArgument commandArgumentFromName(const QString &name);
+// Whether Settings can fill in an argument of this kind. It can't pick a song's slide, which the slide's own
+// menu sets (#532). The menu in Settings offers such a command only on a row that already has it.
 bool settingsCanSet(CommandArgument kind);
 // Why the command can't take this argument, for the operator, or "". It doesn't check whether the library
 // has what the argument names.

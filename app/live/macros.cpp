@@ -1,0 +1,89 @@
+#include "live/macros.h"
+
+#include "live/commands.h"
+
+#include <QQmlEngine>
+
+using namespace visualis;
+
+namespace {
+
+QList<MacroStep> stepsFrom(const QVariantList &list)
+{
+    QList<MacroStep> steps;
+    for (const QVariant &v : list) {
+        const QVariantMap step = v.toMap();
+        QVariant argument = step["argument"];
+        // QML gives a whole number as a double. The library reads it back as an int.
+        if (argument.typeId() == QMetaType::Double)
+            argument = argumentFromJson(argumentToJson(argument));
+        steps << MacroStep{step["command"].toString(), argument, QJsonObject::fromVariantMap(step["extra"].toMap())};
+    }
+    return steps;
+}
+
+QVariantList stepsToQml(const QList<MacroStep> &steps)
+{
+    QVariantList list;
+    for (const MacroStep &step : steps)
+        list << QVariantMap{{"command", step.command}, {"argument", step.argument}, {"extra", step.extra.toVariantMap()},
+                            {"known", canBeStep(step.command)},
+                            {"title", canBeStep(step.command) ? commandTitle(step.command) : stepText(step)}};
+    return list;
+}
+
+} // namespace
+
+Macros::Macros(SongLibrary *songs, QObject *parent)
+    : SavedListModelOf(songs, savedMacros(), parent)
+{
+}
+
+Macros *Macros::create(QQmlEngine *qml, QJSEngine *)
+{
+    return new Macros(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
+}
+
+QVariant Macros::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= items().size())
+        return {};
+    const Macro &m = items()[index.row()];
+    switch (role) {
+    case IdRole: return m.id.toString(QUuid::WithoutBraces);
+    case NameRole: return m.name;
+    case StepsRole: return stepsToQml(m.steps);
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> Macros::roleNames() const
+{
+    return {{IdRole, "macroId"}, {NameRole, "name"}, {StepsRole, "steps"}};
+}
+
+QString Macros::problem(const QString &name, const QVariantList &steps)
+{
+    return macroProblem({.name = name.trimmed(), .steps = stepsFrom(steps)});
+}
+
+bool Macros::usable(const QString &name, const QVariantList &steps)
+{
+    const QString why = problem(name, steps);
+    return why.isEmpty() || refuse(tr("The macro can't be saved: %1.").arg(why));
+}
+
+bool Macros::add(const QString &name, const QVariantList &steps)
+{
+    const Macro macro{.id = QUuid::createUuid(), .name = name.trimmed(), .steps = stepsFrom(steps)};
+    return refresh() && usable(name, steps) && commit(items() + MacroList{macro});
+}
+
+bool Macros::edit(const QString &id, const QString &name, const QVariantList &steps)
+{
+    const qsizetype row = find(id);
+    return row >= 0 && usable(name, steps) && change(row, [&](Macro &macro) {
+        macro.name = name.trimmed();
+        macro.steps = stepsFrom(steps);
+    });
+}

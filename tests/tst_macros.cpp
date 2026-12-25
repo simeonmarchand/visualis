@@ -1,0 +1,318 @@
+#include "input/inputmappings.h"
+#include "library/templatelibrary.h"
+#include "live/commanditems.h"
+#include "live/commandsqml.h"
+#include "live/macros.h"
+#include "live/props.h"
+#include "live/savedliststore.h"
+#include "operatorharness.h"
+#include "output/stagelayout.h"
+
+using namespace visualis;
+
+// Tests for the saved macros in the app (#428): the list the library stores, what's gone from it, the names of the
+// saved items, running one, and the rail and dialog. Set VISUALIS_SNAPSHOT_DIR to save PNGs.
+class MacrosTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        QVERIFY(initHarness());
+        m_macros = singleton<Macros>("Macros");
+        m_items = singleton<CommandItems>("CommandItems");
+        m_props = singleton<Props>("Props");
+        m_commands = singleton<Commands>("Commands");
+        QVERIFY(m_macros && m_items && m_props && m_commands);
+    }
+    void cleanup() { m_engine.reset(); }
+
+    void editsAreSavedInTheLibrary()
+    {
+        QVERIFY(add("Sermon", {step("show_black"), step("goto_slide", 2)}));
+        QCOMPARE(m_macros->macros()[0].name, "Sermon");
+        QCOMPARE(m_macros->macros()[0].steps, (QList<MacroStep>{{"show_black"}, {"goto_slide", 2}}));
+        QVERIFY(m_macros->edit(id(0), "Sermon Start", {step("uncover")}));
+        QCOMPARE(m_macros->macros()[0].name, "Sermon Start");
+        QCOMPARE(m_macros->macros()[0].steps, (QList<MacroStep>{{"uncover"}}));
+        QCOMPARE(loadSavedList(*m_songs->library(), savedMacros()).items, m_macros->macros());
+
+        QVERIFY(!add("", {step("uncover")}));
+        QVERIFY2(m_macros->report().contains("name"), qPrintable(m_macros->report()));
+        QVERIFY(!add("Empty", {}));
+        QVERIFY(!add("No prop", {step("show_prop")}));
+        QVERIFY2(m_macros->report().contains("Show Prop needs a prop"), qPrintable(m_macros->report()));
+        QCOMPARE(m_macros->rowCount(), 1);
+    }
+
+    // The dialog hands every step back as the model gave it, so an edit never loses a newer version's step.
+    void anEditKeepsAStepFromANewerVersion()
+    {
+        const Macro newer{.id = QUuid::createUuid(), .name = "Sermon",
+                          .steps = {{"play_sound", "bell", {{"volume", 3}}}, {"uncover"}}};
+        QVERIFY(m_songs->library()->setSetting(kMacrosSetting, savedListToJson(savedMacros(), {newer})).ok());
+        QVERIFY(m_macros->move(newer.id.toString(), -1));   // reads the list again
+        const QVariantMap fields = m_macros->fields(newer.id.toString());
+        QVERIFY(m_macros->edit(newer.id.toString(), "Renamed", fields["steps"].toList()));
+        QCOMPARE(m_macros->macros()[0].steps, newer.steps);
+    }
+
+    void theSavedItemsAreListedByKind()
+    {
+        QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
+        QVERIFY(add("Sermon", {step("uncover")}));
+        QCOMPARE(m_items->items("prop"), (QVariantList{QVariantMap{{"id", propId()}, {"name", "Giving"}}}));
+        QCOMPARE(m_items->items("macro"), (QVariantList{QVariantMap{{"id", id(0)}, {"name", "Sermon"}}}));
+        QCOMPARE(m_items->items("stage_layout").first().toMap()["name"], "Default");
+        QCOMPARE(m_items->items("slide"), QVariantList());
+        QCOMPARE(m_items->text("show_prop", propId()), "Show Prop (Giving)");
+        QCOMPARE(m_items->text("goto_slide", 2), "Go to Slide 3");
+        QCOMPARE(m_items->text("set_background", "#112233"), "Set Background (#112233)");
+        const QString asset = importStill("Sunrise.png");
+        QCOMPARE(m_items->text("set_background", asset), "Set Background (Sunrise)");
+    }
+
+    void aMacroSaysWhatIsGone()
+    {
+        QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
+        QVERIFY(add("Sermon", {step("show_prop", propId()), step("show_black")}));
+        QCOMPARE(m_items->macroProblem(id(0)), "");
+        const int before = m_items->revision();
+        QVERIFY(m_props->remove(propId()));
+        QVERIFY(m_items->revision() > before);
+        QCOMPARE(m_items->macroProblem(id(0)), "Show Prop: a prop that's no longer in the library");
+        QVERIFY(m_commands->run("run_macro", id(0)));   // the other step still runs
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+    }
+
+    void aMacroSetsTheStageLayout()
+    {
+        auto *layout = singleton<StageLayout>("StageLayout");
+        Template wide;
+        wide.name = "Wide";
+        wide.kind = TemplateKind::Stage;
+        wide.regions = {TextRegion{"current", "Current", {}, {}}};
+        QVERIFY(singleton<TemplateLibrary>("TemplateLibrary")->save(wide).ok);
+        const QString other = wide.id.toString(QUuid::WithoutBraces);
+        QCOMPARE(m_items->text("set_stage_layout", other), "Set Stage Layout (Wide)");
+        QVERIFY(m_commands->run("set_stage_layout", other));
+        QCOMPARE(layout->drawnId(), other);
+        QVERIFY(!m_commands->run("set_stage_layout", other));
+        QVERIFY(!m_commands->run("set_stage_layout", QUuid::createUuid().toString()));
+        QCOMPARE(layout->drawnId(), other);
+        layout->choose({});
+    }
+
+    void theLogNamesTheMacroAndEachStep()
+    {
+        QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
+        QVERIFY(add("Sermon", {step("show_prop", propId()), step("next_slide")}));
+        QStringList lines;
+        logLines = &lines;
+        const QtMessageHandler before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &c, const QString &line) {
+            if (logLines && c.category == QLatin1StringView("visualis.commands"))
+                *logLines << line;
+        });
+        m_commands->run("run_macro", id(0));
+        qInstallMessageHandler(before);
+        logLines = nullptr;
+        QCOMPARE(lines, (QStringList{"Run Macro (Sermon) (run_macro " + id(0) + ")",
+                                     "  1. Show Prop (Giving) (show_prop " + propId() + ")",
+                                     "  2. Next Slide (next_slide) (nothing to do)"}));
+    }
+
+    void settingsPicksTheFirstSavedItem()
+    {
+        auto *mappings = singleton<InputMappings>("InputMappings");
+        const int row = mappings->addKeyRow();
+        QVERIFY(row >= 0);
+        QVERIFY(!mappings->setRow(row, {{"command", "run_macro"}}));
+        QCOMPARE(mappings->report(), "Save a macro first, in the right rail.");
+        QVERIFY(add("Sermon", {step("uncover")}));
+        QVERIFY(add("Giving", {step("show_black")}));
+        QVERIFY(mappings->setRow(row, {{"command", "run_macro"}, {"key", "F5"}}));
+        const auto argument = [&] { return mappings->data(mappings->index(row), InputMappings::ArgumentRole); };
+        QCOMPARE(argument(), id(0));
+        QVERIFY(mappings->setRow(row, {{"argument", id(1)}}));
+        QCOMPARE(argument(), id(1));
+        QVERIFY(mappings->runs("run_macro", id(1)));
+        QVERIFY(!mappings->runs("run_macro", id(0)));
+        // Deleting the macro leaves the row, which says so.
+        QVERIFY(m_macros->remove(id(1)));
+        QCOMPARE(m_items->text("run_macro", argument()), "Run Macro (a macro that's no longer in the library)");
+        QVERIFY(mappings->setRow(row, {{"command", "set_background"}}));
+        QCOMPARE(argument(), "#000000");
+        QVERIFY(mappings->setRow(row, {{"command", "set_stage_layout"}}));
+        QCOMPARE(argument(), m_items->items("stage_layout").first().toMap()["id"]);
+        for (const QVariant &c : mappings->commands())
+            QCOMPARE(c.toMap()["settable"].toBool(), c.toMap()["name"] != "goto_song_slide");
+        QVERIFY(mappings->setRow(row, {{"command", "run_macro"}}));
+        for (const QVariant &r : mappings->keyRows()) {
+            if (r.toMap()["command"] == "run_macro")
+                QVERIFY2(!r.toMap()["repeats"].toBool(), "a held key runs it once");
+        }
+    }
+
+    void aClickRunsTheMacroOnce()
+    {
+        QVERIFY(add("Sermon", {step("next_slide"), step("set_background", "#112233")}));
+        QQuickWindow *window = railWindow();
+        const int before = m_live->slideIndex();
+        QQuickItem *row = item(window, "macro0");
+        const QPoint at = centre(row);
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        QCOMPARE(m_live->slideIndex(), before + 1);
+        QCOMPARE(item(window, "macroResult0")->property("text").toString(), "Ran");
+        QTest::keyClick(window, Qt::Key_Right);   // the slides still have the keys
+        QCOMPARE(m_live->slideIndex(), before + 2);
+        QTRY_VERIFY(!shown(window, "macroResult0"));
+    }
+
+    void theDialogMakesAMacro()
+    {
+        QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
+        QQuickWindow *window = railWindow();
+        saveSnapshot(window, "rail-300-none");
+        click(window, "addMacro");
+        QTRY_VERIFY(item(window, "macroName")->hasActiveFocus());
+        QVERIFY(!item(window, "macroSave")->isEnabled());
+        saveSnapshot(window, "dialog-empty");
+        item(window, "macroName")->setProperty("text", "Sermon");
+        const QStringList commands{"show_prop", "set_background", "goto_slide", "uncover", "show_black"};
+        for (int i = 0; i < commands.size(); ++i) {
+            click(window, "macroAddStep");
+            QTRY_VERIFY(findItem(window->contentItem(), "macroCommand" + QString::number(i)));
+            QVERIFY(!item(window, "macroSave")->isEnabled());
+            QVERIFY(choose(item(window, "macroCommand" + QString::number(i)), "name", commands[i]));
+        }
+        QTRY_VERIFY(item(window, "macroSave")->isEnabled());
+        saveSnapshot(window, "dialog-five");
+        const int slide = m_live->slideIndex();
+        click(window, "macroStepUp4");
+        click(window, "macroStepDown0");
+        click(window, "macroStepRemove4");   // uncover, which the first move put last
+        QCOMPARE(m_live->slideIndex(), slide);
+        QCOMPARE(m_live->props()->count(), 0);
+        click(window, "macroSave");
+        QTRY_COMPARE(m_macros->rowCount(), 1);
+        QCOMPARE(m_macros->macros()[0].steps, (QList<MacroStep>{{"set_background", "#000000"}, {"show_prop", propId()},
+                                                                {"goto_slide", 0}, {"show_black"}}));
+    }
+
+    // At 20 steps the list scrolls, and the buttons stay in the window.
+    void twentyStepsFitTheSmallestWindow()
+    {
+        QVERIFY(add("Long", QVariantList(20, step("show_black"))));
+        QQuickWindow *window = railWindow();
+        window->resize(window->minimumSize());
+        QVERIFY(pickFromRowMenu(window, "macro", 1, 0, "macroEdit"));
+        QTRY_VERIFY(shown(window, "macroSave"));
+        QVERIFY(!item(window, "macroAddStep")->isEnabled());
+        const QQuickItem *save = item(window, "macroSave");
+        const QRectF at = save->mapRectToScene(QRectF(0, 0, save->width(), save->height()));
+        QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(at));
+        saveSnapshot(window, "dialog-twenty");
+    }
+
+    void deletingAsksOnlyWhenAKeyRunsIt()
+    {
+        QVERIFY(add("Sermon", {step("show_black")}));
+        QVERIFY(add("Giving", {step("uncover")}));
+        QVERIFY(add("Gone", {step("show_prop", QUuid::createUuid().toString(QUuid::WithoutBraces))}));
+        auto *mappings = singleton<InputMappings>("InputMappings");
+        const int row = mappings->addKeyRow();
+        QVERIFY(mappings->setRow(row, {{"command", "run_macro"}, {"key", "F5"}}));
+        QQuickWindow *window = railWindow();
+        QVERIFY(item(window, "macroNote2")->property("text").toString().contains("no longer in the library"));
+        saveSnapshot(window, "rail-300-three");
+        QVERIFY(pickFromRowMenu(window, "macro", 3, 1, "macroDelete"));
+        QTRY_COMPARE(m_macros->rowCount(), 2);
+        QVERIFY(pickFromRowMenu(window, "macro", 2, 0, "macroDelete"));
+        QTRY_VERIFY(dialogOpen(window));
+        QCOMPARE(m_macros->rowCount(), 2);
+        QTest::keyClick(window, Qt::Key_F5);   // the service goes on under the question
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+        QMetaObject::invokeMethod(window->findChild<QObject *>("macroDeleteDialog"), "accept");
+        QTRY_COMPARE(m_macros->rowCount(), 1);
+        QVERIFY2(mappings->runs("run_macro", mappings->data(mappings->index(row), InputMappings::ArgumentRole).toString()),
+                 "the mapping row stays");
+    }
+
+    // Settings > Mappings has the same field for a command's argument as the dialog.
+    void aMappingRowPicksTheMacro()
+    {
+        QVERIFY(add("Sermon", {step("uncover")}));
+        QVERIFY(add("Giving", {step("show_black")}));
+        QQuickWindow *window = railWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = singleton<InputMappings>("InputMappings");
+        const int row = mappings->addKeyRow();
+        const QString r = QString::number(row);
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QTRY_VERIFY(findItem(pane, "mappingCommand" + r));
+        QVERIFY(choose(findItem(pane, "mappingCommand" + r), "name", "run_macro"));
+        QCOMPARE(mappings->activeProfile().mappings[row].argument, id(0));
+        QQuickItem *which = findItem(pane, "mappingItem" + r);
+        QTRY_COMPARE(which->property("displayText").toString(), "Sermon");
+        QVERIFY(choose(which, "name", "Giving"));
+        QCOMPARE(mappings->activeProfile().mappings[row].argument, id(1));
+        saveSnapshot(settings, "mappings-run-macro");
+        QVERIFY(m_macros->remove(id(1)));
+        QTRY_COMPARE(which->property("displayText").toString(), "A macro that's no longer in the library");
+        settings->close();
+    }
+
+private:
+    // Picks the choice whose `role` is `value` in a combo box, as the operator does from its list.
+    static bool choose(QQuickItem *combo, const char *role, const QString &value)
+    {
+        QVariant choicesValue = combo->property("choices").isValid() ? combo->property("choices") : combo->property("model");
+        if (choicesValue.canConvert<QJSValue>())
+            choicesValue = choicesValue.value<QJSValue>().toVariant();
+        const QVariantList choices = choicesValue.toList();
+        for (int i = 0; i < choices.size(); ++i) {
+            if (choices[i].toMap()[role].toString() == value)
+                return QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, i));
+        }
+        return false;
+    }
+    QQuickWindow *railWindow()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        window->resize(1500, 1800);
+        QTest::qWait(0);
+        return window;
+    }
+    static void saveSnapshot(QQuickWindow *window, const QString &name)
+    {
+        const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR");
+        if (!dir.isEmpty()) {
+            QTest::qWait(300);   // dialogs fade in
+            window->grabWindow().save(dir + '/' + name + ".png");
+        }
+    }
+
+    static inline QStringList *logLines = nullptr;
+
+    template <typename T>
+    T *singleton(const char *name) const { return m_engine->singletonInstance<T *>("Visualis.Ui", name); }
+    static QVariantMap step(const QString &command, const QVariant &argument = {})
+    {
+        return {{"command", command}, {"argument", argument}};
+    }
+    bool add(const QString &name, const QVariantList &steps) { return m_macros->add(name, steps); }
+    QString id(int row) const { return m_macros->macros()[row].id.toString(QUuid::WithoutBraces); }
+    QString propId() const { return m_props->props()[0].id.toString(QUuid::WithoutBraces); }
+
+    Macros *m_macros = nullptr;
+    CommandItems *m_items = nullptr;
+    Props *m_props = nullptr;
+    Commands *m_commands = nullptr;
+};
+
+QTEST_MAIN(MacrosTest)
+#include "tst_macros.moc"

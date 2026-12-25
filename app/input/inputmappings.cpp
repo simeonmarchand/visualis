@@ -1,6 +1,7 @@
 #include "input/inputmappings.h"
 
 #include "library/songlibrary.h"
+#include "live/commanditems.h"
 #include "live/commands.h"
 #include "live/commandsqml.h"
 #include "midi/midiinputs.h"
@@ -25,24 +26,6 @@ const QString kMidiEnabledKey = QStringLiteral("midi/enabled");
 
 using Source = Mapping::Source;
 using Pass = Mapping::Pass;
-
-QString argumentKind(const QString &command)
-{
-    switch (commandArgument(command)) {
-    case CommandArgument::SlideIndex: return QStringLiteral("slide");
-    case CommandArgument::ItemIndex: return QStringLiteral("item");
-    case CommandArgument::GroupKey: return QStringLiteral("group");
-    case CommandArgument::SongSlide: return QStringLiteral("song_slide");
-    case CommandArgument::StageMessage: return QStringLiteral("stage_message");
-    case CommandArgument::StageTimer: return QStringLiteral("stage_timer");
-    case CommandArgument::Prop: return QStringLiteral("prop");
-    case CommandArgument::Background: return QStringLiteral("background");
-    case CommandArgument::StageLayout: return QStringLiteral("stage_layout");
-    case CommandArgument::Macro: return QStringLiteral("macro");
-    case CommandArgument::None: break;
-    }
-    return {};
-}
 
 // A key as QKeySequence writes it, so "pgdown" and "PgDown" are one key; "" if it isn't a key.
 QString normalizedKey(const QString &key)
@@ -136,6 +119,7 @@ InputMappings *InputMappings::create(QQmlEngine *qml, QJSEngine *)
 {
     auto *mappings = new InputMappings(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
     mappings->m_commands = qml->singletonInstance<Commands *>("Visualis.Ui", "Commands");
+    mappings->m_items = qml->singletonInstance<CommandItems *>("Visualis.Ui", "CommandItems");
     mappings->m_cueLog = qml->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
     if (auto *midi = qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))
         connect(midi, &MidiInputs::messageReceived, mappings, &InputMappings::handleMidi);
@@ -237,8 +221,8 @@ QVariantList InputMappings::commands() const
 {
     QVariantList list;
     for (const QString &name : commandNames())
-        list << QVariantMap{{"name", name}, {"title", commandTitle(name)}, {"argument", argumentKind(name)},
-                            {"settable", settingsCanSet(commandArgument(name))}};
+        list << QVariantMap{{"name", name}, {"title", commandTitle(name)}, {"argument", commandArgumentName(commandArgument(name))},
+                            {"settable", settingsCanSet(commandArgument(name))}, {"step", canBeStep(name)}};
     return list;
 }
 
@@ -297,7 +281,16 @@ QString InputMappings::describe(const QString &command, const QVariant &argument
     const std::optional<SongSlideRef> slide = songSlideRef(argument);
     if (slide && commandArgument(command) == CommandArgument::SongSlide)
         return QStringLiteral("%1 (%2)").arg(commandTitle(command), songSlideText(*slide));
-    return commandText(command, argument);
+    return m_items ? m_items->text(command, argument) : commandText(command, argument);
+}
+
+bool InputMappings::runs(const QString &command, const QString &argument) const
+{
+    return std::ranges::any_of(m_profiles, [&](const MappingProfile &p) {
+        return std::ranges::any_of(p.mappings, [&](const Mapping &m) {
+            return m.command == command && m.argument.toString() == argument;
+        });
+    });
 }
 
 QHash<int, QByteArray> InputMappings::roleNames() const
@@ -516,7 +509,15 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
     if (fields.contains("argument"))
         m.argument = fields["argument"];
 
-    return storeRow(row, fitted(m, activeProfile().mappings[row]));
+    m = fitted(m, activeProfile().mappings[row]);
+    // Core doesn't know the saved items, so a command that takes one starts with the first here.
+    const QString kind = commandArgumentName(commandArgument(m.command));
+    if (const QString none = CommandItems::noneSaved(kind); m_items && !m.argument.isValid() && !none.isEmpty()) {
+        m.argument = m_items->first(kind);
+        if (!m.argument.isValid())
+            return refuse(none);
+    }
+    return storeRow(row, m);
 }
 
 bool InputMappings::storeRow(int row, const Mapping &mapping)
