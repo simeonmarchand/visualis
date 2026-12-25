@@ -90,8 +90,8 @@ QString argumentProblem(const QString &name, const QVariant &arg);
 QJsonValue argumentToJson(const QVariant &argument);
 QVariant argumentFromJson(const QJsonValue &v);
 // Whether the command can be a step of a macro (#428). A macro sets a definite state, so a command that toggles
-// can't be a step. Next, Previous and goto_group can, though they go further on each run. run_macro can't be one, so a macro never starts another. goto_song_slide can't be one,
-// because only a slide's own menu sets it.
+// can't be a step. Next, Previous and goto_group can, though they go further on each run. run_macro can't be one,
+// so a macro never starts another. goto_song_slide can't be one, because only a slide's own menu sets it.
 bool canBeStep(const QString &name);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);
