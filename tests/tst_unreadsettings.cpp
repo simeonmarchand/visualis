@@ -23,9 +23,9 @@
 
 using namespace visualis;
 
-// The library settings that the app reads through GuardedSetting. When the mapping profiles or the group list
-// can't be read, every edit is refused (#610). The others are single values, so a new pick replaces one that
-// can't be read (#611).
+// These are the library settings that the app reads through GuardedSetting. When the mapping profiles or the
+// group list can't be read, the app refuses every edit (#610). The other settings are single values, so a new
+// pick replaces a value that can't be read (#611).
 class UnreadSettingsTest : public QObject
 {
     Q_OBJECT
@@ -243,7 +243,7 @@ private slots:
         QCOMPARE(m_groups->readProblem(), QString());
     }
 
-    // #611. A logo that can't be read isn't a logo that was never set.
+    // #611. The app doesn't treat a logo that it can't read as a logo that was never set.
     void anUnreadLogoSaysWhyAndANewPickReplacesIt()
     {
         QCOMPARE(m_logo->readProblem(), QString());   // never set
@@ -267,7 +267,7 @@ private slots:
         QCOMPARE(m_songs->library()->setting(kChurchLogoSetting), picked);
     }
 
-    // #611. Picking no logo is a pick too, though no logo is what's shown while it can't be read.
+    // #611. "No logo" also counts as a pick, even though no logo shows while the saved logo can't be read.
     void anUnreadLogoCanBeCleared()
     {
         QVERIFY(m_logo->choose(newId()));
@@ -281,7 +281,7 @@ private slots:
         QCOMPARE(m_songs->library()->setting(kChurchLogoSetting), QString());
     }
 
-    // #611. The logo that arrives late is there for the next Go to Logo. What's on screen stays.
+    // #611. The next Go to Logo shows a logo that was read late. What is on screen stays the same.
     void aBusyReadOfTheLogoIsTriedAgainByItself()
     {
         const QString stored = newId();
@@ -324,7 +324,7 @@ private slots:
         QCOMPARE(m_logo->assetId(), picked);
     }
 
-    // #611. A license number that can't be read isn't a number that was never set.
+    // #611. The app doesn't treat a license number that it can't read as a number that was never set.
     void anUnreadLicenseNumberSaysWhyAndANewOneReplacesIt()
     {
         QCOMPARE(m_license->readProblem(), QString());   // never set
@@ -347,8 +347,8 @@ private slots:
         }
     }
 
-    // #611. The templates and the Bibles can change before the service list follows a new library. The service
-    // list must not use the old library's store by then, because that library is gone.
+    // #611. The templates and the Bibles can change before the service list follows a new library. By then the
+    // old library is gone, so the service list must not use its store.
     void noServiceOutlivesItsLibrary()
     {
         QVERIFY(m_services->createService("Running"));
@@ -368,7 +368,7 @@ private slots:
         QVERIFY(m_services->createService("New"));
     }
 
-    // #611. The service that was open last time opens once it's known which one it was.
+    // #611. The service that was open last time opens once the app can read which service it was.
     void theLastServiceOpensLate()
     {
         const std::unique_ptr<ServiceList> services = startLocked();
@@ -379,6 +379,7 @@ private slots:
 
     void theLastServiceStaysClosedIfItCantBeRead()
     {
+        QCOMPARE(m_services->openId(), QString());   // none was ever open
         QVERIFY(m_services->createService("Sunday"));
         const QString stored = m_services->openId();
         UnreadableTable settings(m_songs->library()->database(), "setting");
@@ -390,7 +391,7 @@ private slots:
         QCOMPARE(m_songs->library()->setting("operator.lastService"), stored);
     }
 
-    // #611. It never replaces what the operator went to meanwhile.
+    // #611. The last service never replaces what the operator opened, picked or showed in the meantime.
     void theLastServiceStaysClosedOnceSomethingIsPicked_data()
     {
         QTest::addColumn<QString>("pick");
@@ -413,6 +414,8 @@ private slots:
             QVERIFY(m_songs->createFromPaste("Joy", "Verse 1\nJoy to the world\n"));   // selects it
         else
             services->showPassage();
+        // Opening Evening also made it the last service. The retry must find Sunday, or it would only open Evening again.
+        QVERIFY(m_songs->library()->setSetting("operator.lastService", m_services->openId()).ok());
         const QString shown = services->openId();
         QCOMPARE(shown.isEmpty(), pick != "service");
         QTest::qWait(700);
@@ -420,8 +423,9 @@ private slots:
     }
 
 private:
-    // A service list made while another program has the library locked, as at a start. "Sunday" was open last
-    // time, which can't be read. The lock is gone on return, before the retry.
+    // Makes a service list while another program has the library locked, as can happen when the app starts.
+    // "Sunday" was open last time, but the app can't read that yet. The lock is gone when this returns, before
+    // the retry.
     std::unique_ptr<ServiceList> startLocked()
     {
         if (!m_services->createService("Sunday") || !useRollbackJournal(*m_songs->library()))

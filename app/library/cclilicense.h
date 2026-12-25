@@ -20,11 +20,11 @@ class CcliLicense : public QObject
     QML_SINGLETON
     // Empty when the church hasn't set one.
     Q_PROPERTY(QString number READ number NOTIFY numberChanged)
-    // For Settings to show: the reason the last change wasn't saved, or else readProblem. Empty after a change
-    // that saved.
+    // The text that Settings shows. It says why the last change wasn't saved, or else it is readProblem. It is
+    // empty after a change is saved.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
-    // Why the library's number couldn't be read (#611), or "" when it was read. Until it can be read, there's
-    // no number.
+    // Says why the library's number couldn't be read (#611). It is "" when the number was read. Until the
+    // number can be read, there is no number.
     Q_PROPERTY(QString readProblem READ readProblem NOTIFY reportChanged)
     Q_PROPERTY(int maxLength READ maxLength CONSTANT)
 
@@ -50,7 +50,7 @@ public:
     Q_INVOKABLE bool setNumber(const QString &number);
 
 signals:
-    // `late` means that a retry read the number, so the operator did nothing. What's live must then stay as
+    // `late` means that a retry read the number and the operator did nothing. The live item must then stay as
     // it is on screen.
     void numberChanged(bool late);
     void reportChanged();

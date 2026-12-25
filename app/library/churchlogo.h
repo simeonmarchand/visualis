@@ -26,11 +26,11 @@ class ChurchLogo : public QObject
     QML_SINGLETON
     // The logo's asset id without braces, or empty for none.
     Q_PROPERTY(QString assetId READ assetId NOTIFY assetIdChanged)
-    // For Settings to show: why the last choice wasn't saved, or else readProblem. It is empty after a choice
-    // that saved.
+    // The text that Settings shows. It says why the last choice wasn't saved, or else it is readProblem. It is
+    // empty after a choice is saved.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
-    // Why the library's logo couldn't be read (#611), or "" when it was read. Until it can be read, there's
-    // no logo.
+    // Says why the library's logo couldn't be read (#611). It is "" when the logo was read. Until the logo can
+    // be read, there is no logo.
     Q_PROPERTY(QString readProblem READ readProblem NOTIFY reportChanged)
 
 public:

@@ -33,8 +33,8 @@ class PreviewLayout : public QObject
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY changed)
     // The shape of the stage template being shown, as StageLayout.layoutAspect (#437).
     Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY changed)
-    // Why the saved choice couldn't be read (#611), or "" when it was read. Until it can be read or another is
-    // chosen, the preview shows the audience.
+    // Says why the saved choice couldn't be read (#611). It is "" when the choice was read. Until the choice can
+    // be read or the operator makes another, the preview shows the audience.
     Q_PROPERTY(QString readProblem READ readProblem NOTIFY readProblemChanged)
 
 public:
@@ -42,8 +42,8 @@ public:
     static PreviewLayout *create(QQmlEngine *qml, QJSEngine *);
     ~PreviewLayout() override;
 
-    // Reads the choice from the open library and shows it. If another program has locked the library, it retries until it
-    // can read the choice.
+    // Reads the choice from the open library and shows it. If another program has locked the library, it retries
+    // until it can read the choice.
     void reload();
     // Shows `id` ("" for the audience) and saves it without waiting on the library's lock: a
     // busy library is tried again until it saves, another library opens, or the app quits.

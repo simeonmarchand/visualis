@@ -36,8 +36,8 @@ public:
     explicit ScriptureExpander(QString biblesPath);
     ~ScriptureExpander();
 
-    // `library` gives what each translation's slides credit. The item's passage gives the layout and the
-    // translations to show (readingTranslations), with `church` for what it leaves open. Side by side
+    // `library` gives the credit for each translation's slides. The item's passage gives the layout and the
+    // translations to show (readingTranslations). `church` gives what the passage doesn't set. Side by side
     // measures each slide against both columns. `outputSize` is the audience output's size (#509).
     // Text sizes are fractions of the output's height, so only its shape changes the split.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates,

@@ -260,7 +260,7 @@ ServiceList::~ServiceList() = default;
 
 ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
 {
-    // MediaLibrary and BibleLibrary first, so they follow a library change before the service reopens.
+    // MediaLibrary and BibleLibrary come first, so they follow a library change before the service reopens.
     auto *media = qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
     auto *bibles = qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
     auto *list = new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
@@ -293,7 +293,7 @@ void ServiceList::biblesChanged()
 {
     if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath())
         m_scripture = std::make_unique<ScriptureExpander>(m_bibles->biblesPath());   // another bibles.sqlite
-    expandReadingsAgain();
+    renderAroundLive();
 }
 
 void ServiceList::setAudienceAspect(qreal aspect)
@@ -301,7 +301,7 @@ void ServiceList::setAudienceAspect(qreal aspect)
     if (!std::isfinite(aspect) || aspect <= 0 || qFuzzyCompare(aspect, m_audienceAspect))
         return;
     m_audienceAspect = aspect;
-    expandReadingsAgain();
+    renderAroundLive();
 }
 
 QSize ServiceList::audienceSize() const
@@ -309,31 +309,27 @@ QSize ServiceList::audienceSize() const
     return measuringSize(m_audienceAspect);
 }
 
-void ServiceList::expandReadingsAgain()
+void ServiceList::renderAroundLive()
 {
-    // ServiceList expands the service's readings again with the church's current translations and
-    // the audience output's current shape. It keeps a live reading as it is on screen, because
-    // splitting it again could put other verses under the reader. followLive() releases the live
-    // reading once something else goes live.
-    if (m_live && m_live->item().source && m_live->item().source->kind == ServiceItem::Kind::Scripture
-        && m_frozenReading != m_live->itemId()) {
-        // What its expansion warned about (a fallback, a cut passage), for keptLive to keep:
-        // the item's warnings less those rendering it again gives.
-        const std::optional<LiveItem> kept = keptLive(false);
-        const LiveItem live = kept ? *kept : m_live->item();
-        const QStringList rendered = liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({}),
-                                              m_songs ? m_songs->ccliLicense() : QString()).warnings;
-        m_keptWarnings.clear();
-        for (const QString &w : live.warnings)
-            if (!rendered.contains(w))
-                m_keptWarnings << w;
-        m_keptLive = m_frozenReading = live.id();
+    // The live item stays as it is on screen until another item goes live (followLive), even if the operator
+    // clicks one of its slides. Splitting a live reading again could put other verses under the reader, and a
+    // setting that is read late must change nothing on screen (#611).
+    if (m_live && m_live->item().source) {
+        if (m_live->item().source->kind == ServiceItem::Kind::Scripture && m_frozenReading != m_live->itemId()) {
+            // What its expansion warned about (a fallback, a cut passage), for keptLive to keep:
+            // the item's warnings less those rendering it again gives.
+            const std::optional<LiveItem> kept = keptLive(false);
+            const LiveItem live = kept ? *kept : m_live->item();
+            const QStringList rendered = liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({}),
+                                                  live.ccliLicense).warnings;
+            m_keptWarnings.clear();
+            for (const QString &w : live.warnings)
+                if (!rendered.contains(w))
+                    m_keptWarnings << w;
+            m_frozenReading = live.id();
+        }
+        m_keptLive = m_live->itemId();
     }
-    rebuildAroundLive();
-}
-
-void ServiceList::rebuildAroundLive()
-{
     const std::optional<LiveItem> kept = keptLive(false);
     if (m_open) {
         rebuild(kept ? &*kept : nullptr);
@@ -373,15 +369,10 @@ void ServiceList::closeStore()
 
 void ServiceList::licenseChanged(bool late)
 {
-    if (!late) {
-        refresh(true);
-        return;
-    }
-    // Nothing that's on screen changes because of a retry (#611). The live item stays as it is until another
-    // one has gone live, even if one of its slides is clicked. The others take in the number.
-    if (m_live && m_live->item().source)
-        m_keptLive = m_live->itemId();
-    rebuildAroundLive();
+    if (late)
+        renderAroundLive();
+    else
+        refresh(true, LiveLicense::New);
 }
 
 void ServiceList::libraryChanged()
@@ -408,7 +399,7 @@ void ServiceList::libraryChanged()
 
 bool ServiceList::wentElsewhere() const
 {
-    // A song can also be selected without Show listing it, to edit it.
+    // The operator can also select a song to edit it, without Show listing the song.
     return m_open || m_shows != ShowSource::Service || (m_songs && !m_songs->selectedId().isEmpty());
 }
 
@@ -1782,7 +1773,7 @@ void ServiceList::letGoOfKeptReading()
     m_keptWarnings.clear();
 }
 
-std::optional<LiveItem> ServiceList::keptLive(bool render) const
+std::optional<LiveItem> ServiceList::keptLive(bool render, LiveLicense license) const
 {
     if (!m_live || m_keptLive.isNull() || m_live->itemId() != m_keptLive)
         return std::nullopt;
@@ -1796,14 +1787,16 @@ std::optional<LiveItem> ServiceList::keptLive(bool render) const
     };
     if (!render)
         return withKeptWarnings(live);
+    // The item as it was when it went live, with its song and template as now.
+    const ServiceItem &source = *live.source;
+    const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
+    const bool frozen = live.id() == m_frozenReading;
+    if (source.kind == ServiceItem::Kind::Scripture && !frozen)
+        return expandReading(source, templates).live;
     // A reading frozen by a Bibles change renders again from the song it went live with:
     // expanded again, it would be in another translation, with other verses under the reader.
-    if (live.id() == m_frozenReading)
-        return withKeptWarnings(liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({}),
-                                         m_songs ? m_songs->ccliLicense() : QString()));
-    Service one;   // the item as it was when it went live, with its song and template as now
-    one.items = {*live.source};
-    return buildLiveItems(one).value(0);
+    return withKeptWarnings(liveItem(source, frozen ? live.song : songFor(source), templates,
+                                     license == LiveLicense::New && m_songs ? m_songs->ccliLicense() : live.ccliLicense));
 }
 
 void ServiceList::setSelection(int index)
@@ -1831,9 +1824,9 @@ void ServiceList::show(ShowSource source)
     emit selectionChanged();
 }
 
-void ServiceList::refresh(bool contentChanged)
+void ServiceList::refresh(bool contentChanged, LiveLicense license)
 {
-    const std::optional<LiveItem> keep = keptLive(contentChanged);
+    const std::optional<LiveItem> keep = keptLive(contentChanged, license);
     if (m_open) {
         rebuild(keep ? &*keep : nullptr);
         if (m_preflight)
@@ -1987,8 +1980,8 @@ void ServiceList::followLive()
     if (!m_keptLive.isNull() && item != m_keptLive) {
         const QUuid kept = m_keptLive;
         dropKeptLive();
-        // The stored copy is what goes live next, such as a reading in the new translation after a Bibles
-        // change, or a song with a license number that was read late.
+        // The stored copy goes live next. It may be a reading in the new translation after a Bibles change,
+        // or a song with a license number that was read late.
         takeInStoredCopy(kept);
     }
     const int index = openLiveIndex();
@@ -2018,6 +2011,11 @@ void ServiceList::takeInStoredCopy(const QUuid &itemId)
     one.items = {stored->items[i]};
     const LiveItem built = buildLiveItems(one).value(0);
     QList<LiveItem> items = m_live->serviceItems();
+    const bool hadSlides = std::ranges::any_of(items, [&](const LiveItem &item) {
+        return item.id() == itemId && !item.slides.isEmpty();
+    });
+    if (!built.error.isEmpty() || (built.slides.isEmpty() && hadSlides))
+        return;   // such as a song that can't be loaded now: Previous still shows it as it was
     for (LiveItem &item : items) {
         if (item.id() == itemId)
             item = built;

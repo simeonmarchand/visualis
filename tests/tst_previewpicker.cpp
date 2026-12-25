@@ -264,8 +264,8 @@ private slots:
         QVERIFY(preview()->regions().isEmpty());
     }
 
-    // #611. A choice that can't be read isn't a choice that was never made. Any pick replaces it, the
-    // audience too, though that's what's shown already.
+    // #611. The app doesn't treat a choice that it can't read as a choice that was never made. Any pick replaces
+    // it. That includes the audience, even though the preview already shows the audience.
     void anUnreadChoiceSaysWhyAndANewPickReplacesIt()
     {
         QCOMPARE(preview()->readProblem(), QString());   // never chosen

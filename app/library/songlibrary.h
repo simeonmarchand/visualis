@@ -246,8 +246,9 @@ private:
     ImportSummary importSummary() const;
     void setReport(const QString &report);
     // Re-renders the grid's previews and a song taken live from the library after its
-    // template or the license changes.
-    void renderAgain();
+    // template or the license changes. The live song keeps the license number it went live with,
+    // unless the operator set a `newLicense` (#611).
+    void renderAgain(bool newLicense = false);
     // Runs after the songs' overrides were saved. It updates what's live and the selected song, and emits
     // the signal.
     void overridesSaved(const QList<visualis::Song> &songs);

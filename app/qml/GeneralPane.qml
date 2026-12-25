@@ -178,11 +178,21 @@ ScrollView {
                 text: CcliLicense.number
                 placeholderText: CcliLicense.readProblem === "" ? "None" : "Unknown"
                 maximumLength: CcliLicense.maxLength
+                // The number when typing began, or null while nobody is typing.
+                property var numberBefore: null
+                // The saved number can be read late (#611). It must not replace what's being typed, so typing
+                // ends the binding.
+                onTextEdited: {
+                    if (numberBefore === null)
+                        numberBefore = CcliLicense.number
+                    text = text
+                }
                 // The field always ends up showing the stored number. When a number is refused,
                 // the report holds the reason.
                 onEditingFinished: {
-                    if (text !== CcliLicense.number)
+                    if (text !== (numberBefore ?? CcliLicense.number))
                         CcliLicense.setNumber(text)
+                    numberBefore = null
                     text = Qt.binding(() => CcliLicense.number)
                 }
             }

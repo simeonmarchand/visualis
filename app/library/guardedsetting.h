@@ -51,12 +51,12 @@ public:
 
     // Why the setting couldn't be read, or "".
     QString problem() const { return m_problem; }
-    // Whether another program had locked the library, so the setting will be read again soon.
+    // Whether another program had locked the library, so a retry will read the setting soon.
     bool retrying() const { return m_retry.isActive(); }
     // Whether the text was read but can't be used, so reading it again won't help.
     bool damaged() const { return m_damaged; }
-    // Forgets the problem and doesn't try again. For when another library opens, so that its setting is always
-    // shown, and for when a SavedText is replaced.
+    // Forgets the problem and cancels the retry. Call it when another library opens, so that the new library's
+    // setting is always shown. Also call it when a SavedText is replaced.
     void forgetProblem()
     {
         m_retry.stop();

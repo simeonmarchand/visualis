@@ -112,7 +112,8 @@ void BibleLibrary::reload()
     m_choiceProblems.clear();
     m_default = QString::fromLatin1(TranslationStore::kDefaultTranslation);
     m_fallback = QString::fromLatin1(TranslationStore::kFallbackTranslation);
-    // While another program has the library locked, a read here would hold up the window. choiceReadLate() lists them.
+    // While another program has the library locked, a read here would block the window.
+    // choiceReadLate() lists them.
     if (Library *library = m_songs && !locked() ? m_songs->library() : nullptr) {
         const QList<BibleTranslation> all = TranslationStore(*library).list();
         for (const BibleTranslation &t : all) {

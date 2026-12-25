@@ -1117,6 +1117,50 @@ private slots:
         QVERIFY(settingTable.restore());
     }
 
+    // #611 review. A number that is read late doesn't replace what the operator is typing, and only what they
+    // typed is saved.
+    void aLateLicenseNumberLeavesWhatIsBeingTyped()
+    {
+        CcliLicense *license = m_songs->ccliLicenseSetting();
+        QVERIFY(license->setNumber("7654321"));
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "General")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *field = findItem(settings->contentItem(), "ccliLicense");
+        QTRY_VERIFY(field->isVisible());
+        const auto type = [&](const char *keys) {
+            for (const char *c = keys; *c; ++c)
+                QTest::keyClick(settings, *c);
+        };
+        const auto startUnread = [&] {
+            UnreadableTable settingTable(m_songs->library()->database(), "setting");
+            const bool hidden = settingTable.hide();
+            license->reload();
+            field->forceActiveFocus();
+            return hidden && settingTable.restore() && field->property("text").toString().isEmpty();
+        };
+
+        QVERIFY(startUnread());
+        type("111");
+        license->reload();   // reads it, as the retry does
+        QCOMPARE(license->number(), QStringLiteral("7654321"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("111"));
+        type("222");
+        QTest::keyClick(settings, Qt::Key_Return);
+        QCOMPARE(license->number(), QStringLiteral("111222"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("111222"));
+
+        // Typing that was taken back isn't a pick of no number.
+        QVERIFY(startUnread());
+        type("1");
+        license->reload();
+        QTest::keyClick(settings, Qt::Key_Backspace);
+        QTest::keyClick(settings, Qt::Key_Return);
+        QCOMPARE(license->number(), QStringLiteral("111222"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("111222"));
+    }
+
     void shiftLetterJumpsToAGroup()
     {
         QQuickWindow *window = liveOperatorWindow();

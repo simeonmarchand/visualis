@@ -90,7 +90,7 @@ SongLibrary::SongLibrary(QObject *parent)
         if (late)
             emit selectionChanged();   // the grid's previews only (#611)
         else
-            renderAgain();
+            renderAgain(/*newLicense=*/true);
     });
 }
 
@@ -106,14 +106,15 @@ QString SongLibrary::ccliLicense() const
 
 // This handles only a template or license change. An edit to the song itself waits for the
 // next go-live (#44).
-void SongLibrary::renderAgain()
+void SongLibrary::renderAgain(bool newLicense)
 {
     emit selectionChanged();   // the grid's previews
     QQmlEngine *engine = qmlEngine(this);
     auto *live = engine ? engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState") : nullptr;
     if (!live || live->item().source || live->song().id.isNull())
         return;   // nothing from the library is live
-    live->update(liveSong(live->song(), live->arrangementId(), templates(), ccliLicense()));   // the song as it went live
+    const QString license = newLicense ? ccliLicense() : live->item().ccliLicense;
+    live->update(liveSong(live->song(), live->arrangementId(), templates(), license));   // the song as it went live
 }
 
 void SongLibrary::updateLiveLibrarySong(const Song &song)
@@ -122,7 +123,7 @@ void SongLibrary::updateLiveLibrarySong(const Song &song)
     auto *live = engine ? engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState") : nullptr;
     if (!live || live->item().source || live->song().id != song.id)
         return;
-    live->update(liveSong(song, live->arrangementId(), templates(), ccliLicense()));
+    live->update(liveSong(song, live->arrangementId(), templates(), live->item().ccliLicense));
 }
 
 SongLibrary::~SongLibrary()

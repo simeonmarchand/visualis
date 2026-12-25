@@ -26,8 +26,8 @@ class BibleLibrary : public QObject
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
-    // What went wrong last, for the operator, and a default or fallback that couldn't be read
-    // (#611) or used; empty when all is well.
+    // Tells the operator what went wrong last, and which default or fallback couldn't be read
+    // (#611) or used. It is empty when nothing is wrong.
     Q_PROPERTY(QString status READ status NOTIFY changed)
 
 public:
@@ -57,12 +57,12 @@ signals:
 
 private:
     void libraryChanged();
-    // A default or fallback that another program's lock kept from being read was read.
+    // A retry read a default or fallback that couldn't be read while another program had the library locked.
     void choiceReadLate();
     void registerBundled();
     void reload();
     bool apply(const visualis::TranslationStore::Result &result);
-    // Whether a choice waits for another program's lock to be read.
+    // Whether a choice is still unread because another program has the library locked.
     bool locked() const { return m_chosenDefault.retrying() || m_chosenFallback.retrying(); }
     // Why `abbrev` can't be chosen in this build, or empty.
     QString missingFromThisBuild(const QString &abbrev) const;

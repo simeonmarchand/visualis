@@ -45,7 +45,7 @@ class TranslationsTest : public QObject
     std::unique_ptr<Library> m_library;
 
 private:
-    // With the choices as stored.
+    // Uses the choices as they are stored.
     QString defaultOf(const TranslationStore &store) const
     {
         return TranslationStore::usableDefault(store.list(), m_library->setting(TranslationStore::kDefaultSetting));

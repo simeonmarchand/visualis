@@ -5,6 +5,7 @@
 #include "live/livestate.h"
 #include "otherprogram.h"
 #include "template/templatestore.h"
+#include "unreadabletable.h"
 
 #include <QElapsedTimer>
 #include <QQmlApplicationEngine>
@@ -116,12 +117,17 @@ private slots:
         auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
         QVERIFY(readLate([&] { return m_songs->goLive(0); }));
         QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
+        emit m_songs->templateLibrary()->templatesChanged();   // renders the live song again
+        QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
+        QVERIFY(m_license->setNumber("1112223"));   // the operator's own change does show
+        QVERIFY(live->content().regions.value("credit").text.contains("1112223"));
+        QVERIFY(m_license->setNumber("7654321"));
         QVERIFY(m_songs->goLive(0));
         QCOMPARE(live->content().regions.value("credit").text, kWithLicense);
     }
 
-    // #611. The same for a song in a service. The service's other songs do take in the number, so the next one
-    // to go live shows it. So does the first once it has left the screen.
+    // #611. The same is true of a live song in a service. The service's other songs take the number, so the next
+    // song to go live shows it. The first song also takes the number once it has left the screen.
     void aNumberReadLateReachesTheServicesOtherSongs_data()
     {
         QTest::addColumn<bool>("previous");
@@ -144,6 +150,8 @@ private slots:
         auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
         QVERIFY(readLate([&] { return services->goLive(0); }));
         QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
+        emit m_songs->storedSongsChanged();   // as saving any song does
+        QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
         QCOMPARE(live->serviceItems().value(0).ccliLicense, QString());
         QCOMPARE(live->serviceItems().value(1).ccliLicense, QStringLiteral("7654321"));
         QVERIFY(services->goLive(0));   // a click on the live song only moves within it
@@ -155,11 +163,42 @@ private slots:
         QCOMPARE(live->content().regions.value("credit").text, kWithLicense);
     }
 
+    void theOperatorsChangeReachesASongKeptByALateRead()
+    {
+        QVERIFY(creditedSong());
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(services->createService("Sunday"));
+        QVERIFY(services->addSong(m_songs->selectedId()));
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(readLate([&] { return services->goLive(0); }));
+        QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
+        QVERIFY(m_license->setNumber("1112223"));
+        QVERIFY(live->content().regions.value("credit").text.contains("1112223"));
+    }
+
+    // #611 review. A kept song that can't be loaded as it leaves the screen keeps the slides it had.
+    void aKeptSongThatCantBeLoadedKeepsItsSlides()
+    {
+        QVERIFY(creditedSong());
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(services->createService("Sunday"));
+        QVERIFY(services->addSong(m_songs->selectedId()) && services->addSong(m_songs->selectedId()));
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(readLate([&] { return services->goLive(0); }));
+        UnreadableTable songs(m_songs->library()->database(), "song");
+        QVERIFY(songs.hide());
+        QVERIFY(services->goLive(1));
+        QVERIFY(songs.restore());
+        QVERIFY(live->previous());
+        QCOMPARE(live->itemId(), services->liveItems().value(0).id());
+        QCOMPARE(live->content().regions.value("main").text, QStringLiteral("Joy to the world"));
+    }
+
 private:
     const QString kWithoutLicense = QStringLiteral("Joy\nCCLI Song # 1234567");
     const QString kWithLicense = QStringLiteral("Joy\nCCLI Song # 1234567 · CCLI License # 7654321");
 
-    // A selected library song in a template whose credit is on.
+    // This is a selected library song in a template whose credit is on.
     std::optional<Song> creditedSong()
     {
         Template t = builtInLyricsTemplate();
@@ -180,7 +219,7 @@ private:
     }
 
     // Stores a number that the app can't read yet, because another program has the library locked. Runs
-    // `meanwhile` before the retry reads it.
+    // `meanwhile` before the retry reads the number.
     bool readLate(const std::function<bool()> &meanwhile)
     {
         {

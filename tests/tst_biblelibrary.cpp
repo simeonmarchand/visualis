@@ -8,6 +8,7 @@
 #include "live/livestate.h"
 #include "live/recovery.h"
 #include "service/servicestore.h"
+#include "song/songstore.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/itempassage.h"
 #include "scripture/bundledsource.h"
@@ -1497,8 +1498,8 @@ private slots:
         QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("KJV"));
     }
 
-    // #611. Choices that can't be read aren't choices that were never made. A new pick replaces the one it's
-    // for, and leaves the other alone.
+    // #611. The app doesn't treat a choice that it can't read as a choice that was never made. A new pick
+    // replaces only the choice that it is for.
     void unreadChoicesSayWhyAndANewPickReplacesOne()
     {
         SongLibrary songs;
@@ -1527,8 +1528,8 @@ private slots:
         QCOMPARE(bibles.status(), QString());
     }
 
-    // #611. The retry changes what the next reading shows, but not the live one. That also holds for a song
-    // edit made after the lock is gone and before the retry.
+    // #611. The retry changes what the next reading shows, but not the live reading. The live reading also stays
+    // the same after a song edit made between the end of the lock and the retry.
     void aBusyReadOfTheChoicesIsTriedAgainAndLeavesTheLiveReading()
     {
         const QString folder = newLibrary();
@@ -1565,6 +1566,42 @@ private slots:
         QVERIFY(services.openService(id));
         QVERIFY(services.goLive(0));
         QCOMPARE(attribution(), QStringLiteral("WEB"));
+    }
+
+    // #611 review. The retry renders the service again, but a live song stays as it is too, though another
+    // program changed it since it went live.
+    void aLateReadOfTheChoicesLeavesALiveSong()
+    {
+        const QString folder = newLibrary();
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(bibles.setDefaultTranslation("WEB"));
+        QVERIFY(songs.createFromPaste("Joy", "Verse 1\nJoy to the world\n"));
+        QVERIFY(services.createService("Sunday"));
+        QVERIFY(services.addSong(songs.selectedId()));
+        QVERIFY(useRollbackJournal(*songs.library()));
+        {
+            OtherProgram other(folder);
+            QVERIFY(other.holdExclusiveLock());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default translation couldn't be read.*in use"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("fallback translation couldn't be read.*in use"));
+            bibles.disconnect(&services);   // so that the service isn't rendered while its songs can't be read
+            bibles.setBiblesPath(bibles.biblesPath());
+        }
+        services.followBibles(&bibles);
+        QVERIFY(services.goLive(0));
+        std::optional<Song> song = songs.loadSong(QUuid::fromString(songs.selectedId()));
+        QVERIFY(song);
+        song->groups[0].slides[0] = QStringLiteral("Changed outside");
+        QVERIFY(SongStore(*songs.library()).saveAlone(*song, Library::Transaction::Lock::Wait).ok);
+        QTRY_COMPARE(bibles.defaultTranslation(), QStringLiteral("WEB"));
+        QCOMPARE(live.content().regions.value("main").text, QStringLiteral("Joy to the world"));
+        emit songs.storedSongsChanged();   // an edit of the song still reaches it
+        QCOMPARE(live.content().regions.value("main").text, QStringLiteral("Changed outside"));
     }
 
     void withNoLibraryNothingIsListedOrChanged()
