@@ -18,10 +18,11 @@ class QQmlEngine;
 
 // Moves the live service item through its slides by itself, if the item has a slide timer (#377).
 //
-// The time starts when a command takes a slide of the item live, and each slide gets the full time. The
-// operator's actions always take priority. The time stops while black, the logo or a test pattern is on
-// screen, and after the operator clears a layer. A step would undo that, as Next does. When the time starts
-// again, the slide gets its full time. After a crash the item is paused.
+// The time starts when a command takes a slide of the item live, and each slide gets the full time. That is
+// its own time (#602) if it has one, else the item's. The operator's actions always take priority. The time
+// stops while black, the logo or a test pattern is on screen, and after the operator clears a layer. A step
+// would undo that, as Next does. When the time starts again, the slide gets its full time. After a crash the
+// item is paused.
 class SlideTimer : public QObject
 {
     Q_OBJECT
@@ -90,6 +91,7 @@ private:
     // The live state as last read.
     std::optional<visualis::SlideAdvance> m_advance;
     std::pair<QUuid, int> m_slide;   // its group and its index there
+    int m_seconds = 0;               // how long that slide stays: its own time, or the item's
     visualis::LiveState::AutoStep m_step;
     bool m_waits = false;
 

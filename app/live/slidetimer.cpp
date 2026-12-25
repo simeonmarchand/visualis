@@ -2,6 +2,7 @@
 
 #include "live/stagetimer.h"
 #include "output/testpattern.h"
+#include "song/slidelist.h"
 #include "template/overrides.h"
 
 #include <QQmlEngine>
@@ -93,12 +94,18 @@ void SlideTimer::update()
     const SongSlide *current = m_live->currentSlide();
     const std::pair<QUuid, int> slide = current ? std::pair(current->groupId, current->indexInGroup)
                                                 : std::pair(QUuid(), -1);
-    if (advance != m_advance || slide != m_slide)
+    const int seconds = !advance ? 0
+        : overrides::ownSlideSeconds(item.source->overrides, slideKey(slide.first, slide.second))
+              .value_or(advance->seconds);
+    // Another slide's own time (#602) isn't a new setting for this one.
+    const bool newSetting = advance != m_advance || (slide == m_slide && seconds != m_seconds);
+    if (newSetting || slide != m_slide)
         m_countdown.stop();
-    if (advance != m_advance)
+    if (newSetting)
         m_ended = false;
     m_advance = advance;
     m_slide = slide;
+    m_seconds = seconds;
     // If a layer is shown again and then cleared, that counts as a new clear.
     const LiveState::Layers now = m_live->clearedLayers();
     m_cleared.text &= now.text;
@@ -112,7 +119,7 @@ void SlideTimer::update()
     if (m_step.kind == Kind::Stay || isPaused() || m_waits)
         m_countdown.stop();
     else if (!m_countdown.running())
-        m_countdown.start(advance->seconds * 1000LL);
+        m_countdown.start(m_seconds * 1000LL);
     show();
 }
 
