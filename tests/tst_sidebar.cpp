@@ -541,10 +541,11 @@ private slots:
         exportSlidesInto(window, "Visualis Slides Sermon");
     }
 
-    // The dialog keeps the output keys from working, so Hide closes it and a banner shows the export.
+    // Hide closes the dialog, and a banner shows the export. OK puts away a good result. A result with something
+    // missing stays until the operator has seen the report, and the report doesn't stop the live keys.
     void aHiddenExportOfSlidesShowsInABanner()
     {
-        makeSongs({"Song 1"});
+        const QUuid id = QUuid::fromString(makeSongs({"Song 1"})[0]);
         QQuickWindow *window = activeOperatorWindow();
         auto *exporter = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
         std::atomic_bool release = false;
@@ -555,31 +556,49 @@ private slots:
         });
         const auto unhook = qScopeGuard([exporter] { exporter->setBeforeExport({}); });
         click(window, item(window, "songsTab"));
-        rightClick(window, item(window, "librarySong0"));
-        QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
-        QVERIFY(chooseExport(window, "exportSongSlides"));
-        QTemporaryDir out;
-        QObject *folder = window->findChild<QObject *>("exportItemFolderDialog");
-        QVERIFY(folder->setProperty("selectedFolder", QUrl::fromLocalFile(out.path())));
-        QVERIFY(QMetaObject::invokeMethod(folder, "accept"));
         QObject *dialog = window->findChild<QObject *>("slideExportDialog");
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("hideSlideExport"), "clicked"));
-
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        QVERIFY(!window->property("dialogOpen").toBool());
-        QVERIFY(exporter->running());
         QObject *banner = window->findChild<QObject *>("slideExportBanner");
-        QTRY_VERIFY(banner->property("visible").toBool());
-        QVERIFY2(banner->property("text").toString().startsWith("Exporting the song's slides: "),
-                 qPrintable(banner->property("text").toString()));
+        QObject *ok = window->findChild<QObject *>("slideExportOk");
+        QTemporaryDir out;
+        const auto exportHidden = [&] {
+            release = false;
+            rightClick(window, item(window, "librarySong0"));
+            QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
+            QVERIFY(chooseExport(window, "exportSongSlides"));
+            QObject *folder = window->findChild<QObject *>("exportItemFolderDialog");
+            QVERIFY(folder->setProperty("selectedFolder", QUrl::fromLocalFile(out.path())));
+            QVERIFY(QMetaObject::invokeMethod(folder, "accept"));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("hideSlideExport"), "clicked"));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            QVERIFY(!window->property("dialogOpen").toBool());
+            QTRY_VERIFY(banner->property("visible").toBool());
+            QVERIFY(exporter->running());
+            QVERIFY2(banner->property("text").toString().startsWith("Exporting the song's slides: "),
+                     qPrintable(banner->property("text").toString()));
+            QVERIFY(!ok->property("visible").toBool());
+            release = true;
+            QTRY_COMPARE_WITH_TIMEOUT(exporter->status(), SlideExporter::Status::Done, 30'000);
+        };
 
-        release = true;
-        QTRY_COMPARE_WITH_TIMEOUT(exporter->status(), SlideExporter::Status::Done, 30'000);
-        QTRY_COMPARE(banner->property("text").toString(), QString("Slides exported. See Details."));
+        exportHidden();
+        QTRY_COMPARE(banner->property("text").toString(), QString("Slides exported."));
+        QCOMPARE(banner->property("tone").toString(), QString("neutral"));
+        QVERIFY(QMetaObject::invokeMethod(ok, "clicked"));
+        QTRY_VERIFY(!banner->property("visible").toBool());
+
+        Song song = *m_songs->loadSong(id);
+        song.defaultBackground = BackgroundRef::media(QUuid::createUuid());   // not in the library
+        QVERIFY(SongStore(*m_songs->library()).saveAlone(song, Library::Transaction::Lock::Wait).ok);
+        exportHidden();
+        QTRY_COMPARE(banner->property("text").toString(),
+                     QString("Slides exported, but some things aren't in the pictures. See Details."));
+        QCOMPARE(banner->property("tone").toString(), QString("warning"));
+        QVERIFY(!ok->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("slideExportDetails"), "clicked"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(!banner->property("visible").toBool());
+        QVERIFY(window->property("liveKeysEnabled").toBool());
     }
 
     void aSongsMenuExportsIt()

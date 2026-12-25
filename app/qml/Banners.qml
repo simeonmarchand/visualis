@@ -15,6 +15,7 @@ Rectangle {
     // The import failed or left things out, so its report has to be seen: only Details clears it.
     property bool libraryImportNeedsLook: false
     signal slideExportDetailsRequested()   // the slide export banner's Show or Details
+    signal slideExportDismissed()          // its OK
     // The dialog of an export of slides (#606) was hidden while it ran. Main sets this.
     property bool slideExportHidden: false
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert || BackgroundSequence.alert || BackgroundPlayer.alert
@@ -172,13 +173,21 @@ Rectangle {
         }
 
         VCallout {
+            id: slideExportBanner
             objectName: "slideExportBanner"
             Layout.fillWidth: true
             visible: bannersStrip.slideExportHidden
             compact: true
-            tone: SlideExporter.status === SlideExporter.Failed ? "warning" : "neutral"
-            icon: SlideExporter.status === SlideExporter.Failed ? "alert-triangle" : "folder"
-            text: SlideExporter.running ? SlideExporter.title + ": " + SlideExporter.report : SlideExporter.title + ". See Details."
+            // Nothing went wrong unless the export stopped or left things out, and then its report has to be
+            // seen: only Details clears it.
+            readonly property bool needsLook: !SlideExporter.running
+                                              && (SlideExporter.status !== SlideExporter.Done || SlideExporter.hasProblems)
+            tone: needsLook ? "warning" : "neutral"
+            icon: needsLook ? "alert-triangle" : "folder"
+            text: SlideExporter.running ? SlideExporter.title + ": " + SlideExporter.report
+                  : SlideExporter.status === SlideExporter.Done && needsLook
+                    ? "Slides exported, but some things aren't in the pictures. See Details."
+                  : needsLook ? SlideExporter.title + ". See Details." : SlideExporter.title + "."
 
             VButton {
                 objectName: "slideExportDetails"
@@ -187,6 +196,15 @@ Rectangle {
                 compact: true
                 focusPolicy: Qt.NoFocus
                 onClicked: bannersStrip.slideExportDetailsRequested()
+            }
+            VButton {
+                objectName: "slideExportOk"
+                text: "OK"
+                variant: "secondary"
+                compact: true
+                visible: !SlideExporter.running && !slideExportBanner.needsLook
+                focusPolicy: Qt.NoFocus
+                onClicked: bannersStrip.slideExportDismissed()
             }
         }
 

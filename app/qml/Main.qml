@@ -452,7 +452,7 @@ ApplicationWindow {
         onExportTemplateRequested: {
             root.bringForward()
             const editor = themeView.templateEditor
-            exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name, false)
+            exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
         }
         canPrint: root.printTarget !== null
         onPrintRequested: {
@@ -549,11 +549,18 @@ ApplicationWindow {
         property string itemId: ""
         property string itemTitle: ""
         property bool asPictures: false
-        function ask(kind: int, itemId: string, itemTitle: string, asPictures: bool) {
+        function ask(kind: int, itemId: string, itemTitle: string) {
+            asPictures = false
+            openFor(kind, itemId, itemTitle)
+        }
+        function askForSlides(kind: int, itemId: string, itemTitle: string) {
+            asPictures = true
+            openFor(kind, itemId, itemTitle)
+        }
+        function openFor(kind: int, itemId: string, itemTitle: string) {
             exportItemFolderDialog.kind = kind
             exportItemFolderDialog.itemId = itemId
             exportItemFolderDialog.itemTitle = itemTitle
-            exportItemFolderDialog.asPictures = asPictures
             open()
         }
         title: "Choose where to export \"" + itemTitle + "\""
@@ -732,6 +739,7 @@ ApplicationWindow {
             onDisplaySettingsRequested: settings.bringToFront("Displays")
             libraryImportRunning: LibraryImporter.running && !importLibraryDialog.visible
             onSlideExportDetailsRequested: slideExportDialog.open()
+            onSlideExportDismissed: slideExportHidden = false
             onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 
@@ -764,8 +772,8 @@ ApplicationWindow {
                 }
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
-                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title, false)
-                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title, true)
+                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
+                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.askForSlides(kind, itemId, title)
                 onPrintRequested: (kind, itemId, title) => printDialog.ask(kind, itemId, title)
             }
 

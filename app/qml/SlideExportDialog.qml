@@ -13,6 +13,9 @@ VDialog {
     iconName: status === SlideExporter.Failed ? "alert-circle" : "folder"
     iconColor: status === SlideExporter.Failed ? Theme.warning : Theme.accent
     preferredWidth: 520
+    // An export can run and end during a service, so the live keys keep working while this is open.
+    duringService: true
+    focus: true   // out of a text field, where the live keys would type
     // While an export runs, Cancel stops it and Hide closes the dialog so the operator can run the service.
     // The export goes on, and a banner shows it.
     closePolicy: SlideExporter.running ? Popup.NoAutoClose : Popup.CloseOnEscape
