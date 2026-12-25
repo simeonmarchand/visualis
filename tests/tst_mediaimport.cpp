@@ -169,6 +169,15 @@ private slots:
 #endif
     }
 
+    // A file can hang the media framework, and quitting doesn't wait for long.
+    void aStoppedVideoFrameGivesUp()
+    {
+        const std::atomic_bool stop = true;
+        QString problem;
+        QVERIFY(videoFrame(fixtures + "/h264-640x360-30fps-1s.mp4", QSize(640, 360), problem, &stop).isNull());
+        QVERIFY(!problem.isEmpty());
+    }
+
     void aVideoWithNoFrameSaysWhy()
     {
         QTemporaryDir in;

@@ -32,8 +32,8 @@ namespace {
 constexpr int kStopCheckMs = 50;
 constexpr int kBackgroundsKept = 4;   // up to 32 MB each
 
-// The size that text is measured at for the audience output's shape: 1080 pixels high. The width is even, so
-// a window with two pixels to a point can draw it exactly.
+// The size that text is measured at for the audience output's shape. It's 1080 pixels high. The width is even,
+// so a window with two pixels to a point can draw it exactly.
 QSize sizeFor(qreal aspect)
 {
     QSize size = measuringSize(aspect);
@@ -47,11 +47,13 @@ struct Background {
     QString problem;   // why its file can't be used
 };
 
-// Decodes the export's backgrounds, each one once unless the slides alternate between many. Runs on the worker.
+// Decodes the export's backgrounds. Each is decoded once, unless the slides alternate between many. Runs on
+// the worker, and gives up soon after `stop` turns true.
 class Backgrounds
 {
 public:
-    Backgrounds(MediaSnapshot media, QSize size) : m_media(std::move(media)), m_size(size) {}
+    Backgrounds(MediaSnapshot media, QSize size, const std::atomic_bool &stop)
+        : m_media(std::move(media)), m_size(size), m_stop(stop) {}
 
     Background get(const BackgroundRef &ref)
     {
@@ -76,7 +78,7 @@ private:
             return out;
         QString why;
         if (file.kind == MediaAsset::Kind::Video) {
-            out.backdrop.image = videoFrame(file.path, m_size, why);
+            out.backdrop.image = videoFrame(file.path, m_size, why, &m_stop);
         } else {
             StillImage still = decodeStill(file.path, m_size);
             out.backdrop.image = std::move(still.image);
@@ -91,15 +93,16 @@ private:
 
     const MediaSnapshot m_media;
     const QSize m_size;
+    const std::atomic_bool &m_stop;
     QList<std::pair<QUuid, Background>> m_kept;   // the last one used is first
     int m_decoded = 0;
 };
 
-// Halves the time of the default compression, which takes most of an export's. The files are about half as
-// large again, and the pixels are the same.
+// Compresses in half the time of the default setting, which takes up most of an export. The files are about
+// 60% larger, and the pixels are the same.
 constexpr int kPngQuality = 80;
 
-// Writes `picture` to a new file. Returns why it couldn't, or "".
+// Writes `picture` to a new file. Returns the reason if it fails, or "" if it succeeds.
 QString writePng(const QImage &picture, const QString &path)
 {
     QByteArray png;
@@ -185,7 +188,7 @@ SlidePictures SlideExporter::picturesOf(ExportItem::Kind kind, const QUuid &id, 
         return gone;
     case ExportItem::Kind::Presentation:
         if (const std::optional<Presentation> deck = PresentationStore(*m_songs->library()).load(id)) {
-            // As ServiceList renders the item that adding the presentation to a service makes.
+            // Matches how ServiceList renders the item that is made when the presentation is added to a service.
             ServiceItem item;
             item.id = QUuid::createUuid();
             item.kind = ServiceItem::Kind::Presentation;
@@ -220,7 +223,7 @@ bool SlideExporter::exportItem(ExportItem::Kind kind, const QString &id, const Q
     const QSize size = sizeFor(m_outputs ? m_outputs->audienceAspect() : 0);
     m_drawer.begin(size);
 
-    // The worker can outlive this object by a moment when Visualis quits, so it holds no plain pointer to it.
+    // The worker can briefly outlive this object when Visualis quits, so it holds no plain pointer to it.
     const auto draw = [self = QPointer(this)](const Request &request) {
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request] {
             if (self)
@@ -252,13 +255,15 @@ void SlideExporter::writePictures(const SlidePictures &pictures, const MediaSnap
     StagedFolder staged(parent, QStringLiteral("Visualis Slides ") + fileNameStem(pictures.title));
     if (result.error = staged.error(); !result.error.isEmpty())
         return;
-    Backgrounds backgrounds(media, size);
+    Backgrounds backgrounds(media, size, stop);
     QSet<QUuid> reported;   // backgrounds
     int number = 0;
     for (const SlidePicture &slide : pictures.pictures) {
         if ((result.cancelled = stop))
             return;
         const Background background = backgrounds.get(slide.background);
+        if ((result.cancelled = stop))   // while a video was read
+            return;
         if (!background.problem.isEmpty() && !reported.contains(slide.background.mediaAsset())) {
             reported << slide.background.mediaAsset();
             result.problems << tr("%1: its background is black. %2").arg(slide.name(), background.problem);

@@ -21,7 +21,7 @@
 class QQmlEngine;
 class SlideBackgroundImage;
 
-// What's behind an exported slide. Black when it has neither a color nor an image.
+// What's behind an exported slide. It's black when it has neither a color nor an image.
 struct SlideBackdrop {
     QString color;     // "#RRGGBB"
     QImage image;
@@ -30,12 +30,12 @@ struct SlideBackdrop {
     visualis::MediaAsset::Kind kind = visualis::MediaAsset::Kind::Image;
 };
 
-// The item that SlideExportCanvas draws a slide in, with the picture's size.
+// The item that SlideExportCanvas draws a slide in. It has the picture's size.
 class SlideExportItem : public QQuickItem
 {
     Q_OBJECT
     QML_ELEMENT
-    // Whether an image of the slide is still loading, and whether the slide's own image couldn't be loaded.
+    // Whether an image of the slide is still loading, and whether the slide's own image failed to load.
     Q_PROPERTY(bool loading MEMBER m_loading NOTIFY loadingChanged)
     Q_PROPERTY(bool imageFailed MEMBER m_imageFailed NOTIFY imageFailedChanged)
 
@@ -54,7 +54,7 @@ private:
 };
 
 // Draws one slide at a time into a picture, for SlideExporter (#606). It gives the slide to SlideExportCanvas,
-// which draws it unseen in the operator window, and grabs it there.
+// which draws it in the operator window, where nobody sees it. SlideDrawer then grabs the picture there.
 class SlideDrawer : public QObject
 {
     Q_OBJECT
@@ -69,8 +69,8 @@ class SlideDrawer : public QObject
     Q_PROPERTY(SlideExportItem *canvas READ canvas WRITE setCanvas NOTIFY canvasChanged)
 
 public:
-    // How long a slide may take to draw, and how long to wait for an operator window that is minimized or
-    // covered, because macOS draws nothing in one.
+    // How long a slide may take to draw, and how long to wait while the operator window is minimized or
+    // covered. macOS draws nothing in such a window.
     static constexpr std::chrono::milliseconds kSlideLimit{10'000};
     static constexpr std::chrono::milliseconds kHiddenLimit{5 * 60'000};
 
@@ -79,16 +79,16 @@ public:
     // Lets the canvas load the backdrops' images. Call it once, before the first slide.
     void addImageProvider(QQmlEngine *qml);
 
-    // Prepares for an export's slides, which are `pictureSize` pixels large.
+    // Prepares for an export's slides. Each picture is `pictureSize` pixels.
     void begin(QSize pictureSize);
-    // Starts drawing a slide. drawn() follows, but never during this call.
+    // Starts drawing a slide. drawn() is emitted later, never during this call.
     void draw(const visualis::Content &content, const SlideBackdrop &backdrop);
-    // Stops drawing. drawn() doesn't follow.
+    // Stops drawing. drawn() is not emitted.
     void cancel();
-    // Stops drawing and lets go of the last slide.
+    // Stops drawing and releases the last slide.
     void end();
 
-    // Whether the slide waits for the operator window to be on screen.
+    // Whether the slide is waiting for the operator window to be on screen.
     bool waiting() const { return m_waiting; }
     QSize pictureSize() const { return m_size; }
     visualis::Content content() const { return m_content; }
@@ -99,13 +99,15 @@ public:
     void setLimits(std::chrono::milliseconds slide, std::chrono::milliseconds hidden);   // for tests
 
 signals:
-    // `picture` is null when the slide couldn't be drawn. `problem` says why, or what the picture lacks.
+    // `picture` is null when the slide couldn't be drawn. `problem` says why, or what the picture is missing.
     void drawn(const QImage &picture, const QString &problem);
     void waitingChanged();
     void slideChanged();
     void canvasChanged();
 
 private:
+    // Whether the canvas's window is on screen. If it is, this ends the wait for it.
+    bool onScreen();
     void grabWhenReady();
     void checkLimits();
     void finish(QImage picture, const QString &problem);

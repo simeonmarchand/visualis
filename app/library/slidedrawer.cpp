@@ -16,7 +16,7 @@ constexpr auto kCheckEvery = 100ms;
 const QString kProvider = QStringLiteral("slideexport");
 }
 
-// Hands the backdrop's image to the canvas's Image, which asks for it by id from another thread.
+// Gives the backdrop's image to the canvas's Image, which requests it by id from another thread.
 class SlideBackgroundImage
 {
 public:
@@ -40,7 +40,7 @@ private:
 
 namespace {
 
-// The engine owns and deletes this one, so it shares the image with the drawer.
+// The engine owns and deletes this object, so the object shares the image with the drawer.
 class ImageProvider : public QQuickImageProvider
 {
 public:
@@ -86,7 +86,7 @@ void SlideDrawer::draw(const Content &content, const SlideBackdrop &backdrop)
 {
     cancel();
     ++m_slide;
-    // The export's number keeps QML from showing the last export's image for the same id.
+    // The export's number stops QML from showing the last export's image for the same id.
     const QString imageId = backdrop.imageId == 0 ? QString() : QStringLiteral("%1-%2").arg(m_exports).arg(backdrop.imageId);
     m_image->set(imageId, backdrop.image);
     m_content = content;
@@ -95,7 +95,7 @@ void SlideDrawer::draw(const Content &content, const SlideBackdrop &backdrop)
                     {"scaling", scalingName(backdrop.scaling)},
                     {"kind", kindName(backdrop.kind)}};
     emit slideChanged();
-    // Only now, because the canvas can stop loading for a moment while it takes these properties one by one.
+    // This is set last, because the canvas can briefly stop loading while it takes these properties one by one.
     m_drawing = true;
     m_drawingSince.start();
     m_check.start();
@@ -138,18 +138,27 @@ void SlideDrawer::setLimits(std::chrono::milliseconds slide, std::chrono::millis
     m_hiddenLimit = hidden;
 }
 
-void SlideDrawer::grabWhenReady()
+bool SlideDrawer::onScreen()
 {
     const QQuickWindow *window = m_canvas ? m_canvas->window() : nullptr;
-    if (!m_drawing || m_grabbing || !window || !window->isExposed() || m_canvas->loading())
+    if (!window || !window->isExposed())
+        return false;
+    m_hiddenSince.invalidate();
+    setWaiting(false);
+    return true;
+}
+
+void SlideDrawer::grabWhenReady()
+{
+    if (!m_drawing || m_grabbing || !onScreen() || m_canvas->loading())
         return;
     // Qt multiplies the size by the window's pixel ratio.
     const QSharedPointer<QQuickItemGrabResult> grab =
-        m_canvas->grabToImage(m_size / window->effectiveDevicePixelRatio());
+        m_canvas->grabToImage(m_size / m_canvas->window()->effectiveDevicePixelRatio());
     if (!grab)
         return;   // checkLimits tries again
     m_grabbing = true;
-    // The connection keeps the grab alive until it's drawn, though its slide may have timed out by then.
+    // The connection keeps the grab alive until it's drawn. Its slide may have timed out by then.
     connect(grab.get(), &QQuickItemGrabResult::ready, this, [this, grab, slide = m_slide] {
         QMetaObject::invokeMethod(this, [grab] {}, Qt::QueuedConnection);   // so it isn't deleted by its own signal
         if (slide != m_slide || !m_drawing)
@@ -161,10 +170,7 @@ void SlideDrawer::grabWhenReady()
 
 void SlideDrawer::checkLimits()
 {
-    const QQuickWindow *window = m_canvas ? m_canvas->window() : nullptr;
-    if (window && window->isExposed()) {
-        m_hiddenSince.invalidate();
-        setWaiting(false);
+    if (onScreen()) {
         if (m_drawingSince.durationElapsed() > m_slideLimit)
             finish({}, tr("it took too long to draw"));
         else
@@ -172,7 +178,7 @@ void SlideDrawer::checkLimits()
         return;
     }
     setWaiting(true);
-    // Once the wait is over, the slides that are left fail at once, unless the window comes back.
+    // After the wait ends, the remaining slides fail immediately unless the window is on screen again.
     if (!m_hiddenSince.isValid())
         m_hiddenSince.start();
     if (m_hiddenSince.durationElapsed() > m_hiddenLimit)

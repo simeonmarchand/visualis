@@ -7,7 +7,7 @@
 
 namespace visualis {
 
-// One slide to export as a picture (#606): what the audience sees when the slide goes live from there.
+// One slide to export as a picture (#606). It shows what the audience sees when the slide goes live from there.
 struct SlidePicture {
     QString fileName;           // "03-02 Joy - Chorus.png" in a service, "02 Chorus.png" for one item
     QString itemTitle;
@@ -29,8 +29,9 @@ struct SlidePictures {
     QSet<QUuid> uses;           // the library songs and templates that the pictures show
 };
 
-// Every slide that can go live in the service, with a repeated chorus each time it plays. A slide with no
-// background of its own takes the service's default. Headers and empty placeholders give no pictures.
+// Every slide that can go live in the service. A repeated chorus is included each time it plays. A slide with
+// no background of its own uses the service's default, unless it's a lower third. Headers and empty
+// placeholders have no pictures.
 SlidePictures servicePictures(const Service &service, const QList<RenderedItem> &items);
 
 // Each group of a library song once, in the order that its default arrangement first plays them.

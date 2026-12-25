@@ -21,7 +21,9 @@ void addPictures(SlidePictures &out, const LiveItem &live, const QString &title,
     const bool deck = live.source && live.source->kind == ServiceItem::Kind::Presentation;
     int number = 0;
     for (const LiveSlide &s : live.slides) {
-        const std::optional<SlideBackground> background = backgroundOrDefault(s, serviceDefault, {});
+        // As live, a lower third doesn't take the service's default.
+        const std::optional<SlideBackground> background =
+            s.lowerThird ? s.background : backgroundOrDefault(s, serviceDefault, {});
         out.pictures << SlidePicture{.itemTitle = title,
                                      .groupLabel = s.slide.groupLabel,
                                      .itemNumber = itemNumber,
@@ -42,7 +44,7 @@ QString padded(int number, int digits)
     return QStringLiteral("%1").arg(number, digits, 10, QLatin1Char('0'));
 }
 
-// Names the files, after every picture is there, because the largest number sets how many digits each has.
+// Names the files. Call it after every picture is added, because the largest number sets how many digits each has.
 void nameFiles(SlidePictures &out)
 {
     int largestItem = 0, largestSlide = 0;
@@ -52,7 +54,7 @@ void nameFiles(SlidePictures &out)
     }
     const int itemDigits = int(QString::number(largestItem).size()), slideDigits = int(QString::number(largestSlide).size());
     for (SlidePicture &p : out.pictures) {
-        // A media item's, a reading's or a deck's group can have the item's title as its label.
+        // The group of a media item, a reading or a deck can have the item's title as its label.
         const bool hasLabel = !p.groupLabel.trimmed().isEmpty() && p.groupLabel != p.itemTitle;
         QString name = padded(p.slideNumber, slideDigits) + u' ';
         if (p.itemNumber > 0)
@@ -80,7 +82,7 @@ SlidePictures servicePictures(const Service &service, const QList<RenderedItem> 
         if (source.kind == ServiceItem::Kind::Header)
             continue;
         ++number;
-        // A reading over the size limits has no slides, though its verses were found.
+        // A reading over the size limits has no slides, even though its verses were found.
         if (const QString why = item.live.error.isEmpty() ? whyIncomplete(item) : item.live.error; !why.isEmpty())
             out.problems << QStringLiteral("%1: %2").arg(itemName(number, source.title), why);
         if (source.kind == ServiceItem::Kind::Song)
@@ -93,7 +95,7 @@ SlidePictures servicePictures(const Service &service, const QList<RenderedItem> 
 
 SlidePictures songPictures(const Song &song, const TemplateSet &templates, const QString &ccliLicense)
 {
-    // An arrangement without the repeats, so the credit goes on the first and last of these slides.
+    // This arrangement leaves out the repeats, so the credit goes on the first and last of these slides.
     Song once = song;
     Arrangement order{QUuid::createUuid(), {}, {}, {}};
     QSet<QUuid> seen;

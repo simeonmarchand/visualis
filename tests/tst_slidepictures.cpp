@@ -7,7 +7,7 @@
 
 using namespace visualis;
 
-// Tests which slides an export turns into pictures, in which order and under which names (#606).
+// Tests which slides an export turns into pictures, their order and their names (#606).
 // tst_slideexporter tests the drawing and the files.
 
 namespace {
@@ -17,7 +17,8 @@ Group group(const QString &label, const QStringList &slides)
     return Group{QUuid::createUuid(), label, {}, slides};
 }
 
-// Verse 1 (two slides), Chorus, Verse 2 and an unused Bridge. It plays Verse 1, Chorus, Verse 2, Chorus.
+// A song with Verse 1 (two slides), Chorus, Verse 2 and an unused Bridge. It plays Verse 1, Chorus, Verse 2,
+// Chorus.
 Song joy()
 {
     Song s;
@@ -104,7 +105,7 @@ private slots:
         const SlidePictures p = pictures({rendered(item(ServiceItem::Kind::Header, "Gathering")), rendered(welcome),
                                           rendered(special), songItem(joy())});
         QCOMPARE(p.title, QString("Sunday"));
-        // The header has no number, as on the printed sheet. The placeholder has one but gives no picture.
+        // The header has no number, as on the printed sheet. The placeholder has a number but no picture.
         QCOMPARE(names(p), (QStringList{"1-1 Welcome.png", "3-1 Joy - Verse 1.png", "3-2 Joy - Verse 1.png",
                                         "3-3 Joy - Chorus.png", "3-4 Joy - Verse 2.png", "3-5 Joy - Chorus.png"}));
         QCOMPARE(texts(p), (QStringList{"Hello", "Joy to the world", "Let earth receive", "And heaven",
@@ -124,7 +125,7 @@ private slots:
         QVERIFY(p.uses.contains(song.id));
     }
 
-    // The credit that belongs on the last slide goes on the last picture, though the song ends on a repeat.
+    // The credit that belongs on the last slide goes on the last picture, even though the song ends on a repeat.
     void aSongsCreditIsOnItsLastPicture()
     {
         Song song = joy();
@@ -212,6 +213,20 @@ private slots:
         QCOMPARE(texts(p), QStringList{"Slide 1"});
     }
 
+    // As live: a lower third shows over whatever is up, so the service's default isn't for it.
+    void aLowerThirdDoesntTakeTheServicesDefaultBackground()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t.kind = TemplateKind::LowerThird;
+        Song song = slides(1);
+        song.defaultTemplate = t.id;
+        const BackgroundRef blue = BackgroundRef::solid("#0000FF"), red = BackgroundRef::solid("#FF0000");
+        QVERIFY(pictures({songItem(song, templateSet({t}))}, blue).pictures[0].background.isNull());
+        song.defaultBackground = red;
+        QCOMPARE(pictures({songItem(song, templateSet({t}))}, blue).pictures[0].background, red);
+    }
+
     void aDeckGivesItsPictures()
     {
         Presentation deck;
@@ -225,7 +240,7 @@ private slots:
         QCOMPARE(p.pictures[1].content.image, live.slides[1].content->image);
     }
 
-    // The slide's file record was damaged. The slide keeps its place, as it does live.
+    // The slide's file record is damaged. The slide keeps its place, as it does live.
     void aDeckSlideWithNoPictureIsAProblem()
     {
         Presentation deck;
@@ -237,7 +252,7 @@ private slots:
         QCOMPARE(pictures({{live, {}}}).problems, QStringList{"1. Sermon, slide 1: its picture is missing"});
     }
 
-    // So the report can name an item whose edits aren't saved yet.
+    // This lets the report name an item whose edits aren't saved yet.
     void theSongsAndTemplatesInThePicturesAreListed()
     {
         Template t = builtInLyricsTemplate();

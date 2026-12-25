@@ -504,7 +504,7 @@ private slots:
         exportInto(window, "Service exported", "services/", "Sunday");
     }
 
-    // #606. Export Slides as Images… in each menu exports the item the menu was opened for.
+    // #606. "Export Slides as Images…" in each menu exports the item the menu was opened for.
     void aServicesMenuExportsItsSlides()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Sunday, open
@@ -541,8 +541,8 @@ private slots:
         exportSlidesInto(window, "Visualis Slides Sermon");
     }
 
-    // Hide closes the dialog, and a banner shows the export. OK puts away a good result. A result with something
-    // missing stays until the operator has seen the report, and the report doesn't stop the live keys.
+    // Hide closes the dialog, and a banner shows the export. OK dismisses a result with nothing missing. A result
+    // with something missing stays until the operator has seen the report. The live keys work during the report.
     void aHiddenExportOfSlidesShowsInABanner()
     {
         const QUuid id = QUuid::fromString(makeSongs({"Song 1"})[0]);
@@ -599,6 +599,43 @@ private slots:
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(!banner->property("visible").toBool());
         QVERIFY(window->property("liveKeysEnabled").toBool());
+    }
+
+    // The first Esc hides the running export's dialog, as it closes any dialog, so the second one clears.
+    void escHidesARunningExportOfSlidesAndThenClears()
+    {
+        const Song song = *m_songs->loadSong(QUuid::fromString(makeSongs({"Song 1"})[0]));
+        QQuickWindow *window = activeOperatorWindow();
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        live->show(liveSong(song, {}, m_songs->templates(), {}), 0);
+        auto *exporter = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
+        exporter->setBeforeExport([](const std::atomic_bool &stop) {
+            QDeadlineTimer deadline(20'000);
+            while (!stop && !deadline.hasExpired())
+                QThread::msleep(5);
+        });
+        const auto unhook = qScopeGuard([exporter] {
+            exporter->cancel();
+            exporter->setBeforeExport({});
+        });
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong0"));
+        QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
+        QVERIFY(chooseExport(window, "exportSongSlides"));
+        QTemporaryDir out;
+        QObject *folder = window->findChild<QObject *>("exportItemFolderDialog");
+        QVERIFY(folder->setProperty("selectedFolder", QUrl::fromLocalFile(out.path())));
+        QVERIFY(QMetaObject::invokeMethod(folder, "accept"));
+        QObject *dialog = window->findChild<QObject *>("slideExportDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(exporter->running());
+        QVERIFY(window->findChild<QObject *>("slideExportBanner")->property("visible").toBool());
+        QVERIFY(!live->textCleared());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(live->textCleared());
     }
 
     void aSongsMenuExportsIt()

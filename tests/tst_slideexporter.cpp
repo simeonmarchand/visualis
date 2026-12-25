@@ -40,7 +40,7 @@ private slots:
         QVERIFY(m_songs->openLibrary(folder));
         m_exporter = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
         QVERIFY(m_exporter);
-        // As Main has it.
+        // This matches Main.
         m_window = std::make_unique<QQuickWindow>();
         m_window->resize(800, 500);
         QQmlComponent component(m_engine.get(), "Visualis.Ui", "SlideExportCanvas");
@@ -100,8 +100,8 @@ private slots:
                     == picture("1 Verse.png").convertToFormat(QImage::Format_RGB32));
     }
 
-    // An image has more pixels in the picture than in its thumbnail, and one that a service's slides share
-    // is behind them all.
+    // An image has more pixels in the picture than in its thumbnail. An image that a service's slides share is
+    // behind every one of them.
     void aStillFillsThePictureInFullSize()
     {
         QImage halves(1600, 900, QImage::Format_RGB32);
@@ -200,6 +200,38 @@ private slots:
         QCOMPARE(entries(), QStringList());
     }
 
+    void quittingWhileAVideoIsReadRemovesTheFolder()
+    {
+        Song song = textSong("Joy", {"One"});
+        song.defaultBackground = BackgroundRef::media(import(QFINDTESTDATA("fixtures/media/h264-640x360-30fps-1s.mp4")));
+        QVERIFY(exportSong(save(song)));
+        QTRY_VERIFY(!entries().isEmpty());
+        cleanup();
+        QVERIFY2(!entries().join(' ').contains(".partial"), qPrintable(entries().join(' ')));
+    }
+
+    // The timer that checks for the window doesn't run between slides that draw quickly.
+    void aWaitEndsWithTheFirstSlideAfterTheWindowIsBack()
+    {
+        SlideExportItem canvas(m_window->contentItem());
+        canvas.setSize({64, 36});
+        SlideDrawer drawer;
+        drawer.setLimits(1min, 0ms);
+        drawer.setCanvas(&canvas);
+        drawer.begin({64, 36});
+        QSignalSpy drawn(&drawer, &SlideDrawer::drawn);
+        m_window->hide();
+        drawer.draw({}, {});
+        QTRY_COMPARE(drawn.size(), 1);
+        QVERIFY(drawer.waiting());
+        m_window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
+        drawer.draw({}, {});
+        QVERIFY(!drawer.waiting());
+        QTRY_COMPARE(drawn.size(), 2);
+        QCOMPARE(drawn[1][0].value<QImage>().size(), QSize(64, 36));
+    }
+
     void closingTheLibraryStopsTheExport()
     {
         m_window->hide();
@@ -251,7 +283,7 @@ private slots:
         QCOMPARE(m_exporter->report(), QString("Exported 2 pictures."));
     }
 
-    // A substitute font draws at once, so the slide doesn't use up its time limit.
+    // A substitute font draws immediately, so the slide doesn't reach its time limit.
     void aSlideWithAMissingFontIsDrawnInAnother()
     {
         Song song = textSong("Joy", {"One"});
@@ -367,7 +399,7 @@ private slots:
     }
 
 private:
-    // No text shadow, because the tests' renderer can't draw one.
+    // The text has no shadow, because the tests' renderer can't draw one.
     Song textSong(const QString &title, const QStringList &slides)
     {
         if (m_plain.isNull() || !m_songs->templates().contains(m_plain)) {
@@ -456,7 +488,7 @@ private:
         return m_exporter->exportItem(kind, id.toString(QUuid::WithoutBraces), title, QUrl::fromLocalFile(m_out));
     }
     bool exportSong(const Song &song) { return exportItem(ExportItem::Kind::Song, song.id, song.title); }
-    // What's in the folder that the operator picked.
+    // The contents of the folder that the operator picked.
     QStringList entries() const { return QDir(m_out).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); }
     QStringList files() const { return QDir(m_exporter->folder()).entryList(QDir::Files, QDir::Name); }
     QImage picture(const QString &name) const { return QImage(m_exporter->folder() + '/' + name); }
