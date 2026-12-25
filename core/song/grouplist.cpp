@@ -100,17 +100,15 @@ QString groupListToJson(const GroupList &list)
     return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
 }
 
-GroupList groupListFromJson(const QString &json, QStringList *warnings)
+std::optional<GroupList> groupListFromJson(const QString &json, QStringList *warnings)
 {
     auto warn = [&](const QString &w) {
         if (warnings)
             *warnings << w;
     };
     const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-    if (!doc.isArray()) {
-        warn(QStringLiteral("The group list couldn't be read, so the built-in one is used."));
-        return builtInGroups();
-    }
+    if (!doc.isArray())
+        return std::nullopt;
     GroupList list;
     for (const QJsonValue &v : doc.array()) {
         const QJsonObject o = v.toObject();

@@ -112,10 +112,9 @@ private slots:
     void unreadableJsonFailsSoft()
     {
         QStringList warnings;
-        QCOMPARE(groupListFromJson("not json", &warnings), builtInGroups());
-        QCOMPARE(warnings.size(), 1);
+        QCOMPARE(groupListFromJson("not json", &warnings), std::nullopt);
+        QVERIFY(warnings.isEmpty());
 
-        warnings.clear();
         const QString json = R"([{"name": "Verse", "color": "blue", "hotKey": "VV"},
                                  {"color": "#123456"}, 7,
                                  {"name": "Chorus", "color": "#e05263", "hotKey": "c"}])";

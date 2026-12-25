@@ -147,6 +147,17 @@ ColumnLayout {
         }
     }
 
+    // The groups above are then the built-in ones, and edits are refused (#610).
+    VCallout {
+        objectName: "groupListReadProblem"
+        Layout.fillWidth: true
+        visible: GroupLibrary.readProblem !== ""
+        tone: "danger"
+        icon: "alert-triangle"
+        text: "Your saved group list couldn't be read: " + GroupLibrary.readProblem
+              + ". These are the built-in groups, not yours. They can't be changed until yours can be read. Nothing was saved over yours."
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.md

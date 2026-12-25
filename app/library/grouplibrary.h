@@ -4,6 +4,7 @@
 
 #include <QAbstractListModel>
 #include <QPointer>
+#include <QTimer>
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -32,6 +33,9 @@ class GroupLibrary : public QAbstractListModel
     Q_PROPERTY(int revision READ revision NOTIFY groupsChanged)
     // The groups' names in list order, for Edit mode's Add Group menu.
     Q_PROPERTY(QStringList names READ names NOTIFY groupsChanged)
+    // Why the library's list couldn't be read (#610); "" when it was. The built-in list stands in
+    // meanwhile. Every edit is refused, so the stored list is never saved over.
+    Q_PROPERTY(QString readProblem READ readProblem NOTIFY groupsChanged)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
@@ -41,11 +45,15 @@ public:
     explicit GroupLibrary(SongLibrary *songs);
     // The instance SongLibrary owns, so QML and C++ share one list.
     static GroupLibrary *create(QQmlEngine *qml, QJSEngine *);
+    // Reads the list from the open library. If another program has the library, it tries again by itself
+    // until it can read it.
+    void reload();
 
     const visualis::GroupList &groups() const { return m_groups.list(); }
     const visualis::GroupMatcher &matcher() const { return m_groups; }
     int revision() const { return m_revision; }
     QStringList names() const;
+    QString readProblem() const { return m_readProblem; }
     QString report() const { return m_report; }
 
     // One row per group, in list order, with the roles name, color, and hotKey.
@@ -76,11 +84,13 @@ signals:
     void reportChanged();
 
 private:
-    void reload();
+    // Reads the list and shows it, unless it can't be read for the same reason as before.
+    void read();
     void setReport(const QString &why);
     bool refuse(const QString &why);
     // Saves `next` to the library and clears the report on success. The caller then shows the
-    // list with setGroups, between the model's begin and end calls.
+    // list with setGroups, between the model's begin and end calls. While the stored list is unread, it
+    // reads it again instead and refuses, because `next` was made from the built-in list.
     bool write(const visualis::GroupList &next);
     void setGroups(visualis::GroupList next);
     // Saves entry `index` as modified by `change` and updates its row.
@@ -90,5 +100,7 @@ private:
     QPointer<SongLibrary> m_songs;
     visualis::GroupMatcher m_groups;
     int m_revision = 0;
+    QString m_readProblem;
+    QTimer m_retryRead;
     QString m_report;
 };

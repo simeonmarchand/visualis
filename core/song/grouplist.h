@@ -68,8 +68,8 @@ QString normalizedHotKey(const QString &key);
 
 // As stored in the library's settings: [{"name", "color", "hotKey"}, ...].
 QString groupListToJson(const GroupList &list);
-// Fails soft and logs a warning for each problem. Text that isn't a JSON array gives the
-// built-in list, an entry with no name is skipped, and a bad color or key is dropped.
-GroupList groupListFromJson(const QString &json, QStringList *warnings = nullptr);
+// Returns nothing for text that isn't a JSON array. Otherwise adds a warning for each problem: an entry
+// with no name is skipped, and a bad color or key is dropped.
+std::optional<GroupList> groupListFromJson(const QString &json, QStringList *warnings = nullptr);
 
 } // namespace visualis

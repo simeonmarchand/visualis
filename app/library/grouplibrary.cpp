@@ -15,6 +15,7 @@ Q_LOGGING_CATEGORY(lcGroups, "visualis.groups")
 namespace {
 
 const QString kSettingKey = QStringLiteral("group_list");
+constexpr int kRetryReadMs = 500;   // how long until a busy library is read again
 
 } // namespace
 
@@ -22,6 +23,9 @@ GroupLibrary::GroupLibrary(SongLibrary *songs)
     : QAbstractListModel(songs)
     , m_songs(songs)
 {
+    m_retryRead.setSingleShot(true);
+    m_retryRead.setInterval(kRetryReadMs);
+    connect(&m_retryRead, &QTimer::timeout, this, &GroupLibrary::read);
     connect(songs, &SongLibrary::libraryChanged, this, &GroupLibrary::reload);
     reload();
 }
@@ -40,13 +44,38 @@ Library *GroupLibrary::library() const
 
 void GroupLibrary::reload()
 {
-    const Library *lib = library();
-    const QString json = lib ? lib->setting(kSettingKey) : QString();
+    m_readProblem.clear();   // it belongs to the library it happened in
+    read();
+}
+
+void GroupLibrary::read()
+{
+    m_retryRead.stop();
+    std::optional<GroupList> list = builtInGroups();
+    QString problem;
     QStringList warnings;
+    if (const Library *lib = library()) {
+        const Library::SettingRead stored = lib->readSettingNow(kSettingKey);
+        if (stored.busy)
+            m_retryRead.start();
+        if (!stored.error.isEmpty())
+            problem = stored.busy ? QStringLiteral("the library is in use by another program") : stored.error;
+        else if (!stored.value.isEmpty())
+            list = groupListFromJson(stored.value, &warnings);
+    }
+    if (!list) {
+        problem = QStringLiteral("it's damaged");
+        list = builtInGroups();
+    }
+    if (!problem.isEmpty() && problem == m_readProblem)
+        return;   // the built-in list already stands in
     beginResetModel();
-    setGroups(json.isEmpty() ? builtInGroups() : groupListFromJson(json, &warnings));
+    m_readProblem = problem;
+    setGroups(*std::move(list));
     endResetModel();
     setReport({});
+    if (!m_readProblem.isEmpty())
+        qCWarning(lcGroups).noquote() << "The group list couldn't be read, so the built-in one is used:" << m_readProblem;
     for (const QString &w : std::as_const(warnings))
         qCWarning(lcGroups).noquote() << w;
     emit groupsChanged();
@@ -114,6 +143,12 @@ bool GroupLibrary::write(const GroupList &next)
     Library *lib = library();
     if (!lib)
         return refuse(QStringLiteral("The library isn't open, so the group list can't be changed."));
+    if (!m_readProblem.isEmpty()) {
+        read();
+        return refuse(m_readProblem.isEmpty()
+                          ? QStringLiteral("Your group list can be read again and is shown now. Make the change again.")
+                          : QStringLiteral("Your group list couldn't be read, so it can't be changed: %1").arg(m_readProblem));
+    }
     const Library::WriteNow w = lib->setSetting(kSettingKey, groupListToJson(next));
     if (!w.ok()) {
         return refuse(w.busy() ? QStringLiteral("Couldn't save the group list: the library is in use by another "

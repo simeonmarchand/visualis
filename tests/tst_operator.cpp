@@ -5186,6 +5186,27 @@ private slots:
         QTRY_COMPARE(mappings->learningRow(), -1);
     }
 
+    // #610: the pane says that the groups it shows are the built-in ones, and why an edit is refused.
+    void theGroupsPaneSaysWhenTheListCantBeRead()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups")));
+        QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QQuickItem *problem = findItem(pane, "groupListReadProblem");
+        QVERIFY(problem && !problem->isVisible());
+
+        QVERIFY(m_songs->library()->setSetting("group_list", "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("group list couldn't be read"));
+        m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary")->reload();
+        QTRY_VERIFY(problem->isVisible());
+        QVERIFY(problem->property("text").toString().contains("built-in groups, not yours"));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "addGroupPreset"), "clicked"));
+        QVERIFY(findItem(pane, "groupListReport")->property("text").toString().contains("can't be changed"));
+        QCOMPARE(m_songs->library()->setting("group_list"), "{oops");
+    }
+
     // The Groups pane in Settings edits the name, color, and hot key of each group in the
     // church's group list (#429).
     void settingsGroupsEditsTheGroupList()
