@@ -4,13 +4,15 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import Visualis.Ui
 
-// One output's mask on the Displays tab of Settings (#436): its shape and sizes. Each change shows on
-// the output at once, because the operator watches the screen while lining the mask up.
+// Sets the shape and sizes of one output's mask on the Displays tab of Settings (#436). Each change shows
+// on the output at once, because the operator watches the screen while lining the mask up.
 ColumnLayout {
     id: root
     required property string role
     readonly property var mask: OutputMasks.masks[role]
     readonly property bool isOn: mask.shape !== OutputMasks.Off
+    // Both outputs have the same controls, so VoiceOver needs the output's name too.
+    readonly property string accessibleName: OutputController.role(role).title + " mask"
     spacing: Theme.xs
 
     Label {
@@ -57,6 +59,7 @@ ColumnLayout {
 
                 PercentField {
                     objectName: root.role + "Mask" + field.modelData.label
+                    accessibleName: root.accessibleName + ", " + field.modelData.label.toLowerCase()
                     from: field.modelData.smallest
                     to: field.modelData.largest
                     fraction: root.mask[field.modelData.name] / 100
@@ -68,6 +71,7 @@ ColumnLayout {
         VButton {
             objectName: root.role + "MaskReset"
             text: "Reset"
+            Accessible.name: root.accessibleName + ", reset"
             variant: "secondary"
             compact: true
             focusPolicy: Qt.NoFocus

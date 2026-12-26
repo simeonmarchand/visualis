@@ -22,6 +22,8 @@ Rectangle {
     property string suffix: ""
     property bool editable: true
     property int buttonFocusPolicy: Qt.NoFocus
+    // What VoiceOver reads for the number, such as "Audience mask, left". The buttons add what they do.
+    property string accessibleName: ""
 
     signal valueEdited(real value)
     // Emitted when the number taken differs from the typed text, because the text was past a limit
@@ -121,6 +123,7 @@ Rectangle {
         StepButton {
             objectName: "decrementButton"
             glyph: "minus"
+            Accessible.name: root.accessibleName !== "" ? root.accessibleName + ", decrease" : ""
             enabled: root.enabled && root.canDecrement
             onClicked: root.stepBy(-root.stepSize)
         }
@@ -136,6 +139,8 @@ Rectangle {
         TextInput {
             id: valueInput
             objectName: "valueInput"
+            Accessible.role: Accessible.EditableText
+            Accessible.name: root.accessibleName
             Layout.fillWidth: true
             Layout.fillHeight: true
             readOnly: !root.editable
@@ -175,6 +180,7 @@ Rectangle {
         StepButton {
             objectName: "incrementButton"
             glyph: "plus"
+            Accessible.name: root.accessibleName !== "" ? root.accessibleName + ", increase" : ""
             enabled: root.enabled && root.canIncrement
             onClicked: root.stepBy(root.stepSize)
         }

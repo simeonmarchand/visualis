@@ -5,6 +5,7 @@
 #include "output/performancestats.h"
 #include "output/testpattern.h"
 
+#include <QAccessible>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QSettings>
@@ -12,9 +13,9 @@
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
-// Tests what the operator sets up on the Displays page of Settings: the livestream (#386), a test pattern
-// (#426), a mask (#436) and the performance statistics (#425), with the operator window's banners about them.
-// Runs with the same three displays as tst_outputdisplays, which covers where the outputs go.
+// Tests what the operator sets up on the Displays tab of Settings: the livestream (#386), a test pattern
+// (#426), a mask (#436) and the performance statistics (#425). Also tests the operator window's banners
+// about them. Runs with the same three displays as tst_outputdisplays, which covers where the outputs go.
 class DisplaysPaneTest : public OperatorHarness
 {
     Q_OBJECT
@@ -139,7 +140,13 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(findItem(field, "incrementButton"), "clicked"));
             QCOMPARE(mask("audience").value(key).toDouble(), size);
             QCOMPARE(findItem(field, "valueInput")->property("text").toString(), QString::number(size, 'f', 1) + "%");
+            const QString spoken = "Audience mask, " + QString(name).toLower();
+            QCOMPARE(spokenName(findItem(field, "valueInput")), spoken);
+            QCOMPARE(spokenName(findItem(field, "decrementButton")), spoken + ", decrease");
+            QCOMPARE(spokenName(findItem(field, "incrementButton")), spoken + ", increase");
         }
+        QCOMPARE(spokenName(findItem(pane, "audienceMaskReset")), QStringLiteral("Audience mask, reset"));
+        QCOMPARE(spokenName(findItem(pane, "stageMaskReset")), QStringLiteral("Stage mask, reset"));
         QVERIFY(QMetaObject::invokeMethod(findItem(pane, "audienceMaskReset"), "clicked"));
         QCOMPARE(mask("audience").value("left").toDouble(), 0);
         QCOMPARE(mask("audience").value("corner").toDouble(), 10);
@@ -345,6 +352,13 @@ private slots:
     }
 
 private:
+    // The name that VoiceOver reads for `item`.
+    static QString spokenName(QQuickItem *item)
+    {
+        QAccessibleInterface *spoken = QAccessible::queryAccessibleInterface(item);
+        return spoken ? spoken->text(QAccessible::Name) : QStringLiteral("<not accessible>");
+    }
+
     PerformanceStats *performanceStats() const
     {
         return m_engine->singletonInstance<PerformanceStats *>("Visualis.Ui", "PerformanceStats");
