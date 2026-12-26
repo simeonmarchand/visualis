@@ -7,19 +7,19 @@ import Visualis.Ui
 
 // Installs the Bible translation in a file that BibleInstaller is reading (#418). It asks for the
 // translation's name and why the church may use it, because nothing is installed without a license
-// basis (plan 7.1). BiblesPane opens it once a file is chosen.
+// basis (plan 7.1). BiblesPane opens it once the operator chooses a file.
 VDialog {
     id: dialog
     objectName: "installTranslationDialog"
     title: "Install a translation"
     iconName: "file-text"
     preferredWidth: 560
-    // Not on a click outside, which would lose what was typed.
+    // A click outside doesn't close the dialog, because that would lose what was typed.
     closePolicy: Popup.CloseOnEscape
 
     readonly property bool reading: BibleInstaller.status === BibleInstaller.Reading
     readonly property bool installing: BibleInstaller.status === BibleInstaller.Installing
-    // The file was read, so there's something to fill in.
+    // The file was read, so there are fields to fill in.
     readonly property bool ready: BibleInstaller.status === BibleInstaller.Ready || installing
     readonly property string licenseBasis: publicDomain.checked ? "public_domain" : openLicense.checked ? "open_license" : ""
     readonly property string problem: ready
@@ -133,6 +133,17 @@ VDialog {
             }
         }
 
+        Label {
+            objectName: "installNoNotice"
+            Layout.fillWidth: true
+            visible: dialog.ready && BibleInstaller.notice === ""
+            text: "This file has no copyright notice in it. Look in copr.htm, which comes in the same zip, "
+                  + "or on the translation's page on eBible.org."
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
         GridLayout {
             Layout.fillWidth: true
             visible: dialog.ready
@@ -166,7 +177,7 @@ VDialog {
 
             FieldLabel { text: "Why may the church use it?" }
 
-            // Checked until the operator picks one, because a radio button can't be cleared.
+            // This is checked until the operator picks one, because a radio button can't be cleared.
             VRadioButton {
                 id: noBasis
                 visible: false
@@ -205,7 +216,7 @@ VDialog {
             }
         }
 
-        // What's still to fill in, once the operator has started.
+        // Lists the fields that are still empty, once the operator has started.
         Label {
             objectName: "installMissing"
             Layout.fillWidth: true

@@ -15,8 +15,8 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 using namespace visualis;
 using Status = BibleInstaller::Status;
 
-// Settings > Bibles in its window: each button of installing and removing a translation reaches
-// BibleInstaller (#418). tst_bibleinstaller has the behavior behind them. All the text is made up.
+// Tests Settings > Bibles in its window. Each button for installing or removing a translation calls
+// BibleInstaller (#418). tst_bibleinstaller tests what the buttons do. All the text is made up.
 class BiblesPaneTest : public OperatorHarness
 {
     Q_OBJECT
@@ -56,7 +56,7 @@ class BiblesPaneTest : public OperatorHarness
         auto *files = settings->findChild<QObject *>("installTranslationFile");
         QVERIFY(files);
         QTRY_VERIFY(files->property("visible").toBool());
-        // Qt's own dialog, which stands in for the system's here, only accepts a file picked in its list.
+        // This test uses Qt's own dialog instead of the system's. It only accepts a file picked in its list.
         QVERIFY(QMetaObject::invokeMethod(files, "close"));
         QTRY_VERIFY(!files->property("visible").toBool());
         files->setProperty("selectedFile", file);
@@ -109,10 +109,11 @@ private slots:
         QQuickItem *accept = item(settings, "installAccept");
         QVERIFY(!accept->isEnabled());
         QVERIFY(item(settings, "installNotice")->property("text").toString().contains("© 2020 Test Press"));
+        QVERIFY(!item(settings, "installNoNotice")->isVisible());
         QCOMPARE(item(settings, "installMissing")->property("text").toString(), "");
         saveSnapshot(settings, "install-dialog-empty");
 
-        // Neither license is chosen at first, and Install waits for everything.
+        // Neither license is chosen at first, and Install is disabled until everything is filled in.
         QVERIFY(!item(settings, "installPublicDomain")->property("checked").toBool());
         QVERIFY(!item(settings, "installOpenLicense")->property("checked").toBool());
         item(settings, "installAbbreviation")->setProperty("text", "VPX");
@@ -130,7 +131,7 @@ private slots:
         QTRY_VERIFY(findItem(settings->contentItem(), "removeTranslationVPX"));
         QCOMPARE(item(settings, "installReport")->property("text").toString(), "VPX is installed.");
 
-        // The next time, the dialog starts empty again.
+        // The dialog is empty again the next time it opens.
         chooseFile(settings, zipFile());
         QTRY_COMPARE(m_installer->status(), Status::Ready);
         QCOMPARE(item(settings, "installAbbreviation")->property("text").toString(), "");
@@ -155,6 +156,19 @@ private slots:
         QVERIFY2(!m_installer->failed(), qPrintable(m_installer->report()));
         QTRY_VERIFY(!opened(settings, "installTranslationDialog"));
         QCOMPARE(readInstalledBibles(installedBiblesPath(m_songs->folder())).translations.first().name, "New name");
+    }
+
+    // Safari unpacks a zip, and the XML inside it has no notice.
+    void aFileWithoutANoticeSaysWhereToLook()
+    {
+        QQuickWindow *settings = biblesPage();
+        chooseFile(settings, writeInstallable(m_dir.filePath("spatest_usfx.xml")));
+        QTRY_VERIFY(opened(settings, "installTranslationDialog"));
+        QTRY_COMPARE(m_installer->status(), Status::Ready);
+        QTRY_VERIFY(item(settings, "installNoNotice")->isVisible());
+        QVERIFY(item(settings, "installNoNotice")->property("text").toString().contains("copr.htm"));
+        click(settings, "installCancel");
+        QTRY_VERIFY(!opened(settings, "installTranslationDialog"));
     }
 
     void aFileThatIsntABibleSaysWhyInTheDialog()
