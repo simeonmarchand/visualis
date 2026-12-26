@@ -25,9 +25,34 @@ QByteArray book(const QByteArray &code, const QList<QByteArray> &verses)
 
 QByteArray wholeBible() { return usfx(book("GEN", {"One.", "Two."}) + book("MAT", {"Three."})); }
 
+// A Bible with a book outside the canon that goes on for 200 reads. It asks the import to stop at the fifth.
+class LongSkippedBook : public QIODevice
+{
+public:
+    explicit LongSkippedBook(std::atomic_bool *stop) : m_stop(stop) { open(QIODevice::ReadOnly); }
+    int reads = 0;
+
+protected:
+    qint64 readData(char *data, qint64 size) override
+    {
+        if (++reads > 200)
+            return -1;
+        if (reads == 5)
+            *m_stop = true;
+        const QByteArray chunk = reads == 1 ? QByteArray("<usfx><book id=\"TOB\">") : QByteArray("<a></a>").repeated(100);
+        const qint64 n = qMin<qint64>(size, chunk.size());
+        std::copy_n(chunk.constData(), n, data);
+        return n;
+    }
+    qint64 writeData(const char *, qint64) override { return -1; }
+
+private:
+    std::atomic_bool *m_stop;
+};
+
 } // namespace
 
-// Bible files from outside (#418). All the text is made up.
+// Tests Bible files from outside (#418). All the text is made up.
 class BibleFileTest : public QObject
 {
     Q_OBJECT
@@ -85,7 +110,7 @@ private slots:
     void keepsOnlyThe66Books()
     {
         const BibleFile read = readBibleFile(file(usfx("<book id=\"FRT\"><p>A preface.</p></book>"
-                                                       // Letters for verse numbers, as Greek Esther has.
+                                                       // Greek Esther has letters for verse numbers.
                                                        "<book id=\"ESG\"><c id=\"A\"/><v id=\"x\"/>Left out.<ve/></book>"
                                                        + book("JHN", {"Kept."}))));
         QVERIFY2(read.ok(), qPrintable(read.error));
@@ -163,7 +188,7 @@ private slots:
         QVERIFY2(read.error.contains(QLatin1String("damaged")), qPrintable(read.error));
     }
 
-    // Finder's zips hold a second file for each one.
+    // Finder's zips hold a second file for each file.
     void ignoresFindersExtraFiles()
     {
         const BibleFile read = readBibleFile(zip({{"a/a_usfx.xml", wholeBible()}, {"__MACOSX/a/._a_usfx.xml", "junk"}}));
@@ -193,29 +218,40 @@ private slots:
     {
         QTest::addColumn<QByteArray>("xml");
         QTest::addColumn<QString>("says");
-        QTest::newRow("size") << usfx(book("GEN", {QByteArray(3000, 'a')})) << "too large";
-        QTest::newRow("verses") << usfx(book("GEN", QList<QByteArray>(11, "a"))) << "more than 10 verses";
-        QTest::newRow("a verse's length") << usfx(book("GEN", {QByteArray(101, 'a')})) << "GEN 1:1";
-        // The same verse again and again is joined to one.
+        QTest::addColumn<BibleFileLimits>("limits");
+        const BibleFileLimits small{2000, 10, 100};
+        QTest::newRow("size") << usfx(book("GEN", {QByteArray(3000, 'a')})) << "too large" << small;
+        QTest::newRow("verses") << usfx(book("GEN", QList<QByteArray>(11, "a"))) << "more than 10 verses" << small;
+        QTest::newRow("a verse's length") << usfx(book("GEN", {QByteArray(101, 'a')})) << "GEN 1:1" << small;
+        // Repeats of the same verse are joined into one.
         QByteArray again;
         for (int i = 0; i < 30; ++i)
             again += "<v id=\"1\"/>aaaaa<ve/>";
-        QTest::newRow("a joined verse's length") << usfx("<book id=\"GEN\"><c id=\"1\"/>" + again + "</book>") << "GEN 1:1";
+        QTest::newRow("a joined verse's length") << usfx("<book id=\"GEN\"><c id=\"1\"/>" + again + "</book>") << "GEN 1:1" << small;
+        // Tags with no words in them.
+        QTest::newRow("a joined verse's markup")
+            << usfx("<book id=\"GEN\"><c id=\"1\"/>" + QByteArray("<v id=\"1\"/><wj><add/></wj>").repeated(300) + "</book>")
+            << "GEN 1:1" << BibleFileLimits{20'000, 10, 100};
         // The verses between the two would be filled in as left out.
         QTest::newRow("a gap") << usfx("<book id=\"GEN\"><c id=\"1\"/><v id=\"1\"/>a<ve/><v id=\"900\"/>b<ve/></book>")
-                               << "more than 10 verses";
+                               << "more than 10 verses" << small;
         QTest::newRow("a verse number") << usfx("<book id=\"GEN\"><c id=\"1\"/><v id=\"1-2000000000\"/>a<ve/></book>")
-                                        << "a verse number";
+                                        << "a verse number" << small;
         QTest::newRow("nesting") << usfx("<book id=\"GEN\"><c id=\"1\"/><v id=\"1\"/>" + QByteArray("<wj>").repeated(150)
                                          + "a" + QByteArray("</wj>").repeated(150) + "<ve/></book>")
-                                 << "too many elements inside each other";
+                                 << "too many elements inside each other" << small;
+        const QByteArray nested = QByteArray("<a>").repeated(150) + QByteArray("</a>").repeated(150);
+        QTest::newRow("nesting in a footnote") << usfx("<book id=\"GEN\"><c id=\"1\"/><v id=\"1\"/>a<f>" + nested + "</f><ve/></book>")
+                                               << "too many elements inside each other" << small;
+        QTest::newRow("nesting in a skipped book") << usfx("<book id=\"TOB\">" + nested + "</book>" + book("GEN", {"a"}))
+                                                   << "too many elements inside each other" << small;
     }
 
     void refusesAFileOverALimit()
     {
         QFETCH(QByteArray, xml);
         QFETCH(QString, says);
-        const BibleFileLimits limits{2000, 10, 100};
+        QFETCH(BibleFileLimits, limits);
         for (const QString &path : {file(xml), zip({{"a_usfx.xml", xml}})}) {
             const BibleFile read = readBibleFile(path, nullptr, limits);
             QVERIFY2(read.error.contains(says), qPrintable(read.error));
@@ -232,6 +268,14 @@ private slots:
             QVERIFY(!read.ok());
             QVERIFY(read.text.verses.isEmpty());
         }
+    }
+
+    void stopsInsideASkippedBook()
+    {
+        std::atomic_bool stop = false;
+        LongSkippedBook book(&stop);
+        QVERIFY(!importUsfx(book, {.canonOnly = true, .stop = &stop}).ok());
+        QVERIFY2(book.reads < 20, qPrintable(QString::number(book.reads)));
     }
 };
 

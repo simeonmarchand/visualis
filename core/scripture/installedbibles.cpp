@@ -19,6 +19,7 @@ namespace visualis {
 namespace {
 
 constexpr int kVersion = 1;   // the file's user_version
+
 // The registry's row for `t`, which replaces `old` when there is one.
 BibleTranslation rowFor(const BundledTranslation &t, const std::optional<BibleTranslation> &old)
 {
@@ -66,12 +67,16 @@ InstalledBibles readInstalledBibles(const QString &path)
         return {InstalledBibles::State::TooNew, {}};
     if (!source.openError().isEmpty())
         return {source.damaged() ? InstalledBibles::State::Damaged : InstalledBibles::State::Unreadable, {}};
-    return {InstalledBibles::State::Ok, source.translations()};
+    const QList<BundledTranslation> translations = source.translations();
+    if (const QSqlError error = source.lastError(); error.isValid())   // or it would look as if none were installed
+        return {saysDamaged(error) ? InstalledBibles::State::Damaged : InstalledBibles::State::Unreadable, {}};
+    return {InstalledBibles::State::Ok, translations};
 }
 
 QString installProblem(const QList<BibleTranslation> &registered, const BundledTranslation &t)
 {
-    static const QRegularExpression abbreviation(QStringLiteral("^[\\p{L}\\p{N}][\\p{L}\\p{N}-]*$"));
+    // Some scripts write vowels as marks (\p{M}) on a letter.
+    static const QRegularExpression abbreviation(QStringLiteral("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}-]*$"));
     if (t.abbrev.trimmed().isEmpty())
         return QStringLiteral("Give the translation an abbreviation.");
     if (t.abbrev.size() > kMaxAbbreviationLength)
@@ -120,7 +125,7 @@ std::unique_ptr<StagedBibles> StagedBibles::without(const QString &path, const Q
             return TranslationStore::Result{false, QStringLiteral("%1 isn't an installed translation.").arg(abbrev)};
         if (const TranslationStore::Result removed = store.remove(old->id); !removed.ok)
             return removed;
-        // Or installing it again later would make it the default again without a word.
+        // Otherwise, installing it again later would make it the default again without telling anyone.
         const QString key = QString::fromLatin1(TranslationStore::kDefaultSetting);
         if (library.setting(key).compare(old->abbrev, Qt::CaseInsensitive) != 0)
             return TranslationStore::Result{};
@@ -178,7 +183,7 @@ void StagedBibles::stage(const QString &path, bool needsOld, const TextChange &c
     }
     const QString error = withConnection(m_swap->newFile(), {}, [&](QSqlDatabase &db) {
         QSqlQuery q(db);
-        // The file is thrown away if anything goes wrong, so it needs no journal, and one sync at the end.
+        // The file is deleted if anything fails, so it needs no journal and only one sync at the end.
         q.exec(QStringLiteral("PRAGMA journal_mode = OFF"));
         q.finish();
         q.exec(QStringLiteral("PRAGMA synchronous = OFF"));

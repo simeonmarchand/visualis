@@ -97,31 +97,41 @@ QString notNull(const QString &s)
     return s.isNull() ? QStringLiteral("") : s;
 }
 
-QString removeAll(QSqlDatabase &db, const QString &abbrev)
+QString removeOne(QSqlDatabase &db, qint64 id)
 {
     QSqlQuery q(db);
-    q.prepare(QStringLiteral("SELECT id FROM translation WHERE abbrev = ? COLLATE NOCASE"));
-    q.addBindValue(abbrev);
-    if (!q.exec())
-        return q.lastError().text();
-    if (!q.next())
-        return {};
-    const QVariant old = q.value(0);
     for (const char *table : {"verse", "book"}) {
         q.prepare(QStringLiteral("DELETE FROM %1 WHERE translation_id = ?").arg(QLatin1String(table)));
-        q.addBindValue(old);
+        q.addBindValue(id);
         if (!q.exec())
             return q.lastError().text();
     }
-    const auto [first, end] = translationRows(old.toLongLong());
+    const auto [first, end] = translationRows(id);
     q.prepare(QStringLiteral("DELETE FROM verse_text WHERE rowid >= ? AND rowid < ?"));
     q.addBindValue(first);
     q.addBindValue(end);
     if (!q.exec())
         return q.lastError().text();
     q.prepare(QStringLiteral("DELETE FROM translation WHERE id = ?"));
-    q.addBindValue(old);
+    q.addBindValue(id);
     return q.exec() ? QString() : q.lastError().text();
+}
+
+QString removeAll(QSqlDatabase &db, const QString &abbrev)
+{
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("SELECT id, abbrev FROM translation")))
+        return q.lastError().text();
+    QList<qint64> ids;
+    while (q.next())   // compared here, because SQLite's NOCASE ignores the case of ASCII letters only
+        if (q.value(1).toString().compare(abbrev, Qt::CaseInsensitive) == 0)
+            ids << q.value(0).toLongLong();
+    if (q.lastError().isValid())
+        return q.lastError().text();
+    for (qint64 id : std::as_const(ids))
+        if (const QString error = removeOne(db, id); !error.isEmpty())
+            return error;
+    return {};
 }
 
 QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport &imported, const std::atomic_bool *stop)
@@ -192,7 +202,7 @@ QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport
     return {};
 }
 
-// Runs `change` as a whole or not at all.
+// Runs all of `change` or none of it.
 template <typename Change>
 QString inTransaction(QSqlDatabase &db, Change change)
 {
@@ -261,12 +271,32 @@ BundledSource::BundledSource(const QString &path)
         m_canFind = true;
 }
 
+bool BundledSource::run(QSqlQuery &q, const QString &sql, const QVariantList &values) const
+{
+    bool ok = q.prepare(sql);
+    if (ok) {
+        for (const QVariant &value : values)
+            q.addBindValue(value);
+        ok = q.exec();
+    }
+    if (!ok)
+        m_lastError = q.lastError();
+    return ok;
+}
+
+bool BundledSource::next(QSqlQuery &q) const
+{
+    if (q.next())
+        return true;
+    if (q.lastError().isValid())
+        m_lastError = q.lastError();
+    return false;
+}
+
 std::optional<qint64> BundledSource::translationId(const QString &abbrev) const
 {
     QSqlQuery q(database());
-    q.prepare(QStringLiteral("SELECT id FROM translation WHERE abbrev = ?"));
-    q.addBindValue(abbrev);
-    if (!q.exec() || !q.next())
+    if (!run(q, QStringLiteral("SELECT id FROM translation WHERE abbrev = ?"), {abbrev}) || !next(q))
         return std::nullopt;
     return q.value(0).toLongLong();
 }
@@ -284,13 +314,15 @@ QSqlDatabase BundledSource::database() const
 
 QList<BundledTranslation> BundledSource::translations() const
 {
+    m_lastError = {};
     if (!m_openError.isEmpty())
         return {};
     QSqlQuery q(database());
-    q.exec(QStringLiteral("SELECT abbrev, name, license_basis, attribution_short, attribution_full, source "
-                          "FROM translation ORDER BY id"));
     QList<BundledTranslation> out;
-    while (q.next())
+    if (!run(q, QStringLiteral("SELECT abbrev, name, license_basis, attribution_short, attribution_full, source "
+                               "FROM translation ORDER BY id")))
+        return out;
+    while (next(q))
         out << BundledTranslation{q.value(0).toString(), q.value(1).toString(), q.value(2).toString(),
                                   q.value(3).toString(), q.value(4).toString(), q.value(5).toString()};
     return out;
@@ -306,6 +338,18 @@ QString BundledSource::countingTranslation() const
 }
 
 PassageResult BundledSource::verses(const QString &translation, const QList<VerseRange> &ranges)
+{
+    m_lastError = {};
+    PassageResult result = lookUp(translation, ranges);
+    if (m_lastError.isValid()) {   // a query that failed says nothing about what the translation has
+        result.passage.verses.clear();
+        result.error = QStringLiteral("Couldn't read %1 in %2: %3")
+                           .arg(formatReference(ranges), translation, m_lastError.text());
+    }
+    return result;
+}
+
+PassageResult BundledSource::lookUp(const QString &translation, const QList<VerseRange> &ranges) const
 {
     PassageResult result;
     result.passage.translation = translation;
@@ -327,12 +371,10 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
     // The largest value in a chapter or book, or 0 when it has no verses.
     const auto largest = [&](const char *sql, const QString &book, std::optional<int> chapter) {
         QSqlQuery m(database());
-        m.prepare(QString::fromLatin1(sql));
-        m.addBindValue(id);
-        m.addBindValue(book);
+        QVariantList values{id, book};
         if (chapter)
-            m.addBindValue(*chapter);
-        return m.exec() && m.next() ? m.value(0).toInt() : 0;
+            values << *chapter;
+        return run(m, QString::fromLatin1(sql), values) && next(m) ? m.value(0).toInt() : 0;
     };
 
     for (const VerseRange &r : ranges) {
@@ -371,20 +413,15 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
         // verse 1 of its chapter is.
         const int startVerse = r.startVerse.value_or(1) == 1 ? 0 : *r.startVerse;
         const int endVerse = r.endVerse.value_or(std::numeric_limits<int>::max());
-        q.prepare(QStringLiteral(
-            "SELECT book, chapter, verse, verse_end, paragraph, text, markup FROM verse "
-            "WHERE translation_id = ? AND book = ? "
-            "AND (chapter > ? OR (chapter = ? AND verse_end >= ?)) "
-            "AND (chapter < ? OR (chapter = ? AND verse <= ?)) "
-            "ORDER BY chapter, verse"));
-        for (const QVariant &value : {id, QVariant(r.book), QVariant(r.startChapter), QVariant(r.startChapter),
-                                      QVariant(startVerse), QVariant(r.endChapter), QVariant(r.endChapter),
-                                      QVariant(endVerse)})
-            q.addBindValue(value);
-        if (!q.exec())
-            return failed(QStringLiteral("Couldn't read %1 in %2: %3")
-                              .arg(formatReference({r}), translation, q.lastError().text()));
-        while (q.next())
+        if (!run(q, QStringLiteral(
+                        "SELECT book, chapter, verse, verse_end, paragraph, text, markup FROM verse "
+                        "WHERE translation_id = ? AND book = ? "
+                        "AND (chapter > ? OR (chapter = ? AND verse_end >= ?)) "
+                        "AND (chapter < ? OR (chapter = ? AND verse <= ?)) "
+                        "ORDER BY chapter, verse"),
+                 {id, r.book, r.startChapter, r.startChapter, startVerse, r.endChapter, r.endChapter, endVerse}))
+            return result;   // verses() says why
+        while (next(q))
             result.passage.verses << verseFrom(q);
     }
     return result;
@@ -392,6 +429,7 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
 
 VerseMatches BundledSource::findVerses(const QString &translation, const QString &text, int limit) const
 {
+    m_lastError = {};
     VerseMatches matches;
     if (!m_canFind || limit < 1)
         return matches;
@@ -406,46 +444,40 @@ VerseMatches BundledSource::findVerses(const QString &translation, const QString
     // The word being typed; a space or punctuation after it says it's finished.
     if (const QChar last = text.back(); last.isLetterOrNumber() || last.isMark())
         terms.last() += QLatin1Char('*');
-    const std::optional<qint64> id = translationId(translation);
-    if (!id)
-        return matches;
-    const auto [first, end] = translationRows(*id);
-
-    const QString everyWord = terms.join(u' ');
-    const auto failed = [&](const QSqlQuery &q) {
-        qCWarning(lcBibles).noquote() << "couldn't search" << translation << "for" << text << ":" << q.lastError().text();
+    const auto failed = [&] {
+        qCWarning(lcBibles).noquote() << "couldn't search" << translation << "for" << text << ":" << m_lastError.text();
         return VerseMatches();
     };
+    const std::optional<qint64> id = translationId(translation);
+    if (!id)
+        return m_lastError.isValid() ? failed() : matches;
+    const auto [first, end] = translationRows(*id);
+    const QString everyWord = terms.join(u' ');
 
     // Counted apart: a count(*) OVER () in the query below reads every match's stored row, which
     // took a common word from 47 to 84 ms (docs/benchmarks/2026-12-08-bible-full-text.md).
     QSqlQuery q(database());
-    q.prepare(QStringLiteral("SELECT count(*) FROM verse_text WHERE verse_text MATCH ? AND rowid >= ? AND rowid < ?"));
-    for (const QVariant &value : {QVariant(everyWord), QVariant(first), QVariant(end)})
-        q.addBindValue(value);
-    if (!q.exec() || !q.next())
-        return failed(q);
+    if (!run(q, QStringLiteral("SELECT count(*) FROM verse_text WHERE verse_text MATCH ? AND rowid >= ? AND rowid < ?"),
+             {everyWord, first, end})
+        || !next(q))
+        return failed();
     matches.total = q.value(0).toInt();
 
     // The words as a phrase first, a remembered line, then the same words anywhere in a verse;
     // each in Bible order.
-    q.prepare(QStringLiteral(
+    const QString versesSql = QStringLiteral(
         "SELECT v.book, v.chapter, v.verse, v.verse_end, v.paragraph, v.text, v.markup FROM ("
         "  SELECT rowid AS row, book, chapter, verse,"
         "    rowid IN (SELECT rowid FROM verse_text WHERE verse_text MATCH ? AND rowid >= ? AND rowid < ?) AS phrase"
         "  FROM verse_text WHERE verse_text MATCH ? AND rowid >= ? AND rowid < ?"
         "  ORDER BY phrase DESC, row LIMIT ?) f "
         "JOIN verse v ON v.translation_id = ? AND v.book = f.book AND v.chapter = f.chapter AND v.verse = f.verse "
-        "ORDER BY f.phrase DESC, f.row"));
-    for (const QVariant &value : {QVariant(terms.join(QStringLiteral(" + "))), QVariant(first), QVariant(end),
-                                  QVariant(everyWord), QVariant(first), QVariant(end), QVariant(limit),
-                                  QVariant(*id)})
-        q.addBindValue(value);
-    if (!q.exec())
-        return failed(q);
-    while (q.next())
+        "ORDER BY f.phrase DESC, f.row");
+    if (!run(q, versesSql, {terms.join(QStringLiteral(" + ")), first, end, everyWord, first, end, limit, *id}))
+        return failed();
+    while (next(q))
         matches.verses << verseFrom(q);
-    return matches;
+    return m_lastError.isValid() ? failed() : matches;
 }
 
 } // namespace visualis

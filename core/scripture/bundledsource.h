@@ -6,9 +6,12 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QString>
+#include <QVariant>
 
 #include <atomic>
 #include <optional>
+
+class QSqlQuery;
 
 namespace visualis {
 
@@ -25,12 +28,12 @@ struct BundledTranslation {
 };
 
 // Writes `imported` into the bibles database `db` (open and writable) as `translation`, creating
-// the tables if needed and replacing an earlier copy of the same translation, whatever the case of
+// the tables if needed and replacing an earlier copy of the same translation, ignoring the case of
 // its abbreviation. Returns an error, or empty. Refuses a translation without a license basis.
-// Once `stop` turns true, it writes nothing and returns an error.
+// Once `stop` is true, it writes nothing and returns an error.
 QString writeBundledTranslation(QSqlDatabase db, const BundledTranslation &translation, const UsfxImport &imported,
                                 const std::atomic_bool *stop = nullptr);
-// Removes the translation from `db`. Not an error when it isn't there.
+// Removes the translation from `db`. It isn't an error when the translation isn't there.
 QString removeBundledTranslation(QSqlDatabase db, const QString &abbrev);
 
 // Verses found by their words (#238).
@@ -39,11 +42,11 @@ struct VerseMatches {
     int total = 0;         // how many matched, before the limit
 };
 
-// Whether SQLite says that the file is damaged or isn't a database.
+// Whether SQLite reports that the file is damaged or isn't a database.
 bool saysDamaged(const QSqlError &error);
 
-// The read-only bibles.sqlite in the app bundle (KJV, BSB, WEB, LSV), or a file with its schema. Use
-// it on the thread that made it: it owns a Qt SQL connection. It never waits for another program's lock.
+// The read-only bibles.sqlite in the app bundle (KJV, BSB, WEB, LSV), or a file with its schema. Use it on
+// the thread that made it, because it owns a Qt SQL connection. It never waits for another program's lock.
 class BundledSource final : public VerseSource
 {
 public:
@@ -54,11 +57,14 @@ public:
 
     // Why the database couldn't be opened, or empty. verses() then returns it as its error.
     QString openError() const { return m_openError; }
-    // Whether it couldn't be opened because of what's in the file. It's false when the file is missing, locked by
-    // another program or not permitted: its text may be fine.
+    // Whether the file couldn't be opened because of its contents. This is false when the file is missing,
+    // locked by another program or not permitted, because its text may be fine.
     bool damaged() const { return m_damaged; }
     // The file's user_version, or 0 when it couldn't be read.
     int fileVersion() const { return m_fileVersion; }
+    // What SQLite reported when the last call of translations(), verses() or findVerses() couldn't read the
+    // file. Invalid when it could.
+    QSqlError lastError() const { return m_lastError; }
     QList<BundledTranslation> translations() const;
     // The translation a pasted whole chapter is counted in (#207): KJV, else the first; empty
     // when there's none.
@@ -76,10 +82,15 @@ public:
 
 private:
     QSqlDatabase database() const;
+    // Runs `sql` in `q`, and steps through its rows. A failure goes to m_lastError.
+    bool run(QSqlQuery &q, const QString &sql, const QVariantList &values = {}) const;
+    bool next(QSqlQuery &q) const;
     std::optional<qint64> translationId(const QString &abbrev) const;
+    PassageResult lookUp(const QString &translation, const QList<VerseRange> &ranges) const;
 
     QString m_connectionName;
     QString m_openError;
+    mutable QSqlError m_lastError;
     bool m_damaged = false;
     int m_fileVersion = 0;
     bool m_canFind = false;   // the database has the full-text index

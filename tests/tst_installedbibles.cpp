@@ -1,6 +1,7 @@
 #include "scripture/installedbibles.h"
 
 #include "library/backup.h"
+#include "library/fileswap.h"
 #include "library/library.h"
 #include "otherprogram.h"
 #include "testbibles.h"
@@ -31,7 +32,7 @@ BundledTranslation openLicense(const QString &abbrev, const QString &name = QStr
 
 } // namespace
 
-// The church's installed translations (#418). All the text is made up.
+// Tests the church's installed translations (#418). All the text is made up.
 class InstalledBiblesTest : public QObject
 {
     Q_OBJECT
@@ -67,7 +68,7 @@ class InstalledBiblesTest : public QObject
         return staged->ok() ? staged->commit(*m_library) : TranslationStore::Result{false, staged->error()};
     }
 
-    // What's in the library folder beside the library's own files.
+    // The files in the library folder other than the library's own.
     QStringList installedFiles() const
     {
         QStringList out;
@@ -116,18 +117,32 @@ private slots:
         QCOMPARE(textOf("TWO"), "Second.");
     }
 
+    void installingItAgainReplacesIt_data()
+    {
+        QTest::addColumn<QString>("before");
+        QTest::addColumn<QString>("after");
+        QTest::newRow("Latin") << "RVX" << "rvx";
+        // SQLite's NOCASE ignores the case of ASCII letters only.
+        QTest::newRow("Cyrillic") << "СИН" << "син";
+        QTest::newRow("accented") << "RÉV" << "rév";
+    }
+
     void installingItAgainReplacesIt()
     {
-        QVERIFY(install(openLicense("RVX"), "Old.").ok);
-        const QString id = row("RVX")->id;
-        // The abbreviation is the same in any case.
-        const TranslationStore::Result r = install(openLicense("rvx", "New Name"), "New.");
+        QFETCH(QString, before);
+        QFETCH(QString, after);
+        QVERIFY(install(openLicense(before), "Old.").ok);
+        const QString id = row(before)->id;
+        // Abbreviations match in any case.
+        const TranslationStore::Result r = install(openLicense(after, "New Name"), "New.");
         QVERIFY2(r.ok, qPrintable(r.error));
-        QCOMPARE(textOf("rvx"), "New.");
+        QCOMPARE(textOf(after), "New.");
         QCOMPARE(readInstalledBibles(m_path).translations.size(), 1);
         QCOMPARE(TranslationStore(*m_library).list().size(), 3);
-        QCOMPARE(row("rvx")->id, id);
-        QCOMPARE(row("rvx")->name, "New Name");
+        QCOMPARE(row(after)->id, id);
+        QCOMPARE(row(after)->name, "New Name");
+        QVERIFY(remove(before).ok);
+        QCOMPARE(readInstalledBibles(m_path).translations.size(), 0);
     }
 
     void removingItTakesTheTextAndTheRow()
@@ -187,6 +202,8 @@ private slots:
         QTest::newRow("no abbreviation") << with([](auto &t) { t.abbrev = " "; }) << "abbreviation";
         QTest::newRow("a long abbreviation") << with([](auto &t) { t.abbrev = "ABCDEFGHIJKLM"; }) << "12";
         QTest::newRow("a space in it") << with([](auto &t) { t.abbrev = "RV X"; }) << "letters";
+        QTest::newRow("vowel signs") << with([](auto &t) { t.abbrev = "हिंदी"; }) << "";
+        QTest::newRow("a vowel sign first") << with([](auto &t) { t.abbrev = "िह"; }) << "letters";
         QTest::newRow("no name") << with([](auto &t) { t.name = " "; }) << "name";
         QTest::newRow("no basis") << with([](auto &t) { t.licenseBasis.clear(); }) << "why the church may use it";
         QTest::newRow("a basis for copyrighted text")
@@ -209,7 +226,7 @@ private slots:
             return;
         }
         QVERIFY2(problem.contains(says), qPrintable(problem));
-        // And the commit refuses it too, whatever the dialog let through.
+        // The commit refuses it too, whatever the dialog accepted.
         const auto before = TranslationStore(*m_library).list();
         QVERIFY(!install(t, "Text.").ok);
         QCOMPARE(TranslationStore(*m_library).list(), before);
@@ -259,7 +276,7 @@ private slots:
         QCOMPARE(installedFiles(), QStringList{"installed-bibles.sqlite"});
     }
 
-    // As on a full disk: the new file can't be written.
+    // The new file can't be written, as on a full disk.
     void aFileThatCantBeWrittenLeavesEverythingAsItWas()
     {
 #ifdef Q_OS_WIN
@@ -296,7 +313,7 @@ private slots:
         QCOMPARE(installedFiles(), QStringList{"installed-bibles.sqlite"});
     }
 
-    // The damaged file is kept aside, because the app never deletes what it can't read.
+    // The damaged file is kept under another name, because the app never deletes what it can't read.
     void aDamagedFileIsReportedAndSetAsideByTheNextInstall()
     {
         QVERIFY(install(openLicense("RVX"), "Old.").ok);
@@ -311,8 +328,8 @@ private slots:
         QCOMPARE(installedFiles(), (QStringList{"installed-bibles.sqlite", "installed-bibles.sqlite.damaged"}));
     }
 
-    // Another program, such as a backup tool, can hold the file. That says nothing about what's in it, so the
-    // other translations in it must not be dropped for a new file.
+    // Another program, such as a backup tool, can lock the file. The lock doesn't mean the file is damaged, so
+    // the other translations in it must not be dropped for a new file.
     void aFileThatCantBeReadNowIsLeftAlone_data()
     {
         QTest::addColumn<bool>("locked");
@@ -374,6 +391,29 @@ private slots:
         QCOMPARE(textOf("RVX"), "New.");
     }
 
+    void anOldFileThatCantBePutBackIsKept()
+    {
+        const auto write = [](const QString &path, const QByteArray &bytes) {
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        const QString path = m_dir->filePath("text.sqlite");
+        QVERIFY(write(path, "old"));
+        {
+            FileSwap swap(path);
+            QVERIFY(write(swap.newFile(), "new"));
+            QCOMPARE(swap.prepare(), "");
+            QCOMPARE(swap.swapIn(), "");
+            // A file can't be renamed over a folder.
+            QVERIFY(QFile::remove(path) && QDir().mkpath(path + "/in the way"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't put back"));
+        }
+        FileSwap next(path);   // the next change clears what a crash left
+        QFile kept(path + ".unrestored");
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), "old");
+    }
+
     void eachDamagedFileIsKept()
     {
         for (const char *junk : {"first", "second"}) {
@@ -408,7 +448,7 @@ private slots:
     void aRowFollowsItsTextsOwnRecord()
     {
         QVERIFY(install(openLicense("RVX"), "Text.").ok);
-        // As a replacement cut off by a crash leaves it, or a restored older backup.
+        // This is the state after a crash cuts off a replacement, or after an older backup is restored.
         BibleTranslation old = *row("RVX");
         old.name = "Older name";
         old.attributionFull = "Older notice";
@@ -418,7 +458,7 @@ private slots:
         QCOMPARE(row("RVX")->name, "Test Bible");
         QCOMPARE(row("RVX")->attributionFull, "Test Bible, © 2020 Test Press, CC BY 4.0");
         QVERIFY(before != m_library->changeCount());
-        // Nothing to write the second time.
+        // There's nothing to write the second time.
         const auto after = m_library->changeCount();
         QVERIFY(refreshInstalled(*m_library, readInstalledBibles(m_path).translations).ok);
         QCOMPARE(m_library->changeCount(), after);
@@ -449,7 +489,7 @@ private slots:
         QCOMPARE(textOf("RVX"), "Text.");
     }
 
-    // Text whose row a restore took away has no license on record here.
+    // When a restore removes a text's row, this library has no license on record for that text.
     void textWithoutARowIsntRegistered()
     {
         QVERIFY(install(openLicense("RVX"), "Text.").ok);

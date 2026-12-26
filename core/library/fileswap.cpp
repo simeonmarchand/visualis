@@ -4,12 +4,15 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QLoggingCategory>
 
 #include <filesystem>
 
 namespace visualis {
 
 namespace {
+
+Q_LOGGING_CATEGORY(lcLibrary, "visualis.library")
 
 std::filesystem::path native(const QString &path)
 {
@@ -37,12 +40,17 @@ FileSwap::FileSwap(const QString &path)
 
 FileSwap::~FileSwap()
 {
-    if (m_swapped && m_hadOld)
-        renameOver(m_previous, m_path);
-    else if (m_swapped)
-        QFile::remove(m_path);
+    if (m_swapped && m_hadOld) {
+        if (const QString error = renameOver(m_previous, m_path); !error.isEmpty()) {
+            qCWarning(lcLibrary).noquote() << "couldn't put back" << m_path << ":" << error;
+            keepOld(QStringLiteral(".unrestored"));
+        }
+    } else {
+        if (m_swapped)
+            QFile::remove(m_path);
+        QFile::remove(m_previous);
+    }
     QFile::remove(m_new);
-    QFile::remove(m_previous);
 }
 
 QString FileSwap::prepare()
@@ -69,12 +77,16 @@ QString FileSwap::swapIn()
 void FileSwap::finish(const QString &keepOldAs)
 {
     m_swapped = false;   // nothing to put back
-    if (!keepOldAs.isEmpty() && m_hadOld) {
-        QString kept = m_path + keepOldAs;
-        for (int n = 2; QFileInfo::exists(kept); ++n)
-            kept = m_path + keepOldAs + QLatin1Char('-') + QString::number(n);
-        renameOver(m_previous, kept);
-    }
+    if (!keepOldAs.isEmpty() && m_hadOld)
+        keepOld(keepOldAs);
+}
+
+void FileSwap::keepOld(const QString &suffix)
+{
+    QString kept = m_path + suffix;
+    for (int n = 2; QFileInfo::exists(kept); ++n)
+        kept = m_path + suffix + QLatin1Char('-') + QString::number(n);
+    renameOver(m_previous, kept);
 }
 
 } // namespace visualis

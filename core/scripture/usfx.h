@@ -33,7 +33,7 @@ struct UsfxImport {
 
 struct UsfxOptions {
     bool canonOnly = false;   // skips every book outside the 66-book canon, such as a preface or Tobit
-    // A file that passes one of these gives an error. The verses left out by the translation count too.
+    // A file that passes one of these limits gives an error. Verses that the translation leaves out also count.
     int maxVerses = std::numeric_limits<int>::max();
     int maxVerseLength = std::numeric_limits<int>::max() / 16;
     const std::atomic_bool *stop = nullptr;   // once true, the import ends with an error

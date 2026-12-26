@@ -22,7 +22,7 @@ const QList<VerseRange> kJohn = {VerseRange{QStringLiteral("JHN"), 1, 1, 1, 1}};
 
 } // namespace
 
-// Which database answers for a translation (#418). All the text is made up.
+// Tests which database is read for a translation (#418). All the text is made up.
 class BibleSourceTest : public QObject
 {
     Q_OBJECT
@@ -54,8 +54,8 @@ private slots:
         QCOMPARE(source.countingTranslation(), "KJV");
     }
 
-    // A restored backup may lack the row of a text that's still here. Without the row there's no
-    // record of why the church may show it.
+    // A restored backup may lack the row of a text that's still on this Mac. Without the row, there's
+    // no record of why the church may show it.
     void textThatIsntRegisteredIsNeverShown()
     {
         BibleSource source(m_texts);
@@ -63,7 +63,7 @@ private slots:
         QCOMPARE(source.findVerses("OLD", "row", 10).total, 0);
     }
 
-    // A later build may bundle one the church installed: the church's keeps the abbreviation.
+    // A later build may bundle a translation the church installed. The church's copy keeps the abbreviation.
     void anInstalledOneComesBeforeABundledOne()
     {
         BibleTexts texts = m_texts;
@@ -109,9 +109,20 @@ private slots:
         QCOMPARE(textOf(source, "KJV"), "Bundled word.");
     }
 
+    void aFileLockedForAMomentIsReadAgain_data()
+    {
+        QTest::addColumn<bool>("openBefore");
+        QTest::newRow("before it's opened") << false;
+        QTest::newRow("after it's opened") << true;
+    }
+
     void aFileLockedForAMomentIsReadAgain()
     {
+        QFETCH(bool, openBefore);
         BibleSource source(m_texts);
+        if (openBefore)
+            QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        QVERIFY(!source.takeUnreadable());
         {
             QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "holds-the-bibles");
             db.setDatabaseName(m_texts.installedPath);
@@ -121,10 +132,25 @@ private slots:
             timer.start();
             QCOMPARE(textOf(source, "RVX"), "The text of RVX can't be read right now.");
             QVERIFY(timer.elapsed() < 2500);   // SQLite would wait 5 s
+            QVERIFY(source.takeUnreadable());
+            QVERIFY(!source.takeUnreadable());
+            QCOMPARE(source.findVerses("RVX", "palabra", 10).total, 0);
+            QVERIFY(source.takeUnreadable());
+            // What SQLite can't read isn't what the translation lacks.
+            QCOMPARE(source.verses("RVX", {VerseRange{"GEN", 1, 1, 1, 1}}).error, "The text of RVX can't be read right now.");
+            QVERIFY(source.takeUnreadable());
             db.close();
         }
         QSqlDatabase::removeDatabase("holds-the-bibles");
         QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        QVERIFY(!source.takeUnreadable());
+    }
+
+    void aBookThatIsntThereIsntUnreadable()
+    {
+        BibleSource source(m_texts);
+        QVERIFY(!source.verses("RVX", {VerseRange{"GEN", 1, 1, 1, 1}}).ok());
+        QVERIFY(!source.takeUnreadable());
     }
 
     void withNoneInstalledItReadsTheBundledOnes()

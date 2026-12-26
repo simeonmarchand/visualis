@@ -86,12 +86,12 @@ QString tidyMarkup(const QString &raw)
     return m;
 }
 
-// Larger than any chapter or verse number, so that a wrong one can't fill in millions of verses.
+// Larger than any chapter or verse number, so that a wrong number can't fill in millions of verses.
 constexpr int kMaxNumber = 999;
-// More elements inside each other than any Bible has. Each verse opens again the spans around it.
+// Deeper nesting of elements than any Bible has. Each verse opens the spans around it again.
 constexpr qsizetype kMaxDepth = 100;
 
-// "5a" is 5.
+// Reads "5a" as 5.
 QStringView withoutPartLetter(QStringView number)
 {
     const bool lettered = number.size() > 1 && number.back() >= u'a' && number.back() <= u'z'
@@ -108,8 +108,7 @@ public:
     {
         QXmlStreamReader xml(&in);
         while (!xml.atEnd() && m_error.isEmpty()) {
-            if (m_options.stop && *m_options.stop)
-                fail(xml, QStringLiteral("stopped"));
+            checkStop(xml);
             switch (xml.readNext()) {
             case QXmlStreamReader::StartElement:
                 start(xml);
@@ -118,7 +117,7 @@ public:
                 end(xml.name());
                 break;
             case QXmlStreamReader::Characters:
-                append(xml.text().toString());
+                append(xml);
                 break;
             case QXmlStreamReader::DTD:   // its entities could expand a small file into gigabytes
                 fail(xml, QStringLiteral("it declares a DTD, which a USFX Bible doesn't"));
@@ -169,15 +168,43 @@ private:
 
     QString tooManyVerses() const { return QStringLiteral("it has more than %1 verses").arg(m_options.maxVerses); }
 
+    void checkStop(QXmlStreamReader &xml)
+    {
+        if (m_options.stop && *m_options.stop)
+            fail(xml, QStringLiteral("stopped"));
+    }
+
+    void checkDepth(QXmlStreamReader &xml, qsizetype depth)
+    {
+        if (depth > kMaxDepth)
+            fail(xml, QStringLiteral("it has too many elements inside each other"));
+    }
+
     void checkSizes(QXmlStreamReader &xml)
     {
         if (m_rows.size() > m_options.maxVerses)
             fail(xml, tooManyVerses());
-        if (m_open.size() > kMaxDepth)
-            fail(xml, QStringLiteral("it has too many elements inside each other"));
-        // The markup escapes characters and adds tags to the text.
-        if (m_text.size() > m_options.maxVerseLength || m_markup.size() > 1024 + qint64(m_options.maxVerseLength) * 8)
-            fail(xml, tooLong(m_title ? 0 : m_verse ? m_verse->first : 0));
+        checkDepth(xml, m_open.size());
+        if (m_markup.size() > maxMarkupLength())
+            fail(xml, tooLong(openVerse()));
+    }
+
+    // The markup escapes characters and adds tags to the text.
+    qint64 maxMarkupLength() const { return 1024 + qint64(m_options.maxVerseLength) * 8; }
+    // The verse being read, or 0 in a title.
+    int openVerse() const { return !m_title && m_verse ? m_verse->first : 0; }
+
+    // As skipCurrentElement(), but it stops when asked and at the depth limit.
+    void skip(QXmlStreamReader &xml)
+    {
+        for (qsizetype depth = 1; depth > 0 && !xml.atEnd() && m_error.isEmpty();) {
+            checkStop(xml);
+            xml.readNext();
+            if (xml.isStartElement())
+                checkDepth(xml, m_open.size() + ++depth);
+            else if (xml.isEndElement())
+                --depth;
+        }
     }
 
     QString tooLong(int verse) const
@@ -199,7 +226,7 @@ private:
             m_chapter = 0;
             m_pendingParagraph = false;   // an introduction's paragraphs don't carry into the text
             if (m_options.canonOnly && !scriptureBookByCode(m_book)) {
-                xml.skipCurrentElement();
+                skip(xml);
                 return;
             }
         } else if (tag == u"c") {
@@ -226,8 +253,8 @@ private:
         }
 
         if (skipped().contains(tag)) {
-            // skipCurrentElement also reads its end element, so nothing is pushed for it.
-            xml.skipCurrentElement();
+            // skip() also reads its end element, so nothing is pushed for it.
+            skip(xml);
             return;
         }
         const QString wrap = markupTag(tag);
@@ -274,15 +301,19 @@ private:
                 m_markup += QLatin1Char('<') + wrap + QLatin1Char('>');
     }
 
-    void append(QString s)
+    void append(QXmlStreamReader &xml)
     {
-        if (s.isEmpty())
+        const QStringView read = xml.text();
+        if (read.isEmpty())
             return;
         if (!inText()) {
-            if (!s.trimmed().isEmpty())
+            if (!read.trimmed().isEmpty())
                 ++m_dropped;
             return;
         }
+        if (m_text.size() + read.size() > m_options.maxVerseLength)   // before it's copied
+            return fail(xml, tooLong(openVerse()));
+        QString s = read.toString();
         if (s.contains(kPilcrow)) {   // KJV paragraph marks become the paragraph flag
             m_paragraph = true;
             s.remove(kPilcrow);
@@ -320,13 +351,18 @@ private:
         if (const auto it = m_index.constFind(key); it != m_index.cend()) {
             // The same verse again, after something that ended it: join the parts.
             UsfxVerse &row = m_rows[*it];
-            if (row.text.size() + text.size() > m_options.maxVerseLength) {
+            if (row.text.size() + text.size() > m_options.maxVerseLength
+                || row.markup.size() + markup.size() > maxMarkupLength()) {
                 m_error = tooLong(verse);
                 return;
             }
             row.verseEnd = qMax(row.verseEnd, verseEnd);
-            row.text = (row.text + QLatin1Char(' ') + text).trimmed();
-            row.markup = (row.markup + QLatin1Char(' ') + markup).trimmed();
+            // In place: a copy of the whole verse for each of its parts could take hours on a crafted file.
+            for (const auto &[whole, part] : {std::pair{&row.text, &text}, std::pair{&row.markup, &markup}}) {
+                if (!whole->isEmpty() && !part->isEmpty())
+                    *whole += QLatin1Char(' ');
+                *whole += *part;
+            }
             return;
         }
         m_index.insert(key, m_rows.size());
