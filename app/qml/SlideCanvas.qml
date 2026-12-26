@@ -3,7 +3,7 @@ import QtQuick
 import Visualis.Ui
 
 // Edit mode's center interactive WYSIWYG slide canvas (#178):
-// - EditorCanvas's zoomable artboard, guides and status bar, at the audience's aspect ratio
+// - EditorCanvas's zoomable artboard, guides and status bar, at the shape of the slide's template
 // - 8-handle direct drag & resize with Photoshop-style magnetic horizontal/vertical center snapping
 // - Double-click or Return starts inline WYSIWYG editing of the lyric, with Cmd+Return to split
 //   the slide, or of this slide's own text for a box added to the template (#504)
@@ -262,9 +262,11 @@ FocusScope {
             preview: canvas.session.previewDragFrame
             commit: canvas.session.dragSlideFrame
             // What a drag edits. A save landing mid-drag refreshes previewSlides and
-            // signals selectionChanged with all three the same, and mustn't cancel it.
+            // signals selectionChanged with all of it the same, and mustn't cancel it. The canvas's
+            // shape is in it because the pixels dragged so far are a different share of a canvas of
+            // another shape (#603).
             dragKey: (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
-                     + "|" + canvas.session.selectedKeys.join(",")
+                     + "|" + canvas.session.selectedKeys.join(",") + "|" + canvas.aspect
             snapEnabled: board.guidesVisible
             aspectLocked: canvas.aspectLocked
             handlesVisible: canvas.objectSelected && !canvas.editingText

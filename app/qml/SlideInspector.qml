@@ -14,7 +14,7 @@ InspectorFrame {
     objectName: "editInspector"
 
     required property SlideSession session
-    property real aspect: 16 / 9
+    property real aspect: 16 / 9   // the canvas's
     // The first tab when no object is selected: what the document has beyond its slides.
     // Its item must have applyPendingFields(). The inspector calls it along with its own.
     property Component documentPanel

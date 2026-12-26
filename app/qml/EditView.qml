@@ -81,7 +81,7 @@ SongSessionView {
         documentPanel: Component {
             SongDocumentPanel {
                 session: view.session
-                refWidth: Math.max(1, Math.round(1080 * view.aspect))
+                refWidth: Math.max(1, Math.round(1080 * shell.canvasAspect))
                 onBackgroundPickRequested: (currentId, onChosen) => shell.pickBackground(currentId, onChosen)
                 onGroupColorPickRequested: (groupId, currentColor) => {
                     colorDialog.groupId = groupId

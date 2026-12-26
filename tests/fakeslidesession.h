@@ -39,6 +39,7 @@ public:
         m_slides << QStringLiteral("In the beginning was the Word") << QStringLiteral("and the Word was with God");
     }
 
+    QList<TemplateShape> shapes;   // each slide's template's (#603); a slide without one fills the output
     QStringList editedPaths;
     QString lastRegionEdited;
     QStringList framedRegions;   // the region each drag or nudge moved
@@ -102,6 +103,7 @@ public:
         QList<LiveSlide> live;
         for (int i = 0; i < m_slides.size(); ++i) {
             Content content;
+            content.shape = shapes.value(i);
             for (const TextRegion &r : m_template.regions)
                 content.regions.insert(r.id, {r.id == QStringLiteral("main") ? m_slides[i]
                                               : r.source == RegionSource::FixedText ? r.text

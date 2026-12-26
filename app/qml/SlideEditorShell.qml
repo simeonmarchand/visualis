@@ -14,7 +14,10 @@ FocusScope {
     id: shell
 
     required property SlideSession session
+    // The output's width / height.
     property real aspect: 16 / 9
+    // The canvas's: that of the active slide's template (#603), or the output's if the template has no shape.
+    readonly property real canvasAspect: (activeSlide?.content.aspect ?? 0) > 0 ? activeSlide.content.aspect : aspect
     property bool objectSelected: false
     // The Box tab's aspect-ratio lock (#400). It applies to both the canvas and the size fields and isn't saved.
     property bool aspectLocked: false
@@ -30,7 +33,7 @@ FocusScope {
     property string _trackedDocumentId
     Component.onCompleted: _trackedDocumentId = session.documentId
 
-    // The session needs the canvas's width / height to place a turned box (#401).
+    // The session needs the output's width / height to place a turned box (#401).
     Binding {
         target: shell.session
         property: "outputAspect"
@@ -174,7 +177,7 @@ FocusScope {
             anchors.fill: parent
             focus: true
             session: shell.session
-            aspect: shell.aspect
+            aspect: shell.canvasAspect
             aspectLocked: shell.aspectLocked
             activeSlide: shell.activeSlide
             activeSlideIndex: shell.activeSlideIndex
@@ -201,7 +204,7 @@ FocusScope {
             id: inspector
             anchors.fill: parent
             session: shell.session
-            aspect: shell.aspect
+            aspect: shell.canvasAspect
             aspectLocked: shell.aspectLocked
             onAspectLockToggled: shell.aspectLocked = !shell.aspectLocked
             objectSelected: shell.objectSelected

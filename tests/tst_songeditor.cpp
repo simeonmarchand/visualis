@@ -2676,6 +2676,26 @@ private slots:
         QCOMPARE(previewStyle(2), upright);
     }
 
+    // Slides can have templates of different shapes (#603). A turned box is aligned for its own template's shape, or
+    // the output's if the template has none.
+    void eachSelectedSlideIsAlignedForItsTemplatesShape()
+    {
+        Template four = saveTemplate("Four");
+        four.shape = {4, 3};
+        QVERIFY(m_templates->save(four).ok);
+        m_editor->setOutputAspect(16.0 / 9.0);
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideTemplate(idText(four.id));
+        m_editor->selectSlide(slideKey(1), true);
+        m_editor->resizeSelectedFrame(Qt::Horizontal, 0.4, false);
+        m_editor->resizeSelectedFrame(Qt::Vertical, 0.2, false);
+        m_editor->setSlideProperty("rotation", 90);
+        m_editor->alignSelectedFrame("left");
+        // At 90 degrees the drawn box is 0.2 of the height, which is 0.1125 of the width at 16:9 and 0.15 at 4:3.
+        QVERIFY(qAbs(previewStyle(1).frame.center().x() - 0.1125 / 2 - m_editor->safeAreaX()) < 1e-4);
+        QVERIFY(qAbs(previewStyle(2).frame.center().x() - 0.15 / 2 - m_editor->safeAreaX()) < 1e-4);
+    }
+
     // With several slides selected, each uses its own rotation (#401). When a size field changes a turned
     // box, the box keeps its center. An upright box keeps its x and y.
     void eachSelectedSlideUsesItsOwnRotation()
