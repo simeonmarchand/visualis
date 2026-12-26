@@ -56,9 +56,12 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool regionRemovable READ regionRemovable NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveUp READ canMoveUp NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
-    // The width / height that the template is drawn at, which is needed to place a turned box (#401). The
-    // view that owns the canvas sets it. Until then it is 0, and a turned box can't be dragged or aligned.
+    // The width divided by the height of the output that the template is for. The view that owns the canvas sets it.
+    // Until then it is 0.
     Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
+    // The width divided by the height that the template is drawn at. It comes from the template's own shape, or from
+    // the output if the template has no shape. While it is 0, a turned box can't be dragged or aligned (#401).
+    Q_PROPERTY(double canvasAspect READ canvasAspect NOTIFY canvasAspectChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // Whether the selected stage box is kept in the template but not drawn on the stage (#522).
@@ -77,12 +80,13 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString fixedText READ fixedText NOTIFY templateChanged)
     // What a stage template draws behind its boxes (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
-    // The shape a stage template is drawn at (#437), as StageShape::name, and its width divided by its height.
-    // When the layout fills the stage's screen, the shape is "" and the aspect is 0.
-    Q_PROPERTY(QString stageShape READ stageShape WRITE setStageShape NOTIFY templateChanged)
-    Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY templateChanged)
-    // The shapes the menu offers, as {shape, name}, in order. A template file can hold a shape that isn't here.
-    Q_PROPERTY(QVariantList stageShapes READ stageShapes CONSTANT)
+    // The shape the template is drawn at (#437, #603), as TemplateShape::name. It is "" when the template fills its
+    // output. A lower third always fills its output.
+    Q_PROPERTY(QString shape READ shape WRITE setShape NOTIFY templateChanged)
+    // The shapes the menu offers, as {shape, stageName, audienceName}, in menu order. Only the names of the first one
+    // differ. It is the same list for every template, so picking another template never resets the menu. A template
+    // file can have a shape that isn't in this list.
+    Q_PROPERTY(QVariantList shapes READ shapes CONSTANT)
     // What a lyrics, scripture or title template's slides show when nothing else sets a background
     // (#535): an asset id, "#RRGGBB", or "" for none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY templateChanged)
@@ -141,6 +145,7 @@ public:
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
     double outputAspect() const { return m_outputAspect; }
+    double canvasAspect() const { return m_tmpl.shape.aspectOn(m_outputAspect); }
     void setOutputAspect(double aspect);
     QString regionName() const;
     bool regionRemovable() const;
@@ -155,10 +160,9 @@ public:
     QVariantMap clockFormat() const;
     QString fixedText() const;
     QString backgroundColor() const { return m_tmpl.backgroundColor; }
-    QString stageShape() const { return m_tmpl.stageShape.name(); }
-    void setStageShape(const QString &shape);
-    double layoutAspect() const { return m_tmpl.stageShape.aspect(); }
-    static QVariantList stageShapes();
+    QString shape() const { return m_tmpl.shape.name(); }
+    void setShape(const QString &shape);
+    static QVariantList shapes();
     QString backgroundId() const { return m_tmpl.background.toString(); }
     QVariantMap style() const;
     static QVariantList sources();
@@ -283,6 +287,7 @@ public:
 
 signals:
     void outputAspectChanged();
+    void canvasAspectChanged();
     void templateChanged();
     void openKindsChanged();
     void nameChanged();            // another template, or the name saved or refused
@@ -294,8 +299,6 @@ signals:
     void historyChanged();
 
 private:
-    // Returns how the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
-    visualis::BoxTurn boxTurn(const visualis::RegionStyle &style) const;
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
@@ -303,8 +306,8 @@ private:
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
     bool requireStage(const QString &why = QStringLiteral(
                           "Only a stage template's boxes show a source."));
-    // requireEditable, and false for a stage template, with `why` as the error.
-    bool requireNotStage(const QString &why);
+    // requireEditable, and false for a template of `kind`, with `why` as the error.
+    bool requireNot(visualis::TemplateKind kind, const QString &why);
     // The editor saves the change after a short delay. It records the change for undo with
     // `regionBefore` as the selected box, or else the box selected now. Edits with the same
     // non-empty `mergeKey` in quick succession make one step, as EditHistory describes.

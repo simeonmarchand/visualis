@@ -60,6 +60,8 @@ TemplateEditor::TemplateEditor(QObject *parent)
     m_save.setInterval(kSaveDelayMs);
     connect(&m_save, &QTimer::timeout, this, &TemplateEditor::flush);
     connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::previewChanged);
+    connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::canvasAspectChanged);
+    connect(this, &TemplateEditor::outputAspectChanged, this, &TemplateEditor::canvasAspectChanged);
     connect(this, &TemplateEditor::sampleTextChanged, this, &TemplateEditor::previewChanged);
     // Only when it changes. Otherwise the name field would drop a name being typed whenever the
     // template changes, such as when the last edit saves.
@@ -357,11 +359,11 @@ bool TemplateEditor::requireStage(const QString &why)
     return false;
 }
 
-bool TemplateEditor::requireNotStage(const QString &why)
+bool TemplateEditor::requireNot(TemplateKind kind, const QString &why)
 {
     if (!requireEditable())
         return false;
-    if (m_tmpl.kind != TemplateKind::Stage)
+    if (m_tmpl.kind != kind)
         return true;
     setProblems({}, why);
     return false;
@@ -478,7 +480,8 @@ void TemplateEditor::alignFrame(const QString &edge)
     const std::optional<FrameAlign> align = frameAlignFromName(edge);
     if (!r || !align)
         return;
-    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY, boxTurn(r->style));
+    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY,
+                                  boxTurn(r->style.rotation, canvasAspect()));
     setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
 }
 
@@ -504,13 +507,6 @@ void TemplateEditor::setOutputAspect(double aspect)
         return;
     m_outputAspect = aspect;
     emit outputAspectChanged();
-}
-
-BoxTurn TemplateEditor::boxTurn(const RegionStyle &style) const
-{
-    if (style.rotation != 0 && m_outputAspect <= 0)
-        qCWarning(lcTemplateEditor) << "a turned box can't be placed: no view has set outputAspect";
-    return {style.rotation, m_outputAspect};
 }
 
 void TemplateEditor::setSafeArea(double x, double y)
@@ -768,38 +764,37 @@ void TemplateEditor::setBackgroundColor(const QString &color)
     edited(QStringLiteral("backgroundColor"));
 }
 
-void TemplateEditor::setStageShape(const QString &shape)
+void TemplateEditor::setShape(const QString &shape)
 {
-    if (!requireStage(QStringLiteral("Only stage templates have a size.")))
+    if (!requireNot(TemplateKind::LowerThird, QStringLiteral("A lower third always has the output's shape.")))
         return;
-    const std::optional<StageShape> next = shape.isEmpty() ? StageShape{} : stageShapeFromName(shape);
+    const std::optional<TemplateShape> next = shape.isEmpty() ? TemplateShape{} : templateShapeFromName(shape);
     if (!next) {
-        setProblems({QStringLiteral("\"%1\" isn't a size for a stage layout.").arg(shape.left(40))}, {});
+        setProblems({QStringLiteral("\"%1\" isn't a size for a template.").arg(shape.left(40))}, {});
         emit templateChanged();   // the menu goes back
         return;
     }
-    if (m_tmpl.stageShape == *next)
+    if (m_tmpl.shape == *next)
         return;
-    m_tmpl.stageShape = *next;
+    m_tmpl.shape = *next;
     edited();
 }
 
-QVariantList TemplateEditor::stageShapes()
+QVariantList TemplateEditor::shapes()
 {
-    QVariantList list{QVariantMap{{"shape", QString()}, {"name", QStringLiteral("Stage screen")}}};
+    QVariantList list{QVariantMap{{"shape", QString()}, {"stageName", QStringLiteral("Stage screen")},
+                                  {"audienceName", QStringLiteral("Audience output")}}};
     for (const char *shape : {"16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"})
-        list.append(QVariantMap{{"shape", shape}, {"name", shape}});
+        list.append(QVariantMap{{"shape", shape}, {"stageName", shape}, {"audienceName", shape}});
     return list;
 }
 
 void TemplateEditor::setBackgroundId(const QString &id)
 {
-    if (!requireNotStage(QStringLiteral("A stage template has a background color instead.")))
+    if (!requireNot(TemplateKind::Stage, QStringLiteral("A stage template has a background color instead."))
+        || !requireNot(TemplateKind::LowerThird,
+                       QStringLiteral("A lower-third template draws over the live background and has no background of its own.")))
         return;
-    if (m_tmpl.kind == TemplateKind::LowerThird) {
-        setProblems({}, QStringLiteral("A lower-third template draws over the live background and has no background of its own."));
-        return;
-    }
     const std::optional<BackgroundRef> background = parseBackground(id);
     if (!background) {
         setProblems({QStringLiteral("\"%1\" isn't a background.").arg(id.left(40))}, {});
@@ -817,7 +812,7 @@ void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double
     if (!r || !requireEditable())
         return;
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect, boxTurn(r->style));
+                                        keepAspect, boxTurn(r->style.rotation, canvasAspect()));
     if (!res)
         return;
     r->style.frame = res->frame;
@@ -832,7 +827,7 @@ QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, dou
     if (!r || builtIn())
         return {};
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect, boxTurn(r->style));
+                                        keepAspect, boxTurn(r->style.rotation, canvasAspect()));
     if (!res)
         return {};
     return {

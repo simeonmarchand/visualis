@@ -11,7 +11,6 @@ Item {
     property alias backgroundColor: view.backgroundColor
     // The width divided by the height to draw the layout at. 0 means it fills the view.
     property real layoutAspect: 0
-    readonly property bool shaped: layoutAspect > 0
 
     property alias outputCovered: view.outputCovered
 
@@ -20,18 +19,19 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        visible: root.shaped
+        visible: area.shaped
         color: root.backgroundColor
     }
 
-    StageView {
-        id: view
-        objectName: "stageView"
-        // Round to whole pixels so text stays sharp.
-        width: root.shaped ? Math.round(Math.min(root.width, root.height * root.layoutAspect)) : root.width
-        height: root.shaped ? Math.round(Math.min(root.height, root.width / root.layoutAspect)) : root.height
-        x: Math.round((root.width - width) / 2)
-        y: Math.round((root.height - height) / 2)
-        clip: root.shaped
+    ShapedArea {
+        id: area
+        aspect: root.layoutAspect
+
+        StageView {
+            id: view
+            objectName: "stageView"
+            anchors.fill: parent
+            clip: area.shaped
+        }
     }
 }

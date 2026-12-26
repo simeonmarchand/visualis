@@ -18,6 +18,11 @@ QSize measuringSize(qreal aspect)
     return std::isfinite(aspect) && aspect > 0 ? QSize(qMax(1, qRound(1080 * aspect)), 1080) : QSize();
 }
 
+QSize measuringSize(const TemplateShape &shape, QSize outputSize)
+{
+    return shape.isNull() ? outputSize : measuringSize(shape.aspect());
+}
+
 RegionLayout::RegionLayout(const RegionStyle &style, QSizeF outputSize)
     : m_lineHeight(style.lineHeight), m_outputHeight(outputSize.height())
 {

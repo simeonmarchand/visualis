@@ -37,6 +37,8 @@ QJsonObject contentToJson(const Content &content)
         {"transition", transitionToJson(content.transition)},
         {"regions", regions},
     };
+    if (!content.shape.isNull())
+        o["shape"] = content.shape.name();
     if (!content.image.isEmpty())
         o["image"] = content.image;
     if (content.route != LowerThirdRoute::Both)
@@ -137,6 +139,12 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
     if (capped) {
         warn(QStringLiteral("held content has more than %1 regions; only %1 are kept")
                  .arg(templatelimits::kRegions));
+    }
+    if (o.contains("shape")) {
+        if (const auto shape = templateShapeFromName(o.value("shape").toString()))
+            content.shape = *shape;
+        else
+            warn(QStringLiteral("held content shape isn't valid; the text fills the output"));
     }
     if (o.contains("image")) {
         // A presentation slide's image (#345), stored as the absolute path liveItem made.
@@ -340,6 +348,10 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);
     if (o.contains("heldLowerThird"))
         s.heldLowerThird = contentFromJson(o.value("heldLowerThird"), &s.warnings);
+    if (s.heldLowerThird && !s.heldLowerThird->shape.isNull()) {
+        s.warnings << QStringLiteral("the held lower third has a shape, but it always has the output's shape; ignored");
+        s.heldLowerThird->shape = {};
+    }
     s.lowerThirdCleared = o.value("lowerThirdCleared").toBool();
     if (o.contains("cover")) {
         const QString cover = o.value("cover").toString();

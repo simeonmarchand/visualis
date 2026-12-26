@@ -385,18 +385,19 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         const QString layout = visualis::builtInStageTemplateId().toString(QUuid::WithoutBraces);
         QQuickItem *theme = item(window, "themeView");
-        theme->property("templateEditor").value<TemplateEditor *>()->select(layout);
+        auto *editor = theme->property("templateEditor").value<TemplateEditor *>();
+        editor->select(layout);
         m_engine->singletonInstance<PreviewLayout *>("Visualis.Ui", "PreviewLayout")->choose(layout);
         QQuickItem *preview = nullptr;
         QTRY_VERIFY((preview = item(window, "stagePreviewLoader")->property("item").value<QQuickItem *>()));
-        QTRY_COMPARE(theme->property("shape").toDouble(), 1.25);
+        QTRY_COMPARE(editor->canvasAspect(), 1.25);
         QCOMPARE(preview->property("layoutAspect").toDouble(), 1.25);
 
         for (const QVariant &d : outputs()->displays()) {
             if (d.toMap().value("label").toString().startsWith("Fake C"))
                 outputs()->assign("stage", d.toMap().value("ref").toString());
         }
-        QTRY_COMPARE(theme->property("shape").toDouble(), 1000.0 / 700.0);
+        QTRY_COMPARE(editor->canvasAspect(), 1000.0 / 700.0);
         QCOMPARE(preview->property("layoutAspect").toDouble(), 1000.0 / 700.0);
     }
 

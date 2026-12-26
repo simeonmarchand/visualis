@@ -950,11 +950,11 @@ private slots:
     void aStageTemplateKeepsItsShapeAndAList()
     {
         Template t = builtInStageTemplate();
-        t.stageShape = {4, 3};
+        t.shape = {4, 3};
         t.regions[0].style.list = TextList::Number;
         const TemplateJsonResult r = templateFromJson(templateToJson(t));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
-        QCOMPARE(r.tmpl->stageShape.name(), QStringLiteral("4:3"));
+        QCOMPARE(r.tmpl->shape.name(), QStringLiteral("4:3"));
         QCOMPARE(r.tmpl->regions[0].style.list, TextList::Number);
     }
 

@@ -17,7 +17,7 @@ class QJSEngine;
 class QQmlEngine;
 
 // CutText finds the slides whose text the audience output cuts off (#583). It measures each text region
-// once for the audience output's shape and stores the answer. It measures in short slices on the GUI
+// once for the shape it's drawn at and stores the answer. It measures in short slices on the GUI
 // thread. Asking for a slide that it hasn't measured queues that slide. The answers come in batches. A
 // slide asked for during one batch waits for the next, so typing in Edit or Reflow can't delay the slides
 // asked for before it.
@@ -41,7 +41,7 @@ public:
     static CutText *create(QQmlEngine *qml, QJSEngine *);
 
     int revision() const { return m_revision; }
-    // Sets the size to measure at. An empty size is ignored.
+    // Sets the size to measure at when a slide's template has no shape (#603). An empty size is ignored.
     void setOutputSize(QSize size);
     // Returns Cut as soon as one region is known to be cut. Returns Fits only when every region is known.
     // Content that goes only to the livestream always fits, because the audience output doesn't draw it.
@@ -54,13 +54,13 @@ public:
 
 signals:
     void revisionChanged();
-    // Emitted when a batch of answers is in, or when CutText forgets all of them. Any caller that has an
-    // Unknown asks again.
+    // Emitted when a batch of answers is ready or the output's size changes. Callers then ask again.
     void answersChanged();
 
 private:
     // This holds a region's text and everything else that decides whether the text is cut.
     struct Key {
+        QSize size;   // to measure at
         QString text;
         bool styled = false;
         visualis::RegionStyle style;
@@ -72,20 +72,26 @@ private:
         friend size_t qHash(const Key &key, size_t seed = 0)
         {
             const visualis::RegionStyle &s = key.style;
-            return qHashMulti(seed, key.text, s.fontFamily, s.weight, s.maxSize, s.minSize, s.letterSpacing,
+            return qHashMulti(seed, key.size.width(), key.text, s.fontFamily, s.weight, s.maxSize, s.minSize, s.letterSpacing,
                               s.lineHeight, s.boxPadding());
         }
     };
 
-    std::optional<bool> known(const visualis::ContentRegion &region);
+    // A region that is waiting to be measured at `size`.
+    struct Question {
+        visualis::ContentRegion region;
+        QSize size;
+    };
+
+    std::optional<bool> known(const visualis::ContentRegion &region, QSize size);
     void measureSlice();
     void raiseRevision();
 
     Measure m_isCut;
     QSize m_size;
     QHash<Key, std::optional<bool>> m_known;   // no value: queued
-    QQueue<visualis::ContentRegion> m_batch;   // being measured
-    QQueue<visualis::ContentRegion> m_queue;   // asked for since the batch began
+    QQueue<Question> m_batch;   // being measured
+    QQueue<Question> m_queue;   // asked for since the batch began
     bool m_batchHasCut = false;
     QTimer m_timer;
     int m_revision = 0;

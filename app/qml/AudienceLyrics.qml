@@ -25,8 +25,9 @@ Item {
     // Optional normalized frame override for zero-churn live resize previews in the editor.
     // Only the main region follows it: it's the one the editor drags.
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
-    // The width / height of the output that this view stands for. Text that grows to fill its box takes the
-    // size it has on that output (#402), even in a preview whose own shape is rounded or fixed at 16:9.
+    // The width / height of the output that this view stands for. A preview whose own shape is rounded or fixed at 16:9
+    // has to set it. It places the area of a template with its own shape (#603), and text that grows to fill its box
+    // takes the size it has on that output (#402).
     property real outputAspect: width / height
     // Prefix for the A/B layers' objectNames, so lower-third layers don't collide with lyrics.
     property string layerPrefix: "lyrics"
@@ -143,9 +144,8 @@ Item {
         const shown = root.showingA ? layerA : layerB
         if (key === shown.textKey) {
             root.revealPending = false   // back to the slide on screen before the next one loaded
-            shown.textStyle = region.style   // a template edit: restyle in place
-            shown.textOrder = region.order
-            shown.passes = root.scrollPasses()
+            // A template edit restyles the text in place.
+            shown.restyle(region, root.scrollPasses(), root.activeContent().aspect)
             if (!root.sameRegions(shown.others, others))
                 shown.others = others
             return
@@ -155,7 +155,7 @@ Item {
         // A Next during a change finds the old slide still going out. It leaves at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
-        incoming.show(text, region, others, key, image, root.scrollPasses())
+        incoming.show(text, region, others, key, image, root.scrollPasses(), root.activeContent().aspect)
         root.revealPending = true
         root.reveal()
     }
@@ -220,7 +220,7 @@ Item {
     Component.onCompleted: {
         const others = otherRegions()
         layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others, incomingImage()),
-                    incomingImage(), scrollPasses())
+                    incomingImage(), scrollPasses(), activeContent().aspect)
         root.completed = true
     }
 
@@ -252,6 +252,8 @@ Item {
         property real textOpacity
         property scrollPass pass
         property real scrollTime
+        // The width divided by the height of the template's shape, or of the output if the template has no shape.
+        property real fullAspect
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
             ? frameOverride : textStyle.frame
@@ -260,7 +262,7 @@ Item {
         // the size that fits, so Qt sizes the tags from it (#592). Text that grows starts at the size that
         // fills the box (#402). A list starts at the size that fits beside that size's indent (#600).
         readonly property int startPixelSize: styled || textStyle.growToFit || isList
-            ? RegionFit.pixelSize(wrappedText, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
+            ? RegionFit.pixelSize(wrappedText, textStyle, styled, activeFrame, Qt.size(width, height), fullAspect)
             : targetPixelSize
         readonly property bool isList: textStyle.isList && text !== ""
         // ScrollingText draws text that scrolls (#599), and `words` draws the rest.
@@ -360,6 +362,7 @@ Item {
         objectName: lyricName + "Layer"
         property string text
         property regionStyle textStyle
+        property real aspect   // of its slide's template (#603), or 0 to fill the output
         property int textOrder   // main's place in the template; regions draw in that order
         property bool styled
         property var others: []
@@ -383,11 +386,17 @@ Item {
 
         onReadyChanged: root.reveal()
 
-        function show(main: string, region: contentRegion, regions: var, key: string, image: url, passes: var) {
-            textLayer.text = ""   // so the search for the text's size runs once, not at each property
+        // Updates everything that can change while the same text stays on screen.
+        function restyle(region: contentRegion, passes: var, aspect: real) {
+            textLayer.aspect = aspect
             textLayer.passes = passes
             textLayer.textStyle = region.style
             textLayer.textOrder = region.order
+        }
+
+        function show(main: string, region: contentRegion, regions: var, key: string, image: url, passes: var, aspect: real) {
+            textLayer.text = ""   // so the search for the text's size runs once, not at each property
+            textLayer.restyle(region, passes, aspect)
             textLayer.styled = region.styled
             textLayer.text = main
             textLayer.others = regions
@@ -408,30 +417,43 @@ Item {
             opacity: textLayer.lyricOpacity
         }
 
-        RegionText {
-            z: textLayer.textOrder
-            textName: textLayer.lyricName
-            text: textLayer.text
-            textStyle: textLayer.textStyle
-            styled: textLayer.styled
-            textOpacity: textLayer.lyricOpacity
-            pass: textLayer.passes.main ?? root.noPass
-            scrollTime: textLayer.scrollTime
-            frameOverride: textLayer.frameOverride
-        }
+        // The area that holds the boxes. It doesn't clip, so a shadow or a turned box can extend past the template's
+        // edge.
+        ShapedArea {
+            id: area
+            objectName: textLayer.lyricName + "Area"
+            aspect: textLayer.aspect
+            viewAspect: root.outputAspect
+            // The width divided by the height that the boxes are drawn for.
+            readonly property real drawnAspect: shaped ? aspect : viewAspect
 
-        Repeater {
-            model: textLayer.others
-            delegate: RegionText {
-                required property var modelData
-                z: modelData.order
-                textName: textLayer.lyricName + "_" + modelData.id
-                text: modelData.text
-                textStyle: modelData.style
-                styled: modelData.styled
+            RegionText {
+                z: textLayer.textOrder
+                textName: textLayer.lyricName
+                text: textLayer.text
+                textStyle: textLayer.textStyle
+                styled: textLayer.styled
                 textOpacity: textLayer.lyricOpacity
-                pass: textLayer.passes[modelData.id] ?? root.noPass
+                fullAspect: area.drawnAspect
+                pass: textLayer.passes.main ?? root.noPass
                 scrollTime: textLayer.scrollTime
+                frameOverride: textLayer.frameOverride
+            }
+
+            Repeater {
+                model: textLayer.others
+                delegate: RegionText {
+                    required property var modelData
+                    z: modelData.order
+                    textName: textLayer.lyricName + "_" + modelData.id
+                    text: modelData.text
+                    textStyle: modelData.style
+                    styled: modelData.styled
+                    textOpacity: textLayer.lyricOpacity
+                    fullAspect: area.drawnAspect
+                    pass: textLayer.passes[modelData.id] ?? root.noPass
+                    scrollTime: textLayer.scrollTime
+                }
             }
         }
     }

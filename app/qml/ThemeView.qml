@@ -5,7 +5,8 @@ import Visualis.Ui
 // Theme mode, where the user edits templates (#94, plan 5.4). It is laid out like Edit mode's slide
 // editor (#554):
 // Left: the templates by kind, and the selected template's boxes (TemplateList).
-// Center: the template at its output's shape, with the selected box's frame (TemplateCanvas).
+// Center: the template at its own shape, or its output's if it has none, with the selected box's frame
+//         (TemplateCanvas).
 // Right: the Template, Box and Text tabs, and the sample text (TemplateInspector).
 // This view connects the panes to the editor and handles the keys. Every change saves automatically.
 Item {
@@ -105,15 +106,11 @@ Item {
         event.accepted = true
     }
 
-    // The canvas's width divided by its height. It matches the audience output. For a stage template, it
-    // matches the layout's own shape, or the stage's screen if the layout has no shape (#437).
-    readonly property real shape: editor.kind !== "stage" ? aspect
-                                : StageLayout.aspectOn(editor.layoutAspect, OutputController.aspects.stage)
-    // The editor needs the canvas's width / height to place a turned box (#401).
+    // The editor needs the output's width divided by its height to work out the canvas's shape (#401, #437).
     Binding {
         target: view.templateEditor
         property: "outputAspect"
-        value: view.shape
+        value: editor.kind === "stage" ? OutputController.aspects.stage : view.aspect
         restoreMode: Binding.RestoreNone
     }
     // Read once per change: each read of editor.regions builds the list anew.
@@ -154,7 +151,7 @@ Item {
             anchors.fill: parent
             editor: view.templateEditor
             regions: view.regions
-            aspect: view.shape
+            aspect: view.templateEditor.canvasAspect
             aspectLocked: view.aspectLocked
             onBoxPicked: id => view.focusBoxes(id)
         }

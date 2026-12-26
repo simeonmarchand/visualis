@@ -1055,7 +1055,7 @@ QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double 
         return {};
     const std::optional<SnappedFrame> res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap,
                                                                snapThresholdX, snapThresholdY, keepAspect,
-                                                               boxTurn(*style));
+                                                               boxTurn(style->rotation, inspectedTemplate().shape.aspectOn(outputAspect())));
     if (!res)
         return {};
     return {
@@ -1103,7 +1103,8 @@ void SongEditor::alignSelectedFrame(const QString &edge)
         const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
         if (!style)
             return {};
-        const QRectF f = alignedFrame(style->frame, *align, t.safeAreaX, t.safeAreaY, boxTurn(*style));
+        const QRectF f = alignedFrame(style->frame, *align, t.safeAreaX, t.safeAreaY,
+                                      boxTurn(style->rotation, t.shape.aspectOn(outputAspect())));
         return overrides::setProperty(o, m_regionId, path, isHorizontal(*align) ? f.x() : f.y());
     });
 }
@@ -1544,13 +1545,6 @@ QString SongEditor::keepFrameOnOutput(QJsonObject &o, const Template &t) const
     if (kept.y() != style.frame.y())
         moved.append({QStringLiteral("frame.y"), kept.y()});
     return overrides::setProperties(o, m_regionId, moved);
-}
-
-BoxTurn SongEditor::boxTurn(const RegionStyle &style) const
-{
-    if (style.rotation != 0 && outputAspect() <= 0)
-        qCWarning(lcSongEditor) << "a turned box can't be placed: no view has set outputAspect";
-    return {style.rotation, outputAspect()};
 }
 
 void SongEditor::resetSlides()

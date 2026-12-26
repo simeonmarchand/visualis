@@ -194,22 +194,22 @@ InspectorFrame {
                 }
             }
 
-            // The shape a stage template is drawn at (#437).
+            // The shape the template is drawn at (#437, #603). A lower third always has the output's shape.
             RowLayout {
-                visible: inspector.stageKind
+                visible: !inspector.lowerThirdKind
                 Layout.fillWidth: true
                 spacing: Theme.sm
                 Label { text: "Size"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
                 VComboBox {
-                    objectName: "stageSize"
+                    objectName: "templateSize"
                     Accessible.name: "Size, " + displayText
-                    model: inspector.editor.stageShapes
-                    textRole: "name"
+                    model: inspector.editor.shapes
+                    textRole: inspector.stageKind ? "stageName" : "audienceName"
                     valueRole: "shape"
                     // A template file can hold a shape that isn't in the menu.
-                    currentIndex: indexOfValue(inspector.editor.stageShape)
-                    displayText: currentIndex < 0 ? inspector.editor.stageShape : currentText
-                    onActivated: inspector.editor.stageShape = currentValue
+                    currentIndex: indexOfValue(inspector.editor.shape)
+                    displayText: currentIndex < 0 ? inspector.editor.shape : currentText
+                    onActivated: inspector.editor.shape = currentValue
                 }
             }
 

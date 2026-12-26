@@ -308,6 +308,7 @@ private slots:
                                     {}, {}, {}, {}, {}, {}, {}};
         s.slideIndex = 0;
         held.song = LayerSong{QUuid::createUuid(), QUuid::createUuid(), "Joy", "Isaac Watts", "24016"};
+        held.shape = {4, 3};   // its template's (#603), which the journal doesn't have
         s.heldContent = held;
         s.savedAt = QDateTime::currentDateTimeUtc();
 
@@ -317,6 +318,12 @@ private slots:
         QVERIFY(r.snapshot->warnings.isEmpty());
         QVERIFY(r.snapshot->heldContent.has_value());
         QCOMPARE(*r.snapshot->heldContent, held);
+
+        held.shape = {};   // as every journal was before #603
+        s.heldContent = held;
+        const QByteArray unshaped = snapshotToJson(s);
+        QVERIFY(!unshaped.contains("shape"));
+        QCOMPARE(*snapshotFromJson(unshaped).snapshot->heldContent, held);
 
         LiveSnapshot plain;
         plain.song = sample();
@@ -404,6 +411,9 @@ private slots:
             << 1;
         QTest::newRow("bad transition falls back")
             << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"}},"transition":{"kind":"starwipe"}})")
+            << 1;
+        QTest::newRow("bad shape fills the output")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"}},"shape":"wide"})")
             << 1;
     }
 
@@ -785,6 +795,15 @@ private slots:
         QVERIFY2(bad.snapshot, qPrintable(bad.error));
         QCOMPARE(bad.snapshot->warnings.size(), 1);
         QCOMPARE(bad.snapshot->heldLowerThird->route, LowerThirdRoute::Both);
+
+        // A lower third always has the output's shape (#603), even in a journal edited by hand.
+        held["route"] = "livestream";
+        held["shape"] = "4:3";
+        obj["heldLowerThird"] = held;
+        const SnapshotResult shaped = snapshotFromJson(QJsonDocument(obj).toJson());
+        QVERIFY2(shaped.snapshot, qPrintable(shaped.error));
+        QCOMPARE(shaped.snapshot->warnings.size(), 1);
+        QCOMPARE(shaped.snapshot->heldLowerThird, std::optional<Content>(lt));
     }
 
     // The held lyrics come back even when the journal doesn't name their song (#378), as in journals

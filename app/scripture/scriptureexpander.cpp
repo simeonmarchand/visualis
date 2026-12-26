@@ -136,13 +136,14 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     // The reading split to fit `with`'s "main", and in side by side its "main_2" too.
     const auto expandWith = [&](const Template &with) {
         const RegionStyle main = effectiveStyle(with, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
-        const LayoutTextMeasure measure(main, outputSize);
+        const QSize size = measuringSize(with.shape, outputSize);
+        const LayoutTextMeasure measure(main, size);
         // Side by side fits each slide to both columns; without a second column it alternates.
         std::optional<LayoutTextMeasure> secondMeasure;
         std::optional<BothColumns> both;
         if (layout == PassageLayout::SideBySide) {
             if (const auto second = effectiveStyle(with, QStringLiteral("main_2"), item.overrides)) {
-                secondMeasure.emplace(*second, outputSize);
+                secondMeasure.emplace(*second, size);
                 both.emplace(measure, *secondMeasure);
             }
         }

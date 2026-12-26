@@ -258,6 +258,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
                                             "doesn't show.").arg(t.name);
         Content content;
         content.image = s.image;
+        content.shape = t.shape;
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &slideWarnings);
         for (int i = 0; i < t.regions.size(); ++i) {

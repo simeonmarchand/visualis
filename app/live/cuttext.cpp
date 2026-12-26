@@ -61,28 +61,24 @@ void CutText::setOutputSize(QSize size)
 {
     if (size.isEmpty() || size == m_size)
         return;
+    // Keep the answers, because each one belongs to the size it was measured at.
     m_size = size;
-    m_known.clear();
-    m_batch.clear();
-    m_queue.clear();
-    m_batchHasCut = false;
-    m_timer.stop();
     raiseRevision();
     emit answersChanged();
 }
 
-std::optional<bool> CutText::known(const ContentRegion &region)
+std::optional<bool> CutText::known(const ContentRegion &region, QSize size)
 {
     if (region.text.trimmed().isEmpty())
         return false;
-    const Key key{region.text, region.styled, region.style};
+    const Key key{size, region.text, region.styled, region.style};
     if (const auto it = m_known.constFind(key); it != m_known.cend())
         return *it;
     // This happens only when nothing is queued, so every caller that waits for an answer gets it.
     if (m_known.size() >= kKept && !busy())
         m_known.clear();
     m_known.insert(key, std::nullopt);
-    m_queue.enqueue(region);
+    m_queue.enqueue({region, size});
     if (!m_timer.isActive())   // starting it again would put the next slice off
         m_timer.start();
     return std::nullopt;
@@ -92,9 +88,10 @@ CutText::Answer CutText::answerFor(const Content &content)
 {
     if (!content.showsOnMain())
         return Answer::Fits;
+    const QSize size = measuringSize(content.shape, m_size);
     Answer answer = Answer::Fits;
     for (const ContentRegion &region : content.regions) {
-        const std::optional<bool> cut = known(region);   // asked for every region, so all are queued
+        const std::optional<bool> cut = known(region, size);   // asked for every region, so all are queued
         if (cut.value_or(false))
             answer = Answer::Cut;
         else if (!cut && answer == Answer::Fits)
@@ -107,9 +104,10 @@ QStringList CutText::cutRegions(const Content &content)
 {
     if (!content.showsOnMain())
         return {};
+    const QSize size = measuringSize(content.shape, m_size);
     QStringList ids;
     for (auto it = content.regions.cbegin(); it != content.regions.cend(); ++it) {
-        if (known(*it).value_or(false))
+        if (known(*it, size).value_or(false))
             ids << it.key();
     }
     ids.sort();
@@ -132,10 +130,10 @@ void CutText::measureSlice()
     if (m_batch.isEmpty())
         m_batch.swap(m_queue);
     while (!m_batch.isEmpty() && spent.elapsed() < kSliceMs) {
-        const ContentRegion region = m_batch.dequeue();
-        const bool cut = m_isCut(region, m_size);
+        const auto [region, size] = m_batch.dequeue();
+        const bool cut = m_isCut(region, size);
         m_batchHasCut = m_batchHasCut || cut;
-        m_known.insert({region.text, region.styled, region.style}, cut);
+        m_known.insert({size, region.text, region.styled, region.style}, cut);
     }
     if (!m_batch.isEmpty())
         return;
