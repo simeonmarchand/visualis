@@ -102,7 +102,7 @@ private:
     // Runs `stage` on the worker and commits the result on this thread. Ends at Idle with `success`,
     // or at `afterFailure` with the reason.
     using Stage = std::function<std::unique_ptr<visualis::StagedBibles>(const QString &path, const std::atomic_bool &stop)>;
-    void change(Status status, const QString &success, Status afterFailure, const Stage &stage);
+    void change(Status status, const QString &abbrev, const QString &success, Status afterFailure, const Stage &stage);
     void setState(Status status, const QString &report = {}, bool failed = false);
     visualis::BundledTranslation translation(const QString &abbrev, const QString &name, const QString &licenseBasis,
                                              const QString &attribution) const;

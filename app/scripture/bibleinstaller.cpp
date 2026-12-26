@@ -139,7 +139,7 @@ bool BibleInstaller::install(const QString &abbrev, const QString &name, const Q
     if (m_status != Status::Ready || !problem(abbrev, name, licenseBasis, attribution).isEmpty())
         return false;
     const BundledTranslation t = translation(abbrev, name, licenseBasis, attribution);
-    change(Status::Installing, tr("%1 is installed.").arg(t.abbrev), Status::Ready,
+    change(Status::Installing, t.abbrev, tr("%1 is installed.").arg(t.abbrev), Status::Ready,
            [t, file = m_file](const QString &path, const std::atomic_bool &stop) {
                return StagedBibles::withTranslation(path, t, file->text, &stop);
            });
@@ -157,19 +157,19 @@ bool BibleInstaller::remove(const QString &abbrev)
 {
     if (m_status != Status::Idle || !m_songs || !m_songs->library())
         return false;
-    change(Status::Removing, tr("%1 was removed.").arg(abbrev), Status::Idle,
+    change(Status::Removing, abbrev, tr("%1 was removed.").arg(abbrev), Status::Idle,
            [abbrev](const QString &path, const std::atomic_bool &stop) { return StagedBibles::without(path, abbrev, &stop); });
     return true;
 }
 
-void BibleInstaller::change(Status status, const QString &success, Status afterFailure, const Stage &stage)
+void BibleInstaller::change(Status status, const QString &abbrev, const QString &success, Status afterFailure, const Stage &stage)
 {
     const auto staged = std::make_shared<std::unique_ptr<StagedBibles>>();
     start(status,
           [staged, stage, path = installedBiblesPath(m_songs->folder())](const std::atomic_bool &stop) {
               *staged = stage(path, stop);
           },
-          [this, staged, success, afterFailure](bool stopped) {
+          [this, staged, abbrev, success, afterFailure](bool stopped) {
               // Its files are removed now, before the next job uses the same names.
               const std::unique_ptr<StagedBibles> ready = std::move(*staged);
               if (stopped)
@@ -180,7 +180,7 @@ void BibleInstaller::change(Status status, const QString &success, Status afterF
                   return;
               }
               if (m_bibles)
-                  m_bibles->installedChanged();
+                  m_bibles->installedChanged(abbrev);
               setState(Status::Idle, success);
           });
 }

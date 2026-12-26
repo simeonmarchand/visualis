@@ -53,15 +53,21 @@ void BibleSource::setTexts(const BibleTexts &texts)
     if (texts.installedPath != m_texts.installedPath)
         m_read.clear();   // another library's
     m_installed.reset();   // the file may have been replaced
-    m_texts = texts;
-    for (const QString &key : m_read.keys())
-        if (!findInstalled(key.section(QLatin1Char('|'), 0, 0)))   // removed
+    const BibleTexts before = std::exchange(m_texts, texts);
+    for (const QString &key : m_read.keys()) {
+        const QString abbrev = key.section(QLatin1Char('|'), 0, 0);
+        const InstalledText *was = findInstalled(before, abbrev);
+        const InstalledText *now = findInstalled(m_texts, abbrev);
+        const bool same = was && now && was->changes == now->changes
+            && (now->state == TextState::Here || now->state == TextState::Unreadable);
+        if (!same)
             m_read.remove(key);
+    }
 }
 
-const InstalledText *BibleSource::findInstalled(const QString &translation) const
+const InstalledText *BibleSource::findInstalled(const BibleTexts &texts, const QString &translation)
 {
-    for (const InstalledText &t : m_texts.installed)
+    for (const InstalledText &t : texts.installed)
         if (t.abbrev.compare(translation, Qt::CaseInsensitive) == 0)
             return &t;
     return nullptr;
@@ -83,8 +89,10 @@ TextState BibleSource::stateAfterLookup()
     const QSqlError error = m_installed->lastError();
     if (!error.isValid())
         return TextState::Here;
-    if (saysDamaged(error))
+    if (saysDamaged(error)) {
+        m_read.clear();
         return TextState::Damaged;
+    }
     if (saysLocked(error))
         m_unreadable = true;   // trying again wouldn't help with anything else, such as a bad sector
     return TextState::Unreadable;
@@ -97,7 +105,7 @@ bool BibleSource::takeUnreadable()
 
 PassageResult BibleSource::verses(const QString &translation, const QList<VerseRange> &ranges)
 {
-    const InstalledText *text = findInstalled(translation);
+    const InstalledText *text = findInstalled(m_texts, translation);
     if (!text)
         return m_bundled->verses(translation, ranges);
     const QString key = readKey(text->abbrev, ranges);
@@ -121,7 +129,7 @@ PassageResult BibleSource::verses(const QString &translation, const QList<VerseR
 
 VerseMatches BibleSource::findVerses(const QString &translation, const QString &text, int limit)
 {
-    const InstalledText *found = findInstalled(translation);
+    const InstalledText *found = findInstalled(m_texts, translation);
     if (!found)
         return m_bundled->findVerses(translation, text, limit);
     BundledSource *source = found->state == TextState::Here ? installed() : nullptr;

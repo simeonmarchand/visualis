@@ -5,6 +5,7 @@
 #include "scripture/installedbibles.h"
 #include "scripture/translationstore.h"
 
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -48,8 +49,8 @@ public:
     QList<visualis::BibleTranslation> registered() const;
     // The default until the church chooses one, and after the church removes the one it chose.
     static QString standardTranslation() { return QString::fromLatin1(visualis::TranslationStore::kDefaultTranslation); }
-    // Reads the installed translations again after one was installed or removed.
-    void installedChanged();
+    // Reads the installed translations again after `abbrev` was installed or removed.
+    void installedChanged(const QString &abbrev);
     // Tells it that an installed text couldn't be read just now (BibleSource::takeUnreadable). It reads the
     // installed translations again soon, until it can, and `changed` then has everything look its verses up again.
     void readInstalledSoon();
@@ -102,6 +103,7 @@ private:
     QString m_installedPath;                 // where m_installed was read
     visualis::BibleTexts m_texts;
     int m_revision = 0;      // of the installed texts
+    QHash<QString, int> m_changes;   // InstalledText::changes, by abbreviation in one case
     QTimer m_retry;          // runs while an installed text couldn't be read
     QList<Entry> m_entries;
     QVariantList m_translations;   // m_entries for QML

@@ -197,8 +197,9 @@ void BibleLibrary::readInstalledAgain()
     reload();   // a lookup that fails again starts the next wait
 }
 
-void BibleLibrary::installedChanged()
+void BibleLibrary::installedChanged(const QString &abbrev)
 {
+    ++m_changes[abbrev.toCaseFolded()];
     readInstalled();
     // Removing the default translation made KJV the default again.
     if (const Library *library = m_songs ? m_songs->library() : nullptr)
@@ -227,7 +228,7 @@ void BibleLibrary::reload()
                 // Installed since m_installed was read, perhaps: only the file can tell.
                 if (entry.text == TextState::NotOnMac && m_retry.isActive())
                     entry.text = TextState::Unreadable;
-                m_texts.installed << InstalledText{t.abbrev, entry.text};
+                m_texts.installed << InstalledText{t.abbrev, entry.text, m_changes.value(t.abbrev.toCaseFolded())};
             }
             m_entries << entry;
             m_translations << forQml(entry);

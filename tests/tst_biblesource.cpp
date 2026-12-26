@@ -174,11 +174,39 @@ private slots:
         texts.installed << InstalledText{"ASV"};
         source.setTexts(texts);
         QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
-        // RVX was removed, and installed again.
-        texts.installed = {{"ASV"}};
+        // RVX was replaced.
+        texts.installed = {{"ASV"}, {"RVX", TextState::Here, 1}};
         source.setTexts(texts);
-        texts.installed << InstalledText{"RVX"};
+        QCOMPARE(textOf(source, "RVX"), "The text of RVX can't be read right now.");
+    }
+
+    // A damaged file can be restored, or installed again, with other text.
+    void whatWasReadIsForgottenOnceTheFileIsDamaged()
+    {
+        BibleTexts texts = m_texts;
+        texts.installedPath = m_dir.filePath("damaged.sqlite");
+        QVERIFY(QFile::copy(m_texts.installedPath, texts.installedPath));
+        BibleSource source(texts);
+        QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        {
+            QFile f(texts.installedPath);
+            QVERIFY(f.open(QIODevice::ReadWrite) && f.seek(4096));   // the first page still opens
+            const QByteArray junk(f.size() - 4096, '\xff');
+            QCOMPARE(f.write(junk), junk.size());
+        }
+        ++texts.revision;
         source.setTexts(texts);
+        QCOMPARE(textOf(source, "RVX"), "The text of RVX is damaged.");
+
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "holds-the-bibles");
+        const auto close = qScopeGuard([&] {
+            db.close();
+            db = {};
+            QSqlDatabase::removeDatabase("holds-the-bibles");
+        });
+        db.setDatabaseName(texts.installedPath);
+        QVERIFY(db.open());
+        QVERIFY(QSqlQuery(db).exec("BEGIN EXCLUSIVE"));
         QCOMPARE(textOf(source, "RVX"), "The text of RVX can't be read right now.");
     }
 

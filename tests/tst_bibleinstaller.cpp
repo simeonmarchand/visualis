@@ -537,7 +537,7 @@ private slots:
         });
         QTest::newRow("a template saved") << During([](App &app, GlobalSearch &) { saveLook(app); });
         QTest::newRow("another output shape") << During([](App &app, GlobalSearch &) { app.services.setAudienceAspect(4.0 / 3); });
-        QTest::newRow("the translations read again") << During([](App &app, GlobalSearch &) { app.bibles.installedChanged(); });
+        QTest::newRow("another translation changed") << During([](App &app, GlobalSearch &) { app.bibles.installedChanged("ABC"); });
     }
 
     void aLockLeavesRenderedReadingsAlone()
@@ -573,6 +573,26 @@ private slots:
     }
 
     // The text can be read again, but BibleLibrary hasn't tried yet.
+    // The reading isn't open when its translation is replaced, so nothing looks its verses up again.
+    void aLockAfterAReplacementNeverBringsTheOldTextBack()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        openService(app, {reading("Acts 8:36", {"RVX"})}, "Next week");
+        const QString nextWeek = app.services.openId();
+        QVERIFY(firstSlide(app).regions.value("main").text.contains("Palabra tres."));
+        openService(app, {reading("John 3:16", {"KJV"})});
+        install(app, "RVX", "Otra");
+        {
+            const LockedBibles lock(app.songs.folder());
+            QVERIFY(lock.held());
+            QVERIFY(app.services.openService(nextWeek));
+            QCOMPARE(warnings(app), kCantBeRead);
+        }
+        QTRY_VERIFY(firstSlide(app).regions.value("main").text.contains("Otra tres."));
+    }
+
     void aReadingLiveInTheFallbackStaysInItWhenItsTemplateIsSaved()
     {
         App app(buildBibles());

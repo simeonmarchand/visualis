@@ -26,6 +26,7 @@ QString missingText(const QString &abbrev, TextState state);
 struct InstalledText {
     QString abbrev;
     TextState state = TextState::Here;
+    int changes = 0;   // counts the times it was installed or removed while the app runs
 
     bool operator==(const InstalledText &) const = default;
 };
@@ -45,9 +46,9 @@ struct BibleTexts {
 // any other. Everything that shows Bible text reads it through this class. Like BundledSource, use it
 // on the thread that made it.
 //
-// Verses that were read once are there for as long as their translation is: when another program locks the
-// file later, verses() returns what it read before. So a lock can delay a reading that was never rendered,
-// and never puts one that was in the fallback.
+// When another program locks the file, verses() returns what it read before the lock. So a lock can delay a
+// reading that was never rendered, and never puts one that was in the fallback. What was read is forgotten once
+// its translation is replaced or removed, or its text is damaged or gone.
 class BibleSource final : public VerseSource
 {
 public:
@@ -65,8 +66,8 @@ public:
     bool takeUnreadable();
 
 private:
-    // The installed translation called `translation`, ignoring case, or null.
-    const InstalledText *findInstalled(const QString &translation) const;
+    // The installed translation in `texts` called `translation`, ignoring case, or null.
+    static const InstalledText *findInstalled(const BibleTexts &texts, const QString &translation);
     // The installed database, or null when it can't be opened now.
     BundledSource *installed();
     // Whether the lookup just made in the installed database could be read, and why not.
