@@ -1,7 +1,7 @@
 #include "output/outputmasks.h"
+#include "ui/viewsetting.h"
 
 #include <QLoggingCategory>
-#include <QMetaEnum>
 #include <QSettings>
 
 #include <algorithm>
@@ -12,33 +12,46 @@ Q_LOGGING_CATEGORY(lcMask, "visualis.output.mask")
 namespace {
 
 constexpr int kSaveDelayMs = 500;
+const QString kShapeName = QStringLiteral("shape");   // in `masks` and in the settings
 constexpr double kStep = 0.5;
-const QStringList kRoles = {QStringLiteral("audience"), QStringLiteral("stage")};
-// By OutputMasks::Side, in `masks` and in the settings.
-const std::array<QString, 4> kSideNames = {QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("top"),
-                                           QStringLiteral("bottom")};
+
+struct SizeRule
+{
+    QString name;   // in `masks` and in the settings
+    QString label;
+    double smallest;
+    double largest;
+    double usual;
+
+    double toStep(double percent) const { return std::clamp(std::round(percent / kStep) * kStep, smallest, largest); }
+};
+
+// By OutputMasks::Size. Two opposite sides at their largest still leave a tenth of the output visible.
+const std::array<SizeRule, 5> kSizes = {{
+    {QStringLiteral("left"), QStringLiteral("Left"), 0, 45, 0},
+    {QStringLiteral("right"), QStringLiteral("Right"), 0, 45, 0},
+    {QStringLiteral("top"), QStringLiteral("Top"), 0, 45, 0},
+    {QStringLiteral("bottom"), QStringLiteral("Bottom"), 0, 45, 0},
+    {QStringLiteral("corner"), QStringLiteral("Corners"), 1, 50, 10},
+}};
 
 // A settings group of its own, separate from OutputController's outputs/<role> keys.
 QString keyOf(const QString &role, const QString &name) { return "outputs/" + role + "-mask/" + name; }
 
-double toStep(double percent, double smallest, double largest)
+// The saved size, or the usual one if none is saved or the saved one isn't a number.
+double savedSize(const QString &role, const SizeRule &rule)
 {
-    return std::clamp(std::round(percent / kStep) * kStep, smallest, largest);
-}
-
-// The saved size, or `usual` if none is saved or the saved one isn't a number.
-double savedSize(const QString &key, double smallest, double largest, double usual)
-{
+    const QString key = keyOf(role, rule.name);
     const QVariant saved = QSettings().value(key);
     if (!saved.isValid())
-        return usual;
+        return rule.usual;
     bool isNumber = false;
     const double percent = saved.toDouble(&isNumber);
     if (!isNumber || !std::isfinite(percent)) {
         qCWarning(lcMask).noquote() << "not a mask's size in" << key << ":" << saved.toString();
-        return usual;
+        return rule.usual;
     }
-    return toStep(percent, smallest, largest);
+    return rule.toStep(percent);
 }
 
 } // namespace
@@ -46,7 +59,7 @@ double savedSize(const QString &key, double smallest, double largest, double usu
 OutputMasks::OutputMasks(QObject *parent)
     : QObject(parent)
 {
-    for (const QString &role : kRoles)
+    for (const QString &role : roles())
         m_masks[role] = savedMask(role);
     m_saveSoon.setSingleShot(true);
     m_saveSoon.setInterval(kSaveDelayMs);
@@ -58,32 +71,51 @@ OutputMasks::~OutputMasks()
     save();
 }
 
+OutputMasks::Sizes OutputMasks::usualSizes()
+{
+    Sizes sizes;
+    std::transform(kSizes.cbegin(), kSizes.cend(), sizes.begin(), [](const SizeRule &rule) { return rule.usual; });
+    return sizes;
+}
+
 OutputMasks::Mask OutputMasks::savedMask(const QString &role)
 {
     Mask mask;
-    const QString shapeKey = keyOf(role, QStringLiteral("shape"));
-    if (const QVariant saved = QSettings().value(shapeKey); saved.isValid()) {
-        bool known = false;
-        const int shape = QMetaEnum::fromType<Shape>().keyToValue(saved.toString().toUtf8().constData(), &known);
-        if (known)
-            mask.shape = Shape(shape);
-        else
-            qCWarning(lcMask).noquote() << "not a mask's shape in" << shapeKey << ":" << saved.toString();
-    }
-    for (size_t side = 0; side < kSideNames.size(); ++side)
-        mask.sides[side] = savedSize(keyOf(role, kSideNames[side]), 0, kLargestSide, 0);
-    mask.corner = savedSize(keyOf(role, QStringLiteral("corner")), kSmallestCorner, kLargestCorner, kUsualCorner);
+    const QString shapeKey = keyOf(role, kShapeName);
+    if (const std::optional<Shape> shape = savedEnum<Shape>(shapeKey))
+        mask.shape = *shape;
+    else if (const QVariant damaged = QSettings().value(shapeKey); damaged.isValid())
+        qCWarning(lcMask).noquote() << "not a mask's shape in" << shapeKey << ":" << damaged.toString();
+    for (size_t size = 0; size < kSizes.size(); ++size)
+        mask.sizes[size] = savedSize(role, kSizes[size]);
     return mask;
+}
+
+QStringList OutputMasks::roles()
+{
+    return {QStringLiteral("audience"), QStringLiteral("stage")};
+}
+
+QVariantList OutputMasks::sizes()
+{
+    QVariantList all;
+    for (size_t size = 0; size < kSizes.size(); ++size) {
+        const SizeRule &rule = kSizes[size];
+        all << QVariantMap{{QStringLiteral("size"), int(size)}, {QStringLiteral("name"), rule.name},
+                           {QStringLiteral("label"), rule.label}, {QStringLiteral("smallest"), rule.smallest},
+                           {QStringLiteral("largest"), rule.largest}};
+    }
+    return all;
 }
 
 QVariantMap OutputMasks::masks() const
 {
     QVariantMap all;
-    for (const QString &role : kRoles) {
+    for (const QString &role : roles()) {
         const Mask mask = m_masks.value(role);
-        QVariantMap one{{QStringLiteral("shape"), mask.shape}, {QStringLiteral("corner"), mask.corner}};
-        for (size_t side = 0; side < kSideNames.size(); ++side)
-            one.insert(kSideNames[side], mask.sides[side]);
+        QVariantMap one{{kShapeName, mask.shape}};
+        for (size_t size = 0; size < kSizes.size(); ++size)
+            one.insert(kSizes[size].name, mask.sizes[size]);
         all.insert(role, one);
     }
     return all;
@@ -91,48 +123,32 @@ QVariantMap OutputMasks::masks() const
 
 QStringList OutputMasks::maskedRoles() const
 {
-    QStringList roles;
-    for (const QString &role : kRoles) {
-        if (m_masks.value(role).shape != Off)
-            roles << role;
-    }
-    return roles;
+    QStringList masked = roles();
+    masked.removeIf([this](const QString &role) { return m_masks.value(role).shape == Off; });
+    return masked;
 }
 
 void OutputMasks::setShape(const QString &role, Shape shape)
 {
-    if (!QMetaEnum::fromType<Shape>().valueToKey(shape)) {
+    if (!enumName(shape)) {
         qCWarning(lcMask) << "not a mask's shape:" << int(shape);
         return;
     }
     change(role, [shape](Mask &mask) { mask.shape = shape; });
 }
 
-void OutputMasks::setSide(const QString &role, Side side, double percent)
+void OutputMasks::setSize(const QString &role, Size size, double percent)
 {
-    if (!QMetaEnum::fromType<Side>().valueToKey(side)) {
-        qCWarning(lcMask) << "not a mask's side:" << int(side);
+    if (!enumName(size) || !std::isfinite(percent)) {
+        qCWarning(lcMask) << "not a mask's size:" << int(size) << percent;
         return;
     }
-    if (!std::isfinite(percent)) {
-        qCWarning(lcMask) << "not a mask's size:" << percent;
-        return;
-    }
-    change(role, [side, percent](Mask &mask) { mask.sides[side] = toStep(percent, 0, kLargestSide); });
-}
-
-void OutputMasks::setCorner(const QString &role, double percent)
-{
-    if (!std::isfinite(percent)) {
-        qCWarning(lcMask) << "not a mask's size:" << percent;
-        return;
-    }
-    change(role, [percent](Mask &mask) { mask.corner = toStep(percent, kSmallestCorner, kLargestCorner); });
+    change(role, [size, percent](Mask &mask) { mask.sizes[size] = kSizes[size].toStep(percent); });
 }
 
 void OutputMasks::resetSizes(const QString &role)
 {
-    change(role, [](Mask &mask) { mask = Mask{.shape = mask.shape}; });
+    change(role, [](Mask &mask) { mask.sizes = usualSizes(); });
 }
 
 void OutputMasks::change(const QString &role, const std::function<void(Mask &)> &edit)
@@ -156,13 +172,14 @@ void OutputMasks::save()
     QSettings settings;
     for (const QString &role : std::as_const(m_unsaved)) {
         const Mask mask = m_masks.value(role);
-        const QString shape = QString::fromLatin1(QMetaEnum::fromType<Shape>().valueToKey(mask.shape));
-        settings.setValue(keyOf(role, QStringLiteral("shape")), shape);
-        for (size_t side = 0; side < kSideNames.size(); ++side)
-            settings.setValue(keyOf(role, kSideNames[side]), mask.sides[side]);
-        settings.setValue(keyOf(role, QStringLiteral("corner")), mask.corner);
-        qCInfo(lcMask).noquote() << role << "mask:" << shape << "left" << mask.sides[Left] << "right" << mask.sides[Right]
-                                 << "top" << mask.sides[Top] << "bottom" << mask.sides[Bottom] << "corner" << mask.corner;
+        const QString shape = QString::fromLatin1(enumName(mask.shape));
+        settings.setValue(keyOf(role, kShapeName), shape);
+        QStringList saved{shape};
+        for (size_t size = 0; size < kSizes.size(); ++size) {
+            settings.setValue(keyOf(role, kSizes[size].name), mask.sizes[size]);
+            saved << kSizes[size].name + ' ' + QString::number(mask.sizes[size]);
+        }
+        qCInfo(lcMask).noquote() << role << "mask:" << saved.join(", ");
     }
     m_unsaved.clear();
 }

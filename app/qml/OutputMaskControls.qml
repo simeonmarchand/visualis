@@ -13,32 +13,6 @@ ColumnLayout {
     readonly property bool isOn: mask.shape !== OutputMasks.Off
     spacing: Theme.xs
 
-    component SizeField: RowLayout {
-        id: size
-        required property string label
-        required property string name   // names the field for tests: <role>Mask<name>
-        required property real percent
-        property real smallest: 0
-        property real largest: OutputMasks.largestSide
-        signal edited(real percent)
-        spacing: Theme.sm
-
-        Label {
-            Layout.preferredWidth: 48
-            text: size.label
-            font: Theme.fontCaption
-            color: Theme.textSecondary
-        }
-
-        PercentField {
-            objectName: root.role + "Mask" + size.name
-            from: size.smallest
-            to: size.largest
-            fraction: size.percent / 100
-            onFractionEdited: fraction => size.edited(fraction * 100)
-        }
-    }
-
     Label {
         text: "Mask"
         font: Theme.fontCaption
@@ -65,42 +39,30 @@ ColumnLayout {
         columnSpacing: Theme.md
         rowSpacing: Theme.xs
 
-        SizeField {
-            label: "Left"
-            name: "Left"
-            percent: root.mask.left
-            onEdited: percent => OutputMasks.setSide(root.role, OutputMasks.Left, percent)
-        }
+        Repeater {
+            model: OutputMasks.sizes
 
-        SizeField {
-            label: "Right"
-            name: "Right"
-            percent: root.mask.right
-            onEdited: percent => OutputMasks.setSide(root.role, OutputMasks.Right, percent)
-        }
+            delegate: RowLayout {
+                id: field
+                required property var modelData
+                visible: modelData.size !== OutputMasks.Corner || root.mask.shape === OutputMasks.RoundedRectangle
+                spacing: Theme.sm
 
-        SizeField {
-            label: "Top"
-            name: "Top"
-            percent: root.mask.top
-            onEdited: percent => OutputMasks.setSide(root.role, OutputMasks.Top, percent)
-        }
+                Label {
+                    Layout.preferredWidth: 48
+                    text: field.modelData.label
+                    font: Theme.fontCaption
+                    color: Theme.textSecondary
+                }
 
-        SizeField {
-            label: "Bottom"
-            name: "Bottom"
-            percent: root.mask.bottom
-            onEdited: percent => OutputMasks.setSide(root.role, OutputMasks.Bottom, percent)
-        }
-
-        SizeField {
-            visible: root.mask.shape === OutputMasks.RoundedRectangle
-            label: "Corners"
-            name: "Corner"
-            smallest: OutputMasks.smallestCorner
-            largest: OutputMasks.largestCorner
-            percent: root.mask.corner
-            onEdited: percent => OutputMasks.setCorner(root.role, percent)
+                PercentField {
+                    objectName: root.role + "Mask" + field.modelData.label
+                    from: field.modelData.smallest
+                    to: field.modelData.largest
+                    fraction: root.mask[field.modelData.name] / 100
+                    onFractionEdited: fraction => OutputMasks.setSize(root.role, field.modelData.size, fraction * 100)
+                }
+            }
         }
 
         VButton {

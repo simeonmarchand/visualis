@@ -4436,7 +4436,7 @@ private slots:
         masks->setShape("stage", OutputMasks::Ellipse);
         QVERIFY(!findItem(preview, "previewMask"));
         masks->setShape("audience", OutputMasks::Rectangle);
-        masks->setSide("audience", OutputMasks::Left, 45);
+        masks->setSize("audience", OutputMasks::Left, 45);
         QVERIFY(findItem(preview, "previewMask"));
 
         QVERIFY(m_live->setBackground(BackgroundRef::solid("#ff0000"), {}));

@@ -156,9 +156,10 @@ Rectangle {
 
                         // Empty state shown when nothing is live.
                         Item {
+                            id: outputClear
                             objectName: "outputClearOverlay"
                             anchors.fill: parent
-                            visible: !rightRail.anyLive
+                            visible: !rightRail.anyLive && !previewCover.up
 
                             ColumnLayout {
                                 anchors.centerIn: parent
@@ -186,11 +187,11 @@ Rectangle {
                             anchors.fill: parent
                         }
 
-                        // The audience's mask (#436), as its output draws it. It stays away while nothing is
-                        // on, so "Output Clear" stays readable.
+                        // The audience's mask (#436), as its output draws it. It stays away while
+                        // "Output Clear" shows, so that stays readable.
                         Loader {
                             anchors.fill: parent
-                            active: (rightRail.anyLive || previewCover.up) && OutputMasks.maskedRoles.includes("audience")
+                            active: !outputClear.visible && OutputMasks.maskedRoles.includes("audience")
                             sourceComponent: OutputMask {
                                 objectName: "previewMask"
                                 role: "audience"

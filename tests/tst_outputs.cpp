@@ -7,7 +7,6 @@
 #include "output/latencyprobe.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
-#include "output/outputmasks.h"
 #include "output/performancestats.h"
 #include "output/stagelayout.h"
 #include "output/testpattern.h"
@@ -108,28 +107,13 @@ private slots:
     void init()
     {
         QVERIFY(startEngine());
-        // Media is checked against the files made here, not a library.
-        m_live->setMediaCheck([this](const QUuid &id) {
-            MediaCheck c;
-            c.status = m_media.contains(id) ? MediaStatus::Ok : MediaStatus::UnknownId;
-            c.kind = m_media.value(id).first;
-            c.path = m_media.value(id).second;
-            c.scaling = m_scaling.value(id, MediaAsset::Scaling::Default);
-            if (c.kind == MediaAsset::Kind::Image && !c.path.isEmpty()) {   // as an import stores it: turned
-                const QImageReader reader(c.path);
-                c.size = reader.transformation() & QImageIOHandler::TransformationRotate90 ? reader.size().transposed()
-                                                                                           : reader.size();
-            }
-            return c;
-        });
+        checkTestMedia();
     }
 
     void cleanup()
     {
         closeOutputs();
         m_fakePlayer.reset();
-        m_media.clear();
-        m_scaling.clear();
         QSettings().clear();
     }
 
@@ -1514,157 +1498,6 @@ private slots:
             QTRY_VERIFY(!meter->textChanging());
     }
 
-    // A mask (#436) is black outside its shape and leaves everything inside it alone, up to the output's
-    // very edges. Here it cuts off 192 px on the left, 384 on the right, 108 at the top and 216 at the
-    // bottom, so what's left is 1344 x 756 at (192, 108).
-    void aMaskIsBlackOutsideItsShape_data()
-    {
-        using Points = QList<QPoint>;
-        QTest::addColumn<int>("shape");
-        QTest::addColumn<Points>("black");
-        QTest::addColumn<Points>("white");
-        QTest::newRow("rectangle") << int(OutputMasks::Rectangle)
-            << Points{{191, 486}, {1536, 486}, {864, 107}, {864, 864}, {191, 107}, {1536, 864}}
-            << Points{{192, 486}, {1535, 486}, {864, 108}, {864, 863}, {192, 108}, {1535, 108}, {192, 863}, {1535, 863}};
-        // The corners' radius is a quarter of 756, 189 px, so each curve passes 55 px in from its corner.
-        QTest::newRow("rounded") << int(OutputMasks::RoundedRectangle)
-            << Points{{191, 486}, {1536, 486}, {864, 107}, {864, 864}, {192, 108}, {1535, 863}, {244, 160}, {1483, 811}}
-            << Points{{192, 486}, {1535, 486}, {864, 108}, {864, 863}, {250, 166}, {1477, 805}, {1477, 166}, {250, 805}};
-        // The curve passes (389, 219) and (1339, 753), halfway around each quarter.
-        QTest::newRow("ellipse") << int(OutputMasks::Ellipse)
-            << Points{{191, 486}, {1536, 486}, {864, 107}, {864, 864}, {192, 108}, {1535, 863}, {385, 215}, {1343, 757}}
-            << Points{{195, 486}, {1532, 486}, {864, 110}, {864, 861}, {393, 223}, {1335, 749}, {864, 486}};
-    }
-    void aMaskIsBlackOutsideItsShape()
-    {
-        QFETCH(int, shape);
-        QFETCH(QList<QPoint>, black);
-        QFETCH(QList<QPoint>, white);
-        for (const char *role : {"audience", "stage"}) {
-            QQuickWindow *w = output(role);
-            testPattern()->choose(TestPattern::White, "");
-            masks()->setShape(role, OutputMasks::Shape(shape));
-            masks()->setSide(role, OutputMasks::Left, 10);
-            masks()->setSide(role, OutputMasks::Right, 20);
-            masks()->setSide(role, OutputMasks::Top, 10);
-            masks()->setSide(role, OutputMasks::Bottom, 20);
-            masks()->setCorner(role, 25);
-            const QImage shot = w->grabWindow();
-            QCOMPARE(shot.size(), QSize(1920, 1080));
-            for (const QPoint &p : black)
-                QVERIFY2(shot.pixelColor(p) == QColor(Qt::black), qPrintable(at(role, p, shot)));
-            for (const QPoint &p : white)
-                QVERIFY2(shot.pixelColor(p) == QColor(Qt::white), qPrintable(at(role, p, shot)));
-            QVERIFY(isAll(shot.copy(0, 0, 1920, 1), Qt::black));
-            QVERIFY(isAll(shot.copy(0, 1079, 1920, 1), Qt::black));
-            QVERIFY(isAll(shot.copy(0, 0, 1, 1080), Qt::black));
-            QVERIFY(isAll(shot.copy(1919, 0, 1, 1080), Qt::black));
-            snapshot(w, QStringLiteral("mask-%1-%2").arg(role, QLatin1String(QTest::currentDataTag())));
-        }
-    }
-
-    // However the operator sets it, some of the picture is left.
-    void theLargestAndTheSmallestMask()
-    {
-        QQuickWindow *w = output("audience");
-        testPattern()->choose(TestPattern::White, "");
-        masks()->setShape("audience", OutputMasks::Rectangle);
-        QVERIFY(isAll(w->grabWindow(), Qt::white));   // nothing is cut off yet
-        for (const auto side : {OutputMasks::Left, OutputMasks::Right, OutputMasks::Top, OutputMasks::Bottom})
-            masks()->setSide("audience", side, 100);
-        QVERIFY(isAll(w->grabWindow().copy(864, 486, 192, 108), Qt::white));
-        for (const auto shape : {OutputMasks::RoundedRectangle, OutputMasks::Ellipse}) {
-            masks()->setShape("audience", shape);
-            QVERIFY(isAll(w->grabWindow().copy(930, 510, 60, 60), Qt::white));
-        }
-    }
-
-    // It covers the slide's background, black, the logo and a test pattern. The performance statistics stay
-    // readable over it. An output that's off is black all over, as without a mask.
-    void aMaskCoversEverythingButTheStatistics()
-    {
-        QQuickWindow *w = output("audience");
-        const QRect maskedPart(0, 0, 864, 1080);
-        const auto rest = [&] { return w->grabWindow().copy(864, 0, 1056, 1080); };
-        const auto masked = [&] { return w->grabWindow().copy(maskedPart); };
-        masks()->setShape("audience", OutputMasks::Rectangle);
-        masks()->setSide("audience", OutputMasks::Left, 45);
-
-        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
-        QTRY_VERIFY_WITH_TIMEOUT(isAll(rest(), Qt::red), 5000);
-        QVERIFY(isAll(masked(), Qt::black));
-        m_live->setLogo(addStill(Qt::blue));
-        QVERIFY(m_live->goToLogo());
-        QTRY_VERIFY(isMostly(rest(), Qt::blue));
-        QVERIFY(isAll(masked(), Qt::black));
-        testPattern()->choose(TestPattern::White, "audience");
-        QVERIFY(isAll(rest(), Qt::white));
-        QVERIFY(isAll(masked(), Qt::black));
-
-        performanceStats()->setOn(true);
-        QVERIFY(!isAll(masked(), Qt::black));
-        performanceStats()->setOn(false);
-        outputs()->setTurnedOff("audience", true);
-        QVERIFY(isAll(w->grabWindow(), Qt::black));
-        outputs()->setTurnedOff("audience", false);
-    }
-
-    // The mask belongs to the room, so nothing the operator does with the live state takes it off.
-    void aMaskStaysOnClearAllAndWhenASlideGoesLive()
-    {
-        QQuickWindow *w = output("audience");
-        masks()->setShape("audience", OutputMasks::Ellipse);
-        m_live->show(plainLyrics(), 1);
-        QVERIFY(m_live->goToBlack());
-        m_live->clearAll();
-        QCOMPARE(masks()->maskedRoles(), QStringList{"audience"});
-        QVERIFY(findItem(w, "outputMask"));
-    }
-
-    // An output without a mask draws what it always did, and has no item for one.
-    void anOutputWithoutAMaskDrawsNothingExtra()
-    {
-        QQuickWindow *w = output("audience");
-        m_live->show(plainLyrics(), 1);
-        const QImage before = w->grabWindow();
-        QVERIFY(!findItem(w, "outputMask"));
-        masks()->setShape("stage", OutputMasks::Ellipse);
-        QVERIFY(!findItem(w, "outputMask"));
-        masks()->setShape("audience", OutputMasks::Ellipse);
-        QVERIFY(findItem(w, "outputMask"));
-        masks()->setShape("audience", OutputMasks::Off);
-        QTRY_VERIFY(!findItem(w, "outputMask"));
-        QCOMPARE(w->grabWindow(), before);
-    }
-
-    // The stage's copy of the audience shows the whole slide. The mask is for the audience's screen.
-    void theStagesMirrorHasNoMask()
-    {
-        saveImageTemplate();
-        QQuickWindow *stage = output("stage");
-        m_live->show(libraryItem(sample()), 1);
-        masks()->setShape("audience", OutputMasks::Ellipse);
-        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "audienceLyrics"));
-        QVERIFY(!findItem(stage, "outputMask"));
-        masks()->setShape("stage", OutputMasks::Ellipse);
-        QVERIFY(findItem(stage, "outputMask"));
-    }
-
-    // Changing the mask redraws the output. After that, a still output draws no more frames.
-    void aMaskAsksForNoFramesWhileNothingChanges()
-    {
-        QQuickWindow *w = output("audience");
-        masks()->setShape("audience", OutputMasks::RoundedRectangle);
-        QSignalSpy frames(w, &QQuickWindow::frameSwapped);
-        masks()->setSide("audience", OutputMasks::Left, 10);
-        QTRY_VERIFY(!frames.isEmpty());
-        QTRY_VERIFY([&] {
-            frames.clear();
-            QTest::qWait(300);
-            return frames.isEmpty();
-        }());
-    }
-
     // The window draws each pattern, and each one looks different from the one before.
     void eachTestPatternDraws()
     {
@@ -2403,6 +2236,19 @@ private slots:
         QVERIFY(!findIn(stage, "stageImage_next", "propA"));
     }
 
+    // The stage's copy of the audience shows the whole slide. The mask is for the audience's screen.
+    void theStagesMirrorHasNoMask()
+    {
+        saveImageTemplate();
+        QQuickWindow *stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        masks()->setShape("audience", OutputMasks::Ellipse);
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "audienceLyrics"));
+        QVERIFY(!findItem(stage, "outputMask"));
+        masks()->setShape("stage", OutputMasks::Ellipse);
+        QVERIFY(findItem(stage, "outputMask"));
+    }
+
     // #387 acceptance: a lower third routed to "both" appears on main and livestream at the same
     // moment; one routed to "livestream" never appears on main; one routed to "main" never appears
     // on livestream; and an item override overrides the template's route.
@@ -2516,35 +2362,9 @@ private slots:
     }
 
 private:
-    OutputController *outputs() const
-    {
-        return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-    }
-
-    OutputMasks *masks() const
-    {
-        return m_engine->singletonInstance<OutputMasks *>("Visualis.Ui", "OutputMasks");
-    }
-
-    static QString at(const char *role, const QPoint &p, const QImage &shot)
-    {
-        return QStringLiteral("%1 at %2,%3 is %4").arg(role).arg(p.x()).arg(p.y()).arg(shot.pixelColor(p).name());
-    }
-
-    TestPattern *testPattern() const
-    {
-        return m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
-    }
-
     PerformanceStats *performanceStats() const
     {
         return m_engine->singletonInstance<PerformanceStats *>("Visualis.Ui", "PerformanceStats");
-    }
-
-    // A song with no text shadow, so its lyrics draw as plain Text. MultiEffect draws nothing offscreen.
-    static LiveItem plainLyrics()
-    {
-        return throughTemplate(sample(), [](Template &t) { t.regions[0].style.shadow.enabled = false; });
     }
 
     BackgroundPlayer *player() const
@@ -2552,59 +2372,11 @@ private:
         return m_engine->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
     }
 
-    QUuid addMedia(MediaAsset::Kind kind, const QString &path)
-    {
-        const QUuid id = QUuid::createUuid();
-        m_media[id] = {kind, path};
-        return id;
-    }
-
-    // A still of one color, as a file the media check points at.
-    QUuid addStill(const QColor &color, const QSize &size = {320, 180})
-    {
-        QImage image(size, QImage::Format_RGB32);
-        image.fill(color);
-        const QString path = m_files.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".png");
-        if (!image.save(path))
-            qFatal("can't write a test still");
-        return addMedia(MediaAsset::Kind::Image, path);
-    }
-
     // A prop showing a plain picture made for the test.
     Prop pictureProp(const QColor &color, const QSize &pixels, PropPlace place, double size)
     {
         return {.id = QUuid::createUuid(), .name = color.name(), .kind = PropKind::Picture, .media = addStill(color, pixels),
                 .place = place, .size = size};
-    }
-
-    // Each channel within 40 of the color's.
-    static bool matches(const QColor &c, const QColor &color)
-    {
-        return qAbs(c.red() - color.red()) < 40 && qAbs(c.green() - color.green()) < 40
-               && qAbs(c.blue() - color.blue()) < 40;
-    }
-
-    // Every pixel, so a thin glyph stroke over the color fails it.
-    static bool isAll(const QImage &image, const QColor &color)
-    {
-        for (int y = 0; y < image.height(); ++y) {
-            for (int x = 0; x < image.width(); ++x) {
-                if (!matches(image.pixelColor(x, y), color))
-                    return false;
-            }
-        }
-        return !image.isNull();
-    }
-
-    static bool isMostly(const QImage &image, const QColor &color)
-    {
-        int matching = 0, total = 0;
-        for (int y = 0; y < image.height(); y += 16) {
-            for (int x = 0; x < image.width(); x += 16, ++total) {
-                matching += matches(image.pixelColor(x, y), color);
-            }
-        }
-        return total > 0 && matching > total * 9 / 10;
     }
 
     // Saved to a library opened for the test and chosen for the stage. It puts three boxes side by
@@ -2763,8 +2535,6 @@ private:
     }
 
     std::unique_ptr<BackgroundPlayer> m_fakePlayer;   // in place of the engine's own, when a test sets it
-    QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
-    QHash<QUuid, MediaAsset::Scaling> m_scaling;   // the files with their own scaling (#420)
 };
 
 QTEST_MAIN(OutputsTest)

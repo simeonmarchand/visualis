@@ -7,7 +7,7 @@
 #include <limits>
 
 // Tests the masks' settings (#436): their limits, what is saved, and what a damaged setting does.
-// tst_outputs checks what the outputs draw.
+// tst_maskdrawing checks what the outputs draw.
 class OutputMaskTest : public QObject
 {
     Q_OBJECT
@@ -33,11 +33,11 @@ private slots:
             OutputMasks masks;
             QSignalSpy changed(&masks, &OutputMasks::changed);
             masks.setShape("audience", OutputMasks::RoundedRectangle);
-            masks.setSide("audience", OutputMasks::Left, 1);
-            masks.setSide("audience", OutputMasks::Right, 2.5);
-            masks.setSide("audience", OutputMasks::Top, 3);
-            masks.setSide("audience", OutputMasks::Bottom, 4.5);
-            masks.setCorner("audience", 20);
+            masks.setSize("audience", OutputMasks::Left, 1);
+            masks.setSize("audience", OutputMasks::Right, 2.5);
+            masks.setSize("audience", OutputMasks::Top, 3);
+            masks.setSize("audience", OutputMasks::Bottom, 4.5);
+            masks.setSize("audience", OutputMasks::Corner, 20);
             QCOMPARE(changed.count(), 6);
         }
         const OutputMasks later;
@@ -53,7 +53,7 @@ private slots:
     {
         OutputMasks masks;
         for (double percent = 0.5; percent <= 10; percent += 0.5)
-            masks.setSide("stage", OutputMasks::Top, percent);
+            masks.setSize("stage", OutputMasks::Top, percent);
         QCOMPARE(sides(masks, "stage"), QList<double>({0, 0, 10, 0}));
         QVERIFY(!QSettings().contains("outputs/stage-mask/top"));
         QTRY_COMPARE(QSettings().value("outputs/stage-mask/top").toDouble(), 10);
@@ -63,11 +63,11 @@ private slots:
     {
         OutputMasks masks;
         masks.setShape("audience", OutputMasks::Ellipse);
-        masks.setSide("audience", OutputMasks::Left, 5);
+        masks.setSize("audience", OutputMasks::Left, 5);
         QCOMPARE(masks.maskedRoles(), QStringList{"audience"});
         QCOMPARE(sides(masks, "stage"), QList<double>({0, 0, 0, 0}));
         masks.setShape("stage", OutputMasks::Rectangle);
-        masks.setSide("stage", OutputMasks::Left, 7);
+        masks.setSize("stage", OutputMasks::Left, 7);
         QCOMPARE(masks.maskedRoles(), QStringList({"audience", "stage"}));
         QCOMPARE(value(masks, "audience", "shape"), int(OutputMasks::Ellipse));
         QCOMPARE(value(masks, "audience", "left"), 5);
@@ -92,8 +92,8 @@ private slots:
         QFETCH(double, corner);
         OutputMasks masks;
         for (const auto s : {OutputMasks::Left, OutputMasks::Right, OutputMasks::Top, OutputMasks::Bottom})
-            masks.setSide("audience", s, given);
-        masks.setCorner("audience", given);
+            masks.setSize("audience", s, given);
+        masks.setSize("audience", OutputMasks::Corner, given);
         QCOMPARE(sides(masks, "audience"), QList<double>({side, side, side, side}));
         QCOMPARE(value(masks, "audience", "corner"), corner);
     }
@@ -102,7 +102,7 @@ private slots:
     {
         OutputMasks masks;
         masks.setShape("audience", OutputMasks::Ellipse);
-        masks.setSide("audience", OutputMasks::Bottom, 12);
+        masks.setSize("audience", OutputMasks::Bottom, 12);
         masks.setShape("audience", OutputMasks::Off);
         QCOMPARE(masks.maskedRoles(), QStringList());
         QCOMPARE(sides(masks, "audience"), QList<double>({0, 0, 0, 12}));
@@ -113,8 +113,8 @@ private slots:
         OutputMasks masks;
         for (const char *role : {"audience", "stage"}) {
             masks.setShape(role, OutputMasks::RoundedRectangle);
-            masks.setSide(role, OutputMasks::Right, 12);
-            masks.setCorner(role, 30);
+            masks.setSize(role, OutputMasks::Right, 12);
+            masks.setSize(role, OutputMasks::Corner, 30);
         }
         masks.resetSizes("audience");
         QCOMPARE(value(masks, "audience", "shape"), int(OutputMasks::RoundedRectangle));
@@ -128,11 +128,11 @@ private slots:
     void settingTheSameValueSignalsNothing()
     {
         OutputMasks masks;
-        masks.setSide("audience", OutputMasks::Left, 45);
+        masks.setSize("audience", OutputMasks::Left, 45);
         QSignalSpy changed(&masks, &OutputMasks::changed);
-        masks.setSide("audience", OutputMasks::Left, 60);
+        masks.setSize("audience", OutputMasks::Left, 60);
         masks.setShape("audience", OutputMasks::Off);
-        masks.setCorner("audience", 10.1);
+        masks.setSize("audience", OutputMasks::Corner, 10.1);
         masks.resetSizes("stage");
         QCOMPARE(changed.count(), 0);
     }
@@ -148,23 +148,24 @@ private slots:
         }
         QCOMPARE(changed.count(), 0);
         QCOMPARE(masks.maskedRoles(), QStringList());
-        QCOMPARE(masks.masks().keys(), QStringList({"audience", "stage"}));
+        QCOMPARE(masks.roles(), QStringList({"audience", "stage"}));
+        QCOMPARE(masks.masks().keys(), masks.roles());
     }
 
     void aValueThatIsntOneIsRefused()
     {
         OutputMasks masks;
-        masks.setSide("audience", OutputMasks::Left, 5);
+        masks.setSize("audience", OutputMasks::Left, 5);
         QSignalSpy changed(&masks, &OutputMasks::changed);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("not a mask's shape"));
         masks.setShape("audience", OutputMasks::Shape(9));
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("not a mask's side"));
-        masks.setSide("audience", OutputMasks::Side(4), 5);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("not a mask's size"));
+        masks.setSize("audience", OutputMasks::Size(5), 5);
         for (const double bad : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("not a mask's size"));
-            masks.setSide("audience", OutputMasks::Left, bad);
+            masks.setSize("audience", OutputMasks::Left, bad);
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("not a mask's size"));
-            masks.setCorner("audience", bad);
+            masks.setSize("audience", OutputMasks::Corner, bad);
         }
         QCOMPARE(changed.count(), 0);
         QCOMPARE(value(masks, "audience", "left"), 5);

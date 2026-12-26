@@ -23,27 +23,30 @@ class OutputMasks : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // Each output that can have a mask, by role: {shape, left, right, top, bottom, corner}. The sides are
-    // how much is cut off, in percent of the output's width or height. `corner` is the radius of a rounded
-    // rectangle, in percent of the visible part's shorter side.
+    // The outputs that can have a mask.
+    Q_PROPERTY(QStringList roles READ roles CONSTANT)
+    // The mask of each output in `roles`: {shape, left, right, top, bottom, corner}. The sides are how much
+    // is cut off, in percent of the output's width or height. `corner` is the radius of a rounded rectangle,
+    // in percent of the visible part's shorter side.
     Q_PROPERTY(QVariantMap masks READ masks NOTIFY changed)
     // The outputs whose mask isn't Off.
     Q_PROPERTY(QStringList maskedRoles READ maskedRoles NOTIFY changed)
-    // The limits of the sizes, in percent. Two opposite sides at the most still leave a tenth visible.
-    Q_PROPERTY(double largestSide MEMBER kLargestSide CONSTANT)
-    Q_PROPERTY(double smallestCorner MEMBER kSmallestCorner CONSTANT)
-    Q_PROPERTY(double largestCorner MEMBER kLargestCorner CONSTANT)
+    // What the operator can set, by Size: {size, name, label, smallest, largest}. `name` is the size's key
+    // in `masks`, and the limits are in percent.
+    Q_PROPERTY(QVariantList sizes READ sizes CONSTANT)
 
 public:
     // Saved by name, so renumbering doesn't change a saved mask.
     enum Shape { Off, Rectangle, RoundedRectangle, Ellipse };
     Q_ENUM(Shape)
-    enum Side { Left, Right, Top, Bottom };
-    Q_ENUM(Side)
+    enum Size { Left, Right, Top, Bottom, Corner };
+    Q_ENUM(Size)
 
     explicit OutputMasks(QObject *parent = nullptr);
     ~OutputMasks() override;
 
+    static QStringList roles();
+    static QVariantList sizes();
     QVariantMap masks() const;
     QStringList maskedRoles() const;
 
@@ -51,25 +54,21 @@ public:
     // when this object is destroyed. Sizes are clamped to their limits and rounded to half a percent.
     // Off keeps the sizes for the next time.
     Q_INVOKABLE void setShape(const QString &role, OutputMasks::Shape shape);
-    Q_INVOKABLE void setSide(const QString &role, OutputMasks::Side side, double percent);
-    Q_INVOKABLE void setCorner(const QString &role, double percent);
-    // Cuts nothing off the sides, and puts the corner size back to the usual one. Keeps the shape.
+    Q_INVOKABLE void setSize(const QString &role, OutputMasks::Size size, double percent);
+    // Cuts nothing off the sides, and puts the corner back to its usual size. Keeps the shape.
     Q_INVOKABLE void resetSizes(const QString &role);
 
 signals:
     void changed();
 
 private:
-    static constexpr double kLargestSide = 45;
-    static constexpr double kSmallestCorner = 1;
-    static constexpr double kLargestCorner = 50;
-    static constexpr double kUsualCorner = 10;
+    using Sizes = std::array<double, 5>;   // by Size
+    static Sizes usualSizes();
 
     struct Mask
     {
         Shape shape = Off;
-        std::array<double, 4> sides{};   // by Side
-        double corner = kUsualCorner;
+        Sizes sizes = usualSizes();
         bool operator==(const Mask &) const = default;
     };
 
