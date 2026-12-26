@@ -77,12 +77,12 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString fixedText READ fixedText NOTIFY templateChanged)
     // What a stage template draws behind its boxes (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
-    // The shape a stage template is drawn at (#437), as StageShape::name, and its width divided by its height.
+    // The shape a stage template is drawn at (#437), as TemplateShape::name, and its width divided by its height.
     // When the layout fills the stage's screen, the shape is "" and the aspect is 0.
-    Q_PROPERTY(QString stageShape READ stageShape WRITE setStageShape NOTIFY templateChanged)
+    Q_PROPERTY(QString shape READ shape WRITE setShape NOTIFY templateChanged)
     Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY templateChanged)
     // The shapes the menu offers, as {shape, name}, in order. A template file can hold a shape that isn't here.
-    Q_PROPERTY(QVariantList stageShapes READ stageShapes CONSTANT)
+    Q_PROPERTY(QVariantList shapes READ shapes CONSTANT)
     // What a lyrics, scripture or title template's slides show when nothing else sets a background
     // (#535): an asset id, "#RRGGBB", or "" for none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY templateChanged)
@@ -155,10 +155,10 @@ public:
     QVariantMap clockFormat() const;
     QString fixedText() const;
     QString backgroundColor() const { return m_tmpl.backgroundColor; }
-    QString stageShape() const { return m_tmpl.stageShape.name(); }
-    void setStageShape(const QString &shape);
-    double layoutAspect() const { return m_tmpl.stageShape.aspect(); }
-    static QVariantList stageShapes();
+    QString shape() const { return m_tmpl.shape.name(); }
+    void setShape(const QString &shape);
+    double layoutAspect() const { return m_tmpl.shape.aspect(); }
+    static QVariantList shapes();
     QString backgroundId() const { return m_tmpl.background.toString(); }
     QVariantMap style() const;
     static QVariantList sources();

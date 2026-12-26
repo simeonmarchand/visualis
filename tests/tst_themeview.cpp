@@ -622,7 +622,7 @@ private slots:
         QTRY_VERIFY(!themeItem("listRow")->isVisible());
         QCOMPARE(themeItem("scrollRow")->isVisible(), false);
         openTab(0);
-        QTRY_VERIFY(themeItem("stageSize")->isVisible());   // a stage template's own rows (#437)
+        QTRY_VERIFY(themeItem("templateSize")->isVisible());   // a stage template's own rows (#437)
         QVERIFY(themeItem("stageBackgroundSwatch")->isVisible());
     }
 

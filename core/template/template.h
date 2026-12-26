@@ -373,11 +373,11 @@ inline bool routesToLivestream(LowerThirdRoute route)
 
 // The shape a stage layout is drawn at (#437), as a width and a height, such as 4 and 3. They aren't pixels,
 // because boxes are stored as shares of the layout. Null means the layout fills the screen it's on.
-struct StageShape {
+struct TemplateShape {
     int width = 0;
     int height = 0;
 
-    bool operator==(const StageShape &) const = default;
+    bool operator==(const TemplateShape &) const = default;
 
     bool isNull() const { return width == 0; }
     // The width divided by the height, or 0 when the shape is null.
@@ -386,7 +386,7 @@ struct StageShape {
 };
 // Reads "W:H", each a whole number from 1 to 99999. Returns nullopt for anything else, and when one side is
 // more than 10 times the other. It also returns nullopt for "", even though "" is the name of a null shape.
-std::optional<StageShape> stageShapeFromName(const QString &name);
+std::optional<TemplateShape> templateShapeFromName(const QString &name);
 
 // The id of the region that holds a song's credit line, which creditLine in song.h builds.
 inline const QString kCreditRegionId = QStringLiteral("credit");
@@ -413,7 +413,7 @@ struct Template {
     // live background instead.
     QString backgroundColor = QStringLiteral("#000000");
     // The shape a stage template is drawn at (#437). Other kinds of template ignore it.
-    StageShape stageShape;
+    TemplateShape shape;
     // The background its slides show when the item, slide, group and song set none (#535). Null
     // for none. A stage template has none, and reading one drops it.
     BackgroundRef background;

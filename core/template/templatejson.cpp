@@ -426,10 +426,10 @@ QByteArray templateToJson(const Template &t)
     });
     if (writesKey(t.kind == TemplateKind::Stage, t.backgroundColor != Template{}.backgroundColor, t.extra, "backgroundColor"))
         o["backgroundColor"] = t.backgroundColor;
-    if (t.stageShape.isNull())
+    if (t.shape.isNull())
         o.remove("shape");
     else
-        o["shape"] = t.stageShape.name();
+        o["shape"] = t.shape.name();
     if (t.kind != TemplateKind::LowerThird && t.lowerThirdRoute == Template{}.lowerThirdRoute)
         o.remove("lowerThirdRoute");
     else if (writesKey(t.kind == TemplateKind::LowerThird, t.lowerThirdRoute != Template{}.lowerThirdRoute, t.extra, "lowerThirdRoute"))
@@ -532,8 +532,8 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
     if (const QJsonValue shape = o.value("shape"); !shape.isUndefined()) {
         if (t.kind != TemplateKind::Stage)
             r.report(QStringLiteral("%1 is %2, but only stage templates have a size; ignored").arg(r.where("shape"), show(shape)));
-        else if (const auto parsed = stageShapeFromName(shape.toString()))
-            t.stageShape = *parsed;
+        else if (const auto parsed = templateShapeFromName(shape.toString()))
+            t.shape = *parsed;
         else
             r.report(QStringLiteral("%1 is %2, which isn't valid; the layout fills the stage's screen")
                          .arg(r.where("shape"), show(shape)));

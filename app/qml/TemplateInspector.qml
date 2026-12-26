@@ -201,15 +201,15 @@ InspectorFrame {
                 spacing: Theme.sm
                 Label { text: "Size"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
                 VComboBox {
-                    objectName: "stageSize"
+                    objectName: "templateSize"
                     Accessible.name: "Size, " + displayText
-                    model: inspector.editor.stageShapes
+                    model: inspector.editor.shapes
                     textRole: "name"
                     valueRole: "shape"
                     // A template file can hold a shape that isn't in the menu.
-                    currentIndex: indexOfValue(inspector.editor.stageShape)
-                    displayText: currentIndex < 0 ? inspector.editor.stageShape : currentText
-                    onActivated: inspector.editor.stageShape = currentValue
+                    currentIndex: indexOfValue(inspector.editor.shape)
+                    displayText: currentIndex < 0 ? inspector.editor.shape : currentText
+                    onActivated: inspector.editor.shape = currentValue
                 }
             }
 

@@ -74,12 +74,12 @@ private slots:
         QFETCH(double, aspect);
         const TemplateJsonResult r = templateFromJson(templateFile("stage", name));
         QVERIFY2(r.tmpl && r.warnings.isEmpty() && r.kept.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
-        QCOMPARE(r.tmpl->stageShape.name(), name);
-        QVERIFY(qAbs(r.tmpl->stageShape.aspect() - aspect) < 0.0001);
+        QCOMPARE(r.tmpl->shape.name(), name);
+        QVERIFY(qAbs(r.tmpl->shape.aspect() - aspect) < 0.0001);
 
         Template t;   // written from the value, not from the key it was read with
         t.kind = TemplateKind::Stage;
-        t.stageShape = r.tmpl->stageShape;
+        t.shape = r.tmpl->shape;
         QCOMPARE(object(templateToJson(t))["shape"].toString(), name);
     }
 
@@ -89,10 +89,10 @@ private slots:
     {
         const TemplateJsonResult r = templateFromJson(templateFile("stage"));
         QVERIFY2(r.tmpl && r.warnings.isEmpty() && r.kept.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
-        QVERIFY(r.tmpl->stageShape.isNull());
-        QCOMPARE(StageShape{}.aspect(), 0.0);
-        QCOMPARE(StageShape{}.name(), QString());
-        QVERIFY(builtInStageTemplate().stageShape.isNull());
+        QVERIFY(r.tmpl->shape.isNull());
+        QCOMPARE(TemplateShape{}.aspect(), 0.0);
+        QCOMPARE(TemplateShape{}.name(), QString());
+        QVERIFY(builtInStageTemplate().shape.isNull());
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
@@ -113,7 +113,7 @@ private slots:
         QVERIFY2(r.tmpl, qPrintable(r.error));
         QCOMPARE(r.warnings.size(), 1);
         QVERIFY2(r.warnings[0].contains("template.shape"), qPrintable(r.warnings[0]));
-        QVERIFY(r.tmpl->stageShape.isNull());
+        QVERIFY(r.tmpl->shape.isNull());
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
@@ -122,7 +122,7 @@ private slots:
     {
         const TemplateJsonResult r = templateFromJson(templateFile("lyrics", "4:3"));
         QVERIFY2(r.tmpl, qPrintable(r.error));
-        QVERIFY(r.tmpl->stageShape.isNull());
+        QVERIFY(r.tmpl->shape.isNull());
         QCOMPARE(r.warnings.size(), 1);
         QVERIFY2(r.warnings[0].contains("template.shape"), qPrintable(r.warnings[0]));
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
@@ -140,15 +140,15 @@ private slots:
     {
         QFETCH(QStringList, picks);
         Template band = stageTemplate({});
-        band.stageShape = {7, 5};
+        band.shape = {7, 5};
         QVERIFY(m_templates->save(band).ok);
         m_editor->select(idText(band.id));
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("7:5"));   // not in the menu, and still shown
+        QCOMPARE(m_editor->shape(), QStringLiteral("7:5"));   // not in the menu, and still shown
         for (const QString &pick : picks)
-            m_editor->setStageShape(pick);
+            m_editor->setShape(pick);
         QVERIFY(m_editor->flush());
         const Template saved = m_templates->templates().value(band.id);
-        QVERIFY(saved.stageShape.isNull());
+        QVERIFY(saved.shape.isNull());
         QVERIFY(!object(templateToJson(saved)).contains("shape"));
     }
 
@@ -156,7 +156,7 @@ private slots:
     void theEditorSetsTheShapeInOneUndoStep()
     {
         QStringList shapes, names;
-        for (const QVariant &v : m_editor->stageShapes()) {
+        for (const QVariant &v : m_editor->shapes()) {
             shapes << v.toMap().value("shape").toString();
             names << v.toMap().value("name").toString();
         }
@@ -164,59 +164,59 @@ private slots:
         QCOMPARE(shapes, (QStringList{"", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
 
         const QString band = m_editor->create("Band", "stage");
-        QCOMPARE(m_editor->stageShape(), QString());
+        QCOMPARE(m_editor->shape(), QString());
         QCOMPARE(m_editor->layoutAspect(), 0.0);
         const QVariantList boxes = m_editor->regions();
 
-        m_editor->setStageShape("4:3");
-        m_editor->setStageShape("5:4");
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("5:4"));
+        m_editor->setShape("4:3");
+        m_editor->setShape("5:4");
+        QCOMPARE(m_editor->shape(), QStringLiteral("5:4"));
         QCOMPARE(m_editor->layoutAspect(), 1.25);
         QCOMPARE(m_editor->regions(), boxes);   // every box keeps its shares
         QVERIFY(m_editor->flush());
-        QCOMPARE(m_templates->templates().value(QUuid::fromString(band)).stageShape, (StageShape{5, 4}));
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(band)).shape, (TemplateShape{5, 4}));
 
         m_editor->undo();   // each choice is its own step
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("4:3"));
+        QCOMPARE(m_editor->shape(), QStringLiteral("4:3"));
         m_editor->undo();
-        QCOMPARE(m_editor->stageShape(), QString());
+        QCOMPARE(m_editor->shape(), QString());
         m_editor->redo();
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("4:3"));
+        QCOMPARE(m_editor->shape(), QStringLiteral("4:3"));
 
         m_editor->duplicate();
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("4:3"));
+        QCOMPARE(m_editor->shape(), QStringLiteral("4:3"));
     }
 
     void choosingTheSameShapeChangesNothing()
     {
         m_editor->create("Band", "stage");
-        m_editor->setStageShape("4:3");
+        m_editor->setShape("4:3");
         QVERIFY(m_editor->flush());
         QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
-        m_editor->setStageShape("4:3");
+        m_editor->setShape("4:3");
         QCOMPARE(changed.count(), 0);
         m_editor->undo();
-        QCOMPARE(m_editor->stageShape(), QString());
+        QCOMPARE(m_editor->shape(), QString());
     }
 
     void aShapeThatCantBeUsedIsRefused()
     {
         m_editor->create("Band", "stage");
         QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
-        m_editor->setStageShape("wide");
+        m_editor->setShape("wide");
         QCOMPARE(m_editor->warnings().size(), 1);
         QCOMPARE(changed.count(), 1);   // the menu goes back
-        QCOMPARE(m_editor->stageShape(), QString());
+        QCOMPARE(m_editor->shape(), QString());
 
         m_editor->create("Ours");   // a lyrics template
-        m_editor->setStageShape("4:3");
+        m_editor->setShape("4:3");
         QVERIFY(!m_editor->error().isEmpty());
-        QCOMPARE(m_editor->stageShape(), QString());
+        QCOMPARE(m_editor->shape(), QString());
 
         m_editor->select(idText(builtInStageTemplateId()));
-        m_editor->setStageShape("4:3");
+        m_editor->setShape("4:3");
         QVERIFY(!m_editor->error().isEmpty());
-        QCOMPARE(m_editor->stageShape(), QString());
+        QCOMPARE(m_editor->shape(), QString());
     }
 
     // The stage output and the rail's preview both follow the template's shape.
@@ -233,7 +233,7 @@ private slots:
         QCOMPARE(stage.layoutAspect(), 0.0);
 
         QSignalSpy stageChanged(&stage, &StageLayout::changed), previewChanged(&preview, &PreviewLayout::changed);
-        band.stageShape = {5, 4};
+        band.shape = {5, 4};
         QVERIFY(m_templates->save(band).ok);
         QCOMPARE(stageChanged.count(), 1);
         QCOMPARE(previewChanged.count(), 1);
@@ -322,7 +322,7 @@ private slots:
     void theStageOutputDrawsTheShape()
     {
         Template band = stageTemplate({filled("box", QRectF(0, 0, 1, 1))});
-        band.stageShape = {4, 3};
+        band.shape = {4, 3};
         QVERIFY(m_templates->save(band).ok);
         QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
         m_window.reset(qobject_cast<QQuickWindow *>(component.createWithInitialProperties({{"role", "stage"}})));
@@ -357,7 +357,7 @@ private slots:
                    && qAbs(r.center().x() - loader->width() / 2) <= 1;
         };
         QTRY_VERIFY(verifyShape(1.25));
-        band.stageShape = {9, 16};
+        band.shape = {9, 16};
         QVERIFY(m_templates->save(band).ok);
         QTRY_VERIFY(verifyShape(0.5625));
         QQuickItem *frame = item(window, "livePreviewFrame");
@@ -385,7 +385,7 @@ private slots:
         // Changing the shape keeps the selected box, the zoom and the history.
         editor->selectRegion("clock");
         canvas->setProperty("zoomScale", 0.5);
-        editor->setStageShape("9:16");
+        editor->setShape("9:16");
         QTRY_VERIFY(qAbs(artboardAspect() - 0.5625) < 0.01);
         QCOMPARE(editor->outputAspect(), 0.5625);
         QCOMPARE(canvas->property("refWidth").toInt(), 608);
@@ -408,10 +408,10 @@ private slots:
         editor->create("Band", "stage");
         QQuickItem *artboard = themeItem("editSlideArtboard");
         QVERIFY(artboard);
-        editor->setStageShape("1:10");
+        editor->setShape("1:10");
         QTRY_VERIFY2(qAbs(artboard->width() * 10 - artboard->height()) <= 10,
                      qPrintable(QDebug::toString(artboard->size())));
-        editor->setStageShape("16:9");
+        editor->setShape("16:9");
         QQuickItem *canvas = themeItem("templateCanvas");
         QQmlProperty(canvas, "anchors.fill").reset();
         canvas->setSize({60, 60});
@@ -433,7 +433,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(frame, "updateDrag", Q_ARG(QQuickItem *, frame), Q_ARG(double, 5),
                                           Q_ARG(double, 65), Q_ARG(int, kAllEdges), Q_ARG(int, 0)));
         QVERIFY(frame->property("dragging").toBool());
-        editor->setStageShape("4:3");
+        editor->setShape("4:3");
         QTRY_VERIFY(!frame->property("dragging").toBool());
         QVERIFY(QMetaObject::invokeMethod(frame, "endDrag"));
         QCOMPARE(editor->style(), before);
@@ -446,14 +446,14 @@ private slots:
         QVERIFY(editor);
         editor->create("Band", "stage");
         QQuickItem *size = nullptr;
-        QTRY_VERIFY((size = themeItem("stageSize")) && size->isVisible());
+        QTRY_VERIFY((size = themeItem("templateSize")) && size->isVisible());
         QCOMPARE(size->property("currentText").toString(), QStringLiteral("Stage screen"));
         size->setProperty("currentIndex", 3);
         QVERIFY(QMetaObject::invokeMethod(size, "activated", Q_ARG(int, 3)));
-        QCOMPARE(editor->stageShape(), QStringLiteral("4:3"));
+        QCOMPARE(editor->shape(), QStringLiteral("4:3"));
         editor->undo();
         QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("Stage screen"));
-        editor->setStageShape("7:5");
+        editor->setShape("7:5");
         QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("7:5"));   // not in the menu
         editor->create("Ours");
         QTRY_VERIFY(!size->isVisible());
