@@ -56,9 +56,12 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool regionRemovable READ regionRemovable NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveUp READ canMoveUp NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
-    // The width / height that the template is drawn at, which is needed to place a turned box (#401). The
-    // view that owns the canvas sets it. Until then it is 0, and a turned box can't be dragged or aligned.
+    // The width / height of the output that the template is for. The view that owns the canvas sets it. Until then
+    // it is 0.
     Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
+    // The width / height that the template is drawn at: its own shape's, or else the output's. While it is 0, a
+    // turned box can't be dragged or aligned (#401).
+    Q_PROPERTY(double canvasAspect READ canvasAspect NOTIFY canvasAspectChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // Whether the selected stage box is kept in the template but not drawn on the stage (#522).
@@ -77,10 +80,9 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString fixedText READ fixedText NOTIFY templateChanged)
     // What a stage template draws behind its boxes (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
-    // The shape the template is drawn at (#437, #603), as TemplateShape::name, and its width divided by its height.
-    // When the template fills its output, the shape is "" and the aspect is 0. A lower third always does.
+    // The shape the template is drawn at (#437, #603), as TemplateShape::name. It is "" when the template fills its
+    // output, as a lower third always does.
     Q_PROPERTY(QString shape READ shape WRITE setShape NOTIFY templateChanged)
-    Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY templateChanged)
     // What a lyrics, scripture or title template's slides show when nothing else sets a background
     // (#535): an asset id, "#RRGGBB", or "" for none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY templateChanged)
@@ -139,6 +141,7 @@ public:
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
     double outputAspect() const { return m_outputAspect; }
+    double canvasAspect() const { return m_tmpl.shape.aspectOn(m_outputAspect); }
     void setOutputAspect(double aspect);
     QString regionName() const;
     bool regionRemovable() const;
@@ -155,10 +158,9 @@ public:
     QString backgroundColor() const { return m_tmpl.backgroundColor; }
     QString shape() const { return m_tmpl.shape.name(); }
     void setShape(const QString &shape);
-    double layoutAspect() const { return m_tmpl.shape.aspect(); }
-    // The shapes the menu offers for a stage template or for an audience one, as {shape, name}, in order. A template
-    // file can hold a shape that isn't here.
-    Q_INVOKABLE static QVariantList shapes(bool stage);
+    // The shapes the menu offers for a template of `kind`, as {shape, name}, in order. A template file can hold a
+    // shape that isn't here.
+    Q_INVOKABLE static QVariantList shapes(const QString &kind);
     QString backgroundId() const { return m_tmpl.background.toString(); }
     QVariantMap style() const;
     static QVariantList sources();
@@ -283,6 +285,7 @@ public:
 
 signals:
     void outputAspectChanged();
+    void canvasAspectChanged();
     void templateChanged();
     void openKindsChanged();
     void nameChanged();            // another template, or the name saved or refused
@@ -294,8 +297,6 @@ signals:
     void historyChanged();
 
 private:
-    // Returns how the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
-    visualis::BoxTurn boxTurn(const visualis::RegionStyle &style) const;
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in

@@ -105,6 +105,7 @@ public:
     bool showsOnLivestream() const { return routesToLivestream(route); }
     // The shape's width divided by its height, or 0 when the shape is null.
     double aspect() const { return shape.aspect(); }
+    Q_INVOKABLE double aspectOn(double outputAspect) const { return shape.aspectOn(outputAspect); }
     // Whether any region's text scrolls.
     bool scrolls() const { return std::ranges::any_of(regions, &ContentRegion::scrolls); }
 };

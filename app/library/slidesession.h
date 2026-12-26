@@ -40,9 +40,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY inspectedTemplateChanged)
-    // The output's width / height, which is needed to place a turned box (#401) in a slide whose template has no
-    // shape of its own (#603). The view that owns the canvas sets it. Until then it is 0, and a turned box can't be
-    // dragged or aligned.
+    // The output's width / height. The view that owns the canvas sets it. Until then it is 0, and a turned box can't
+    // be dragged or aligned (#401), unless its slide's template has its own shape (#603).
     Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)

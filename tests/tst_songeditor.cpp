@@ -2696,6 +2696,23 @@ private slots:
         QVERIFY(qAbs(previewStyle(2).frame.center().x() - 0.15 / 2 - m_editor->safeAreaX()) < 1e-4);
     }
 
+    // A template with its own shape places a turned box without the output's, so nothing is logged (review of #603).
+    void aTurnedBoxInAShapedTemplateNeedsNoOutput()
+    {
+        QTest::failOnWarning(QRegularExpression("can't be placed"));
+        Template four = saveTemplate("Four");
+        four.shape = {4, 3};
+        QVERIFY(m_templates->save(four).ok);
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideTemplate(idText(four.id));
+        m_editor->setSlideProperty("rotation", 90);
+        m_editor->resizeSelectedFrame(Qt::Horizontal, 0.4, false);
+        m_editor->resizeSelectedFrame(Qt::Vertical, 0.2, false);
+        QCOMPARE(m_editor->outputAspect(), 0.0);
+        m_editor->alignSelectedFrame("left");
+        QVERIFY(qAbs(previewStyle(2).frame.center().x() - 0.15 / 2 - m_editor->safeAreaX()) < 1e-4);
+    }
+
     // With several slides selected, each uses its own rotation (#401). When a size field changes a turned
     // box, the box keeps its center. An upright box keeps its x and y.
     void eachSelectedSlideUsesItsOwnRotation()

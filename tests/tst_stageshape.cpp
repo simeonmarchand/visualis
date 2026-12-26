@@ -156,25 +156,25 @@ private slots:
     void theEditorSetsTheShapeInOneUndoStep()
     {
         QStringList shapes, names;
-        for (const QVariant &v : m_editor->shapes(true)) {
+        for (const QVariant &v : m_editor->shapes("stage")) {
             shapes << v.toMap().value("shape").toString();
             names << v.toMap().value("name").toString();
         }
         QCOMPARE(names, (QStringList{"Stage screen", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
         QCOMPARE(shapes, (QStringList{"", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
         // An audience template gets the same shapes (#603).
-        QCOMPARE(m_editor->shapes(false).size(), 9);
-        QCOMPARE(m_editor->shapes(false)[0].toMap(), (QVariantMap{{"shape", ""}, {"name", "Audience output"}}));
+        QCOMPARE(m_editor->shapes("lyrics").size(), 9);
+        QCOMPARE(m_editor->shapes("lyrics")[0].toMap(), (QVariantMap{{"shape", ""}, {"name", "Audience output"}}));
 
         const QString band = m_editor->create("Band", "stage");
         QCOMPARE(m_editor->shape(), QString());
-        QCOMPARE(m_editor->layoutAspect(), 0.0);
+        QCOMPARE(m_editor->canvasAspect(), 0.0);
         const QVariantList boxes = m_editor->regions();
 
         m_editor->setShape("4:3");
         m_editor->setShape("5:4");
         QCOMPARE(m_editor->shape(), QStringLiteral("5:4"));
-        QCOMPARE(m_editor->layoutAspect(), 1.25);
+        QCOMPARE(m_editor->canvasAspect(), 1.25);
         QCOMPARE(m_editor->regions(), boxes);   // every box keeps its shares
         QVERIFY(m_editor->flush());
         QCOMPARE(m_templates->templates().value(QUuid::fromString(band)).shape, (TemplateShape{5, 4}));
@@ -383,14 +383,14 @@ private slots:
         };
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 1.25);
         QTRY_VERIFY(qAbs(artboardAspect() - 1.25) < 0.01);
-        QCOMPARE(editor->outputAspect(), 1.25);   // places turned boxes
+        QCOMPARE(editor->canvasAspect(), 1.25);   // places turned boxes
 
         // Changing the shape keeps the selected box, the zoom and the history.
         editor->selectRegion("clock");
         canvas->setProperty("zoomScale", 0.5);
         editor->setShape("9:16");
         QTRY_VERIFY(qAbs(artboardAspect() - 0.5625) < 0.01);
-        QCOMPARE(editor->outputAspect(), 0.5625);
+        QCOMPARE(editor->canvasAspect(), 0.5625);
         QCOMPARE(canvas->property("refWidth").toInt(), 608);
         QCOMPARE(canvas->property("zoomScale").toDouble(), 0.5);
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
@@ -404,7 +404,7 @@ private slots:
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 16.0 / 9.0);
         editor->setShape("4:3");
         QTRY_VERIFY(qAbs(artboardAspect() - 4.0 / 3) < 0.01);
-        QCOMPARE(editor->outputAspect(), 4.0 / 3);
+        QCOMPARE(editor->canvasAspect(), 4.0 / 3);
         QCOMPARE(editor->preview().shape, (TemplateShape{4, 3}));
         editor->undo();
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 16.0 / 9.0);

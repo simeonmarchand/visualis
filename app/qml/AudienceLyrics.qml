@@ -143,10 +143,8 @@ Item {
         const shown = root.showingA ? layerA : layerB
         if (key === shown.textKey) {
             root.revealPending = false   // back to the slide on screen before the next one loaded
-            shown.aspect = root.activeContent().aspect   // a template edit: restyle in place
-            shown.textStyle = region.style
-            shown.textOrder = region.order
-            shown.passes = root.scrollPasses()
+            // A template edit restyles the text in place.
+            shown.restyle(region, root.scrollPasses(), root.activeContent().aspect)
             if (!root.sameRegions(shown.others, others))
                 shown.others = others
             return
@@ -387,12 +385,17 @@ Item {
 
         onReadyChanged: root.reveal()
 
-        function show(main: string, region: contentRegion, regions: var, key: string, image: url, passes: var, aspect: real) {
-            textLayer.text = ""   // so the search for the text's size runs once, not at each property
+        // Takes everything that can change while the same text stays up.
+        function restyle(region: contentRegion, passes: var, aspect: real) {
             textLayer.aspect = aspect
             textLayer.passes = passes
             textLayer.textStyle = region.style
             textLayer.textOrder = region.order
+        }
+
+        function show(main: string, region: contentRegion, regions: var, key: string, image: url, passes: var, aspect: real) {
+            textLayer.text = ""   // so the search for the text's size runs once, not at each property
+            textLayer.restyle(region, passes, aspect)
             textLayer.styled = region.styled
             textLayer.text = main
             textLayer.others = regions
@@ -413,23 +416,14 @@ Item {
             opacity: textLayer.lyricOpacity
         }
 
-        // The boxes' place: the whole layer, or the middle of it at the template's shape (#603), as large as fits.
-        // Its share comes from the output's shape and not the view's, so a preview of another shape stretches it
-        // as it does the rest of the picture. It doesn't clip, so a shadow or a turned box can reach past it.
-        Item {
+        // The boxes' place. It doesn't clip, so a shadow or a turned box can reach past the template's edge.
+        ShapedArea {
             id: area
             objectName: textLayer.lyricName + "Area"
-            readonly property bool shaped: textLayer.aspect > 0
-            readonly property real aspect: shaped ? textLayer.aspect : root.outputAspect
-
-            // `whole`, or the part of it that a `ratio` below 1 gives, in whole pixels so that the text stays sharp.
-            function part(whole: real, ratio: real): real {
-                return area.shaped && ratio < 1 ? Math.round(whole * ratio) : whole
-            }
-            width: part(parent.width, aspect / root.outputAspect)
-            height: part(parent.height, root.outputAspect / aspect)
-            x: Math.round((parent.width - width) / 2)
-            y: Math.round((parent.height - height) / 2)
+            aspect: textLayer.aspect
+            viewAspect: root.outputAspect
+            // The width / height that the boxes are drawn for.
+            readonly property real drawnAspect: shaped ? aspect : viewAspect
 
             RegionText {
                 z: textLayer.textOrder
@@ -438,7 +432,7 @@ Item {
                 textStyle: textLayer.textStyle
                 styled: textLayer.styled
                 textOpacity: textLayer.lyricOpacity
-                fullAspect: area.aspect
+                fullAspect: area.drawnAspect
                 pass: textLayer.passes.main ?? root.noPass
                 scrollTime: textLayer.scrollTime
                 frameOverride: textLayer.frameOverride
@@ -454,7 +448,7 @@ Item {
                     textStyle: modelData.style
                     styled: modelData.styled
                     textOpacity: textLayer.lyricOpacity
-                    fullAspect: area.aspect
+                    fullAspect: area.drawnAspect
                     pass: textLayer.passes[modelData.id] ?? root.noPass
                     scrollTime: textLayer.scrollTime
                 }

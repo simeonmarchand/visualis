@@ -417,9 +417,6 @@ private:
     // Moves the selected region's frame in `o` onto the output if its rotation there doesn't allow it.
     // An edit that changes the rotation, or pastes a style, calls this last, so it's all one undo step (#401).
     QString keepFrameOnOutput(QJsonObject &o, const visualis::Template &t) const;
-    // Returns how the frame functions should turn a box of `style` in a slide of template `t`, which can have its own
-    // shape (#603). Logs a turned box with no outputAspect.
-    visualis::BoxTurn boxTurn(const visualis::RegionStyle &style, const visualis::Template &t) const;
     // Returns the selected region's style as the first selected slide shows it.
     std::optional<visualis::RegionStyle> firstSelectedStyle() const;
     // The only place where the inspector follows its template (#544). It runs on every

@@ -60,6 +60,8 @@ TemplateEditor::TemplateEditor(QObject *parent)
     m_save.setInterval(kSaveDelayMs);
     connect(&m_save, &QTimer::timeout, this, &TemplateEditor::flush);
     connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::previewChanged);
+    connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::canvasAspectChanged);
+    connect(this, &TemplateEditor::outputAspectChanged, this, &TemplateEditor::canvasAspectChanged);
     connect(this, &TemplateEditor::sampleTextChanged, this, &TemplateEditor::previewChanged);
     // Only when it changes. Otherwise the name field would drop a name being typed whenever the
     // template changes, such as when the last edit saves.
@@ -478,7 +480,8 @@ void TemplateEditor::alignFrame(const QString &edge)
     const std::optional<FrameAlign> align = frameAlignFromName(edge);
     if (!r || !align)
         return;
-    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY, boxTurn(r->style));
+    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY,
+                                  boxTurn(r->style.rotation, canvasAspect()));
     setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
 }
 
@@ -504,13 +507,6 @@ void TemplateEditor::setOutputAspect(double aspect)
         return;
     m_outputAspect = aspect;
     emit outputAspectChanged();
-}
-
-BoxTurn TemplateEditor::boxTurn(const RegionStyle &style) const
-{
-    if (style.rotation != 0 && m_outputAspect <= 0)
-        qCWarning(lcTemplateEditor) << "a turned box can't be placed: no view has set outputAspect";
-    return {style.rotation, m_outputAspect};
 }
 
 void TemplateEditor::setSafeArea(double x, double y)
@@ -784,9 +780,9 @@ void TemplateEditor::setShape(const QString &shape)
     edited();
 }
 
-QVariantList TemplateEditor::shapes(bool stage)
+QVariantList TemplateEditor::shapes(const QString &kind)
 {
-    const QString fills = stage ? QStringLiteral("Stage screen") : QStringLiteral("Audience output");
+    const QString fills = templateKindFromName(kind) == TemplateKind::Stage ? QStringLiteral("Stage screen") : QStringLiteral("Audience output");
     QVariantList list{QVariantMap{{"shape", QString()}, {"name", fills}}};
     for (const char *shape : {"16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"})
         list.append(QVariantMap{{"shape", shape}, {"name", shape}});
@@ -816,7 +812,7 @@ void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double
     if (!r || !requireEditable())
         return;
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect, boxTurn(r->style));
+                                        keepAspect, boxTurn(r->style.rotation, canvasAspect()));
     if (!res)
         return;
     r->style.frame = res->frame;
@@ -831,7 +827,7 @@ QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, dou
     if (!r || builtIn())
         return {};
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect, boxTurn(r->style));
+                                        keepAspect, boxTurn(r->style.rotation, canvasAspect()));
     if (!res)
         return {};
     return {

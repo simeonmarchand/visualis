@@ -1,11 +1,14 @@
 #include "boxgeometry.h"
 
 #include <QHash>
+#include <QLoggingCategory>
 #include <QtMath>
 
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+
+Q_LOGGING_CATEGORY(lcBoxGeometry, "visualis.templates.boxes")
 
 namespace visualis {
 
@@ -20,6 +23,13 @@ bool isResize(Qt::Edges edges) { return edges && edges != kAllEdges; }
 constexpr double kSlack = 1e-9;
 
 } // namespace
+
+BoxTurn boxTurn(double rotation, double aspect)
+{
+    if (rotation != 0 && aspect <= 0)
+        qCWarning(lcBoxGeometry) << "a turned box can't be placed: no view has set outputAspect";
+    return {rotation, aspect};
+}
 
 FrameRange framePositions(double size, double rotation)
 {

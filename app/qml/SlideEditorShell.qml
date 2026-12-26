@@ -17,7 +17,7 @@ FocusScope {
     // The output's width / height.
     property real aspect: 16 / 9
     // The canvas's: that of the active slide's template (#603), or the output's if the template has no shape.
-    readonly property real canvasAspect: (activeSlide?.content.aspect ?? 0) > 0 ? activeSlide.content.aspect : aspect
+    readonly property real canvasAspect: activeSlide ? activeSlide.content.aspectOn(aspect) : aspect
     property bool objectSelected: false
     // The Box tab's aspect-ratio lock (#400). It applies to both the canvas and the size fields and isn't saved.
     property bool aspectLocked: false

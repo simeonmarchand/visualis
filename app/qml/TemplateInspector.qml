@@ -20,8 +20,10 @@ InspectorFrame {
     // Whether a box resize keeps its aspect ratio (#400). The canvas shares this setting.
     property bool aspectLocked: false
 
-    readonly property bool stageKind: editor.kind === "stage"
-    readonly property bool lowerThirdKind: editor.kind === "lower_third"
+    // This changes only with the kind, and editor.kind signals on every edit.
+    readonly property string kind: editor.kind
+    readonly property bool stageKind: kind === "stage"
+    readonly property bool lowerThirdKind: kind === "lower_third"
 
     property string tab: "template"   // "template" | "box" | "text"
     property string _lastBoxTab: "text"
@@ -203,7 +205,7 @@ InspectorFrame {
                 VComboBox {
                     objectName: "templateSize"
                     Accessible.name: "Size, " + displayText
-                    model: inspector.editor.shapes(inspector.stageKind)
+                    model: inspector.editor.shapes(inspector.kind)
                     textRole: "name"
                     valueRole: "shape"
                     // A template file can hold a shape that isn't in the menu.
