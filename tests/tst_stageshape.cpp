@@ -117,7 +117,7 @@ private slots:
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
-    // A lower third always has the output's shape. A shape on one is reported, and the next save removes it.
+    // A lower third always has the output's shape. If it has a shape set, that is reported and the next save removes it.
     void aLowerThirdsSizeIsReportedAndDropped()
     {
         const TemplateJsonResult r = templateFromJson(templateFile("lower_third", "4:3"));
@@ -155,16 +155,16 @@ private slots:
     // The editor offers Stage screen first. Choosing a shape is one undo step, and it saves.
     void theEditorSetsTheShapeInOneUndoStep()
     {
-        QStringList shapes, names;
-        for (const QVariant &v : m_editor->shapes("stage")) {
+        QStringList shapes, onStage, onAudience;
+        for (const QVariant &v : m_editor->shapes()) {
             shapes << v.toMap().value("shape").toString();
-            names << v.toMap().value("name").toString();
+            onStage << v.toMap().value("stageName").toString();
+            onAudience << v.toMap().value("audienceName").toString();
         }
-        QCOMPARE(names, (QStringList{"Stage screen", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
         QCOMPARE(shapes, (QStringList{"", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
-        // An audience template gets the same shapes (#603).
-        QCOMPARE(m_editor->shapes("lyrics").size(), 9);
-        QCOMPARE(m_editor->shapes("lyrics")[0].toMap(), (QVariantMap{{"shape", ""}, {"name", "Audience output"}}));
+        QCOMPARE(onStage, (QStringList{"Stage screen", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
+        // An audience template is offered the same shapes (#603).
+        QCOMPARE(onAudience, (QStringList{"Audience output", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
 
         const QString band = m_editor->create("Band", "stage");
         QCOMPARE(m_editor->shape(), QString());
@@ -399,7 +399,7 @@ private slots:
         editor->undo();
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 1.25);
 
-        // An audience template's canvas has the template's shape (#603), or else the audience's.
+        // An audience template's canvas has the template's shape (#603), or the audience output's if it has none.
         editor->create("Ours");
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 16.0 / 9.0);
         editor->setShape("4:3");
@@ -449,8 +449,8 @@ private slots:
         QCOMPARE(editor->style(), before);
     }
 
-    // Picking a shape in the Size menu sets it in the editor. A lower third has no menu (#603), and the first entry
-    // names the output that the template fills.
+    // Picking a shape in the Size menu sets it in the editor. The first entry names the output that the template
+    // fills. A lower third has no Size menu (#603).
     void theSizeMenuReachesTheEditor()
     {
         TemplateEditor *editor = openThemeView();
@@ -480,6 +480,43 @@ private slots:
         QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("5:4"));
         editor->create("Bar", "lower_third");
         QTRY_VERIFY(!size->isVisible());
+    }
+
+    // The menu shows the right entry when the user goes from a shaped template of one kind to one of another (review
+    // of #603).
+    void theSizeMenuFollowsATemplateOfAnotherKind()
+    {
+        Template band = stageTemplate({});
+        band.shape = {5, 4};
+        QVERIFY(m_templates->save(band).ok);
+        Template ours = builtInLyricsTemplate();
+        ours.id = QUuid();
+        ours.name = "Ours";
+        ours.shape = {4, 3};
+        QVERIFY(m_templates->save(ours).ok);
+        Template plain = ours;
+        plain.id = QUuid();
+        plain.name = "Plain";
+        plain.shape = {};
+        QVERIFY(m_templates->save(plain).ok);
+
+        TemplateEditor *editor = openThemeView();
+        QVERIFY(editor);
+        editor->select(idText(ours.id));
+        QQuickItem *size = nullptr;
+        QTRY_VERIFY((size = themeItem("templateSize")));
+        const auto shown = [size] { return size->property("displayText").toString(); };
+        QCOMPARE(shown(), QStringLiteral("4:3"));
+        editor->select(idText(band.id));
+        QCOMPARE(shown(), QStringLiteral("5:4"));
+        editor->select(idText(ours.id));
+        QCOMPARE(shown(), QStringLiteral("4:3"));
+        editor->select(idText(builtInStageTemplateId()));
+        QCOMPARE(shown(), QStringLiteral("Stage screen"));
+        editor->select(idText(plain.id));
+        QCOMPARE(shown(), QStringLiteral("Audience output"));
+        editor->select(idText(band.id));
+        QCOMPARE(shown(), QStringLiteral("5:4"));
     }
 
 private:

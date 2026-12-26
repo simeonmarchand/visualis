@@ -1,21 +1,22 @@
 import QtQuick
 
-// The part of its parent that a template of shape `aspect` is drawn in (#437, #603): centered, as large as fits and in
-// whole pixels, so that text stays sharp. With no shape it is the whole parent. It doesn't clip.
+// The part of its parent that a template of shape `aspect` is drawn in (#437, #603). It is centered and as large as
+// fits. It uses whole pixels, so text stays sharp. With no shape, it is the whole parent. It doesn't clip.
 Item {
     id: root
 
-    // The template's width / height, or 0 for no shape.
+    // The template's width divided by its height, or 0 if it has no shape.
     property real aspect: 0
-    // The width / height of what the parent stands for. A preview can have another shape than its output. The area then
-    // takes the same share of the preview as of the output, so it is stretched as the rest of the picture is.
+    // The width divided by the height of the output that the parent shows. A preview's shape can differ from its
+    // output's. The area then takes the same share of both, so it is stretched like the rest of the picture.
     property real viewAspect: parent ? parent.width / parent.height : 0
     readonly property bool shaped: aspect > 0
 
-    // Returns `whole`, or the part of it that a `ratio` below 1 gives.
+    // Returns `whole`, or `ratio` of it when `ratio` is below 1. A ratio that is below 1 only because of rounding, for a
+    // view of the template's own shape, gives `whole`.
     function part(whole: real, ratio: real): real {
-        // The small amount rounds a half pixel up even if the ratio came out a little low.
-        return root.shaped && ratio < 1 ? Math.round(whole * ratio + 1e-6) : whole
+        // The small amount makes a half pixel round up even when the computed ratio is slightly too low.
+        return root.shaped && ratio < 1 - 1e-9 ? Math.round(whole * ratio + 1e-6) : whole
     }
 
     width: parent ? part(parent.width, aspect / viewAspect) : 0

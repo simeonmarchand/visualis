@@ -780,12 +780,12 @@ void TemplateEditor::setShape(const QString &shape)
     edited();
 }
 
-QVariantList TemplateEditor::shapes(const QString &kind)
+QVariantList TemplateEditor::shapes()
 {
-    const QString fills = templateKindFromName(kind) == TemplateKind::Stage ? QStringLiteral("Stage screen") : QStringLiteral("Audience output");
-    QVariantList list{QVariantMap{{"shape", QString()}, {"name", fills}}};
+    QVariantList list{QVariantMap{{"shape", QString()}, {"stageName", QStringLiteral("Stage screen")},
+                                  {"audienceName", QStringLiteral("Audience output")}}};
     for (const char *shape : {"16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"})
-        list.append(QVariantMap{{"shape", shape}, {"name", shape}});
+        list.append(QVariantMap{{"shape", shape}, {"stageName", shape}, {"audienceName", shape}});
     return list;
 }
 

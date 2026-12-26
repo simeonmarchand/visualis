@@ -26,7 +26,7 @@ namespace {
 
 QJsonObject object(const QByteArray &json) { return QJsonDocument::fromJson(json).object(); }
 
-// Returns the built-in template for `kind` as one the operator made, drawn at `shape`.
+// Returns the built-in template for `kind`, drawn at `shape`, as if the operator had made it.
 Template shaped(TemplateKind kind, const TemplateShape &shape)
 {
     Template t = builtInTemplateFor(kind);
@@ -42,7 +42,7 @@ QRectF rectIn(QQuickItem *root, QQuickItem *part)
     return part ? part->mapRectToItem(root, QRectF(0, 0, part->width(), part->height())) : QRectF();
 }
 
-// A lyrics template whose one box is at `frame`, with a red fill. The offscreen renderer can't draw shadows.
+// A lyrics template with one box at `frame` and a red fill. The offscreen renderer can't draw shadows.
 Template oneBox(const TemplateShape &shape, const QRectF &frame = {0.25, 0.5, 0.5, 0.25})
 {
     Template t = shaped(TemplateKind::Lyrics, shape);
@@ -62,7 +62,7 @@ Content contentOf(const Template &t, const QString &words = "Amazing grace, how 
     return liveSong(song, {}, templateSet({t}), {}).slides[0].previewContent();
 }
 
-// Different ways to draw text, each of which measures or places it from the size of the template.
+// Different ways to draw text. Each one measures or places the text from the size of the template.
 QList<std::pair<const char *, std::function<void(RegionStyle &)>>> textStyles()
 {
     return {{"shrunk", [](RegionStyle &s) { s.maxSize = 0.2; }},
@@ -77,12 +77,12 @@ QList<std::pair<const char *, std::function<void(RegionStyle &)>>> textStyles()
 } // namespace
 
 // An audience template can have its own shape, such as 4:3 (#603). tst_stageshape tests the same for a stage
-// layout, and the Size menu.
+// layout, and it also tests the Size menu.
 class TemplateShapeTest : public QObject, public OutputHarness
 {
     Q_OBJECT
 
-    // The picture that every preview, tile, stage picture box and exported picture of a slide is.
+    // The picture of a slide that every preview, tile, stage picture box and exported picture uses.
     QImage picture(const Content &content, const QSize &size, double outputAspect = 0, const QColor &background = "#204060")
     {
         if (!m_engine && !startEngine())
@@ -115,7 +115,7 @@ class TemplateShapeTest : public QObject, public OutputHarness
         return rectIn(w->contentItem(), findItem(w, a ? "lyricsAFill" : "lyricsBFill"));
     }
 
-    // Two slides, the first in `one` and the second in `two`, which changes with `transition`.
+    // Two slides, the first in `one` and the second in `two`. The change between them uses `transition`.
     static LiveItem twoSlides(const Template &one, Template two, const Transition &transition)
     {
         two.transitions.content = transition;
@@ -150,7 +150,7 @@ private slots:
         QVERIFY(!object(templateToJson(none)).contains("shape"));
     }
 
-    // Each slide carries the shape of the template that it draws with. That can be the slide's own template (#531).
+    // Each slide has the shape of the template it is drawn with, which can be the slide's own template (#531).
     void aSlideHasItsTemplatesShape()
     {
         const Template four = shaped(TemplateKind::Lyrics, {4, 3});
@@ -196,7 +196,7 @@ private slots:
         QTest::newRow("upright") << QSize(1920, 1080) << TemplateShape{9, 16} << QRectF(808, 540, 304, 270);
         QTest::newRow("the output's shape") << QSize(1366, 768) << TemplateShape{1366, 768} << QRectF(341.5, 384, 683, 192);
         QTest::newRow("no shape") << QSize(1366, 768) << TemplateShape{} << QRectF(341.5, 384, 683, 192);
-        // 1366 x 768 is a little wider than 16:9, so a 16:9 template is one pixel narrower than the display.
+        // 1366 x 768 is slightly wider than 16:9, so a 16:9 template is one pixel narrower than the display.
         QTest::newRow("nearly the output's shape") << QSize(1366, 768) << TemplateShape{16, 9} << QRectF(342.25, 384, 682.5, 192);
     }
     void theBoxesAreInTheMiddleAtTheShape()
@@ -214,8 +214,8 @@ private slots:
         }
     }
 
-    // On an output of another shape, the text looks as it does on an output of the template's own shape. That
-    // includes the lines, the size and the fill.
+    // On an output of another shape, the text has the same lines, size and fill as on an output of the template's
+    // own shape.
     void theTextLooksAsOnAnOutputOfItsShape_data()
     {
         QTest::addColumn<int>("style");
@@ -235,7 +235,7 @@ private slots:
         QVERIFY(wide != wideDefault);
     }
 
-    // A template set to the output's own shape looks exactly like one with no shape, on the output and in a
+    // A template set to the output's own shape looks exactly like one with no shape, both on the output and in a
     // 16:9 preview of it.
     void theOutputsOwnShapeChangesNothing_data()
     {
@@ -258,7 +258,63 @@ private slots:
         }
     }
 
-    // 16:9 on a 1366 x 768 display: the box is at most a pixel off, and the text has the same size and lines.
+    // That holds for a view whose size isn't in whole pixels too, such as a picture box on the stage (review of #603).
+    void theOutputsOwnShapeFillsAFractionalView()
+    {
+        QVERIFY(startEngine());
+        QQmlComponent component(m_engine.get());
+        component.setData("import QtQuick\nimport Visualis.Ui\nItem { ShapedArea { aspect: 16 / 9 } }", {});
+        const std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY2(view, qPrintable(component.errorString()));
+        const QQuickItem *area = view->childItems().value(0);
+        QVERIFY(area);
+        for (int thirds = 300; thirds < 2000; ++thirds) {
+            view->setWidth(thirds / 3.0);
+            view->setHeight(view->width() / (16.0 / 9.0));   // as StageRegions sizes a picture
+            QVERIFY2(area->size() == view->size() && area->position() == QPointF(), qPrintable(QString::number(thirds)));
+        }
+    }
+
+    // Each picture box on the stage draws a slide for the audience output's shape, not for the shape that the box's own
+    // rounded size gives.
+    void theStagesPicturesStandForTheAudienceOutput()
+    {
+        QVERIFY(startEngine());
+        openLibrary();
+        Template stage;
+        stage.name = "Pictures";
+        stage.kind = TemplateKind::Stage;
+        for (const RegionSource source :
+             {RegionSource::CurrentSlideImage, RegionSource::NextSlideImage, RegionSource::AudienceOutput}) {
+            stage.regions << newStageRegion(source);
+            stage.regions.last().style.frame = QRectF(0.5, 0.02, 0.333, 0.61);
+        }
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(stage).ok);
+        stageLayout()->choose(stage.id.toString(QUuid::WithoutBraces));
+        QQuickWindow *w = output("stage");
+        const Template t = oneBox({16, 9});
+        m_live->show(twoSlides(t, t, {}), 0);
+        QList<QQuickItem *> pictures;
+        for (const TextRegion &region : stage.regions) {
+            QQuickItem *box = nullptr;
+            QTRY_VERIFY((box = findItem(w, qPrintable("stageImage_" + region.id))) && !box->childItems().isEmpty());
+            pictures << box->childItems()[0];
+        }
+        for (int width = 1880; width <= 1920; ++width) {   // some give a box whose width / height isn't quite the shape
+            w->resize(width, 1080);
+            QTRY_COMPARE(w->contentItem()->width(), double(width));
+            for (QQuickItem *picture : std::as_const(pictures)) {
+                QVERIFY(picture->property("outputAspect").toDouble() == outputs()->audienceAspect());   // exactly
+                QQuickItem *layer = findItem(picture, QLatin1String("lyricsALayer"));
+                QQuickItem *area = findItem(picture, QLatin1String("lyricsAArea"));
+                QVERIFY(layer && area);
+                QVERIFY2(area->size() == layer->size(), qPrintable(QString::number(width)));
+            }
+        }
+    }
+
+    // For a 16:9 template on a 1366 x 768 display, the box is at most one pixel off. The text has the same size and
+    // lines.
     void nearlyTheOutputsShapeKeepsTheText()
     {
         QVERIFY(startEngine());
@@ -280,8 +336,8 @@ private slots:
         }
     }
 
-    // The background covers the whole output, and so does a presentation slide's picture. Only the boxes take
-    // the template's shape.
+    // The background covers the whole output, and so does a presentation slide's picture. Only the boxes use the
+    // template's shape.
     void theBackgroundAndASlidesPictureKeepTheOutputsShape()
     {
         Content content = contentOf(oneBox({4, 3}));
@@ -299,7 +355,7 @@ private slots:
         QCOMPARE(presented.pixelColor(610, 550), QColor(Qt::red));   // the box, over the picture
     }
 
-    // A box that reaches past the template's edge isn't cut off there, only at the output's edge.
+    // A box that extends past the template's edge is cut off only at the output's edge.
     void aBoxCanReachPastTheTemplate()
     {
         Template t = oneBox({4, 3}, {0, 0, 0.1, 1});
@@ -310,7 +366,7 @@ private slots:
         QCOMPARE(drawn.pixelColor(860, 480), QColor("#204060"));
     }
 
-    // During a fade or a push between two shapes, each slide keeps its own. A push still crosses the whole output.
+    // During a fade or a push between two shapes, each slide keeps its own shape. A push still crosses the whole output.
     void eachSlideKeepsItsShapeDuringAChange_data()
     {
         QTest::addColumn<TransitionKind>("kind");
@@ -336,7 +392,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(liveBox(w), QRectF(480, 540, 960, 270), 3 * kLongFadeMs);
     }
 
-    // A new shape for the live template shows at once, with no transition, as every other template edit does.
+    // A new shape for the live template shows at once, with no transition, like every other template edit.
     void anEditOfTheLiveTemplateRedrawsInPlace()
     {
         QVERIFY(startEngine());
@@ -369,7 +425,7 @@ private slots:
         QCOMPARE(liveBox(w), QRectF(600, 540, 720, 270));
     }
 
-    // Scrolling text takes as long to cross its box as on an output of the template's own shape (#599), and it
+    // Scrolling text takes as long to cross its box as it does on an output of the template's own shape (#599). It
     // keeps its place in the pass when the template's shape changes.
     void scrollingTextCrossesTheTemplatesBox()
     {
@@ -399,8 +455,8 @@ private slots:
         QCOMPARE(pass().ms, narrow);   // the output's shape doesn't matter to it
     }
 
-    // A reading is split by what fits its template's boxes, so the split follows the template's shape and not the
-    // output's. The same is true of a reading in two columns.
+    // A reading is split by what fits its template's boxes, so the split depends on the template's shape and not on
+    // the output's shape. The same is true of a reading in two columns.
     void aReadingIsSplitForTheTemplatesShape_data()
     {
         QTest::addColumn<PassageLayout>("layout");
@@ -445,8 +501,8 @@ private slots:
         QCOMPARE(slides({16, 9}, narrow), slides({}, wide));
     }
 
-    // A live reading that is held as it is keeps its verses when its template's shape changes. It is drawn at the
-    // new shape. A reading that isn't held is split again, as it is for a change of font size.
+    // A live reading that is held as it is keeps its verses when its template's shape changes, and is drawn at the
+    // new shape. A reading that isn't held is split again, as it is when the font size changes.
     void aHeldLiveReadingKeepsItsVerses()
     {
         SongLibrary songs;
@@ -489,7 +545,7 @@ private slots:
     }
 
 private:
-    // A bibles.sqlite holding the synthetic Romans 16 as two translations.
+    // A bibles.sqlite that contains the synthetic Romans 16 as two translations.
     QString testBibles()
     {
         const QString path = m_files.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite");

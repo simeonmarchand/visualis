@@ -56,11 +56,11 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool regionRemovable READ regionRemovable NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveUp READ canMoveUp NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
-    // The width / height of the output that the template is for. The view that owns the canvas sets it. Until then
-    // it is 0.
+    // The width divided by the height of the output that the template is for. The view that owns the canvas sets it.
+    // Until then it is 0.
     Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
-    // The width / height that the template is drawn at: its own shape's, or else the output's. While it is 0, a
-    // turned box can't be dragged or aligned (#401).
+    // The width divided by the height that the template is drawn at. It comes from the template's own shape, or from
+    // the output if the template has no shape. While it is 0, a turned box can't be dragged or aligned (#401).
     Q_PROPERTY(double canvasAspect READ canvasAspect NOTIFY canvasAspectChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
@@ -81,8 +81,12 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // What a stage template draws behind its boxes (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
     // The shape the template is drawn at (#437, #603), as TemplateShape::name. It is "" when the template fills its
-    // output, as a lower third always does.
+    // output. A lower third always fills its output.
     Q_PROPERTY(QString shape READ shape WRITE setShape NOTIFY templateChanged)
+    // The shapes the menu offers, as {shape, stageName, audienceName}, in menu order. Only the names of the first one
+    // differ. It is the same list for every template, so picking another template never resets the menu. A template
+    // file can have a shape that isn't in this list.
+    Q_PROPERTY(QVariantList shapes READ shapes CONSTANT)
     // What a lyrics, scripture or title template's slides show when nothing else sets a background
     // (#535): an asset id, "#RRGGBB", or "" for none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY templateChanged)
@@ -158,9 +162,7 @@ public:
     QString backgroundColor() const { return m_tmpl.backgroundColor; }
     QString shape() const { return m_tmpl.shape.name(); }
     void setShape(const QString &shape);
-    // The shapes the menu offers for a template of `kind`, as {shape, name}, in order. A template file can hold a
-    // shape that isn't here.
-    Q_INVOKABLE static QVariantList shapes(const QString &kind);
+    static QVariantList shapes();
     QString backgroundId() const { return m_tmpl.background.toString(); }
     QVariantMap style() const;
     static QVariantList sources();

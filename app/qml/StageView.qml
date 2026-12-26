@@ -69,7 +69,10 @@ StageRegions {
     // The live slide, with its text even while cleared, dimmed like current_slide. It is never covered.
     Component {
         id: currentImage
-        SlideImage { liveBackground: true }
+        SlideImage {
+            liveBackground: true
+            outputAspect: root.slideAspect
+        }
     }
 
     // The slide Next goes to. When Next keeps the live background, this slide draws it, so a video
@@ -78,6 +81,7 @@ StageRegions {
         id: nextImage
         SlideImage {
             content: LiveState.nextContent
+            outputAspect: root.slideAspect
             liveBackground: LiveState.nextBackgroundId !== "" && LiveState.nextBackgroundId === LiveState.backgroundId
                             && !LiveState.backgroundCleared
             backgroundColor: LiveState.nextBackgroundColor
@@ -91,6 +95,7 @@ StageRegions {
         SlideImage {
             mirrorsAudience: true
             liveBackground: true
+            outputAspect: root.slideAspect
             outputCovered: root.outputCovered
             onScreen: root.visible   // the mirror's own box can hide it to draw its shadow
         }
