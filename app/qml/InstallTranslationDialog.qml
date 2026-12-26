@@ -184,8 +184,8 @@ VDialog {
 
             FieldLabel { text: "Why may the church use it?" }
 
-            // Holds the choice while neither is made: radio buttons can't be cleared otherwise.
-            RadioButton {
+            // Checked until the operator picks one, because a radio button can't be cleared.
+            VRadioButton {
                 id: noBasis
                 visible: false
                 checked: true
