@@ -435,7 +435,7 @@ Two strategies:
 
 The main fidelity risk with LibreOffice is fonts: a deck using a font the presentation machine doesn't have will reflow. Mitigations: show a list of missing fonts after import (read from the `.pptx` theme and runs), keep the church's common sermon fonts installed on the presentation machine, and fall back to PDF import. Animations and builds are out of scope (confirmed not needed). B starts later and only for simple text slides (title plus body on a plain background), where a pastor would benefit from editing in the app.
 
-Rendering PDF pages needs a PDF rasterizer in the app. Qt PDF is a candidate, but its license isn't shown on Qt's licensing page and must be checked [Unverified]. Poppler (GPL) and PDFium (BSD-style) are alternatives [Unverified: confirm licenses]. GPLv3 for the project keeps all three options open.
+PDF files are drawn with Qt PDF, which is LGPLv3 and includes PDFium (BSD 3-Clause and Apache 2.0) (#618). Only the macOS build has it so far. CoreGraphics drew them until then, but it cropped pages whose drawings don't restore the graphics state.
 
 ### 5.8 Keyboard, mouse, and MIDI input
 

@@ -28,13 +28,11 @@ struct SlideMacroResult {
     };
     Outcome outcome = Outcome::Failed;
     int slides = 0;   // for Drawn and TooMany
+    QStringList images;   // for Drawn: the images' paths, in slide order
     QString error;    // LibreOffice's message, for Failed
 };
 
 // What the macro reported in `folder`. Drawn means that every image it counted is there.
 SlideMacroResult readSlideMacroResult(const QString &folder);
-
-// The images in `folder`, in slide order, once readSlideMacroResult says Drawn.
-QStringList slideMacroImages(const QString &folder);
 
 } // namespace visualis

@@ -96,7 +96,8 @@ protected:
     QUrl pdf(int pages) { return QUrl::fromLocalFile(writePdf(QStringLiteral("Announcements.pdf"), pages)); }
 
     // A folder of `images` slide images, laid out as PowerPoint's File > Export > PNG writes them
-    // (#515), or as the slide macro does with `prefix` "slide" (#618). The files are Slide1.png to Slide<images>.png, and each is one solid color.
+    // (#515), or as the slide macro does with `prefix` "slide" (#618). The files
+    // are Slide1.png to Slide<images>.png, and each is one solid color.
     QUrl imageFolder(const QString &name, int images, const QString &prefix = QStringLiteral("Slide"))
     {
         const QString folder = m_decks.filePath(name);

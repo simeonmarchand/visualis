@@ -38,7 +38,8 @@ constexpr char kLibrary[] = R"(<?xml version="1.0" encoding="UTF-8"?>
 )";
 
 // The arguments arrive as strings. MacroExecutionMode 0 is NEVER_EXECUTE, for the deck's own macros.
-// It ends LibreOffice on every path, because a macro run keeps soffice open.
+// Every path ends LibreOffice, because a macro run keeps soffice open. Report ignores its own errors
+// (a full disk), because one raised inside an error handler would stop the macro before that.
 constexpr char kMacro[] = R"(
 Function Prop(propName, propValue)
   Dim p As New com.sun.star.beans.PropertyValue
@@ -49,6 +50,7 @@ End Function
 
 Sub Report(folder, text)
   Dim n
+  On Error Resume Next
   n = FreeFile
   Open folder & "/result.txt" For Output As #n
   Print #n, text
@@ -56,9 +58,10 @@ Sub Report(folder, text)
 End Sub
 
 Sub DrawSlides(deck, folder, maxWidth, maxHeight, maxSlides)
-  Dim doc, page, filter, i, shown, scaling
-  On Error GoTo Failed
+  Dim doc, page, filter, i, shown, scaling, ok
+  On Error GoTo NotOpened
   doc = StarDesktop.loadComponentFromURL(deck, "_blank", 0, Array(Prop("Hidden", True), Prop("ReadOnly", True), Prop("MacroExecutionMode", 0)))
+  On Error GoTo Failed
   If IsNull(doc) Then
     Report(folder, "not-opened")
     GoTo Quit
@@ -84,7 +87,11 @@ Sub DrawSlides(deck, folder, maxWidth, maxHeight, maxSlides)
       If CDbl(maxHeight) / page.Height < scaling Then scaling = CDbl(maxHeight) / page.Height
       filter = createUnoService("com.sun.star.drawing.GraphicExportFilter")
       filter.setSourceDocument(page)
-      filter.filter(Array(Prop("URL", folder & "/slide" & shown & ".png"), Prop("MediaType", "image/png"), Prop("FilterData", Array(Prop("PixelWidth", CLng(page.Width * scaling)), Prop("PixelHeight", CLng(page.Height * scaling))))))
+      ok = filter.filter(Array(Prop("URL", folder & "/slide" & shown & ".png"), Prop("MediaType", "image/png"), Prop("FilterData", Array(Prop("PixelWidth", CLng(page.Width * scaling)), Prop("PixelHeight", CLng(page.Height * scaling))))))
+      If Not ok Then
+        Report(folder, "failed slide " & shown & " couldn't be written.")
+        GoTo Quit
+      End If
     End If
   Next i
   Report(folder, "drawn " & shown)
@@ -93,6 +100,9 @@ Quit:
   If Not IsNull(doc) Then doc.close(True)
   StarDesktop.terminate()
   Exit Sub
+NotOpened:
+  Report(folder, "not-opened")
+  Resume Quit
 Failed:
   Report(folder, "failed " & Error)
   Resume Quit
@@ -111,7 +121,9 @@ QString encodedUrl(const QString &path)
 {
     // Links resolved, because LibreOffice reads /var, which is a link on macOS, as another folder.
     const QString real = QFileInfo(path).canonicalFilePath();
-    return QUrl::fromLocalFile(real.isEmpty() ? path : real).toString(QUrl::FullyEncoded);
+    // Encoded twice, because LibreOffice decodes the whole macro URL before it reads the arguments.
+    // Once would turn a quote or # in a folder's name back into itself, and the macro wouldn't run.
+    return QUrl::fromLocalFile(real.isEmpty() ? path : real).toString(QUrl::FullyEncoded).replace('%', QLatin1String("%25"));
 }
 
 } // namespace
@@ -137,7 +149,6 @@ QString installSlideMacro(const QString &profile)
 
 QString slideMacroUrl(const QString &deck, const QString &folder, QSize size, int maxSlides)
 {
-    // An encoded URL holds no quotes, so it can't end its argument early.
     return QStringLiteral(R"(macro:///Standard.Visualis.DrawSlides("%1","%2","%3","%4","%5"))")
         .arg(encodedUrl(deck), encodedUrl(folder), QString::number(size.width()), QString::number(size.height()),
              QString::number(maxSlides));
@@ -158,21 +169,14 @@ SlideMacroResult readSlideMacroResult(const QString &folder)
         return {.outcome = Outcome::TooMany, .slides = rest.toInt()};
     if (word != QLatin1String("drawn"))
         return {.error = rest};
-    const int slides = rest.toInt();
-    for (int i = 1; i <= slides; ++i) {
-        if (!QFileInfo(QDir(folder).filePath(imageName(i))).isFile())
+    SlideMacroResult result{.outcome = Outcome::Drawn, .slides = rest.toInt()};
+    for (int i = 1; i <= result.slides; ++i) {
+        const QString image = QDir(folder).filePath(imageName(i));
+        if (!QFileInfo(image).isFile())
             return {.error = QStringLiteral("slide %1 wasn't written.").arg(i)};
+        result.images << image;
     }
-    return {.outcome = Outcome::Drawn, .slides = slides};
-}
-
-QStringList slideMacroImages(const QString &folder)
-{
-    QStringList images;
-    const int slides = readSlideMacroResult(folder).slides;
-    for (int i = 1; i <= slides; ++i)
-        images << QDir(folder).filePath(imageName(i));
-    return images;
+    return result;
 }
 
 } // namespace visualis

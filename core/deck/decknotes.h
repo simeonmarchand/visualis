@@ -23,7 +23,7 @@ struct DeckNotesRead {
 
 // Returns the speaker notes of each slide a .pptx shows (#346), for the stage display. Slides
 // come in the order of the deck's slide list. It skips hidden slides because LibreOffice leaves
-// them out of the PDF. That keeps the notes in line with the rendered slides. A slide's notes are
+// them out. That keeps the notes in line with the rendered slides. A slide's notes are
 // the text on its notes page, one line per paragraph, without the slide's picture, its number,
 // or the header, footer and date. Notes longer than overrides::kMaxNotesLength are cut to it, and
 // `cut` lists those slides. The error says when the deck's slide list can't be read.

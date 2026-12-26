@@ -55,8 +55,8 @@ constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
 constexpr char kImages[] = "VISUALIS_FAKE_SLIDE_IMAGES";
 constexpr char kPptx[] = "VISUALIS_FAKE_PPTX";
 constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
-// Optional. The fake adds a line to this file for each run, with the --convert-to format or "macro", so a
-// test can count runs. kLog keeps only the last run's arguments.
+// Optional. The fake adds a line to this file for each run, with the --convert-to format or
+// "macro", so a test can count runs. kLog keeps only the last run's arguments.
 constexpr char kRuns[] = "VISUALIS_FAKE_SOFFICE_RUNS";
 
 inline QString self()
@@ -74,7 +74,8 @@ inline QList<visualis::FontFace> noInstalledFonts(const QString &, const std::at
 // The macro's arguments, or an empty list when `args` ask for a conversion.
 inline QStringList macroArguments(const QStringList &args)
 {
-    const QString last = args.value(args.size() - 1);
+    // LibreOffice decodes the whole macro URL before it reads the arguments.
+    const QString last = QString::fromUtf8(QByteArray::fromPercentEncoding(args.value(args.size() - 1).toUtf8()));
     if (!last.startsWith("macro:///"))
         return {};
     return last.section('(', 1).chopped(2).sliced(1).split("\",\"");

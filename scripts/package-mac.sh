@@ -164,8 +164,8 @@ smoke_launch() {
     esac
 }
 
-# macdeployqt copies every plugin Qt has, including some (3D, timeline, virtual keyboard, PDF)
-# without the frameworks they need, and nothing here uses those. A plugin with an @rpath
+# macdeployqt copies every plugin Qt has, including some (3D, timeline, virtual keyboard)
+# without the frameworks they need, and nothing here uses those plugins. A plugin with an @rpath
 # dependency the bundle lacks is removed, and listed, with the Resources/qml symlinks to it.
 # check_required then fails the package if anything the app does need was among them.
 prune_unresolved_plugins() {

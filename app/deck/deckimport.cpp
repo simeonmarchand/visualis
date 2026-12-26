@@ -170,7 +170,13 @@ DeckResult slidesThroughLibreOffice(const DeckRequest &request, const std::atomi
         return {{}, drawn.failure, drawn.error};
     if (drawn.images.isEmpty())
         return {{}, DeckFailure::RenderFailed, QStringLiteral("The presentation has no slides.")};
-    const auto draw = [&](int i) { return fittedImage(drawn.images[i], request.outputSize); };
+    const auto draw = [&](int i) -> DrawnSlide {
+        DrawnSlide slide = fittedImage(drawn.images[i], request.outputSize);
+        // LibreOffice made this image, so advice about the operator's own file would mislead.
+        if (slide.image.isNull())
+            return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice couldn't draw slide %1.").arg(i + 1)};
+        return slide;
+    };
     DeckResult result = renderSlides(int(drawn.images.size()), draw, request, cancel, onPage);
     if (!result.ok())
         return result;

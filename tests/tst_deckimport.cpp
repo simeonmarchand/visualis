@@ -14,6 +14,7 @@
 #include <QPageSize>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -340,7 +341,7 @@ private slots:
         QVERIFY(near(image.pixel(160, 2), Qt::green));   // full height: no bars above or below
     }
 
-    // CoreGraphics draws only the page's content, so the import fills the page white first, as
+    // Qt PDF draws only the page's content, so the import fills the page white first, as
     // PDF viewers do. The bars outside the page stay black.
     void aPageWithNoBackgroundIsDrawnOnWhite()
     {
@@ -493,9 +494,6 @@ private slots:
     // A slide that can't be written fails the import, and the import removes the slides before it.
     void aSlideThatCantBeWrittenRemovesTheSlidesBefore()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         // After the first slide, .partial/ becomes a link to where it was moved. partialFolder
         // rejects a link, so writing fails, but removing the first slide's file still works.
         const QString moved = m_dir.filePath("moved-partial");
@@ -515,9 +513,6 @@ private slots:
     // #484: the import's result carries the missing-fonts list for the error UI (#348).
     void aConvertedDeckListsItsFontsThatArentInstalled()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Helvetica", "No Such Font"})));
         DeckRequest r = request();
         r.options.installedFonts = {{"Helvetica", "Regular", 400, false}};
@@ -531,9 +526,6 @@ private slots:
     // Each slide has its speaker notes for the stage display (#346). The fixture has 3 slides.
     void aConvertedDecksSlidesCarryTheirNotes()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         using syntheticdeck::notesPage;
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {notesPage({"Three"})}})));
         const std::atomic_bool cancel = false;
@@ -550,9 +542,6 @@ private slots:
     // are worse than none, so the slides import without notes and the import tells the operator why.
     void notesThatDontMatchTheSlidesAreLeftOut()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         using syntheticdeck::notesPage;
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {notesPage({"Two"})}})));
         const std::atomic_bool cancel = false;
@@ -568,9 +557,6 @@ private slots:
     // operator knows before the service that the stage shows only the start of them.
     void slidesWhoseNotesWereCutAreNamed()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         using syntheticdeck::notesPage;
         const QString manuscript(3000, QLatin1Char('m'));
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {notesPage({manuscript})},
@@ -587,15 +573,25 @@ private slots:
     // A deck whose notes can't be read still imports, and says why it has no notes.
     void aDeckWhoseNotesCantBeReadStillImports()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(request(), cancel);   // init's deck isn't a real zip
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), 3);
         QVERIFY(result.slides[0].notes.isEmpty());
         QVERIFY(result.notesProblem.startsWith("Couldn't read the deck's notes: "));
+    }
+
+    // An image LibreOffice left damaged is its failure, not a file the operator can check.
+    void aDamagedSlideImageIsLibreOfficesFailure()
+    {
+        QFile image(images() + "/slide2.png");
+        QVERIFY(image.open(QIODevice::WriteOnly) && image.write("not a PNG") > 0);
+        image.close();
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QCOMPARE(result.failure, DeckFailure::ConverterFailed);
+        QVERIFY2(result.error.contains("slide 2"), qPrintable(result.error));
+        QVERIFY(partials(m_media).isEmpty());
     }
 
     // --- a PDF, with no converter (#344) ---
@@ -700,9 +696,6 @@ private slots:
     // imports do (mediafiles.h). So the import stops at partial copies.
     void anImportLeavesItsSlidesAsPartialCopies()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         FakeImport import;
         QList<DeckImport::Status> statuses;
         connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
@@ -732,9 +725,6 @@ private slots:
     // only the scan can report it as installed.
     void anImportExposesTheMissingFonts()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Visualis Test Font Bold", "No Such Font"})));
         FakeImport import;
         import.setFontScan([](const QString &, const std::atomic_bool *) {
@@ -762,9 +752,6 @@ private slots:
     // whether the deck's embedded fonts count.
     void anImportCountsEmbeddedFontsForTheLibreOfficeItFound()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"No Such Font"}),
                                                                               {{"No Such Font", {{"regular", syntheticdeck::eot("No Such Font", "No Such Font")}}}})));
         Converters converters = libreOffice(self());
@@ -778,9 +765,6 @@ private slots:
     // The slides keep their notes, and the import says why a deck has none (#346), for #348's UI.
     void anImportKeepsTheNotesAndSaysWhyThereAreNone()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         using syntheticdeck::notesPage;
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {}})));
         FakeImport import;
@@ -877,10 +861,6 @@ private slots:
     // slide, which is left out.
     void aRealLibreOfficeConvertsASyntheticDeck()
     {
-
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         // Every step shares this deadline. If the deadline runs out, the test skips. Cancelling
         // the import then takes at most kStopMs, so the test ends inside Qt Test's 300 s watchdog
         // instead of aborting the binary. The test skips rather than fails, because the load
@@ -940,7 +920,7 @@ private slots:
         qint64 scanMs = 0;
         qsizetype faces = 0;
         QElapsedTimer t;
-        qint64 pdfMs = 0;
+        qint64 drawnMs = 0;
         DeckImport import;
         // This is only a fallback, because the cancel below runs first. If cancelling were broken,
         // this still bounds the wait in ~DeckImport.
@@ -955,7 +935,7 @@ private slots:
         });
         connect(&import, &DeckImport::statusChanged, this, [&] {
             if (import.status() == DeckImport::Rendering)
-                pdfMs = t.elapsed();
+                drawnMs = t.elapsed();
         });
         t.start();
         import.start(pptx, DeckKind::Deck, converters, m_media, QSize(1920, 1080));
@@ -979,7 +959,30 @@ private slots:
         QVERIFY2(import.missingFonts().contains("Visualis Missing Font"), qPrintable(import.missingFonts().join(", ")));
         qInfo("%d slides: font scan %lld ms (%lld faces), LibreOffice %lld ms, drawn and stored %lld ms, total %lld ms "
               "(LibreOffice %s)",
-              count, scanMs, qlonglong(faces), pdfMs - scanMs, totalMs - pdfMs, totalMs, qPrintable(soffice.version));
+              count, scanMs, qlonglong(faces), drawnMs - scanMs, totalMs - drawnMs, totalMs, qPrintable(soffice.version));
+
+        // The macro keeps a 4:3 deck's shape: the import adds black bars and doesn't stretch it.
+        QByteArray presentation = ZipReader(pptx).read("ppt/presentation.xml", 1000000);
+        static const QRegularExpression size(R"(<p:sldSz [^>]*>)");
+        presentation = QString::fromUtf8(presentation).replace(size, R"(<p:sldSz cx="9144000" cy="6858000"/>)").toUtf8();
+        QCOMPARE(replaceZipEntry(pptx, "ppt/presentation.xml", presentation), QString());
+        DeckRequest narrow{pptx, DeckKind::Deck, soffice.path, m_media, QSize(1920, 1080), {.timeoutMs = 60 * 1000}};
+        const DeckResult bars = convertDeck(narrow, cancel);
+        if (bars.failure == DeckFailure::TimedOut)
+            QSKIP(qPrintable(outOfTime("The 4:3 import didn't finish in time")));
+        QVERIFY2(bars.ok(), qPrintable(bars.error));
+        const QImage shaped(bars.slides[0].partial);
+        QVERIFY(near(shaped.pixel(100, 60), Qt::black));
+        QVERIFY(near(shaped.pixel(1820, 60), Qt::black));
+        QVERIFY(near(shaped.pixel(1660, 60), Qt::white));
+
+        // LibreOffice raises an error on a damaged deck, which the macro reports as one it can't open.
+        QFile damaged(pptx);
+        QVERIFY(damaged.resize(damaged.size() / 2));
+        const DeckResult refused = convertDeck(narrow, cancel);
+        if (refused.failure == DeckFailure::TimedOut)
+            QSKIP(qPrintable(outOfTime("The damaged deck's import didn't finish in time")));
+        QCOMPARE(refused.failure, DeckFailure::Unreadable);
     }
 };
 

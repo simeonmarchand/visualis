@@ -151,10 +151,12 @@ const QString kProfile = QStringLiteral("profile");
 
 // A file LibreOffice made, or the reason it didn't make one.
 struct Converted {
-    QString file;
+    QString file;           // from convertToPptx
+    QStringList images;     // from drawSlides
     DeckFailure failure = DeckFailure::None;
     QString error;
     bool aborted = false;   // LibreOffice crashed or exited with an error
+    QString printed;        // the first line LibreOffice printed, when it exited with 0
 };
 
 // Runs LibreOffice with `task`, the arguments that say what to do with `copy`, the deck `name`
@@ -175,7 +177,7 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     const QString fontsConfig = work.filePath(QStringLiteral("fonts.conf"));
     QFile config(fontsConfig);
     if (!config.open(QIODevice::WriteOnly) || config.write(libreOfficeFontsConfig(soffice, options.fontCacheFolder, rules)) < 0)
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("Couldn't prepare LibreOffice: %1").arg(config.errorString())};
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("Couldn't prepare LibreOffice: %1").arg(config.errorString())};
     config.close();
     program.environment.insert(QStringLiteral("FONTCONFIG_FILE"), fontsConfig);
 #else
@@ -188,17 +190,17 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     case ProgramRun::Outcome::Finished:
         break;
     case ProgramRun::Outcome::FailedToStart:
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice couldn't be started (%1).").arg(soffice)};
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("LibreOffice couldn't be started (%1).").arg(soffice)};
     case ProgramRun::Outcome::Crashed:
         return {.failure = DeckFailure::ConverterFailed,
                 .error = QStringLiteral("LibreOffice crashed while converting \"%1\".").arg(name),
                 .aborted = true};
     case ProgramRun::Outcome::TimedOut:
-        return {{}, DeckFailure::TimedOut, timedOut(timeoutMs, name)};
+        return {.failure = DeckFailure::TimedOut, .error = timedOut(timeoutMs, name)};
     case ProgramRun::Outcome::Cancelled:
-        return {{}, DeckFailure::Cancelled, QStringLiteral("Cancelled.")};
+        return {.failure = DeckFailure::Cancelled, .error = QStringLiteral("Cancelled.")};
     case ProgramRun::Outcome::OutputTooLong:
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice printed too much while converting \"%1\" "
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("LibreOffice printed too much while converting \"%1\" "
                                                                 "and was stopped.").arg(name)};
     }
     if (run.exitCode != 0) {
@@ -210,12 +212,12 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
                     .arg(said.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + said),
                 .aborted = true};
     }
-    return {};
+    return {.printed = firstLine(run.output)};
 }
 
 Converted couldntOpen(const QString &name)
 {
-    return {{}, DeckFailure::Unreadable, QStringLiteral("LibreOffice couldn't open \"%1\". It may be damaged, "
+    return {.failure = DeckFailure::Unreadable, .error = QStringLiteral("LibreOffice couldn't open \"%1\". It may be damaged, "
                                                        "password-protected, or not a presentation.").arg(name)};
 }
 
@@ -235,14 +237,14 @@ Converted convertToPptx(const QString &soffice, const QString &copy, const QStri
 }
 
 // Draws the slides of `copy` as PNGs in <work folder>/slides/ with the macro installSlideMacro put
-// in the profile. `file` in the result is that folder.
+// in the profile.
 Converted drawSlides(const ImageOptions &images, const QString &soffice, const QString &copy, const QString &name,
                      const QList<FontRule> &rules, int timeoutMs, const ConvertOptions &options, const std::atomic_bool *cancel)
 {
     const QString folder = QFileInfo(copy).dir().filePath(QStringLiteral("slides"));
     // A crashed first try may have left images.
     if (!QDir(folder).removeRecursively() || !QDir().mkpath(folder))
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("Couldn't prepare LibreOffice: no folder for the slides.")};
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("Couldn't prepare LibreOffice: no folder for the slides.")};
     const Converted run = runLibreOffice(soffice, copy, name, {slideMacroUrl(copy, folder, images.size, images.maxSlides)},
                                          rules, timeoutMs, options, cancel);
     if (run.failure != DeckFailure::None)
@@ -250,20 +252,20 @@ Converted drawSlides(const ImageOptions &images, const QString &soffice, const Q
     const SlideMacroResult result = readSlideMacroResult(folder);
     switch (result.outcome) {
     case SlideMacroResult::Outcome::Drawn:
-        return {.file = folder};
+        return {.images = result.images};
     case SlideMacroResult::Outcome::NotOpened:
         return couldntOpen(name);
     case SlideMacroResult::Outcome::TooMany:
-        return {{}, DeckFailure::TooManyPages,
+        return {.failure = DeckFailure::TooManyPages, .error =
                 QStringLiteral("The presentation has %1 slides; Visualis takes at most %2.").arg(result.slides).arg(images.maxSlides)};
     case SlideMacroResult::Outcome::Failed:
         break;
     }
-    return {{}, DeckFailure::ConverterFailed,
-            QStringLiteral("LibreOffice couldn't draw the slides of \"%1\"%2")
-                .arg(name, result.error.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + result.error)};
+    const QString why = result.error.isEmpty() ? run.printed : result.error;
+    return {.failure = DeckFailure::ConverterFailed,
+            .error = QStringLiteral("LibreOffice couldn't draw the slides of \"%1\"%2")
+                         .arg(name, why.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + why)};
 }
-
 
 // "4", "4 and 7", or "4, 7 and 9".
 QString numberList(const QList<int> &numbers)
@@ -339,12 +341,12 @@ Converted copyDeck(const QString &deck, const QString &copy, const QString &name
 {
     constexpr qint64 kStepBytes = 1024 * 1024;
     const auto unreadable = [&](const QString &why) {
-        return Converted{{}, DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, why)};
+        return Converted{.failure = DeckFailure::Unreadable, .error = QStringLiteral("Couldn't read \"%1\": %2").arg(name, why)};
     };
     const auto unwritable = [&](const QFile &target) {
         // A write cut short by a full disk sets no error.
         const QString why = target.error() == QFileDevice::NoError ? QStringLiteral("the disk may be full.") : target.errorString();
-        return Converted{{}, DeckFailure::Unreadable, QStringLiteral("Couldn't copy \"%1\" to a temporary folder: %2").arg(name, why)};
+        return Converted{.failure = DeckFailure::Unreadable, .error = QStringLiteral("Couldn't copy \"%1\" to a temporary folder: %2").arg(name, why)};
     };
     QFile source(deck);
     if (!source.open(QIODevice::ReadOnly))
@@ -354,7 +356,7 @@ Converted copyDeck(const QString &deck, const QString &copy, const QString &name
         return unwritable(target);
     for (;;) {
         if (cancel && cancel->load())
-            return {{}, DeckFailure::Cancelled, QStringLiteral("Cancelled.")};
+            return {.failure = DeckFailure::Cancelled, .error = QStringLiteral("Cancelled.")};
         const QByteArray chunk = source.read(kStepBytes);
         if (chunk.isEmpty())
             break;
@@ -373,7 +375,7 @@ Converted copyDeck(const QString &deck, const QString &copy, const QString &name
 ImageConversion convertToImages(const QString &soffice, const QString &deck, const QString &workFolder,
                                 const ConvertOptions &options, const ImageOptions &images, const std::atomic_bool *cancel)
 {
-    const auto failed = [](DeckFailure failure, const QString &error) { return ImageConversion{{}, failure, error}; };
+    const auto failed = [](DeckFailure failure, const QString &error) { return ImageConversion{.failure = failure, .error = error}; };
     const QString name = QFileInfo(deck).fileName();
     if (!isDeckFile(name))
         return failed(DeckFailure::NotADeck, QStringLiteral("\"%1\" isn't a presentation. Visualis converts "
@@ -420,7 +422,7 @@ ImageConversion convertToImages(const QString &soffice, const QString &deck, con
     if (drawn.failure != DeckFailure::None)
         return failed(drawn.failure, drawn.error);
     const QString notesError = read.error.isEmpty() ? read.notes.error : read.error;
-    return {slideMacroImages(drawn.file), DeckFailure::None, QString(),
+    return {drawn.images, DeckFailure::None, QString(),
             {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error),
              fontsWarning},
             {read.notes.notes, notesError.isEmpty() ? QString() : QStringLiteral("Couldn't read the deck's notes: %1").arg(notesError),

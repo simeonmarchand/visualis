@@ -24,6 +24,16 @@ Plan 4, Phase 5 says a 40-slide deck should import in under 60 seconds on the ch
 
 Each run starts from a new temporary LibreOffice profile, which costs about 0.6 s. Timed with `soffice` alone, a 40-slide conversion took 3.3 s with a new profile and 2.7 s with a reused one.
 
+## Straight to PNG (#618)
+
+Date: 2026-12-26. LibreOffice now draws each slide to a PNG itself instead of making a PDF. Same Mac, deck and LibreOffice version, at a load average of about 4. One run, with fontconfig's cache already built.
+
+| Font scan | LibreOffice draws 40 slides | Stored | Total |
+|---|---|---|---|
+| 1.5 s | 5.1 s | 2.2 s | 8.7 s |
+
+The runs above leave out the font scan, which came later (#484). LibreOffice takes about 1.5 s longer than it took to make the PDF.
+
 ## Findings
 
 - 40 slides take 5 to 8 s on a machine with a load average of 44 to 54. The target is 60 s.

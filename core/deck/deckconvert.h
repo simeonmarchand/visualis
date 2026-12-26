@@ -98,7 +98,7 @@ struct NotesReport {
 
 struct ImageOptions {
     QSize size;          // each image is as large as fits in this, in the slide's own shape
-    int maxSlides = 0;   // a deck that shows more fails with TooManyPages
+    int maxSlides;       // a deck that shows more fails with TooManyPages
 };
 
 struct ImageConversion {

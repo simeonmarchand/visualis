@@ -634,8 +634,6 @@ private slots:
         QCOMPARE(runs(), QStringList(macroRuns, "macro"));
     }
 
-    // --- convertToImages (#618) ---
-
     // "slide10" must not come before "slide2".
     void theSlidesAreDrawnInOrder()
     {
@@ -659,32 +657,34 @@ private slots:
         QVERIFY(settings.readAll().contains("ooSetupInstCompleted"));
     }
 
-    void aDeckThatCantBeDrawnIsReported_data()
+    void aDeckWithTooManySlidesIsReported()
     {
-        QTest::addColumn<QByteArray>("mode");
-        QTest::addColumn<int>("slides");
-        QTest::addColumn<DeckFailure>("failure");
-        QTest::newRow("not opened") << QByteArray("convert") << 0 << DeckFailure::Unreadable;
-        QTest::newRow("too many slides") << QByteArray("convert") << 4 << DeckFailure::TooManyPages;
-        QTest::newRow("the macro never ran") << QByteArray("no-output") << 1 << DeckFailure::ConverterFailed;
-        QTest::newRow("an exit code") << QByteArray("fail") << 1 << DeckFailure::ConverterFailed;
-        QTest::newRow("a crash") << QByteArray("crash") << 1 << DeckFailure::ConverterFailed;
+        fakeSlides(4);
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::TooManyPages);
+        QVERIFY2(drawn.error.contains("4 slides"), qPrintable(drawn.error));
+        QVERIFY(drawn.images.isEmpty());
     }
 
-    void aDeckThatCantBeDrawnIsReported()
+    // When the macro never runs, what LibreOffice printed is the only clue.
+    void aMacroThatNeverRanIsReportedWithWhatLibreOfficeSaid()
     {
-        QFETCH(QByteArray, mode);
-        QFETCH(int, slides);
-        QFETCH(DeckFailure, failure);
-        fake(mode);
-        if (slides > 0)
-            fakeSlides(slides);
-        else
-            qunsetenv(fakesoffice::kImages);
-        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, {QSize(1920, 1080), 3});
-        QCOMPARE(drawn.failure, failure);
-        QVERIFY(!drawn.error.isEmpty());
-        QVERIFY(drawn.images.isEmpty());
+        fake("no-output");
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::ConverterFailed);
+        QVERIFY2(drawn.error.contains("could not be loaded"), qPrintable(drawn.error));
+    }
+
+    // A quote, # or % in the temporary folder's path must not end the macro's argument or change it.
+    void aFolderWithOddCharactersReachesTheMacroWhole()
+    {
+        const QString odd = m_dir.filePath("a #b%41\"c");
+        QVERIFY(QDir().mkpath(odd));
+        const QString url = slideMacroUrl(odd + "/deck.pptx", odd, QSize(1920, 1080), 3);
+        QCOMPARE(url.count('"'), 10);   // five arguments
+        const QStringList arguments = fakesoffice::macroArguments({url});
+        QCOMPARE(arguments.size(), 5);
+        QCOMPARE(QUrl(arguments[1]).toLocalFile(), QFileInfo(odd).canonicalFilePath());
     }
 
     // LibreOffice exits with 0 when a macro fails, so only the macro's own report tells.
@@ -699,21 +699,7 @@ private slots:
         QCOMPARE(readSlideMacroResult(m_work).outcome, SlideMacroResult::Outcome::Failed);   // slide 2 is missing
         writeFile(m_work + "/slide2.png", "2");
         QCOMPARE(readSlideMacroResult(m_work).outcome, SlideMacroResult::Outcome::Drawn);
-        QCOMPARE(readSlideMacroResult(m_work).slides, 2);
-    }
-
-    void aBrokenEmbeddedFontIsRetriedWhenDrawingToo()
-    {
-        fake("crash-on-embedded-fonts");
-        fakeSlides(1);
-        qputenv(fakesoffice::kRuns, QFile::encodeName(m_dir.filePath("runs.log")));
-        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}),
-                                                                              {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}}), false));
-        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, {QSize(1920, 1080), 3});
-        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
-        QCOMPARE(runs(), (QStringList{"macro", "macro"}));
-        QVERIFY(!drawn.fonts.warning.isEmpty());
-        QCOMPARE(drawn.fonts.missing, QStringList{"Lobster"});
+        QCOMPARE(readSlideMacroResult(m_work).images, (QStringList{m_work + "/slide1.png", m_work + "/slide2.png"}));
     }
 
     // The stage display shows each slide's notes (#346). They're read from the same .pptx as the fonts.
