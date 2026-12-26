@@ -108,7 +108,7 @@ protected:
             qFatal("library didn't open");
     }
 
-    // Checks media against the files that addMedia and addStill make, not a library.
+    // Checks media against the files that addMedia and addStill make, not against a library.
     void checkTestMedia()
     {
         m_live->setMediaCheck([this](const QUuid &id) {

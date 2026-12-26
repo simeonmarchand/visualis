@@ -8,7 +8,7 @@ import Visualis.Ui
 // The Displays tab in Settings (#261). It shows the display each output is on, the output's
 // status, the stage template, the output's mask (#436), and how the livestream output looks (#386).
 // The operator sets it up once per room. The operator window's banners say when a display needs
-// checking, and both the banners and the toolbar's output pill open this tab.
+// checking. The banners and the toolbar's output pill open this tab.
 ScrollView {
     id: pane
     objectName: "displaysPane"

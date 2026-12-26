@@ -2,17 +2,17 @@ import QtQuick
 import QtQuick.Shapes
 import Visualis.Ui
 
-// Draws one output's mask (#436): black everywhere outside the mask's shape. OutputPicture draws it over
-// the output, and the right rail over the audience's live picture. The sizes are percentages, so both
-// cut off the same part.
+// Draws one output's mask (#436), which is black everywhere outside its shape. OutputPicture draws it over
+// the output, and the right rail draws it over the audience's live picture. The sizes are percentages, so
+// both cut off the same part.
 Item {
     id: root
     required property string role
-    // The shape of the output this stands for, when it's drawn at another shape, as in the rail.
+    // The shape of the output that the mask is for, when the mask is drawn at another shape, as in the rail.
     property real outputAspect: width / height
     readonly property var mask: OutputMasks.masks[role]
 
-    // The outer rectangle goes a pixel past the edges, so that no line of light is left there. The inner
+    // The outer rectangle goes a pixel past the edges, so that no line of light shows there. The inner
     // shape's sides are on whole pixels, so that they are sharp.
     function path(): string {
         if (width <= 0 || height <= 0)
@@ -28,7 +28,8 @@ Item {
             rx = (right - left) / 2
             ry = (bottom - top) / 2
         } else if (mask.shape === OutputMasks.RoundedRectangle) {
-            // The radius is a part of the shorter side as the output has it, here in output heights.
+            // The radius is a percentage of the visible part's shorter side on the output. Here it is
+            // in output heights.
             const partWidth = (right - left) / width * outputAspect
             const partHeight = (bottom - top) / height
             const radius = Math.min(partWidth, partHeight) * mask.corner / 100
@@ -41,7 +42,7 @@ Item {
              + `H${left + rx}${arc}${left} ${bottom - ry}V${top + ry}${arc}${left + rx} ${top}Z`
     }
 
-    // An Item around the Shape, because a Shape takes its own size from its path.
+    // The Shape is inside an Item, because a Shape takes its own size from its path.
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer

@@ -47,7 +47,7 @@ private slots:
         QCOMPARE(QSettings().value("outputs/audience-mask/shape").toString(), QStringLiteral("RoundedRectangle"));
     }
 
-    // A held button changes a size many times a second. The size is saved once it settles, without
+    // A held button changes a size many times a second. The size is saved once it stops changing, without
     // waiting for the app to quit.
     void aHeldButtonIsSavedOnceItSettles()
     {
@@ -73,7 +73,7 @@ private slots:
         QCOMPARE(value(masks, "audience", "left"), 5);
     }
 
-    // Each side stops at 45 %, so at least a tenth of the output stays visible each way.
+    // Each side stops at 45 %, so at least a tenth of the output's width and height is visible.
     void aSizeIsHeldToItsLimitsAndStep_data()
     {
         QTest::addColumn<double>("given");
@@ -137,7 +137,7 @@ private slots:
         QCOMPARE(changed.count(), 0);
     }
 
-    // Black over the key color would show in the stream.
+    // The livestream can't have a mask, because black over the key color would show in the stream.
     void onlyTheAudienceAndTheStageCanHaveOne()
     {
         OutputMasks masks;
@@ -171,7 +171,7 @@ private slots:
         QCOMPARE(value(masks, "audience", "left"), 5);
     }
 
-    // A damaged setting never hides more than a mask can. What can't be read hides nothing.
+    // A damaged setting never hides more than a mask can. A setting that can't be read hides nothing.
     void aDamagedSettingFallsBackToNoMask()
     {
         QSettings settings;
@@ -197,7 +197,7 @@ private:
     {
         return masks.masks().value(role).toMap().value(name, -1).toDouble();
     }
-    // Left, right, top and bottom.
+    // The left, right, top and bottom sides.
     static QList<double> sides(const OutputMasks &masks, const QString &role)
     {
         return {value(masks, role, "left"), value(masks, role, "right"), value(masks, role, "top"), value(masks, role, "bottom")};

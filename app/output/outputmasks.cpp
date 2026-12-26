@@ -26,7 +26,8 @@ struct SizeRule
     double toStep(double percent) const { return std::clamp(std::round(percent / kStep) * kStep, smallest, largest); }
 };
 
-// By OutputMasks::Size. Two opposite sides at their largest still leave a tenth of the output visible.
+// Indexed by OutputMasks::Size. With two opposite sides at their largest, a tenth of the output is still
+// visible.
 const std::array<SizeRule, 5> kSizes = {{
     {QStringLiteral("left"), QStringLiteral("Left"), 0, 45, 0},
     {QStringLiteral("right"), QStringLiteral("Right"), 0, 45, 0},
@@ -35,10 +36,10 @@ const std::array<SizeRule, 5> kSizes = {{
     {QStringLiteral("corner"), QStringLiteral("Corners"), 1, 50, 10},
 }};
 
-// A settings group of its own, separate from OutputController's outputs/<role> keys.
+// The masks have their own settings group, separate from OutputController's outputs/<role> keys.
 QString keyOf(const QString &role, const QString &name) { return "outputs/" + role + "-mask/" + name; }
 
-// The saved size, or the usual one if none is saved or the saved one isn't a number.
+// Returns the saved size. If none is saved, or the saved one isn't a number, returns the usual size.
 double savedSize(const QString &role, const SizeRule &rule)
 {
     const QString key = keyOf(role, rule.name);

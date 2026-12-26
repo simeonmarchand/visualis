@@ -122,6 +122,7 @@ Rectangle {
                     Item {
                         id: audiencePreview
                         objectName: "audiencePreview"
+                        readonly property bool clear: !rightRail.anyLive && !previewCover.up
                         anchors.fill: parent
                         anchors.margins: 1
                         visible: PreviewLayout.shownId === ""
@@ -156,10 +157,9 @@ Rectangle {
 
                         // Empty state shown when nothing is live.
                         Item {
-                            id: outputClear
                             objectName: "outputClearOverlay"
                             anchors.fill: parent
-                            visible: !rightRail.anyLive && !previewCover.up
+                            visible: audiencePreview.clear
 
                             ColumnLayout {
                                 anchors.centerIn: parent
@@ -187,11 +187,11 @@ Rectangle {
                             anchors.fill: parent
                         }
 
-                        // The audience's mask (#436), as its output draws it. It stays away while
-                        // "Output Clear" shows, so that stays readable.
+                        // The audience's mask (#436), as its output draws it. It is hidden while
+                        // "Output Clear" shows, so that the text is readable.
                         Loader {
                             anchors.fill: parent
-                            active: !outputClear.visible && OutputMasks.maskedRoles.includes("audience")
+                            active: !audiencePreview.clear && OutputMasks.maskedRoles.includes("audience")
                             sourceComponent: OutputMask {
                                 objectName: "previewMask"
                                 role: "audience"

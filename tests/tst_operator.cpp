@@ -108,7 +108,7 @@ private slots:
         m_engine.reset();
         // The backup tests (#350) choose a temporary folder that is deleted after they finish.
         QSettings().remove("backup");
-        // A mask (#436) would hide part of the outputs in the tests after it.
+        // A mask (#436) would hide part of the outputs in the tests after this one.
         for (const char *role : {"audience", "stage"})
             QSettings().remove(QStringLiteral("outputs/%1-mask").arg(role));
     }
@@ -4427,7 +4427,7 @@ private slots:
     }
 
     // The rail's picture of the audience has the audience's mask (#436), so the operator can see why part of
-    // the screen is black. With nothing live, "Output Clear" stays readable.
+    // the screen is black. With nothing live, "Output Clear" is readable.
     void theRailShowsTheAudiencesMask()
     {
         QQuickWindow *window = liveOperatorWindow();

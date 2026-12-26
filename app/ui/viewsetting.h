@@ -17,8 +17,9 @@ const char *enumName(E value)
     return QMetaEnum::fromType<E>().valueToKey(int(value));
 }
 
-// The Q_ENUM value saved by its enumName() under `key`. Empty when nothing is saved or E doesn't have the
-// saved name. A person can read the settings file, and renumbering the enum doesn't change what's saved.
+// The Q_ENUM value saved by its enumName() under `key`. It is empty when nothing is saved or E doesn't have
+// the saved name. With names, a person can read the settings file, and renumbering the enum doesn't change
+// what's saved.
 template <typename E>
 std::optional<E> savedEnum(const QString &key)
 {

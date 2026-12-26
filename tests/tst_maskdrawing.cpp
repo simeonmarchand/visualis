@@ -27,9 +27,9 @@ private slots:
         QSettings().clear();
     }
 
-    // A mask (#436) is black outside its shape and leaves everything inside it alone, up to the output's
-    // very edges. Here it cuts off 192 px on the left, 384 on the right, 108 at the top and 216 at the
-    // bottom, so what's left is 1344 x 756 at (192, 108).
+    // A mask (#436) is black outside its shape and changes nothing inside it, up to the output's edges.
+    // Here it cuts off 192 px on the left, 384 on the right, 108 at the top and 216 at the bottom. The
+    // visible part is 1344 x 756 at (192, 108).
     void aMaskIsBlackOutsideItsShape_data()
     {
         using Points = QList<QPoint>;
@@ -76,7 +76,7 @@ private slots:
         }
     }
 
-    // However the operator sets it, some of the picture is left.
+    // Some of the picture is visible at every setting.
     void theLargestAndTheSmallestMask()
     {
         QQuickWindow *w = output("audience");
@@ -92,8 +92,8 @@ private slots:
         }
     }
 
-    // It covers the slide's background, black, the logo and a test pattern. The performance statistics stay
-    // readable over it. An output that's off is black all over, as without a mask.
+    // The mask covers the slide's background, black, the logo and a test pattern. The performance statistics
+    // are readable over it. An output that's off is black all over, as it is without a mask.
     void aMaskCoversEverythingButTheStatistics()
     {
         QQuickWindow *w = output("audience");
@@ -123,7 +123,7 @@ private slots:
         outputs()->setTurnedOff("audience", false);
     }
 
-    // The mask belongs to the room, so nothing the operator does with the live state takes it off.
+    // The mask belongs to the room, so nothing the operator does with the live state removes it.
     void aMaskStaysOnClearAllAndWhenASlideGoesLive()
     {
         QQuickWindow *w = output("audience");
@@ -135,7 +135,7 @@ private slots:
         QVERIFY(findItem(w, "outputMask"));
     }
 
-    // An output without a mask draws what it always did, and has no item for one.
+    // An output without a mask draws the same as before masks existed, and has no item for one.
     void anOutputWithoutAMaskDrawsNothingExtra()
     {
         QQuickWindow *w = output("audience");
@@ -166,8 +166,8 @@ private slots:
         }());
     }
 
-    // The rail's picture is 16:9 whatever the output's shape. It stands for the output, so it cuts off the
-    // same part: each point here is where the mask's edge passes on the output, scaled to 1600 x 900.
+    // The rail's picture is 16:9 whatever the output's shape is. It represents the output, so it cuts off the
+    // same part. Each point here is where the mask's edge passes on the output, scaled to 1600 x 900.
     void aPictureOfAnotherShapeCutsOffTheSamePart_data()
     {
         QTest::addColumn<double>("outputAspect");
@@ -177,9 +177,10 @@ private slots:
         QTest::addColumn<QPoint>("white");
         // On 1200 x 900 a 25 % corner is 225 px, so here it's 300 wide and 225 high.
         QTest::newRow("4:3, rounded") << 4.0 / 3 << int(OutputMasks::RoundedRectangle) << 0.0 << QPoint(84, 62) << QPoint(92, 70);
-        // On 3600 x 900 it's 225 px too, which is 100 wide here.
+        // On 3600 x 900 a 25 % corner is also 225 px, which is 100 wide here.
         QTest::newRow("4:1, rounded") << 4.0 << int(OutputMasks::RoundedRectangle) << 0.0 << QPoint(26, 62) << QPoint(33, 70);
-        // The visible part of 1200 x 900 is 480 wide, so its corner is 120 px: 160 wide here, from 480 on.
+        // The visible part of 1200 x 900 is 480 wide, so its corner is 120 px. Here that is 160 wide,
+        // starting at 480.
         QTest::newRow("4:3, a tall part") << 4.0 / 3 << int(OutputMasks::RoundedRectangle) << 30.0 << QPoint(523, 32) << QPoint(531, 39);
         QTest::newRow("4:3, ellipse") << 4.0 / 3 << int(OutputMasks::Ellipse) << 0.0 << QPoint(230, 128) << QPoint(239, 136);
         QTest::newRow("4:1, ellipse") << 4.0 << int(OutputMasks::Ellipse) << 0.0 << QPoint(230, 128) << QPoint(239, 136);

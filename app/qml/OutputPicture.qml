@@ -76,8 +76,8 @@ Item {
         }
     }
 
-    // The mask (#436) covers everything the output draws, including a test pattern, so that the operator
-    // can line it up with one. An output without a mask has no item for it.
+    // The mask (#436) covers everything the output draws. That includes a test pattern, so the operator
+    // can line the mask up with one. An output without a mask has no item for it.
     Loader {
         anchors.fill: parent
         active: OutputMasks.maskedRoles.includes(root.role)
