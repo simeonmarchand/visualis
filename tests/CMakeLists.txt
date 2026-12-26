@@ -11,17 +11,24 @@ target_link_libraries(visualis_testkeychain PRIVATE Qt6::Core visualis_ui visual
 if(APPLE)
     target_link_libraries(visualis_testkeychain PUBLIC "-framework Security" "-framework CoreFoundation")
 endif()
+# Gives every test that links the UI a default font that exists (#616). This is an OBJECT library for
+# the same reason as the ones above.
+add_library(visualis_testfont OBJECT testfont.cpp)
+target_link_libraries(visualis_testfont PRIVATE Qt6::Gui)
 
 # One executable per test file; each is registered with CTest.
 function(visualis_add_test name)
     qt_add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE Qt6::Test visualis_testsettings ${ARGN})
     if(visualis_ui IN_LIST ARGN OR visualis_uiplugin IN_LIST ARGN)
-        target_link_libraries(${name} PRIVATE visualis_testkeychain)
+        target_link_libraries(${name} PRIVATE visualis_testkeychain visualis_testfont)
     endif()
     add_test(NAME ${name} COMMAND ${name})
     # Tests never need a real display; outputs and windows render offscreen.
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # Qt logs this when a test looks for a font that isn't there, which can take longer on a loaded Mac
+    # than the test waits (#615). testfont.cpp gives the tests a default font that exists.
+    set_tests_properties(${name} PROPERTIES FAIL_REGULAR_EXPRESSION "Populating font family aliases")
 endfunction()
 
 visualis_add_test(tst_testsettings)
