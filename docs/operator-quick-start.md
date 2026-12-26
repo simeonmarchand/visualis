@@ -255,7 +255,7 @@ You can then use the translation like the others. You can make it the default, c
 - Verse numbers come from the file. Some translations number a few verses differently from the KJV, so check any reading that shows two translations side by side.
 - Search needs spaces between words. In a language written without them, such as Chinese or Japanese, most searches find nothing. Type the reference instead.
 - You can't use an installed translation as the fallback.
-- If another program is using the text of an installed translation, a reading shows your fallback translation. It changes back by itself once Visualis can read the text again. A reading that's live doesn't change.
+- If another program is using the text of an installed translation, a reading that Visualis hasn't loaded yet shows your fallback translation. It changes by itself once Visualis can read the text. Readings that are already loaded, or live, don't change.
 - To replace a translation with a newer file, install the new file with the same abbreviation. To remove a translation, choose **Remove…** beside it. Neither action changes a reading that's live.
 - Backups and exports don't include the text of an installed translation. If you restore a backup on another Mac, the Bibles page says that the translation isn't installed there. Install it again from its file.
 

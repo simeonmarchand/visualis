@@ -44,6 +44,8 @@ struct VerseMatches {
 
 // Whether SQLite reports that the file is damaged or isn't a database.
 bool saysDamaged(const QSqlError &error);
+// Whether SQLite reports that another program has the file locked.
+bool saysLocked(const QSqlError &error);
 
 // The read-only bibles.sqlite in the app bundle (KJV, BSB, WEB, LSV), or a file with its schema. Use it on
 // the thread that made it, because it owns a Qt SQL connection. It never waits for another program's lock.

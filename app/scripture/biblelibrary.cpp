@@ -151,15 +151,22 @@ void BibleLibrary::registerBundled()
 // row differs from its text's own record.
 void BibleLibrary::readInstalled()
 {
+    using State = InstalledBibles::State;
     m_retry.stop();
-    m_installed = {};
-    ++m_revision;
     Library *library = m_songs ? m_songs->library() : nullptr;
-    if (!library)
-        return;
-    m_installed = readInstalledBibles(installedBiblesPath(library->folder()));
-    if (m_installed.state == InstalledBibles::State::Unreadable)
+    const QString path = library ? installedBiblesPath(library->folder()) : QString();
+    const InstalledBibles read = library ? readInstalledBibles(path) : InstalledBibles();
+    if (read.state == State::Unreadable) {
         m_retry.start();
+        // Nothing is known to have changed, so readings that are right stay so.
+        if (m_installed.state == State::Ok && m_installedPath == path)
+            return;
+    } else {
+        m_retry.setInterval(kFirstWaitMs);
+    }
+    m_installed = read;
+    m_installedPath = path;
+    ++m_revision;
     if (m_installed.translations.isEmpty() || locked())   // as in reload(): choiceReadLate() reads them again
         return;
     if (const TranslationStore::Result r = refreshInstalled(*library, m_installed.translations); !r.ok)
@@ -178,9 +185,8 @@ void BibleLibrary::readInstalledAgain()
     if (!library)
         return;
     m_retry.setInterval(qMin(m_retry.interval() * 2, kLongestWaitMs));
-    using State = InstalledBibles::State;
-    const bool stillUnreadable = m_installed.state == State::Unreadable
-        && readInstalledBibles(installedBiblesPath(library->folder())).state == State::Unreadable;
+    const bool stillUnreadable =
+        readInstalledBibles(installedBiblesPath(library->folder())).state == InstalledBibles::State::Unreadable;
     // A program that holds the text may hold the library too, and reload() would wait for it.
     if (stillUnreadable || locked()
         || library->readSettingNow(QString::fromLatin1(TranslationStore::kDefaultSetting)).busy) {
@@ -189,8 +195,6 @@ void BibleLibrary::readInstalledAgain()
     }
     readInstalled();
     reload();   // a lookup that fails again starts the next wait
-    if (!m_retry.isActive())
-        m_retry.setInterval(kFirstWaitMs);
 }
 
 void BibleLibrary::installedChanged()
@@ -220,6 +224,9 @@ void BibleLibrary::reload()
                 entry.text = TextState::NotInBuild;
             if (t.installed()) {
                 entry.text = m_installed.textOf(t.abbrev);
+                // Installed since m_installed was read, perhaps: only the file can tell.
+                if (entry.text == TextState::NotOnMac && m_retry.isActive())
+                    entry.text = TextState::Unreadable;
                 m_texts.installed << InstalledText{t.abbrev, entry.text};
             }
             m_entries << entry;

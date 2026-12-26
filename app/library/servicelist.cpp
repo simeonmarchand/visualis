@@ -292,7 +292,7 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 void ServiceList::biblesChanged()
 {
     if (m_bibles && m_scripture && m_scripture->texts() != m_bibles->texts())
-        m_scripture = std::make_unique<ScriptureExpander>(m_bibles->texts());   // a translation installed, removed or read late
+        m_scripture->setTexts(m_bibles->texts());   // a translation installed, removed or read late
     renderAroundLive();
 }
 
@@ -309,7 +309,7 @@ QSize ServiceList::audienceSize() const
     return measuringSize(m_audienceAspect);
 }
 
-void ServiceList::renderAroundLive()
+void ServiceList::freezeLive()
 {
     // The live item stays as it is on screen until another item goes live (followLive), even if the operator
     // clicks one of its slides. Splitting a live reading again could put other verses under the reader, and a
@@ -330,6 +330,11 @@ void ServiceList::renderAroundLive()
         }
         m_keptLive = m_live->itemId();
     }
+}
+
+void ServiceList::renderAroundLive()
+{
+    freezeLive();
     const std::optional<LiveItem> kept = keptLive(false);
     if (m_open) {
         rebuild(kept ? &*kept : nullptr);
@@ -1864,6 +1869,10 @@ void ServiceList::show(ShowSource source)
 
 void ServiceList::refresh(bool contentChanged, LiveLicense license)
 {
+    // A new look has the live reading's verses looked up again. If it went live in the fallback because of a
+    // lock, they could be in its own translation by now.
+    if (contentChanged && m_bibles && m_bibles->readingInstalledSoon())
+        freezeLive();
     const std::optional<LiveItem> keep = keptLive(contentChanged, license);
     if (m_open) {
         rebuild(keep ? &*keep : nullptr);

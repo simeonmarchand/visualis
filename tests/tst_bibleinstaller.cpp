@@ -7,6 +7,7 @@
 #include "library/library.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "library/templatelibrary.h"
 #include "live/livestate.h"
 #include "scripture/bibleinstaller.h"
 #include "scripture/biblelibrary.h"
@@ -24,6 +25,8 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <functional>
 
 using namespace visualis;
 using Status = BibleInstaller::Status;
@@ -62,6 +65,8 @@ private:
     bool m_held = false;
 };
 
+constexpr int kRetried = 700;   // ms, after which a text that couldn't be read has been tried again
+
 const QString kCantBeRead = QStringLiteral("Acts 8:36 shows in BSB: The text of RVX can't be read right now.");
 
 } // namespace
@@ -89,6 +94,7 @@ class BibleInstallerTest : public QObject
         ServiceList services;
         PassageLookup lookup;
         BibleInstaller installer;
+        Template look;
 
         explicit App(const QString &biblesPath)
             : bibles(&songs, biblesPath), services(&songs, &live), lookup(&services, &live, &bibles),
@@ -136,6 +142,23 @@ class BibleInstallerTest : public QObject
     static QString warnings(const App &app)
     {
         return app.services.items().value(0).toMap().value("warnings").toString();
+    }
+
+    // `item` with the church's own scripture template, which App::look then holds.
+    static ServiceItem withLook(App &app, ServiceItem item)
+    {
+        app.look = builtInScriptureTemplate();
+        app.look.id = QUuid();
+        app.look.name = QStringLiteral("Ours");
+        saveLook(app);
+        item.overrides.insert("template", app.look.id.toString(QUuid::WithoutBraces));
+        return item;
+    }
+    static void saveLook(App &app)
+    {
+        app.look.region("main")->style.maxSize *= 0.9;
+        const TemplateStore::Result saved = app.songs.templateLibrary()->save(app.look);
+        QVERIFY2(saved.ok, qPrintable(saved.error));
     }
 
 private slots:
@@ -473,7 +496,7 @@ private slots:
             openService(app, {reading("Acts 8:36", {"RVX"})});
             QCOMPARE(warnings(app), kCantBeRead);
             QCOMPARE(firstSlide(app).regions.value("attribution").text, "BSB");
-            QTRY_COMPARE(rowOf(app.bibles, "RVX").value("status").toString(), "Can't be read");
+            QTest::qWait(kRetried);
             QCOMPARE(warnings(app), kCantBeRead);
         }
         QTRY_COMPARE(warnings(app), "");
@@ -501,6 +524,73 @@ private slots:
         QVERIFY(app.services.goLive(1));
         QVERIFY(app.live.content().regions.value("main").text.contains("Palabra tres."));
         QVERIFY(firstSlide(app, 0).regions.value("main").text.contains("Palabra tres."));
+    }
+
+    // Once a reading was rendered in RVX, a lock never puts it in BSB, whatever has the text read during it.
+    void aLockLeavesRenderedReadingsAlone_data()
+    {
+        QTest::addColumn<std::function<void(App &, GlobalSearch &)>>("during");
+        using During = std::function<void(App &, GlobalSearch &)>;
+        QTest::newRow("a search") << During([](App &, GlobalSearch &search) { search.setQuery("palabra dos"); });
+        QTest::newRow("a reading added") << During([](App &app, GlobalSearch &) {
+            QVERIFY(app.services.addScripture(app.services.openId(), "John 3:16"));
+        });
+        QTest::newRow("a template saved") << During([](App &app, GlobalSearch &) { saveLook(app); });
+        QTest::newRow("another output shape") << During([](App &app, GlobalSearch &) { app.services.setAudienceAspect(4.0 / 3); });
+        QTest::newRow("the translations read again") << During([](App &app, GlobalSearch &) { app.bibles.installedChanged(); });
+    }
+
+    void aLockLeavesRenderedReadingsAlone()
+    {
+        QFETCH(std::function<void(App &, GlobalSearch &)>, during);
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        QVERIFY(app.bibles.setDefaultTranslation("RVX"));
+        GlobalSearch search(&app.songs, nullptr, &app.bibles);
+        openService(app, {withLook(app, reading("Acts 8:36")),
+                          reading("Acts 8:36", {"KJV", "RVX"}, PassageLayout::SideBySide)});
+        QVERIFY(app.services.goLive(0));
+        const auto allInRvx = [&app] {
+            return app.live.content().regions.value("main").text.contains("Palabra tres.")
+                && firstSlide(app, 0).regions.value("main").text.contains("Palabra tres.")
+                && firstSlide(app, int(app.services.items().size()) - 1).regions.value("main_2").text.contains("Palabra tres.")
+                && warnings(app).isEmpty();
+        };
+        QVERIFY(allInRvx());
+        {
+            const LockedBibles lock(app.songs.folder());
+            QVERIFY(lock.held());
+            during(app, search);
+            QVERIFY(allInRvx());
+            QTest::qWait(kRetried);
+            QVERIFY(allInRvx());
+            QCOMPARE(rowOf(app.bibles, "RVX").value("ready").toBool(), true);
+        }
+        QSignalSpy readAgain(&app.bibles, &BibleLibrary::changed);
+        QTRY_VERIFY(!readAgain.isEmpty());
+        QVERIFY(allInRvx());
+    }
+
+    // The text can be read again, but BibleLibrary hasn't tried yet.
+    void aReadingLiveInTheFallbackStaysInItWhenItsTemplateIsSaved()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        {
+            const LockedBibles lock(app.songs.folder());
+            QVERIFY(lock.held());
+            openService(app, {withLook(app, reading("Acts 8:36", {"RVX"}))});
+            QVERIFY(app.services.goLive(0));
+        }
+        const QString shown = app.live.content().regions.value("main").text;
+        saveLook(app);
+        QCOMPARE(app.live.content().regions.value("main").text, shown);
+        QCOMPARE(app.live.content().regions.value("attribution").text, "BSB");
+        QCOMPARE(warnings(app), kCantBeRead);
+        QTest::qWait(kRetried);
+        QCOMPARE(app.live.content().regions.value("main").text, shown);
     }
 
     void aLibraryOpenedWhileItsTextIsLockedComesRight()
@@ -534,7 +624,8 @@ private slots:
             QVERIFY(lock.held());
             QSignalSpy unread(&app.bibles, &BibleLibrary::changed);
             search.setQuery("palabra dos");
-            QTRY_COMPARE(unread.size(), 1);   // it tried again, and the text is still locked
+            QTest::qWait(kRetried);
+            QCOMPARE(unread.size(), 0);   // nothing is rendered again while the text is still locked
             QCOMPARE(search.verses().size(), 0);
         }
         QTRY_COMPARE(search.verses().size(), 1);

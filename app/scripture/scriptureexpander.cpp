@@ -76,6 +76,20 @@ ScriptureExpander::ScriptureExpander(const BibleTexts &texts)
 
 ScriptureExpander::~ScriptureExpander() = default;
 
+void ScriptureExpander::setTexts(const BibleTexts &texts)
+{
+    m_texts = texts;
+    m_made.clear();
+    if (m_source)
+        m_source->setTexts(texts);
+}
+
+void ScriptureExpander::forget()
+{
+    m_made.clear();
+    m_source.reset();
+}
+
 bool ScriptureExpander::takeUnreadable()
 {
     return m_source && m_source->takeUnreadable();

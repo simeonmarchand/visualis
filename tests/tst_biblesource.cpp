@@ -3,6 +3,7 @@
 #include "testbibles.h"
 
 #include <QElapsedTimer>
+#include <QScopeGuard>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -121,7 +122,7 @@ private slots:
         QFETCH(bool, openBefore);
         BibleSource source(m_texts);
         if (openBefore)
-            QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+            QCOMPARE(source.findVerses("RVX", "palabra", 10).total, 1);
         QVERIFY(!source.takeUnreadable());
         {
             QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "holds-the-bibles");
@@ -143,6 +144,71 @@ private slots:
         }
         QSqlDatabase::removeDatabase("holds-the-bibles");
         QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        QVERIFY(!source.takeUnreadable());
+    }
+
+    // A lock may only delay what was never read.
+    void whatWasReadIsStillThereDuringALock()
+    {
+        BibleSource source(m_texts);
+        const QList<VerseRange> genesis = {VerseRange{"GEN", 1, 1, 1, 1}};
+        QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        QCOMPARE(source.verses("RVX", genesis).error, "RVX doesn't have Genesis.");
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "holds-the-bibles");
+        const auto close = qScopeGuard([&] {
+            db.close();
+            db = {};
+            QSqlDatabase::removeDatabase("holds-the-bibles");
+        });
+        db.setDatabaseName(m_texts.installedPath);
+        QVERIFY(db.open());
+        QVERIFY(QSqlQuery(db).exec("BEGIN EXCLUSIVE"));
+        QCOMPARE(textOf(source, "rvx"), "Palabra instalada.");
+        QVERIFY(source.takeUnreadable());   // it may have been replaced, so it's looked up again later
+        QCOMPARE(source.verses("RVX", genesis).error, "RVX doesn't have Genesis.");
+        QCOMPARE(source.verses("RVX", {VerseRange{"JHN", 1, 2, 1, 2}}).error, "The text of RVX can't be read right now.");
+
+        // Another translation was installed.
+        BibleTexts texts = m_texts;
+        texts.revision = 2;
+        texts.installed << InstalledText{"ASV"};
+        source.setTexts(texts);
+        QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        // RVX was removed, and installed again.
+        texts.installed = {{"ASV"}};
+        source.setTexts(texts);
+        texts.installed << InstalledText{"RVX"};
+        source.setTexts(texts);
+        QCOMPARE(textOf(source, "RVX"), "The text of RVX can't be read right now.");
+    }
+
+    void anotherLibrarysVersesAreForgotten()
+    {
+        BibleSource source(m_texts);
+        QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        BibleTexts other = m_texts;
+        other.installedPath = m_dir.filePath("not-there.sqlite");
+        source.setTexts(other);
+        QCOMPARE(textOf(source, "RVX"), "The text of RVX can't be read right now.");
+    }
+
+    // Trying again wouldn't help, and each time it renders the whole service.
+    void onlyALockIsTriedAgain()
+    {
+        BibleTexts texts = m_texts;
+        texts.installedPath = m_dir.filePath("broken.sqlite");
+        QVERIFY(QFile::copy(m_texts.installedPath, texts.installedPath));
+        BibleSource source(texts);
+        QCOMPARE(source.findVerses("RVX", "palabra", 10).total, 1);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "breaks-the-bibles");
+            db.setDatabaseName(texts.installedPath);
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec("DROP TABLE verse"));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase("breaks-the-bibles");
+        QCOMPARE(textOf(source, "RVX"), "The text of RVX can't be read right now.");
         QVERIFY(!source.takeUnreadable());
     }
 

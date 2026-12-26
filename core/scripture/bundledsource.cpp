@@ -239,6 +239,12 @@ bool saysDamaged(const QSqlError &error)
     return code == 11 || code == 26;   // SQLITE_CORRUPT, SQLITE_NOTADB
 }
 
+bool saysLocked(const QSqlError &error)
+{
+    const int code = error.nativeErrorCode().toInt() & 0xff;
+    return code == 5 || code == 6;   // SQLITE_BUSY, SQLITE_LOCKED
+}
+
 BundledSource::BundledSource(const QString &path)
 {
     static QAtomicInteger<int> next = 0;

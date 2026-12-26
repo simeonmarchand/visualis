@@ -53,6 +53,7 @@ public:
     // Tells it that an installed text couldn't be read just now (BibleSource::takeUnreadable). It reads the
     // installed translations again soon, until it can, and `changed` then has everything look its verses up again.
     void readInstalledSoon();
+    bool readingInstalledSoon() const { return m_retry.isActive(); }
 
     QVariantList translations() const { return m_translations; }
     QString defaultTranslation() const { return m_default; }
@@ -97,10 +98,11 @@ private:
     QPointer<SongLibrary> m_songs;
     QString m_biblesPath;
     QStringList m_present;   // abbreviations in bibles.sqlite
-    visualis::InstalledBibles m_installed;
+    visualis::InstalledBibles m_installed;   // as last read, which a lock doesn't change
+    QString m_installedPath;                 // where m_installed was read
     visualis::BibleTexts m_texts;
     int m_revision = 0;      // of the installed texts
-    QTimer m_retry;          // runs while the installed text couldn't be read
+    QTimer m_retry;          // runs while an installed text couldn't be read
     QList<Entry> m_entries;
     QVariantList m_translations;   // m_entries for QML
     SavedText m_chosenDefault;

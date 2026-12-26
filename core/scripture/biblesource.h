@@ -3,6 +3,7 @@
 #include "scripture/bundledsource.h"
 #include "scripture/versesource.h"
 
+#include <QCache>
 #include <QList>
 #include <QString>
 
@@ -43,18 +44,24 @@ struct BibleTexts {
 // Reads verses from the installed text for an installed translation, and from the bundled Bibles for
 // any other. Everything that shows Bible text reads it through this class. Like BundledSource, use it
 // on the thread that made it.
+//
+// Verses that were read once are there for as long as their translation is: when another program locks the
+// file later, verses() returns what it read before. So a lock can delay a reading that was never rendered,
+// and never puts one that was in the fallback.
 class BibleSource final : public VerseSource
 {
 public:
     explicit BibleSource(const BibleTexts &texts);
 
     const BibleTexts &texts() const { return m_texts; }
+    // Reads from `texts` from now on. What was read before is kept only for a lock, as above.
+    void setTexts(const BibleTexts &texts);
     // The same as BundledSource's. A pasted chapter is counted in a bundled translation, never an installed one.
-    QString countingTranslation() const { return m_bundled.countingTranslation(); }
+    QString countingTranslation() const { return m_bundled->countingTranslation(); }
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override;
     VerseMatches findVerses(const QString &translation, const QString &text, int limit);
-    // Whether a lookup since the last call failed because the installed text couldn't be read at that moment.
-    // It may work soon, so what was shown instead should be looked up again.
+    // Whether a lookup since the last call couldn't read the installed text because the file was locked or
+    // couldn't be opened. It may work soon, so what was shown instead should be looked up again.
     bool takeUnreadable();
 
 private:
@@ -65,10 +72,11 @@ private:
     // Whether the lookup just made in the installed database could be read, and why not.
     TextState stateAfterLookup();
 
-    const BibleTexts m_texts;
-    BundledSource m_bundled;
+    BibleTexts m_texts;
+    std::unique_ptr<BundledSource> m_bundled;
     std::unique_ptr<BundledSource> m_installed;   // opened on first use
     bool m_unreadable = false;
+    QCache<QString, PassageResult> m_read;   // by translation and ranges; each costs its number of verses
 };
 
 } // namespace visualis

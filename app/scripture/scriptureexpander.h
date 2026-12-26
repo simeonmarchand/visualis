@@ -44,16 +44,17 @@ public:
                               QSize outputSize, const TranslationChoice &church);
     // Whether an expansion since the last call shows something else because an installed text couldn't be read at
     // that moment (BibleSource::takeUnreadable). It's kept like any other, so that a reading's slides and its
-    // editor agree, until BibleLibrary has read the text again and there's a new expander.
+    // editor agree, until BibleLibrary has read the text again and setTexts() drops it.
     bool takeUnreadable();
     // Drops the expansions kept, for another library.
-    void forget() { m_made.clear(); }
-    // An expander is for one set of texts. When a text changes, make another expander, so that no expansion
-    // from the old text is kept.
+    void forget();
     const BibleTexts &texts() const { return m_texts; }
+    // Drops the expansions kept, because a text changed. Verses read before still stand in while the file is
+    // locked (BibleSource).
+    void setTexts(const BibleTexts &texts);
 
 private:
-    const BibleTexts m_texts;
+    BibleTexts m_texts;
     std::unique_ptr<BibleSource> m_source;   // opened on first use, kept for the next
     // By everything an expansion depends on: the item's id, reference, overrides and passage
     // (its layout and translations among them), the template's id and revision, and the output size.
