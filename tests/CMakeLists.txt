@@ -133,6 +133,7 @@ target_compile_definitions(tst_passagepaste PRIVATE FIXTURES_DIR="${CMAKE_CURREN
 visualis_add_test(tst_pastedsource visualis_core)
 visualis_add_test(tst_bibles visualis_core)
 target_compile_definitions(tst_bibles PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+visualis_add_test(tst_biblefile visualis_core Qt6::CorePrivate)
 visualis_add_test(tst_layouttextmeasure Qt6::Gui visualis_ui visualis_core)
 target_include_directories(tst_layouttextmeasure PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_propbox Qt6::Quick visualis_ui visualis_core)

@@ -3,6 +3,9 @@
 #include <QList>
 #include <QString>
 
+#include <atomic>
+#include <limits>
+
 class QIODevice;
 
 namespace visualis {
@@ -28,10 +31,19 @@ struct UsfxImport {
     bool ok() const { return error.isEmpty(); }
 };
 
+struct UsfxOptions {
+    bool canonOnly = false;   // skips every book outside the 66-book canon, such as a preface or Tobit
+    // A file that passes one of these gives an error. The verses left out by the translation count too.
+    int maxVerses = std::numeric_limits<int>::max();
+    int maxVerseLength = std::numeric_limits<int>::max() / 16;
+    const std::atomic_bool *stop = nullptr;   // once true, the import ends with an error
+};
+
 // Reads a USFX Bible as eBible.org publishes it. A verse's text runs from <v id="N"/> to <ve/>,
 // across paragraph and poetry elements. Footnotes, cross-references and headings are dropped;
-// psalm titles (<d>) become verse 0. A merged verse (<v id="19-27"/>) is one row. A malformed
-// file gives an error and no verses.
-UsfxImport importUsfx(QIODevice &in);
+// psalm titles (<d>) become verse 0. A merged verse (<v id="19-27"/>) is one row, and a verse in
+// lettered parts ("5a", "5b") is joined into one. A malformed file, or one that declares a DTD,
+// gives an error and no verses.
+UsfxImport importUsfx(QIODevice &in, const UsfxOptions &options = {});
 
 } // namespace visualis

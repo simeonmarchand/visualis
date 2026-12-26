@@ -103,6 +103,7 @@ qt_add_library(visualis_core STATIC
     scripture/books.h scripture/books.cpp
     scripture/reference.h scripture/reference.cpp
     scripture/usfx.h scripture/usfx.cpp
+    scripture/biblefile.h scripture/biblefile.cpp
     scripture/versesource.h
     scripture/bundledsource.h scripture/bundledsource.cpp
     scripture/passage.h scripture/passage.cpp
