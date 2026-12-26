@@ -1,4 +1,5 @@
 #include "library/heldtyping.h"
+#include "library/sheetprinter.h"
 #include "operatorharness.h"
 #include "output/airquestions.h"
 #include "output/outputcontroller.h"
@@ -167,6 +168,58 @@ private slots:
             QVERIFY(!m_live->textCleared());
         }
         QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    // The dialogs of the jobs that can run during a service take the focus from a text field, so the live keys
+    // don't type there (#613).
+    void aJobsDialogTakesTheFocusFromATextField_data()
+    {
+        QTest::addColumn<QString>("name");
+        for (const char *name : {"exportLibraryDialog", "slideExportDialog", "importLibraryDialog"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+    void aJobsDialogTakesTheFocusFromATextField()
+    {
+        QFETCH(QString, name);
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>(name);
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(window->property("editingText").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Return cancels a question, but a print is not one, so Return doesn't stop it from an output's window
+    // either. Esc does (#613).
+    void onlyEscStopsAPrintFromAnOutputsWindow()
+    {
+        QTemporaryDir out;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *audience = window->findChild<QQuickWindow *>("audienceOutput");
+        auto *printer = m_engine->singletonInstance<SheetPrinter *>("Visualis.Ui", "SheetPrinter");
+        printer->setFolder(out.path());
+        printer->setOpener([](const QString &) { return false; });
+        printer->setBeforePrint(waitFor());
+        QVERIFY(m_services->createService("Sunday"));
+        QObject *dialog = window->findChild<QObject *>("printDialog");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printOpenPdf"), "clicked"));
+        QVERIFY(printer->running());
+        audience->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(audience));
+
+        QTest::keyClick(audience, Qt::Key_Return);
+        QTest::keyClick(audience, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(dialog->property("visible").toBool());
+        QTest::keyClick(audience, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!printer->running());
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_live->textCleared());
     }
 
     // The pill, the key and the Displays page each ask before turning the audience output off (#580). Turning

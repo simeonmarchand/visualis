@@ -9,8 +9,7 @@ QtObject {
     id: tracker
 
     property bool open: false
-    // The dialog, if the live keys keep working while it's open and Return and Esc cancel it (#580).
-    // Otherwise null.
+    // The dialog, if the live keys keep working while it's open (#580). Otherwise null.
     property var liveQuestion: null
     // The window that the popup is in. A popup that can open in a side window, such as Settings, sets it
     // and closes itself in onLeftOpen (#614).

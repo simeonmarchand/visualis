@@ -548,12 +548,8 @@ private slots:
         const QUuid id = QUuid::fromString(makeSongs({"Song 1"})[0]);
         QQuickWindow *window = activeOperatorWindow();
         auto *exporter = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
-        std::atomic_bool release = false;
-        exporter->setBeforeExport([&release](const std::atomic_bool &stop) {
-            QDeadlineTimer deadline(10'000);
-            while (!release && !stop && !deadline.hasExpired())
-                QThread::msleep(5);
-        });
+        const auto release = std::make_shared<std::atomic_bool>(false);
+        exporter->setBeforeExport(waitFor(release));
         const auto unhook = qScopeGuard([exporter] { exporter->setBeforeExport({}); });
         click(window, item(window, "songsTab"));
         QObject *dialog = window->findChild<QObject *>("slideExportDialog");
@@ -561,7 +557,7 @@ private slots:
         QObject *ok = banner->findChild<QObject *>("exportOk");
         QTemporaryDir out;
         const auto exportHidden = [&] {
-            release = false;
+            *release = false;
             rightClick(window, item(window, "librarySong0"));
             QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
             QVERIFY(chooseExport(window, "exportSongSlides"));
@@ -577,7 +573,7 @@ private slots:
             QVERIFY2(banner->property("text").toString().startsWith("Exporting the song's slides: "),
                      qPrintable(banner->property("text").toString()));
             QVERIFY(!ok->property("visible").toBool());
-            release = true;
+            *release = true;
             QTRY_COMPARE_WITH_TIMEOUT(exporter->status(), SlideExporter::Status::Done, 30'000);
         };
 
@@ -595,8 +591,10 @@ private slots:
                      QString("Slides exported, but some things aren't in the pictures. See Details."));
         QCOMPARE(banner->property("tone").toString(), QString("warning"));
         QVERIFY(!ok->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(banner->findChild<QObject *>("exportDetails"), "clicked"));
+        // Exporting again shows the report nobody has read, not the folder dialog.
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("exportSongSlides"), "triggered"));
         QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!window->findChild<QObject *>("exportItemFolderDialog")->property("visible").toBool());
         QVERIFY(!banner->property("visible").toBool());
         QVERIFY(window->property("liveKeysEnabled").toBool());
     }
@@ -609,11 +607,7 @@ private slots:
         auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
         live->show(liveSong(song, {}, m_songs->templates(), {}), 0);
         auto *exporter = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
-        exporter->setBeforeExport([](const std::atomic_bool &stop) {
-            QDeadlineTimer deadline(20'000);
-            while (!stop && !deadline.hasExpired())
-                QThread::msleep(5);
-        });
+        exporter->setBeforeExport(waitFor());
         const auto unhook = qScopeGuard([exporter] {
             exporter->cancel();
             exporter->setBeforeExport({});

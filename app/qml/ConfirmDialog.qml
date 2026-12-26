@@ -23,6 +23,7 @@ VDialog {
 
     // During a service, Cancel is the default, so Return and Esc both cancel.
     focus: duringService   // out of a text field, where the live keys would type
+    returnCancels: duringService
     onNeededChanged: {
         if (!needed && visible)
             close()
@@ -40,7 +41,7 @@ VDialog {
         // Main handles these keys when an output's window has the focus.
         Shortcut {
             sequences: ["Return", "Enter"]
-            enabled: dialog.visible && dialog.duringService
+            enabled: dialog.visible && dialog.returnCancels
             autoRepeat: false
             onActivated: dialog.reject()
         }

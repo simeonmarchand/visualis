@@ -274,10 +274,15 @@ ApplicationWindow {
             onActivated: Commands.run(modelData.command, modelData.argument)
         }
     }
-    // The question's own keys work only while its window has the focus, not while an output's window does.
+    // The dialog's own keys work only while its window has the focus, not while an output's window does.
     PressShortcut {
-        sequences: ["Esc", "Return", "Enter"]
+        sequence: "Esc"
         enabled: root.keysWindowActive && !root.active && OpenDialogs.question !== null
+        onActivated: OpenDialogs.question.reject()
+    }
+    PressShortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.keysWindowActive && !root.active && (OpenDialogs.question?.returnCancels ?? false)
         onActivated: OpenDialogs.question.reject()
     }
     // While typing, Esc only leaves the field: a stray Esc mid-word mustn't blank the screen.
@@ -445,7 +450,8 @@ ApplicationWindow {
         }
         onExportLibraryRequested: {
             root.bringForward()
-            exportLibraryFolderDialog.open()
+            if (!exportLibraryDialog.showUnread())
+                exportLibraryFolderDialog.open()
         }
         // Every library has the built-in templates, so they can't be exported.
         canExportTemplate: root.mode === "theme" && themeView.templateEditor.templateId !== ""
@@ -551,6 +557,8 @@ ApplicationWindow {
         property string itemId: ""
         property string itemTitle: ""
         function ask(exportDialog: ExportDialog, kind: int, itemId: string, itemTitle: string) {
+            if (exportDialog.showUnread())
+                return
             exportItemFolderDialog.exportDialog = exportDialog
             exportItemFolderDialog.kind = kind
             exportItemFolderDialog.itemId = itemId

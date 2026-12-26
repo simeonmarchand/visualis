@@ -18,12 +18,20 @@ VDialog {
     preferredWidth: 520
     // An export can run and end during a service, so the live keys keep working while this is open.
     duringService: true
-    focus: true   // out of a text field, where the live keys would type
     // While an export runs, Cancel stops it. Hide, Esc and the close button close the dialog so the operator can
     // run the service. The export continues, and a banner shows it.
     closePolicy: Popup.CloseOnEscape
     onOpened: hidden = false
     onClosed: hidden = job.running
+
+    // Opens the last export's report if the operator still has to see it, because a new export would replace it.
+    // Returns whether it did.
+    function showUnread(): bool {
+        if (!hidden || !job.needsLook)
+            return false
+        open()
+        return true
+    }
 
     contentItem: ScrollView {
         implicitHeight: Math.min(reportText.implicitHeight, 320)
