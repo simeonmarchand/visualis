@@ -13,7 +13,9 @@ void useAFontThatExists()
 #ifdef Q_OS_MACOS
     if (QGuiApplication::platformName() != QLatin1String("offscreen"))
         return;
-    // The font Qt falls back to for "Sans Serif", so text lays out the same. The size stays.
+    // The font Qt falls back to for "Sans Serif", at the same size. Latin, Cyrillic, Greek, Chinese and
+    // Japanese lay out as they did with the fallback. Korean, Hebrew and Arabic can differ slightly, as
+    // they do in the app.
     QFont font = QGuiApplication::font();
     font.setFamily(QStringLiteral(".AppleSystemUIFont"));
     QGuiApplication::setFont(font);
