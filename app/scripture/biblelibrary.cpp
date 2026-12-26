@@ -134,6 +134,8 @@ void BibleLibrary::readInstalled()
     if (!library)
         return;
     m_installed = readInstalledBibles(installedBiblesPath(library->folder()));
+    if (m_installed.translations.isEmpty() || locked())   // as in reload(): choiceReadLate() reads them again
+        return;
     if (const TranslationStore::Result r = refreshInstalled(*library, m_installed.translations); !r.ok)
         qCWarning(lcBibles).noquote() << "couldn't refresh the installed translations:" << r.error;
 }

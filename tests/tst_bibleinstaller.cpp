@@ -4,6 +4,7 @@
 #include "testbibles.h"
 
 #include "library/globalsearch.h"
+#include "library/library.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
@@ -17,6 +18,7 @@
 #include "service/servicestore.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -408,6 +410,24 @@ private slots:
         install(app);
         QCOMPARE(rowOf(app.bibles, "RVX").value("ready").toBool(), true);
         QCOMPARE(warnings(app), "");
+    }
+
+    // The window mustn't wait for another program's lock (#611). The translations are listed once it's gone.
+    void aLockedLibraryDoesntHoldUpReadingThemAgain()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        QVERIFY(useRollbackJournal(*app.songs.library()));
+        {
+            OtherProgram other(app.songs.folder());
+            QVERIFY(other.holdExclusiveLock());
+            QElapsedTimer timer;
+            timer.start();
+            app.bibles.setBiblesPath(app.bibles.biblesPath());   // as opening the library does
+            QVERIFY2(timer.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(timer.elapsed())));
+        }
+        QTRY_COMPARE(rowOf(app.bibles, "RVX").value("ready").toBool(), true);
     }
 
     void aDamagedOrNewerFileLeavesTheBundledOnesWorking_data()
