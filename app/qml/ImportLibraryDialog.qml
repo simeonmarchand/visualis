@@ -17,9 +17,13 @@ VDialog {
     iconName: status === LibraryImporter.Failed ? "alert-circle" : "folder"
     iconColor: status === LibraryImporter.Failed ? Theme.warning : Theme.accent
     preferredWidth: 520
-    // While an import runs, Cancel stops it and Hide closes the dialog so the operator can run the
-    // service. The import goes on, and Main shows a banner when it ends.
-    closePolicy: LibraryImporter.running ? Popup.NoAutoClose : Popup.CloseOnEscape
+    // An import can run during a service, so the live keys work while this dialog is open (#613).
+    duringService: true
+    // While an import runs, Cancel stops it. Hide, Esc and the close button only close the dialog, so the
+    // operator can run the service. The import continues, and a banner shows it.
+    closePolicy: Popup.CloseOnEscape
+    property bool reportRead: false   // as in ExportDialog
+    onOpened: reportRead = !LibraryImporter.running
 
     contentItem: ScrollView {
         implicitHeight: Math.min(reportText.implicitHeight, 320)
@@ -44,6 +48,7 @@ VDialog {
 
     footer: VDialogFooter {
         VButton {
+            objectName: "jobCancel"
             text: "Cancel"
             variant: "secondary"
             visible: LibraryImporter.running
@@ -60,9 +65,13 @@ VDialog {
         Item { Layout.fillWidth: true }
 
         VButton {
+            objectName: "jobDone"
             text: "Done"
             visible: !LibraryImporter.running
-            onClicked: dialog.close()
+            onClicked: {
+                dialog.reportRead = true
+                dialog.close()
+            }
         }
     }
 }

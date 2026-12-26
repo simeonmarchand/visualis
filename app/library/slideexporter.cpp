@@ -16,7 +16,6 @@
 
 #include <QBuffer>
 #include <QCoreApplication>
-#include <QDesktopServices>
 #include <QDir>
 #include <QQmlEngine>
 #include <QSaveFile>
@@ -142,7 +141,7 @@ struct SlideExporter::Result {
 
 SlideExporter::SlideExporter(SongLibrary *songs, ServiceList *services, MediaLibrary *media, OutputController *outputs,
                              QObject *parent)
-    : QObject(parent)
+    : ExportJob(parent)
     , m_songs(songs)
     , m_services(services)
     , m_media(media)
@@ -210,11 +209,8 @@ bool SlideExporter::exportItem(ExportItem::Kind kind, const QString &id, const Q
         return false;
     const QHash<QUuid, QString> unsaved = m_songs->unsavedEdits();   // first, because it can save typing
     const SlidePictures pictures = picturesOf(kind, QUuid::fromString(id), title);
-    m_folder.clear();
     if (pictures.pictures.isEmpty()) {
-        end(Status::Failed, tr("Export failed"),
-            QStringList{tr("There are no slides to export."), pictures.problems.join(u'\n')}.join(u'\n').trimmed(),
-            true);
+        setFailed(QStringList{tr("There are no slides to export."), pictures.problems.join(u'\n')}.join(u'\n').trimmed());
         return true;
     }
     m_unsaved = SongLibrary::unsavedLines(unsaved, [&](const QUuid &used) { return pictures.uses.contains(used); });
@@ -238,12 +234,9 @@ bool SlideExporter::exportItem(ExportItem::Kind kind, const QString &id, const Q
         },
         m_beforeExport);
     connect(m_worker.get(), &LibraryWorker::finished, this, &SlideExporter::finish);
-    m_title = tr("Exporting the %1's slides").arg(kindName(kind));
-    m_report = tr("0 of %1").arg(pictures.pictures.size());
-    m_status = Status::Running;
-    m_hasProblems = false;
-    emit reportChanged();
-    emit statusChanged();
+    set({.status = Status::Running,
+         .title = tr("Exporting the %1's slides").arg(kindName(kind)),
+         .report = tr("0 of %1").arg(pictures.pictures.size())});
     return true;
 }
 
@@ -316,15 +309,15 @@ void SlideExporter::showProgress()
 {
     if (!m_request)
         return;
-    m_report = tr("%1 of %2").arg(m_request->number).arg(m_request->count);
+    QString progress = tr("%1 of %2").arg(m_request->number).arg(m_request->count);
     if (m_drawer.waiting())
-        m_report += tr(". Waiting: Visualis can only draw the slides while its window can be seen.");
-    emit reportChanged();
+        progress += tr(". Waiting: Visualis can only draw the slides while its window can be seen.");
+    setReport(progress);
 }
 
 void SlideExporter::cancel()
 {
-    stop(tr("The export was cancelled."));
+    stop();
 }
 
 void SlideExporter::stop(const QString &why)
@@ -337,41 +330,29 @@ void SlideExporter::stop(const QString &why)
     m_worker->stop();
 }
 
-void SlideExporter::showFolder() const
-{
-    if (!m_folder.isEmpty())
-        QDesktopServices::openUrl(QUrl::fromLocalFile(m_folder));
-}
-
 void SlideExporter::finish()
 {
     m_worker.reset();   // the job has returned: no wait
     const Result result = *std::exchange(m_result, {});
     m_drawer.end();
     m_request.reset();
-    m_folder = result.folder;
     if (result.cancelled) {
-        end(Status::Cancelled, tr("Export cancelled"), m_stopped, false);
+        if (m_stopped.isEmpty())
+            setCancelled();
+        else
+            setFailed(m_stopped);
         return;
     }
-    QStringList report{result.error.isEmpty()
-                           ? tr("Exported %1.").arg(countText(result.written, tr("%1 picture"), tr("%1 pictures")))
-                           : tr("The export failed: %1").arg(result.error)};
     const QStringList problems = result.problems + m_unsaved;
-    if (!problems.isEmpty())
-        report << tr("Some things aren't in the pictures:") << problems;
-    if (result.error.isEmpty())
-        end(Status::Done, tr("Slides exported"), report.join(u'\n'), !problems.isEmpty());
-    else
-        end(Status::Failed, tr("Export failed"), report.join(u'\n'), !problems.isEmpty());
-}
-
-void SlideExporter::end(Status status, const QString &title, const QString &report, bool hasProblems)
-{
-    m_title = title;
-    m_report = report;
-    m_hasProblems = hasProblems;
-    m_status = status;
-    emit reportChanged();
-    emit statusChanged();
+    const QStringList missing = problems.isEmpty() ? problems : QStringList{tr("Some things aren't in the pictures:")} + problems;
+    if (!result.error.isEmpty()) {
+        setFailed((QStringList{tr("The export failed: %1").arg(result.error)} + missing).join(u'\n'));
+        return;
+    }
+    const QString counted = tr("Exported %1.").arg(countText(result.written, tr("%1 picture"), tr("%1 pictures")));
+    set({.status = Status::Done,
+         .title = tr("Slides exported"),
+         .report = (QStringList{counted} + missing).join(u'\n'),
+         .folder = result.folder,
+         .leftOut = problems.isEmpty() ? QString() : tr("some things aren't in the pictures")});
 }
