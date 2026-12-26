@@ -11,6 +11,8 @@
 #include "song/songstore.h"
 
 #include <QCryptographicHash>
+#include <QFont>
+#include <QFontInfo>
 
 #include "otherprogram.h"
 #include "testbuild.h"
@@ -295,6 +297,8 @@ private slots:
         t.regions[0].style.fontFamily = "No Such Font 606";
         QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(t).ok);
         song.defaultTemplate = t.id;
+        // The first lookup of any missing font can outlast the wait below on a loaded Mac (#615).
+        QFontInfo(QFont(t.regions[0].style.fontFamily)).family();
         QVERIFY(exportSong(save(song)));
         QTRY_COMPARE(m_exporter->status(), SlideExporter::Status::Done);
         QCOMPARE(m_exporter->report(), QString("Exported 1 picture."));

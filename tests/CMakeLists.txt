@@ -343,6 +343,8 @@ visualis_add_test(tst_libraryexporter Qt6::Quick visualis_ui visualis_uiplugin v
 target_include_directories(tst_libraryexporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_slideexporter Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_slideexporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
+# One test uses a missing font on purpose, so only the default font counts here.
+set_tests_properties(tst_slideexporter PROPERTIES FAIL_REGULAR_EXPRESSION "missing font family .Sans Serif.")
 # The pictures have the same size when the window has two pixels to a point.
 add_test(NAME tst_slideexporter_x2 COMMAND tst_slideexporter)
 set_tests_properties(tst_slideexporter_x2 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=2")
