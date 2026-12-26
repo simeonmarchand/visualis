@@ -24,8 +24,8 @@ Dialog {
     property real squeezedHeight: 200
     // False hides the header's close button, for a dialog that ends only through its own buttons.
     property bool closable: true
-    // For a dialog that can be open during a service: a question (#580), or a job that runs (#613). The live keys
-    // keep working while it's open, and Esc closes it.
+    // For a dialog that can be open during a service: a question (#580) or a running job (#613). The live keys
+    // work while it's open, and Esc closes it.
     property bool duringService: false
     // Whether Return closes it too. Main handles both keys while an output's window has the focus.
     property bool returnCancels: false

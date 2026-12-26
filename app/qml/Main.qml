@@ -139,6 +139,13 @@ ApplicationWindow {
         viewFor(mode).forceActiveFocus()
     }
 
+    // For when a job's dialog closes (#613). Qt gives the focus back to the text field that had it before, where the
+    // live keys would type. The typed text stays.
+    function leaveFieldAfterJob() {
+        if (mode === "show")
+            leaveTextFields()
+    }
+
     // Opens reading `itemId` of the open service in Edit or Reflow (`m`).
     function editReading(itemId: string, m: string) {
         ServiceList.clearEditPick()
@@ -230,7 +237,8 @@ ApplicationWindow {
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
                                               || livestreamOutput.active || outputsInWindows.front !== null
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
-    // These keep working during a question that can come up in a service (#580). Esc and Return cancel it.
+    // These keep working while a dialog with duringService is open (#580, #613). Esc closes it. Return closes it
+    // only if it has returnCancels.
     readonly property bool liveKeysEnabled: mode === "show" && keysWindowActive && !editingText && !OpenDialogs.stopsLiveKeys
     // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so these
     // keys don't work from an output. The live keys do.
@@ -274,7 +282,7 @@ ApplicationWindow {
             onActivated: Commands.run(modelData.command, modelData.argument)
         }
     }
-    // The dialog's own keys work only while its window has the focus, not while an output's window does.
+    // The dialog's own keys work only while its window has the focus, not while an output's window has it.
     PressShortcut {
         sequence: "Esc"
         enabled: root.keysWindowActive && !root.active && OpenDialogs.question !== null
@@ -578,16 +586,19 @@ ApplicationWindow {
     PrintDialog {
         id: printDialog
         objectName: "printDialog"
+        onClosed: root.leaveFieldAfterJob()
     }
     ExportDialog {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
         job: LibraryExporter
+        onClosed: root.leaveFieldAfterJob()
     }
     ExportDialog {
         id: slideExportDialog
         objectName: "slideExportDialog"
         job: SlideExporter
+        onClosed: root.leaveFieldAfterJob()
     }
     // This is below everything else in the window, and it's there only while an export runs.
     Loader {
@@ -607,27 +618,31 @@ ApplicationWindow {
     ImportLibraryDialog {
         id: importLibraryDialog
         objectName: "importLibraryDialog"
+        onClosed: {
+            root.leaveFieldAfterJob()
+            if (!LibraryImporter.running && needsLook && !reportRead)
+                root.showImportOutcome()
+        }
     }
-    // An import whose dialog was hidden ends in a banner, not a dialog that would take the keys
-    // mid-service.
+    // An import whose dialog was hidden ends in a banner, not a dialog that would come up mid-service.
     Connections {
         target: LibraryImporter
         function onStatusChanged() {
-            if (LibraryImporter.running) {
+            if (LibraryImporter.running)
                 banners.libraryImportOutcome = ""
-                return
-            }
-            if (importLibraryDialog.visible)
-                return
-            const status = LibraryImporter.status
-            banners.libraryImportNeedsLook = status !== LibraryImporter.Done || LibraryImporter.hasProblems
-            banners.libraryImportOutcome =
-                status === LibraryImporter.Failed ? "The library import failed. See Details."
-                : status === LibraryImporter.Cancelled ? "The library import stopped. See Details."
-                : LibraryImporter.hasProblems ? "The library import finished, but some things weren't imported. See Details."
-                : LibraryImporter.hasWarnings ? "The library import finished, with some things worth a look. See Details."
-                : "The library import finished."
+            else if (!importLibraryDialog.visible)
+                root.showImportOutcome()
         }
+    }
+    function showImportOutcome() {
+        const status = LibraryImporter.status
+        banners.libraryImportNeedsLook = importLibraryDialog.needsLook
+        banners.libraryImportOutcome =
+            status === LibraryImporter.Failed ? "The library import failed. See Details."
+            : status === LibraryImporter.Cancelled ? "The library import stopped. See Details."
+            : LibraryImporter.hasProblems ? "The library import finished, but some things weren't imported. See Details."
+            : LibraryImporter.hasWarnings ? "The library import finished, with some things worth a look. See Details."
+            : "The library import finished."
     }
     PreserviceDialog {
         id: preserviceDialog

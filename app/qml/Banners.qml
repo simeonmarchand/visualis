@@ -14,7 +14,7 @@ Rectangle {
     property string libraryImportOutcome: ""   // empty for no banner
     // The import failed or left things out, so its report has to be seen: only Details clears it.
     property bool libraryImportNeedsLook: false
-    // The exports' dialogs. ExportBanner shows an export whose dialog was hidden while it ran.
+    // The exports' dialogs. ExportBanner shows an export whose dialog is hidden.
     required property ExportDialog libraryExport
     required property ExportDialog slideExport
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert || BackgroundSequence.alert || BackgroundPlayer.alert

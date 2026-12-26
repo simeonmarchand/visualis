@@ -28,7 +28,7 @@ VDialog {
 
     title: "Print \"" + itemTitle + "\""
     iconName: "file-text"
-    // The live keys work while the PDF is made and while the report shows (#613). Before that, Space is for the
+    // The live keys work while the PDF is made and while the report shows (#613). Before that, Space toggles the
     // check box.
     duringService: SheetPrinter.status !== SheetPrinter.Idle
     onClosed: SheetPrinter.reset()   // stops a print that is still running

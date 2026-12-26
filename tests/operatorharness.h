@@ -26,7 +26,7 @@
 #include <atomic>
 #include <functional>
 
-// A worker's job that waits for `release`, or until it's stopped.
+// A worker's job that waits for `release` or until it's stopped.
 inline LibraryWorker::Job waitFor(std::shared_ptr<std::atomic_bool> release = std::make_shared<std::atomic_bool>(false))
 {
     return [release = std::move(release)](const std::atomic_bool &stop) {

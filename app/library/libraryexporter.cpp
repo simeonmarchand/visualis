@@ -49,7 +49,7 @@ QString itemCounts(const visualis::LibraryExportResult &r)
                             : LibraryExporter::tr("Exported %1 and %2.").arg(counts.join(QStringLiteral(", ")), last);
 }
 
-// The report of an export that succeeded. `problems` is what it doesn't have, one line each.
+// The report of an export that succeeded. `problems` lists what the export left out, one line each.
 QString exportReport(const visualis::LibraryExportResult &r, const QStringList &problems)
 {
     QString report = r.needs ? itemCounts(r) : libraryCounts(r);

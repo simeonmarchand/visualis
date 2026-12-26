@@ -170,8 +170,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
     }
 
-    // The dialogs of the jobs that can run during a service take the focus from a text field, so the live keys
-    // don't type there (#613).
+    // A dialog for a job that can run during a service takes the focus from a text field, so the live keys don't
+    // type there (#613). In Show mode, the field doesn't get the focus back when the dialog closes.
     void aJobsDialogTakesTheFocusFromATextField_data()
     {
         QTest::addColumn<QString>("name");
@@ -185,14 +185,23 @@ private slots:
         QObject *dialog = window->findChild<QObject *>(name);
         QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         QTRY_VERIFY(window->property("editingText").toBool());
+        QTest::keyClick(window, Qt::Key_G);
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_PageDown);
         QCOMPARE(m_live->slideIndex(), 1);
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(m_live->textCleared());
+        QCOMPARE(window->findChild<QObject *>("globalSearchField")->property("text").toString(), QStringLiteral("g"));
     }
 
-    // Return cancels a question, but a print is not one, so Return doesn't stop it from an output's window
-    // either. Esc does (#613).
+    // Return cancels a question. A print is not a question, so Return doesn't stop it, even from an output's
+    // window. Esc does (#613).
     void onlyEscStopsAPrintFromAnOutputsWindow()
     {
         QTemporaryDir out;

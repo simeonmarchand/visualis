@@ -210,8 +210,9 @@ private slots:
         QCOMPARE(m_exporter->title(), QStringLiteral("Song exported"));
     }
 
-    // #613. While the dialog is hidden, the banner has one line for the export. It asks for a look at the report
-    // if the export failed or left something out. A cancel was the operator's own choice.
+    // #613. While the dialog is hidden, the banner has one line for the export. If the export failed or left
+    // something out, the line asks the operator to look at the report. If the operator cancelled the export, it
+    // doesn't ask.
     void theSummaryAsksForALookIfSomethingWentWrong()
     {
         QVERIFY(!m_exporter->needsLook());   // no export yet

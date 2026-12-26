@@ -14,8 +14,8 @@ QML_FOREIGN_NAMESPACE(visualis::ExportItem)
 QML_NAMED_ELEMENT(ExportItem)
 }
 
-// An export that runs in the background, for ExportDialog and ExportBanner to show (#613). LibraryExporter and
-// SlideExporter do the work.
+// An export that runs in the background (#613). ExportDialog and ExportBanner show it. LibraryExporter and
+// SlideExporter write the files.
 class ExportJob : public QObject
 {
     Q_OBJECT
@@ -23,15 +23,15 @@ class ExportJob : public QObject
     QML_UNCREATABLE("ExportJob is an interface: use LibraryExporter or SlideExporter")
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool running READ running NOTIFY statusChanged)
-    // Text for the dialog, such as "Exporting the song" or "Song exported".
+    // The dialog's text, such as "Exporting the song" or "Song exported".
     Q_PROPERTY(QString title READ title NOTIFY reportChanged)
     // What the running export is doing, or how the last one ended. Empty before the first export.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The absolute path of the last export's folder. Empty unless that export succeeded.
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
-    // Whether the operator has to see the last export's report, because it failed or left something out.
+    // Whether the operator has to see the last export's report, because the export failed or left something out.
     Q_PROPERTY(bool needsLook READ needsLook NOTIFY reportChanged)
-    // The title and what matters of the report, in one line for the banner.
+    // One line for the banner: the title and the part of the report that the operator needs.
     Q_PROPERTY(QString summary READ summary NOTIFY reportChanged)
 
 public:
@@ -39,8 +39,9 @@ public:
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
 
-    // Starts exporting the item `id` into a new folder inside `folder`. Returns false and starts nothing while
-    // an export runs or no library is open. If the item has been deleted meanwhile, the report calls it `title`.
+    // Starts exporting the item `id` into a new folder inside `folder`. Returns false and starts nothing if an
+    // export is running or no library is open. If the item is deleted before the export reads it, the report
+    // calls it `title`.
     Q_INVOKABLE virtual bool exportItem(visualis::ExportItem::Kind kind, const QString &id, const QString &title,
                                         const QUrl &folder) = 0;
     // Stops the running export, which then deletes the files it wrote.

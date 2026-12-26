@@ -47,8 +47,8 @@ public:
     ~SlideExporter() override;
     static SlideExporter *create(QQmlEngine *qml, QJSEngine *);
 
-    // Exports the item's slides. An item with no slides to export fails, and `report` says why. While an export
-    // runs, `report` is "12 of 48", with a note while it waits for the window.
+    // Exports the item's slides. If the item has no slides to export, the export fails and `report` says why.
+    // While an export runs, `report` is "12 of 48". It also has a note while the export waits for the window.
     bool exportItem(visualis::ExportItem::Kind kind, const QString &id, const QString &title,
                     const QUrl &folder) override;
     void cancel() override;

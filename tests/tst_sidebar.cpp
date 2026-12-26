@@ -591,7 +591,7 @@ private slots:
                      QString("Slides exported, but some things aren't in the pictures. See Details."));
         QCOMPARE(banner->property("tone").toString(), QString("warning"));
         QVERIFY(!ok->property("visible").toBool());
-        // Exporting again shows the report nobody has read, not the folder dialog.
+        // If nobody has read the last report, exporting again shows that report, not the folder dialog.
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("exportSongSlides"), "triggered"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(!window->findChild<QObject *>("exportItemFolderDialog")->property("visible").toBool());
