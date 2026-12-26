@@ -22,9 +22,9 @@ class SongLibrary;
 
 // Installs a Bible translation from a file the operator downloaded, and removes one (#418), from
 // Settings > Bibles. read() reads the file, and the dialog then asks for the name and why the
-// church may use it. install() writes the text. Both work on a LibraryWorker, and only the last
-// step, which swaps the new text in, runs on the GUI thread. Until then nothing has changed, so
-// cancelling at any time leaves the library as it was.
+// church may use it. install() writes the text. Both work on a LibraryWorker. Only the last step,
+// which swaps the new text in, runs on the GUI thread. Nothing changes before that step, so
+// cancelling before it leaves the library as it was.
 class BibleInstaller : public QObject
 {
     Q_OBJECT
@@ -57,23 +57,23 @@ public:
     ~BibleInstaller() override;
     static BibleInstaller *create(QQmlEngine *qml, QJSEngine *);
 
-    // Reads `file`. Returns false when no library is open or an install or removal runs. Ends at
-    // Ready, or at Idle with a report.
+    // Reads `file`. Returns false when no library is open or when an install or removal is running.
+    // Ends at Ready, or at Idle with a report.
     Q_INVOKABLE bool read(const QUrl &file);
-    // Why the file can't be installed as this, for the operator; empty when it can.
+    // Tells the operator why the file can't be installed with these details. Empty when it can.
     Q_INVOKABLE QString problem(const QString &abbrev, const QString &name, const QString &licenseBasis,
                                 const QString &attribution) const;
     // The name of the installed translation that installing `abbrev` replaces, or empty.
     Q_INVOKABLE QString replaces(const QString &abbrev) const;
-    // Installs the file that was read. Ends at Idle, or at Ready with a report when it failed, so
+    // Installs the file that was read. Ends at Idle. If it fails, it ends at Ready with a report, so
     // the operator can try again.
     Q_INVOKABLE bool install(const QString &abbrev, const QString &name, const QString &licenseBasis,
                              const QString &attribution);
-    // The titles of the services with a reading that chose `abbrev`; undefined when the library
+    // The titles of the services with a reading that chose `abbrev`. Undefined when the library
     // couldn't be read.
     Q_INVOKABLE QVariant usedBy(const QString &abbrev) const;
     Q_INVOKABLE bool remove(const QString &abbrev);
-    // Stops reading or installing, and forgets the file and why it failed. A removal goes on.
+    // Stops reading or installing, and clears the file and why it failed. It doesn't stop a removal.
     Q_INVOKABLE void cancel();
 
     Status status() const { return m_status; }
@@ -93,14 +93,14 @@ signals:
     void changed();
 
 private:
-    // Runs `job` on the worker, then `done` here. If a stopped job hasn't ended yet, this one waits
-    // for it.
+    // Runs `job` on the worker, then `done` on this thread. If a stopped job hasn't ended yet, the
+    // new one waits for it.
     void start(Status status, LibraryWorker::Job job, std::function<void(bool stopped)> done);
     void launch(LibraryWorker::Job job, std::function<void(bool stopped)> done);
-    // Stops the job that runs, and forgets the one that waits.
+    // Stops the running job and drops the waiting one.
     void stop();
-    // Runs `stage` on the worker and commits what it made here. Ends at Idle with `success`, or at
-    // `afterFailure` with the reason.
+    // Runs `stage` on the worker and commits the result on this thread. Ends at Idle with `success`,
+    // or at `afterFailure` with the reason.
     using Stage = std::function<std::unique_ptr<visualis::StagedBibles>(const QString &path, const std::atomic_bool &stop)>;
     void change(Status status, const QString &success, Status afterFailure, const Stage &stage);
     void setState(Status status, const QString &report = {}, bool failed = false);

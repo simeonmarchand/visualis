@@ -42,10 +42,14 @@ public:
     // Text sizes are fractions of the output's height, so only its shape changes the split.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
                               QSize outputSize, const TranslationChoice &church);
+    // Whether an expansion since the last call shows something else because an installed text couldn't be read at
+    // that moment (BibleSource::takeUnreadable). It's kept like any other, so that a reading's slides and its
+    // editor agree, until BibleLibrary has read the text again and there's a new expander.
+    bool takeUnreadable();
     // Drops the expansions kept, for another library.
     void forget() { m_made.clear(); }
-    // An expander is for one set of texts. When a text changes, make another, so that no expansion from the old
-    // text is kept.
+    // An expander is for one set of texts. When a text changes, make another expander, so that no expansion
+    // from the old text is kept.
     const BibleTexts &texts() const { return m_texts; }
 
 private:

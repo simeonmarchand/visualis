@@ -21,6 +21,7 @@
 #include <QElapsedTimer>
 #include <QSemaphore>
 #include <QSignalSpy>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -39,9 +40,33 @@ QVariantMap rowOf(const BibleLibrary &bibles, const QString &abbrev)
     return {};
 }
 
+// Another program, such as a sync tool, that has the installed Bibles of `library` locked.
+class LockedBibles
+{
+public:
+    explicit LockedBibles(const QString &library)
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", kName);
+        db.setDatabaseName(installedBiblesPath(library));
+        m_held = db.open() && QSqlQuery(db).exec("BEGIN EXCLUSIVE");
+    }
+    ~LockedBibles()
+    {
+        QSqlDatabase::database(kName, false).close();
+        QSqlDatabase::removeDatabase(kName);
+    }
+    bool held() const { return m_held; }
+
+private:
+    static constexpr char kName[] = "holds-the-bibles";
+    bool m_held = false;
+};
+
+const QString kCantBeRead = QStringLiteral("Acts 8:36 shows in BSB: The text of RVX can't be read right now.");
+
 } // namespace
 
-// Installing and removing a translation, and what shows it (#418). All the text is made up.
+// Tests installing and removing a translation, and what shows it (#418). All the text is made up.
 class BibleInstallerTest : public QObject
 {
     Q_OBJECT
@@ -153,7 +178,7 @@ private slots:
         QVERIFY(app.installer.failed());
         QVERIFY2(app.installer.report().contains("isn't a USFX Bible"), qPrintable(app.installer.report()));
         QVERIFY(!app.installer.install("RVX", "Name", "public_domain", ""));
-        // The dialog said it, so closing the dialog takes it back.
+        // The dialog showed the report, so closing the dialog clears it.
         app.installer.cancel();
         QCOMPARE(app.installer.report(), "");
         QVERIFY(!app.installer.failed());
@@ -245,7 +270,7 @@ private slots:
         QCOMPARE(app.installer.status(), Status::Idle);
         QVERIFY(app.installer.failed());
 
-        // The next job starts only once the stopped one has ended, and its result was dropped.
+        // The next job starts only after the stopped one has ended and its result was dropped.
         app.installer.setBeforeJob({});
         QVERIFY(app.installer.read(writeInstallable(fresh("x_usfx.xml"))));
         go.release();
@@ -285,7 +310,7 @@ private slots:
         QVERIFY(app.installer.read(writeInstallable(fresh("x_usfx.xml"))));
         QTRY_COMPARE(app.installer.status(), Status::Ready);
         QVERIFY(app.installer.install("TWO", "Name", "public_domain", ""));
-        // Its files are ready, and this thread hasn't heard yet.
+        // Its files are ready, but this thread hasn't been notified yet.
         const QString path = installedBiblesPath(app.songs.folder());
         for (int i = 0; i < 1000 && !QFileInfo::exists(path + ".previous"); ++i)
             QThread::msleep(10);
@@ -343,7 +368,7 @@ private slots:
         search.setQuery("palabra dos");
         QTRY_COMPARE(search.verses().size(), 1);
         QCOMPARE(search.verses().first().toMap().value("reference").toString(), "John 3:17");
-        // A replaced text is searched again for the same words.
+        // After a text is replaced, the same words are searched for again.
         install(app, "RVX", "Otra");
         QTRY_COMPARE(search.verses().size(), 0);
     }
@@ -364,7 +389,7 @@ private slots:
         QCOMPARE(listed.value("pastable").toBool(), false);
     }
 
-    // Installing, replacing and removing leave the live reading as it is; what isn't live follows.
+    // Installing, replacing and removing don't change the live reading. Everything that isn't live updates.
     void aLiveReadingStaysOnScreen()
     {
         App app(buildBibles());
@@ -397,6 +422,8 @@ private slots:
         install(app);
         QCOMPARE(app.installer.replaces(" rvx"), "Versión de Prueba");
         QCOMPARE(app.installer.replaces("KJV"), "");
+        install(app, "RÉV");
+        QCOMPARE(app.installer.replaces(QStringLiteral("rév").normalized(QString::NormalizationForm_D)), "Versión de Prueba");
     }
 
     void aRemovedDefaultIsKjvAgain()
@@ -434,7 +461,110 @@ private slots:
         QCOMPARE(app.bibles.fallbackTranslation(), "BSB");
     }
 
-    // A backup restored on another Mac brings the row and not the text.
+    // The operator does nothing, and the reading comes right once the text can be read.
+    void aReadingComesRightAfterItsTextWasLocked()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        {
+            const LockedBibles lock(app.songs.folder());
+            QVERIFY(lock.held());
+            openService(app, {reading("Acts 8:36", {"RVX"})});
+            QCOMPARE(warnings(app), kCantBeRead);
+            QCOMPARE(firstSlide(app).regions.value("attribution").text, "BSB");
+            QTRY_COMPARE(rowOf(app.bibles, "RVX").value("status").toString(), "Can't be read");
+            QCOMPARE(warnings(app), kCantBeRead);
+        }
+        QTRY_COMPARE(warnings(app), "");
+        QVERIFY(firstSlide(app).regions.value("main").text.contains("Palabra tres."));
+        QCOMPARE(rowOf(app.bibles, "RVX").value("ready").toBool(), true);
+    }
+
+    void aLiveReadingStaysWhenItsTextCanBeReadAgain()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        {
+            const LockedBibles lock(app.songs.folder());
+            QVERIFY(lock.held());
+            openService(app, {reading("Acts 8:36", {"RVX"}), reading("Acts 8:36", {"RVX"})});
+            QVERIFY(app.services.goLive(0));
+        }
+        const LiveItem shown = app.live.item();
+        QCOMPARE(app.live.content().regions.value("attribution").text, "BSB");
+        QTRY_VERIFY(firstSlide(app, 1).regions.value("main").text.contains("Palabra tres."));
+        QCOMPARE(app.live.item(), shown);
+        QCOMPARE(warnings(app), kCantBeRead);   // of what's on screen
+
+        QVERIFY(app.services.goLive(1));
+        QVERIFY(app.live.content().regions.value("main").text.contains("Palabra tres."));
+        QVERIFY(firstSlide(app, 0).regions.value("main").text.contains("Palabra tres."));
+    }
+
+    void aLibraryOpenedWhileItsTextIsLockedComesRight()
+    {
+        App app(buildBibles());
+        const QString library = fresh("library");
+        QVERIFY(app.songs.openLibrary(library));
+        install(app);
+        openService(app, {reading("Acts 8:36", {"RVX"})});
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        {
+            const LockedBibles lock(library);
+            QVERIFY(lock.held());
+            QVERIFY(app.songs.openLibrary(library));
+            QCOMPARE(rowOf(app.bibles, "RVX").value("status").toString(), "Can't be read");
+            QCOMPARE(warnings(app), kCantBeRead);
+        }
+        QTRY_COMPARE(rowOf(app.bibles, "RVX").value("ready").toBool(), true);
+        QCOMPARE(warnings(app), "");
+    }
+
+    void aSearchFindsTheVersesOnceTheTextCanBeRead()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        QVERIFY(app.bibles.setDefaultTranslation("RVX"));
+        GlobalSearch search(&app.songs, nullptr, &app.bibles);
+        {
+            const LockedBibles lock(app.songs.folder());
+            QVERIFY(lock.held());
+            QSignalSpy unread(&app.bibles, &BibleLibrary::changed);
+            search.setQuery("palabra dos");
+            QTRY_COMPARE(unread.size(), 1);   // it tried again, and the text is still locked
+            QCOMPARE(search.verses().size(), 0);
+        }
+        QTRY_COMPARE(search.verses().size(), 1);
+    }
+
+    // A sync tool may hold both files. The window mustn't wait for the library's lock to look at the text again.
+    void readingTheTextAgainDoesntWaitForTheLibrary()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        QVERIFY(useRollbackJournal(*app.songs.library()));
+        {
+            const LockedBibles lock(app.songs.folder());
+            QVERIFY(lock.held());
+            openService(app, {reading("Acts 8:36", {"RVX"})});
+        }
+        {
+            OtherProgram other(app.songs.folder());
+            QVERIFY(other.holdExclusiveLock());
+            QElapsedTimer timer;
+            timer.start();
+            QTest::qWait(1000);
+            QVERIFY2(timer.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(timer.elapsed())));
+            QCOMPARE(warnings(app), kCantBeRead);
+        }
+        QTRY_COMPARE(warnings(app), "");
+    }
+
+    // A backup restored on another Mac has the row and not the text.
     void oneWithoutItsTextSaysSoAndFallsBack()
     {
         App app(buildBibles());
@@ -461,7 +591,7 @@ private slots:
         QCOMPARE(warnings(app), "");
     }
 
-    // The window mustn't wait for another program's lock (#611). The translations are listed once it's gone.
+    // The window mustn't wait for another program's lock (#611). The translations are listed once the lock is released.
     void aLockedLibraryDoesntHoldUpReadingThemAgain()
     {
         App app(buildBibles());

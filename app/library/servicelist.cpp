@@ -292,7 +292,7 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 void ServiceList::biblesChanged()
 {
     if (m_bibles && m_scripture && m_scripture->texts() != m_bibles->texts())
-        m_scripture = std::make_unique<ScriptureExpander>(m_bibles->texts());   // a translation installed or removed
+        m_scripture = std::make_unique<ScriptureExpander>(m_bibles->texts());   // a translation installed, removed or read late
     renderAroundLive();
 }
 
@@ -879,7 +879,11 @@ ScriptureExpansion ServiceList::expandScripture(const ServiceItem &item, const T
 {
     const TranslationChoice church = m_bibles
         ? TranslationChoice{m_bibles->defaultTranslation(), m_bibles->fallbackTranslation()} : TranslationChoice{};
-    return m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates, audienceSize(), church);
+    const ScriptureExpansion made =
+        m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates, audienceSize(), church);
+    if (m_bibles && m_scripture->takeUnreadable())
+        m_bibles->readInstalledSoon();
+    return made;
 }
 
 RenderedItem ServiceList::expandReading(const ServiceItem &item, const TemplateSet &templates) const

@@ -308,12 +308,14 @@ void GlobalSearch::findVerses()
     int total = 0;
     const qsizetype letters = std::count_if(m_query.cbegin(), m_query.cend(), [](QChar c) { return c.isLetter(); });
     if (m_bibles && letters >= kVerseMinLetters) {
-        // Opened again only for other texts, so a missing index is reported once.
+        // The index is opened again only for other texts, so a missing one is reported once.
         if (!m_verseSource || !sameTexts)
             m_verseSource = std::make_unique<BibleSource>(m_bibles->texts());
         const QString translation = m_bibles->defaultTranslation();
         // As typed: a space after the last word means it's finished.
         const VerseMatches found = m_verseSource->findVerses(translation, m_query, kGroupLimit);
+        if (m_verseSource->takeUnreadable())
+            m_bibles->readInstalledSoon();
         total = found.total;
         for (const Verse &v : found.verses) {
             const QString reference = formatReference({VerseRange{v.book, v.chapter, v.verse, v.chapter, v.verseEnd}});

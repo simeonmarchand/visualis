@@ -16,6 +16,10 @@ Q_LOGGING_CATEGORY(lcBibles, "visualis.bibles")
 
 namespace {
 
+// How soon to read an installed text again that couldn't be read. Each wait is twice the one before.
+constexpr int kFirstWaitMs = 500;
+constexpr int kLongestWaitMs = 4000;
+
 QString sourceLabel(const QString &source)
 {
     static const QHash<QString, QString> labels = {
@@ -52,7 +56,7 @@ Labels labelsFor(const BibleTranslation &t, TextState text)
                 QStringLiteral("A newer Visualis installed it. Update Visualis on this Mac to use it.")};
     case TextState::Unreadable:
         return {QStringLiteral("Can't be read"),
-                QStringLiteral("Another program may be using its text. Quit that program, then open Visualis again.")};
+                QStringLiteral("Another program may be using its text. Visualis keeps trying to read it.")};
     }
     return {};
 }
@@ -75,6 +79,9 @@ BibleLibrary::BibleLibrary(SongLibrary *songs, QString biblesPath, QObject *pare
                                choiceReadLate();
                        })
 {
+    m_retry.setSingleShot(true);
+    m_retry.setInterval(kFirstWaitMs);
+    m_retry.callOnTimeout(this, &BibleLibrary::readInstalledAgain);
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &BibleLibrary::libraryChanged);
     libraryChanged();
@@ -140,26 +147,56 @@ void BibleLibrary::registerBundled()
     reload();
 }
 
-// As registerBundled: a few rows from a small read-only table, and no write unless a row differs
-// from its text's own record.
+// Like registerBundled, this reads a few rows from a small read-only table. It writes only when a
+// row differs from its text's own record.
 void BibleLibrary::readInstalled()
 {
+    m_retry.stop();
     m_installed = {};
     ++m_revision;
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
         return;
     m_installed = readInstalledBibles(installedBiblesPath(library->folder()));
+    if (m_installed.state == InstalledBibles::State::Unreadable)
+        m_retry.start();
     if (m_installed.translations.isEmpty() || locked())   // as in reload(): choiceReadLate() reads them again
         return;
     if (const TranslationStore::Result r = refreshInstalled(*library, m_installed.translations); !r.ok)
         qCWarning(lcBibles).noquote() << "couldn't refresh the installed translations:" << r.error;
 }
 
+void BibleLibrary::readInstalledSoon()
+{
+    if (!m_retry.isActive() && !m_texts.installed.isEmpty())
+        m_retry.start();
+}
+
+void BibleLibrary::readInstalledAgain()
+{
+    const Library *library = m_songs ? m_songs->library() : nullptr;
+    if (!library)
+        return;
+    m_retry.setInterval(qMin(m_retry.interval() * 2, kLongestWaitMs));
+    using State = InstalledBibles::State;
+    const bool stillUnreadable = m_installed.state == State::Unreadable
+        && readInstalledBibles(installedBiblesPath(library->folder())).state == State::Unreadable;
+    // A program that holds the text may hold the library too, and reload() would wait for it.
+    if (stillUnreadable || locked()
+        || library->readSettingNow(QString::fromLatin1(TranslationStore::kDefaultSetting)).busy) {
+        m_retry.start();
+        return;
+    }
+    readInstalled();
+    reload();   // a lookup that fails again starts the next wait
+    if (!m_retry.isActive())
+        m_retry.setInterval(kFirstWaitMs);
+}
+
 void BibleLibrary::installedChanged()
 {
     readInstalled();
-    // Removing the default put KJV back.
+    // Removing the default translation made KJV the default again.
     if (const Library *library = m_songs ? m_songs->library() : nullptr)
         m_chosenDefault.replace(library->setting(QString::fromLatin1(TranslationStore::kDefaultSetting)));
     reload();
@@ -194,7 +231,7 @@ void BibleLibrary::reload()
         }
         m_default = TranslationStore::usableDefault(all, m_chosenDefault.value());
         m_fallback = TranslationStore::usableFallback(all, m_chosenFallback.value());
-        // Chosen under an earlier build whose bundle had it, or on another Mac: still the choice, but say so.
+        // It was chosen on another Mac, or under an earlier build that bundled it. Keep the choice, but say so.
         QStringList problems;
         if (const QString why = missingText(m_default); !why.isEmpty())
             problems << QStringLiteral("The default translation can't be shown. %1 Choose another.").arg(why);

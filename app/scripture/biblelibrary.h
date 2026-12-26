@@ -7,6 +7,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -17,16 +18,16 @@ class SongLibrary;
 // The library's translation registry for the Bibles settings page (Phase 4 spec section 2).
 // It follows SongLibrary's library: when one opens, the translations in the bundled
 // bibles.sqlite are registered in it, and the ones the church installed (#418) are found. Missing
-// Bibles are reported, not fatal.
+// Bibles are reported and aren't fatal.
 class BibleLibrary : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, abbrev, name, source, bundled, installed, enabled, ready, licenseBasis, status, note}:
-    // bundled first, then by abbreviation. `source`, `status` and `note` are for the operator, and
-    // `note` says what to do about an installed translation whose text isn't here. `ready` is false
-    // for a translation whose text isn't here, and for one that's turned off.
+    // {id, abbrev, name, source, bundled, installed, enabled, ready, licenseBasis, status, note},
+    // bundled first, then by abbreviation. `source`, `status` and `note` are for the operator.
+    // `note` says what to do about an installed translation whose text can't be shown. `ready` is
+    // false for a translation whose text can't be shown, and for one that's turned off.
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
@@ -41,14 +42,17 @@ public:
     // bibles.sqlite in the app bundle's Resources (next to the executable elsewhere).
     static QString bundledPath();
     QString biblesPath() const { return m_biblesPath; }
-    // Where the text of the open library's translations is. It differs after `changed` when a text did.
+    // Where the text of the open library's translations is. After `changed`, it differs if a text changed.
     const visualis::BibleTexts &texts() const { return m_texts; }
     // The open library's translations, bundled first, as this class last read them.
     QList<visualis::BibleTranslation> registered() const;
-    // The default until the church chooses one, and after it removes the one it chose.
+    // The default until the church chooses one, and after the church removes the one it chose.
     static QString standardTranslation() { return QString::fromLatin1(visualis::TranslationStore::kDefaultTranslation); }
     // Reads the installed translations again after one was installed or removed.
     void installedChanged();
+    // Tells it that an installed text couldn't be read just now (BibleSource::takeUnreadable). It reads the
+    // installed translations again soon, until it can, and `changed` then has everything look its verses up again.
+    void readInstalledSoon();
 
     QVariantList translations() const { return m_translations; }
     QString defaultTranslation() const { return m_default; }
@@ -72,7 +76,7 @@ private:
     struct Entry {
         visualis::BibleTranslation translation;
         visualis::TextState text = visualis::TextState::Here;
-        // A bundled one can't be turned off.
+        // A bundled translation can't be turned off.
         bool ready() const { return text == visualis::TextState::Here && (translation.bundled() || translation.enabled); }
     };
     static QVariantMap forQml(const Entry &entry);
@@ -82,6 +86,7 @@ private:
     void choiceReadLate();
     void registerBundled();
     void readInstalled();
+    void readInstalledAgain();
     void reload();
     bool apply(const visualis::TranslationStore::Result &result);
     // Whether a choice is still unread because another program has the library locked.
@@ -95,6 +100,7 @@ private:
     visualis::InstalledBibles m_installed;
     visualis::BibleTexts m_texts;
     int m_revision = 0;      // of the installed texts
+    QTimer m_retry;          // runs while the installed text couldn't be read
     QList<Entry> m_entries;
     QVariantList m_translations;   // m_entries for QML
     SavedText m_chosenDefault;

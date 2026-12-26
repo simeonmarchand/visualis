@@ -19,7 +19,7 @@ BibleInstaller::BibleInstaller(SongLibrary *songs, BibleLibrary *bibles, QObject
 {
     if (!m_songs)
         return;
-    // The job is for the library it started in.
+    // The job applies only to the library it started in.
     connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
         if (m_status == Status::Idle)
             return;
@@ -28,8 +28,8 @@ BibleInstaller::BibleInstaller(SongLibrary *songs, BibleLibrary *bibles, QObject
     });
 }
 
-// Quitting stops the job and waits for it, as LibraryWorker describes. The file it was writing is
-// replaced by the next install.
+// Quitting stops the job and waits for it, as LibraryWorker describes. The next install replaces
+// the file it was writing.
 BibleInstaller::~BibleInstaller() = default;
 
 BibleInstaller *BibleInstaller::create(QQmlEngine *qml, QJSEngine *)
@@ -112,11 +112,13 @@ QString BibleInstaller::found() const
 BundledTranslation BibleInstaller::translation(const QString &abbrev, const QString &name, const QString &licenseBasis,
                                                const QString &attribution) const
 {
-    return {abbrev.trimmed(), name.simplified(), licenseBasis, abbrev.trimmed(), attribution.simplified(),
+    // The same letters can be typed as different characters: "é", or "e" and an accent.
+    const QString typed = abbrev.trimmed().normalized(QString::NormalizationForm_C);
+    return {typed, name.simplified(), licenseBasis, typed, attribution.simplified(),
             m_file ? m_file->source : QString()};
 }
 
-// Asked on every keystroke, so it reads BibleLibrary's list. commit() checks the library itself.
+// This runs on every keystroke, so it reads BibleLibrary's list. commit() checks the library itself.
 QString BibleInstaller::problem(const QString &abbrev, const QString &name, const QString &licenseBasis,
                                 const QString &attribution) const
 {
@@ -126,7 +128,8 @@ QString BibleInstaller::problem(const QString &abbrev, const QString &name, cons
 
 QString BibleInstaller::replaces(const QString &abbrev) const
 {
-    const auto found = findTranslation(m_bibles ? m_bibles->registered() : QList<BibleTranslation>(), abbrev.trimmed());
+    const auto found = findTranslation(m_bibles ? m_bibles->registered() : QList<BibleTranslation>(),
+                                       translation(abbrev, {}, {}, {}).abbrev);
     return found && found->installed() ? found->name : QString();
 }
 
@@ -167,7 +170,7 @@ void BibleInstaller::change(Status status, const QString &success, Status afterF
               *staged = stage(path, stop);
           },
           [this, staged, success, afterFailure](bool stopped) {
-              // Its files go now, before the next job uses the same names.
+              // Its files are removed now, before the next job uses the same names.
               const std::unique_ptr<StagedBibles> ready = std::move(*staged);
               if (stopped)
                   return;
