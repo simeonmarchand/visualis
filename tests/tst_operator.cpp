@@ -1163,7 +1163,8 @@ private slots:
         QCOMPARE(window->findChild<QObject *>("importLibraryReport")->property("text").toString(), importer->report());
     }
 
-    // #613. The live keys work while an import runs. Esc hides the import's dialog, as Hide does.
+    // #613. The live keys work while an import runs. Esc hides the import's dialog, as Hide does. If the operator
+    // cancels the import in the dialog, it doesn't come back in the banner.
     void theLiveKeysWorkDuringALibraryImportAndEscHidesIt()
     {
         QTemporaryDir out;
@@ -1183,7 +1184,16 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(!m_live->textCleared());
         QVERIFY(importer->running());
-        QVERIFY(window->findChild<QObject *>("libraryImportBanner")->property("visible").toBool());
+        QObject *banner = window->findChild<QObject *>("libraryImportBanner");
+        QVERIFY(banner->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(banner->findChild<QObject *>("libraryImportDetails"), "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog->findChild<QObject *>("jobCancel"), "clicked"));
+        QTRY_COMPARE(dialog->property("title").toString(), QStringLiteral("Import cancelled"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!banner->property("visible").toBool());
     }
 
     // #353. On a computer that never chose a library folder, the first-run setup creates the library

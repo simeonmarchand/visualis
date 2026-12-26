@@ -231,6 +231,28 @@ private slots:
         QVERIFY(!m_live->textCleared());
     }
 
+    // The Print dialog closes itself once the PDF is open. If the operator pressed ⌘Q meanwhile, the question on
+    // top keeps the focus, so Esc still cancels it (#613). Then the live keys work, even if the operator was typing.
+    void aPrintThatEndsLeavesTheFocusToTheQuestionOnTop()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(window->property("editingText").toBool());
+        QObject *print = window->findChild<QObject *>("printDialog");
+        QVERIFY(QMetaObject::invokeMethod(print, "open"));
+        QTRY_VERIFY(print->property("opened").toBool());
+        QObject *question = window->findChild<QObject *>("quitDialog");
+        QVERIFY(!window->close());
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(print, "close"));
+        QTRY_VERIFY(!print->property("visible").toBool());
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // The pill, the key and the Displays page each ask before turning the audience output off (#580). Turning
     // it back on doesn't ask. Turning the stage off or on never asks.
     void turningTheAudienceOffAsksFirst_data()

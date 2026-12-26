@@ -40,6 +40,9 @@ class LibraryImporter : public QObject
     // banner points to its report.
     Q_PROPERTY(bool hasProblems READ hasProblems NOTIFY reportChanged)
     Q_PROPERTY(bool hasWarnings READ hasWarnings NOTIFY reportChanged)
+    // Whether the operator has to see the last import's report, because the import failed, left something out, or
+    // ended when another library was opened. An import that the operator cancelled doesn't need a look.
+    Q_PROPERTY(bool needsLook READ needsLook NOTIFY reportChanged)
 
 public:
     // Idle before the first import, then the outcome of the last one.
@@ -61,6 +64,7 @@ public:
     QString report() const { return m_report; }
     bool hasProblems() const { return m_hasProblems; }
     bool hasWarnings() const { return m_hasWarnings; }
+    bool needsLook() const;
 
     // Tests set this. It runs on the worker thread before the export is read.
     void setBeforeRead(LibraryWorker::Job before) { m_beforeRead = std::move(before); }

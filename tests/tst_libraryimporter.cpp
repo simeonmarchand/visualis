@@ -255,6 +255,7 @@ private slots:
         QCOMPARE(reloads.count(), 0);   // nothing was written
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Failed);
+        QVERIFY(m_importer->needsLook());
         QVERIFY2(m_importer->report().startsWith(QStringLiteral("The import failed: ")), qPrintable(m_importer->report()));
     }
 
@@ -266,6 +267,7 @@ private slots:
         QTRY_VERIFY(!m_importer->running());
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Cancelled);
+        QVERIFY(!m_importer->needsLook());   // the operator's own choice
         QVERIFY(m_songs->songs().isEmpty());
         QCOMPARE(m_importer->report().left(26), QStringLiteral("The import was cancelled. "));
     }
@@ -279,6 +281,7 @@ private slots:
         QTRY_VERIFY(!m_importer->running());
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Cancelled);
+        QVERIFY(m_importer->needsLook());
         QVERIFY(m_songs->songs().isEmpty());
         QVERIFY2(m_importer->report().startsWith(kStoppedByLibraryChange), qPrintable(m_importer->report()));
     }

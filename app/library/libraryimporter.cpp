@@ -138,6 +138,22 @@ void LibraryImporter::cancel()
         m_writer->cancel();
 }
 
+bool LibraryImporter::needsLook() const
+{
+    switch (m_status) {
+    case Status::Idle:
+    case Status::Running:
+        return false;
+    case Status::Done:
+        return m_hasProblems;
+    case Status::Failed:
+        return true;
+    case Status::Cancelled:
+        return m_libraryChanged;   // otherwise the operator cancelled it
+    }
+    return false;
+}
+
 void LibraryImporter::startWriting()
 {
     // Stopped by cancel(), or by another library opening. In that case the library it read for is gone.

@@ -22,8 +22,6 @@ VDialog {
     // While an import runs, Cancel stops it. Hide, Esc and the close button only close the dialog, so the
     // operator can run the service. The import continues, and a banner shows it.
     closePolicy: Popup.CloseOnEscape
-    // The import failed, stopped or left things out, so the operator has to see its report.
-    readonly property bool needsLook: status !== LibraryImporter.Done || LibraryImporter.hasProblems
     property bool reportRead: false   // as in ExportDialog
     onOpened: reportRead = !LibraryImporter.running
 
@@ -50,6 +48,7 @@ VDialog {
 
     footer: VDialogFooter {
         VButton {
+            objectName: "jobCancel"
             text: "Cancel"
             variant: "secondary"
             visible: LibraryImporter.running

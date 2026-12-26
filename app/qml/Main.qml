@@ -140,10 +140,18 @@ ApplicationWindow {
     }
 
     // For when a job's dialog closes (#613). Qt gives the focus back to the text field that had it before, where the
-    // live keys would type. The typed text stays.
+    // live keys would type. The typed text stays. The Print dialog can close itself under a question, such as Quit.
+    // The question then keeps the focus, and the field is left once the question closes.
     function leaveFieldAfterJob() {
-        if (mode === "show")
+        leavesFieldAfterQuestion = mode === "show" && OpenDialogs.question !== null
+        if (mode === "show" && !leavesFieldAfterQuestion)
             leaveTextFields()
+    }
+    property bool leavesFieldAfterQuestion: false
+    Connections {
+        target: OpenDialogs
+        enabled: root.leavesFieldAfterQuestion
+        function onQuestionChanged() { Qt.callLater(root.leaveFieldAfterJob) }   // once the focus is back in the field
     }
 
     // Opens reading `itemId` of the open service in Edit or Reflow (`m`).
@@ -620,7 +628,7 @@ ApplicationWindow {
         objectName: "importLibraryDialog"
         onClosed: {
             root.leaveFieldAfterJob()
-            if (!LibraryImporter.running && needsLook && !reportRead)
+            if (LibraryImporter.needsLook && !reportRead)
                 root.showImportOutcome()
         }
     }
@@ -636,10 +644,11 @@ ApplicationWindow {
     }
     function showImportOutcome() {
         const status = LibraryImporter.status
-        banners.libraryImportNeedsLook = importLibraryDialog.needsLook
+        banners.libraryImportNeedsLook = LibraryImporter.needsLook
         banners.libraryImportOutcome =
             status === LibraryImporter.Failed ? "The library import failed. See Details."
-            : status === LibraryImporter.Cancelled ? "The library import stopped. See Details."
+            : status === LibraryImporter.Cancelled
+              ? (LibraryImporter.needsLook ? "The library import stopped. See Details." : "The library import was cancelled.")
             : LibraryImporter.hasProblems ? "The library import finished, but some things weren't imported. See Details."
             : LibraryImporter.hasWarnings ? "The library import finished, with some things worth a look. See Details."
             : "The library import finished."
