@@ -11,17 +11,24 @@ target_link_libraries(visualis_testkeychain PRIVATE Qt6::Core visualis_ui visual
 if(APPLE)
     target_link_libraries(visualis_testkeychain PUBLIC "-framework Security" "-framework CoreFoundation")
 endif()
+# Gives every test that links the UI a default font that exists (#616). This is an OBJECT library for
+# the same reason as the ones above.
+add_library(visualis_testfont OBJECT testfont.cpp)
+target_link_libraries(visualis_testfont PRIVATE Qt6::Gui)
 
 # One executable per test file; each is registered with CTest.
 function(visualis_add_test name)
     qt_add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE Qt6::Test visualis_testsettings ${ARGN})
     if(visualis_ui IN_LIST ARGN OR visualis_uiplugin IN_LIST ARGN)
-        target_link_libraries(${name} PRIVATE visualis_testkeychain)
+        target_link_libraries(${name} PRIVATE visualis_testkeychain visualis_testfont)
     endif()
     add_test(NAME ${name} COMMAND ${name})
     # Tests never need a real display; outputs and windows render offscreen.
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # Qt logs this when a test looks for a font that isn't there, which can take longer on a loaded Mac
+    # than the test waits (#615). testfont.cpp gives the tests a default font that exists.
+    set_tests_properties(${name} PROPERTIES FAIL_REGULAR_EXPRESSION "Populating font family aliases")
 endfunction()
 
 visualis_add_test(tst_testsettings)
@@ -343,6 +350,9 @@ target_include_directories(tst_slideexporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 # The pictures have the same size when the window has two pixels to a point.
 add_test(NAME tst_slideexporter_x2 COMMAND tst_slideexporter)
 set_tests_properties(tst_slideexporter_x2 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=2")
+# One test uses a missing font on purpose, so only the default font counts here.
+set_tests_properties(tst_slideexporter tst_slideexporter_x2 PROPERTIES
+    FAIL_REGULAR_EXPRESSION "missing font family .Sans Serif.")
 visualis_add_test(tst_sheetpdf Qt6::Gui visualis_ui visualis_core)
 target_include_directories(tst_sheetpdf PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_printer Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
