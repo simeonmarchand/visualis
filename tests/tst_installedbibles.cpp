@@ -1,10 +1,12 @@
 #include "scripture/installedbibles.h"
 
+#include "library/backup.h"
 #include "library/library.h"
 #include "otherprogram.h"
 #include "testbibles.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -344,6 +346,31 @@ private slots:
         const auto after = m_library->changeCount();
         QVERIFY(refreshInstalled(*m_library, readInstalledBibles(m_path).translations).ok);
         QCOMPARE(m_library->changeCount(), after);
+    }
+
+    // A backup has the row and not the text. Restoring it on the same Mac leaves the text in place.
+    void aBackupLeavesTheTextOutAndARestoreKeepsIt()
+    {
+        QVERIFY(install(openLicense("RVX"), "Text.").ok);
+        const QString folder = m_library->folder();
+        const QString backups = m_dir->filePath("backups");
+        QVERIFY(QDir().mkpath(backups));
+        const QString id = backupLibraryId(*m_library);
+        const BackupResult made = backUpLibrary({m_library->databasePath(), m_library->mediaPath(), id}, backups, 5,
+                                                QDateTime::currentDateTimeUtc());
+        QVERIFY2(made.ok(), qPrintable(made.error));
+        QDirIterator files(backups, {"installed-bibles*"}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(!files.hasNext());
+
+        const RestoreResult staged = stageRestore(made.snapshot, folder);
+        QVERIFY2(staged.ok(), qPrintable(staged.error));
+        m_library.reset();
+        const FinishResult finished = finishRestore(folder, id, backups, 5, QDateTime::currentDateTimeUtc().addSecs(5));
+        QVERIFY2(finished.ok(), qPrintable(finished.error));
+        m_library = Library::open(folder).library;
+        QVERIFY(m_library);
+        QVERIFY(row("RVX"));
+        QCOMPARE(textOf("RVX"), "Text.");
     }
 
     // Text whose row a restore took away has no license on record here.

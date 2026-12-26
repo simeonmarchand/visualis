@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 namespace visualis {
 
 class Library;
@@ -63,6 +65,10 @@ public:
     Result save(BibleTranslation &translation);
     // Not ok for a bundled translation, or if there was no such translation.
     Result remove(const QString &id);
+
+    // The titles of the services with a reading that chose `abbrev`, newest first. A reading that shows the
+    // church's default isn't one. Nullopt when the library couldn't be read.
+    std::optional<QStringList> usedBy(const QString &abbrev) const;
 
     // Adds the bundled translations that aren't registered yet and refreshes the record of
     // those that are, all or nothing. One without a license basis fails the whole call. One

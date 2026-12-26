@@ -16,7 +16,7 @@ class QQmlEngine;
 class SongLibrary;
 
 namespace visualis {
-class BundledSource;
+class BibleSource;
 struct Song;
 }
 
@@ -51,7 +51,7 @@ class GlobalSearch : public QObject
     // display form, `query` the text to add it with, `translation` the church's default.
     Q_PROPERTY(QVariantList bible READ bible NOTIFY resultsChanged)
     // {reference, query, translation, snippet}: verses of the church's default translation
-    // with every word of the query (BundledSource::findVerses), the phrase first, then in Bible
+    // with every word of the query (BibleSource::findVerses), the phrase first, then in Bible
     // order. `reference` is the verse's display form ("John 3:16"), `query` the text to add it
     // with, `snippet` the verse. None for a query of under kVerseMinLetters letters.
     Q_PROPERTY(QVariantList verses READ verses NOTIFY resultsChanged)
@@ -140,8 +140,7 @@ private:
     Results m_results;
     // Opened on the first verse search. A find runs on the GUI thread after the 120 ms pause and
     // holds it for up to ~55 ms for common words (debug, M1; docs/benchmarks/2026-12-08-bible-full-text.md).
-    std::unique_ptr<visualis::BundledSource> m_verseSource;
-    QString m_verseSourcePath;
-    QStringList m_versesFor;   // the query, translation and Bibles the verse results are for
+    std::unique_ptr<visualis::BibleSource> m_verseSource;
+    QStringList m_versesFor;   // the query and translation the verse results are for
     QString m_resultsKey;   // the query's searchKey the results are for; empty when cleared
 };

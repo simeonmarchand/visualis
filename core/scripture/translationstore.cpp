@@ -1,7 +1,10 @@
 #include "scripture/translationstore.h"
 
 #include "library/library.h"
+#include "scripture/itempassage.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
@@ -152,6 +155,29 @@ TranslationStore::Result TranslationStore::remove(const QString &id)
     if (w.rowsAffected == 0)
         return {false, QStringLiteral("That translation is no longer in the library.")};
     return {};
+}
+
+std::optional<QStringList> TranslationStore::usedBy(const QString &abbrev) const
+{
+    QStringList out;
+    QString last;   // the last service listed, so it's listed once
+    QSqlQuery q(m_library.database());
+    if (!q.exec(QStringLiteral("SELECT s.id, s.title, i.passage FROM service s JOIN service_item i ON i.service_id = s.id "
+                               "WHERE i.kind = 'scripture' ORDER BY s.date DESC, s.title, s.id")))
+        return std::nullopt;
+    while (q.next()) {
+        const QString id = q.value(0).toString();
+        if (id == last)
+            continue;
+        const QJsonObject passage = QJsonDocument::fromJson(q.value(2).toString().toUtf8()).object();
+        if (itempassage::translations(passage).contains(abbrev, Qt::CaseInsensitive)) {
+            out << q.value(1).toString();
+            last = id;
+        }
+    }
+    if (q.lastError().isValid())   // a read that stopped part way
+        return std::nullopt;
+    return out;
 }
 
 TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTranslation> &bundled)

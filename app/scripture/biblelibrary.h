@@ -1,6 +1,8 @@
 #pragma once
 
 #include "library/savedtext.h"
+#include "scripture/biblesource.h"
+#include "scripture/installedbibles.h"
 #include "scripture/translationstore.h"
 
 #include <QObject>
@@ -14,15 +16,17 @@ class SongLibrary;
 
 // The library's translation registry for the Bibles settings page (Phase 4 spec section 2).
 // It follows SongLibrary's library: when one opens, the translations in the bundled
-// bibles.sqlite are registered in it. Missing bundled Bibles are reported, not fatal.
+// bibles.sqlite are registered in it, and the ones the church installed (#418) are found. Missing
+// Bibles are reported, not fatal.
 class BibleLibrary : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, abbrev, name, source, bundled, enabled, ready, licenseBasis, status}: bundled first,
-    // then by abbreviation. `source` and `status` are for the operator. `ready` is false for a
-    // bundled translation this build doesn't have, and for one that's turned off.
+    // {id, abbrev, name, source, bundled, installed, enabled, ready, licenseBasis, status, note}:
+    // bundled first, then by abbreviation. `source`, `status` and `note` are for the operator, and
+    // `note` says what to do about an installed translation whose text isn't here. `ready` is false
+    // for a translation whose text isn't here, and for one that's turned off.
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
@@ -36,6 +40,10 @@ public:
     // bibles.sqlite in the app bundle's Resources (next to the executable elsewhere).
     static QString bundledPath();
     QString biblesPath() const { return m_biblesPath; }
+    // Where the text of the open library's translations is. It differs after `changed` when a text did.
+    const visualis::BibleTexts &texts() const { return m_texts; }
+    // Reads the installed translations again after one was installed or removed.
+    void installedChanged();
 
     QVariantList translations() const { return m_translations; }
     QString defaultTranslation() const { return m_default; }
@@ -60,21 +68,26 @@ private:
     // A retry read a default or fallback that couldn't be read while another program had the library locked.
     void choiceReadLate();
     void registerBundled();
+    void readInstalled();
     void reload();
     bool apply(const visualis::TranslationStore::Result &result);
     // Whether a choice is still unread because another program has the library locked.
     bool locked() const { return m_chosenDefault.retrying() || m_chosenFallback.retrying(); }
-    // Why `abbrev` can't be chosen in this build, or empty.
-    QString missingFromThisBuild(const QString &abbrev) const;
+    // Where `abbrev`'s text isn't, as "in this build", or empty when it's here.
+    QString textMissingFrom(const QString &abbrev) const;
+    bool refuseMissing(const QString &abbrev);
 
     QPointer<SongLibrary> m_songs;
     QString m_biblesPath;
     QStringList m_present;   // abbreviations in bibles.sqlite
+    visualis::InstalledBibles m_installed;
+    visualis::BibleTexts m_texts;
+    int m_revision = 0;      // of the installed texts
     QVariantList m_translations;
     SavedText m_chosenDefault;
     SavedText m_chosenFallback;
     QString m_default;    // the choices that can be used, or what stands in for them
     QString m_fallback;
     QString m_status;           // what the last action or registration reported
-    QString m_choiceProblems;   // a default or fallback this build doesn't have
+    QString m_choiceProblems;   // a default or fallback whose text isn't here
 };

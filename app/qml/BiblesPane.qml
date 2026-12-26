@@ -2,12 +2,13 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
 // Settings → Bibles (Phase 4 spec section 2): the church's translations and why each may be
-// used, its default and fallback translation, and the Bible providers' API keys. Keys go to
-// the macOS Keychain only.
+// used, installing one from a file (#418), its default and fallback translation, and the Bible
+// providers' API keys. Keys go to the macOS Keychain only.
 ScrollView {
     id: pane
     objectName: "biblesPane"
@@ -25,6 +26,19 @@ ScrollView {
         BibleKeys.refresh()
     }
 
+    FileDialog {
+        id: fileDialog
+        objectName: "installTranslationFile"
+        title: "Choose a Bible translation"
+        nameFilters: ["USFX Bibles (*_usfx.zip *_usfx.xml)", "All files (*)"]
+        onAccepted: {
+            if (BibleInstaller.read(selectedFile))
+                installDialog.open()
+        }
+    }
+    InstallTranslationDialog { id: installDialog }
+    RemoveTranslationDialog { id: removeDialog }
+
     ColumnLayout {
         width: pane.availableWidth
         spacing: Theme.md
@@ -37,32 +51,55 @@ ScrollView {
         Repeater {
             model: BibleLibrary.translations
 
-            delegate: RowLayout {
+            delegate: ColumnLayout {
                 id: row
                 required property var modelData
                 Layout.fillWidth: true
-                spacing: Theme.sm
+                spacing: Theme.xs
 
-                Label {
-                    text: row.modelData.abbrev
-                    font: Theme.fontSection
-                    color: Theme.textPrimary
-                    Layout.preferredWidth: 48
-                }
-                Label {
-                    text: row.modelData.name
-                    font: Theme.fontBody
-                    color: Theme.textSecondary
-                    elide: Text.ElideRight
+                RowLayout {
                     Layout.fillWidth: true
+                    spacing: Theme.sm
+
+                    Label {
+                        text: row.modelData.abbrev
+                        font: Theme.fontSection
+                        color: Theme.textPrimary
+                        Layout.minimumWidth: 48
+                    }
+                    Label {
+                        text: row.modelData.name
+                        font: Theme.fontBody
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    VButton {
+                        objectName: "removeTranslation" + row.modelData.abbrev
+                        visible: row.modelData.installed
+                        enabled: BibleInstaller.status === BibleInstaller.Idle
+                        text: "Remove…"
+                        variant: "ghost"
+                        compact: true
+                        onClicked: removeDialog.ask(row.modelData.abbrev)
+                    }
+                    VBadge {
+                        text: row.modelData.source
+                        tone: "neutral"
+                    }
+                    VBadge {
+                        text: row.modelData.status
+                        tone: row.modelData.status === "Ready" ? "success" : "warning"
+                    }
                 }
-                VBadge {
-                    text: row.modelData.source
-                    tone: "neutral"
-                }
-                VBadge {
-                    text: row.modelData.status
-                    tone: row.modelData.status === "Ready" ? "success" : "warning"
+                Label {
+                    objectName: "translationNote" + row.modelData.abbrev
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: row.modelData.note
+                    font: Theme.fontCaption
+                    color: Theme.warning
+                    wrapMode: Text.WordWrap
                 }
             }
         }
@@ -73,6 +110,42 @@ ScrollView {
             text: "No translations yet. They're registered when a library is open."
             font: Theme.fontBody
             color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.md
+
+            VButton {
+                objectName: "installTranslation"
+                text: "Install Translation…"
+                variant: "secondary"
+                compact: true
+                enabled: BibleLibrary.translations.length > 0 && BibleInstaller.status === BibleInstaller.Idle
+                onClicked: fileDialog.open()
+            }
+            Label {
+                objectName: "ebibleLink"
+                Layout.fillWidth: true
+                text: "Public domain and openly licensed translations are on "
+                      + "<a href=\"https://ebible.org/find/\">eBible.org</a>. Download the USFX file, then install it here."
+                textFormat: Text.StyledText
+                font: Theme.fontCaption
+                color: Theme.textTertiary
+                linkColor: Theme.accent
+                wrapMode: Text.WordWrap
+                onLinkActivated: link => Qt.openUrlExternally(link)
+            }
+        }
+
+        Label {
+            objectName: "installReport"
+            Layout.fillWidth: true
+            visible: text !== "" && !installDialog.visible
+            text: BibleInstaller.report
+            font: Theme.fontCaption
+            color: BibleInstaller.failed ? Theme.warning : Theme.textSecondary
             wrapMode: Text.WordWrap
         }
 

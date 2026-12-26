@@ -283,7 +283,7 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 {
     disconnect(m_biblesChanged);
     m_bibles = bibles;
-    m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
+    m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->texts()) : nullptr;
     if (bibles)
         m_biblesChanged = connect(bibles, &BibleLibrary::changed, this, &ServiceList::biblesChanged);
     biblesChanged();
@@ -291,8 +291,8 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 
 void ServiceList::biblesChanged()
 {
-    if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath())
-        m_scripture = std::make_unique<ScriptureExpander>(m_bibles->biblesPath());   // another bibles.sqlite
+    if (m_bibles && m_scripture && m_scripture->texts() != m_bibles->texts())
+        m_scripture = std::make_unique<ScriptureExpander>(m_bibles->texts());   // a translation installed or removed
     renderAroundLive();
 }
 
