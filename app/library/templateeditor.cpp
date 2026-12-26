@@ -357,11 +357,11 @@ bool TemplateEditor::requireStage(const QString &why)
     return false;
 }
 
-bool TemplateEditor::requireNotStage(const QString &why)
+bool TemplateEditor::requireNot(TemplateKind kind, const QString &why)
 {
     if (!requireEditable())
         return false;
-    if (m_tmpl.kind != TemplateKind::Stage)
+    if (m_tmpl.kind != kind)
         return true;
     setProblems({}, why);
     return false;
@@ -770,11 +770,11 @@ void TemplateEditor::setBackgroundColor(const QString &color)
 
 void TemplateEditor::setShape(const QString &shape)
 {
-    if (!requireStage(QStringLiteral("Only stage templates have a size.")))
+    if (!requireNot(TemplateKind::LowerThird, QStringLiteral("A lower third always has the output's shape.")))
         return;
     const std::optional<TemplateShape> next = shape.isEmpty() ? TemplateShape{} : templateShapeFromName(shape);
     if (!next) {
-        setProblems({QStringLiteral("\"%1\" isn't a size for a stage layout.").arg(shape.left(40))}, {});
+        setProblems({QStringLiteral("\"%1\" isn't a size for a template.").arg(shape.left(40))}, {});
         emit templateChanged();   // the menu goes back
         return;
     }
@@ -784,9 +784,10 @@ void TemplateEditor::setShape(const QString &shape)
     edited();
 }
 
-QVariantList TemplateEditor::shapes()
+QVariantList TemplateEditor::shapes(bool stage)
 {
-    QVariantList list{QVariantMap{{"shape", QString()}, {"name", QStringLiteral("Stage screen")}}};
+    const QString fills = stage ? QStringLiteral("Stage screen") : QStringLiteral("Audience output");
+    QVariantList list{QVariantMap{{"shape", QString()}, {"name", fills}}};
     for (const char *shape : {"16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"})
         list.append(QVariantMap{{"shape", shape}, {"name", shape}});
     return list;
@@ -794,12 +795,10 @@ QVariantList TemplateEditor::shapes()
 
 void TemplateEditor::setBackgroundId(const QString &id)
 {
-    if (!requireNotStage(QStringLiteral("A stage template has a background color instead.")))
+    if (!requireNot(TemplateKind::Stage, QStringLiteral("A stage template has a background color instead."))
+        || !requireNot(TemplateKind::LowerThird,
+                       QStringLiteral("A lower-third template draws over the live background and has no background of its own.")))
         return;
-    if (m_tmpl.kind == TemplateKind::LowerThird) {
-        setProblems({}, QStringLiteral("A lower-third template draws over the live background and has no background of its own."));
-        return;
-    }
     const std::optional<BackgroundRef> background = parseBackground(id);
     if (!background) {
         setProblems({QStringLiteral("\"%1\" isn't a background.").arg(id.left(40))}, {});

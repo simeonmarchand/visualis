@@ -156,12 +156,15 @@ private slots:
     void theEditorSetsTheShapeInOneUndoStep()
     {
         QStringList shapes, names;
-        for (const QVariant &v : m_editor->shapes()) {
+        for (const QVariant &v : m_editor->shapes(true)) {
             shapes << v.toMap().value("shape").toString();
             names << v.toMap().value("name").toString();
         }
         QCOMPARE(names, (QStringList{"Stage screen", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
         QCOMPARE(shapes, (QStringList{"", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
+        // An audience template gets the same shapes (#603).
+        QCOMPARE(m_editor->shapes(false).size(), 9);
+        QCOMPARE(m_editor->shapes(false)[0].toMap(), (QVariantMap{{"shape", ""}, {"name", "Audience output"}}));
 
         const QString band = m_editor->create("Band", "stage");
         QCOMPARE(m_editor->shape(), QString());
@@ -208,7 +211,7 @@ private slots:
         QCOMPARE(changed.count(), 1);   // the menu goes back
         QCOMPARE(m_editor->shape(), QString());
 
-        m_editor->create("Ours");   // a lyrics template
+        m_editor->create("Bar", "lower_third");   // always the output's shape
         m_editor->setShape("4:3");
         QVERIFY(!m_editor->error().isEmpty());
         QCOMPARE(m_editor->shape(), QString());
@@ -396,8 +399,15 @@ private slots:
         editor->undo();
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 1.25);
 
+        // An audience template's canvas has the template's shape (#603), or else the audience's.
         editor->create("Ours");
-        QTRY_COMPARE(canvas->property("aspect").toDouble(), 16.0 / 9.0);   // the view's own, from the audience
+        QTRY_COMPARE(canvas->property("aspect").toDouble(), 16.0 / 9.0);
+        editor->setShape("4:3");
+        QTRY_VERIFY(qAbs(artboardAspect() - 4.0 / 3) < 0.01);
+        QCOMPARE(editor->outputAspect(), 4.0 / 3);
+        QCOMPARE(editor->preview().shape, (TemplateShape{4, 3}));
+        editor->undo();
+        QTRY_COMPARE(canvas->property("aspect").toDouble(), 16.0 / 9.0);
     }
 
     // The canvas keeps the layout's shape at any size (review of #437). 16:9 is 120 by 68 px at its smallest.
@@ -439,7 +449,8 @@ private slots:
         QCOMPARE(editor->style(), before);
     }
 
-    // The Size menu shows only for stage templates, and picking a shape there sets it in the editor.
+    // Picking a shape in the Size menu sets it in the editor. A lower third has no menu (#603), and the first entry
+    // names the output that the template fills.
     void theSizeMenuReachesTheEditor()
     {
         TemplateEditor *editor = openThemeView();
@@ -455,7 +466,19 @@ private slots:
         QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("Stage screen"));
         editor->setShape("7:5");
         QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("7:5"));   // not in the menu
+
         editor->create("Ours");
+        QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("Audience output"));
+        QVERIFY(size->isVisible());
+        size->setProperty("currentIndex", 3);
+        QVERIFY(QMetaObject::invokeMethod(size, "activated", Q_ARG(int, 3)));
+        QCOMPARE(editor->shape(), QStringLiteral("4:3"));
+        QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("4:3"));
+        editor->create("Band 2", "stage");
+        QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("Stage screen"));
+        editor->setShape("5:4");
+        QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("5:4"));
+        editor->create("Bar", "lower_third");
         QTRY_VERIFY(!size->isVisible());
     }
 

@@ -77,12 +77,10 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString fixedText READ fixedText NOTIFY templateChanged)
     // What a stage template draws behind its boxes (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
-    // The shape a stage template is drawn at (#437), as TemplateShape::name, and its width divided by its height.
-    // When the layout fills the stage's screen, the shape is "" and the aspect is 0.
+    // The shape the template is drawn at (#437, #603), as TemplateShape::name, and its width divided by its height.
+    // When the template fills its output, the shape is "" and the aspect is 0. A lower third always does.
     Q_PROPERTY(QString shape READ shape WRITE setShape NOTIFY templateChanged)
     Q_PROPERTY(double layoutAspect READ layoutAspect NOTIFY templateChanged)
-    // The shapes the menu offers, as {shape, name}, in order. A template file can hold a shape that isn't here.
-    Q_PROPERTY(QVariantList shapes READ shapes CONSTANT)
     // What a lyrics, scripture or title template's slides show when nothing else sets a background
     // (#535): an asset id, "#RRGGBB", or "" for none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY templateChanged)
@@ -158,7 +156,9 @@ public:
     QString shape() const { return m_tmpl.shape.name(); }
     void setShape(const QString &shape);
     double layoutAspect() const { return m_tmpl.shape.aspect(); }
-    static QVariantList shapes();
+    // The shapes the menu offers for a stage template or for an audience one, as {shape, name}, in order. A template
+    // file can hold a shape that isn't here.
+    Q_INVOKABLE static QVariantList shapes(bool stage);
     QString backgroundId() const { return m_tmpl.background.toString(); }
     QVariantMap style() const;
     static QVariantList sources();
@@ -303,8 +303,8 @@ private:
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
     bool requireStage(const QString &why = QStringLiteral(
                           "Only a stage template's boxes show a source."));
-    // requireEditable, and false for a stage template, with `why` as the error.
-    bool requireNotStage(const QString &why);
+    // requireEditable, and false for a template of `kind`, with `why` as the error.
+    bool requireNot(visualis::TemplateKind kind, const QString &why);
     // The editor saves the change after a short delay. It records the change for undo with
     // `regionBefore` as the selected box, or else the box selected now. Edits with the same
     // non-empty `mergeKey` in quick succession make one step, as EditHistory describes.
