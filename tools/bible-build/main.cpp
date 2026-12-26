@@ -42,8 +42,8 @@ QTextStream &err()
     return s;
 }
 
-// Fails when a book of the canon is missing, so a changed download can't quietly ship a short
-// Bible. The deuterocanon is out of scope (spec "Non-goals").
+// Fails when a book of the canon is missing, so that a changed download can't ship an incomplete
+// Bible unnoticed. The deuterocanon is out of scope (spec "Non-goals").
 QString missingBooks(const UsfxImport &imported)
 {
     QSet<QString> found;

@@ -21,7 +21,7 @@ QString baseName(const QString &entry)
     return entry.mid(entry.lastIndexOf(QLatin1Char('/')) + 1);
 }
 
-// The XML of the one Bible in the zip at `path`, and the zip's notice, into `out`.
+// Reads the XML of the one Bible in the zip at `path`, and the zip's notice, into `out`.
 QByteArray fromZip(const QString &path, const std::atomic_bool *stop, const BibleFileLimits &limits, BibleFile &out)
 {
     ZipReader zip(path);
@@ -46,7 +46,7 @@ QByteArray fromZip(const QString &path, const std::atomic_bool *stop, const Bibl
     out.source = baseName(bibles.first());
     const QByteArray xml = zip.read(bibles.first(), limits.maxBytes, stop);
     if (xml.isEmpty()) {
-        // Read again up to the limit to say which it was.
+        // This reads it again up to the limit, to say which it was.
         const bool tooLarge = zip.readStart(bibles.first(), limits.maxBytes + 1, stop).size() > limits.maxBytes;
         out.error = tooLarge ? QStringLiteral("\"%1\" is too large to be a Bible.").arg(out.source)
                              : QStringLiteral("\"%1\" is damaged. Download it again.").arg(zipName);
@@ -91,7 +91,7 @@ BibleFile readBibleFile(const QString &path, const std::atomic_bool *stop, const
         return refused(out.error);
 
     if (!stopped()) {
-        // A USFX file with letters that aren't UTF-8 can fail before its first element. The import says so.
+        // A USFX file with letters that aren't UTF-8 can fail before its first element. The import reports that.
         QXmlStreamReader start(xml);
         const bool isUsfx = start.readNextStartElement() ? start.name() == QLatin1String("usfx")
                                                          : xml.first(qMin<qsizetype>(xml.size(), 1024)).contains("<usfx");

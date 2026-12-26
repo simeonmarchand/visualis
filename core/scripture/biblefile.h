@@ -8,8 +8,8 @@
 
 namespace visualis {
 
-// What a Bible file from outside may hold (#418). eBible.org's largest files are about 30 MB and
-// 38,000 verses, so the defaults leave plenty of room.
+// The limits for a Bible file from outside (#418). eBible.org's largest files are about 30 MB and
+// 38,000 verses, and the defaults are well above that.
 struct BibleFileLimits {
     qint64 maxBytes = 100 * 1024 * 1024;   // the XML, unpacked
     int maxVerses = 60'000;
@@ -29,8 +29,8 @@ struct BibleFile {
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 
-// Reads `path`, eBible.org's "<id>_usfx.zip" or the "<id>_usfx.xml" inside it. Nothing is unpacked
-// to the disk. The file isn't trusted: it's refused when it passes a limit, isn't whole, or
+// Reads `path`, which is eBible.org's "<id>_usfx.zip" or the "<id>_usfx.xml" inside it. Nothing is
+// unpacked to the disk. The file isn't trusted. It's refused when it passes a limit, isn't whole, or
 // declares a DTD, whose entities could expand to gigabytes. Safe to call from any thread.
 BibleFile readBibleFile(const QString &path, const std::atomic_bool *stop = nullptr, const BibleFileLimits &limits = {});
 

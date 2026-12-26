@@ -8,7 +8,7 @@ import Visualis.Ui
 
 // Settings → Bibles (Phase 4 spec section 2): the church's translations and why each may be
 // used, installing one from a file (#418), its default and fallback translation, and the Bible
-// providers' API keys. Keys go to the macOS Keychain only.
+// providers' API keys. The keys are stored only in the macOS Keychain.
 ScrollView {
     id: pane
     objectName: "biblesPane"

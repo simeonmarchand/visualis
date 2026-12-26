@@ -1,6 +1,6 @@
 # 0003: Bible text comes from three sources: bundled, per-church API keys, and later publisher licenses
 
-**Status:** Accepted, 2026-12-01 (Phase 4 spec). Added to on 2026-12-25: a fourth source, translations the church installs from a file (#418).
+**Status:** Accepted, 2026-12-01 (Phase 4 spec). On 2026-12-25 we added a fourth source, translations the church installs from a file (#418).
 
 ## Context
 
@@ -42,13 +42,13 @@ Simeon checked what is available on 2026-12-01:
 
 ## Addition, 2026-12-25: translations installed from a file (#418)
 
-eBible.org publishes hundreds of other translations that are public domain or openly licensed, many of them in languages the bundled four don't cover. A church can now install one from a USFX file it has downloaded.
+eBible.org publishes hundreds of other translations that are public domain or openly licensed. Many are in languages the four bundled translations don't cover. A church can now install one from a USFX file it has downloaded.
 
-- **The church records the license basis itself:** public domain or open license. An open license also needs an attribution, which shows on the slides. The app can't check the answer, so it shows the copyright notice from the file. It has no choice for other copyrighted text and says that such a translation needs its publisher's permission.
+- **The church records the license basis itself.** It chooses public domain or open license. An open license also needs an attribution, which shows on the slides. The app can't check the church's choice, so it shows the copyright notice from the file. The app has no choice for other copyrighted text and says that such a translation needs its publisher's permission.
 - **The app downloads nothing and lists no catalog.** It links to eBible.org.
-- **The text goes in `installed-bibles.sqlite` in the library folder**, with the schema of `bibles.sqlite`. The registry row has the source `installed`. A translation without a row is never shown.
-- **Backups and exports leave the text out.** Where it's missing, readings use the fallback translation with a warning until the church installs the file again.
-- **An installed translation can't be the fallback**, because the fallback must always be there.
+- **The text goes in `installed-bibles.sqlite` in the library folder.** This file has the same schema as `bibles.sqlite`. The translation's `bible_translation` row has the source `installed`. The app never shows a translation without a row.
+- **Backups and exports leave the text out.** Where the text is missing, readings use the fallback translation and show a warning until the church installs the file again.
+- **An installed translation can't be the fallback.** The fallback must always be present.
 
 ## Consequences
 

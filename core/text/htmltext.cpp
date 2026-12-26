@@ -8,7 +8,7 @@ namespace visualis {
 
 namespace {
 
-// Where `name` ends in `</name>` after `from`, or the end of `html`.
+// Where the element `name` ends with `</name>` after `from`, or the end of `html`.
 qsizetype afterElement(const QString &html, const QString &name, qsizetype from)
 {
     const qsizetype close = html.indexOf(QStringLiteral("</") + name, from, Qt::CaseInsensitive);
@@ -16,7 +16,7 @@ qsizetype afterElement(const QString &html, const QString &name, qsizetype from)
     return end < 0 ? html.size() : end + 1;
 }
 
-// The character `entity` stands for: "amp", "copy", "#233", "#x2014". Empty when it's unknown.
+// The character that `entity` represents, for example "amp", "copy", "#233" or "#x2014". Empty when it's unknown.
 QString entityText(const QString &entity)
 {
     static const QHash<QString, QString> named = {
@@ -63,7 +63,7 @@ QString plainTextOfHtml(const QString &html, const std::atomic_bool *stop)
             continue;
         }
         if (c == QLatin1Char('&')) {
-            // No entity is longer. A search to the end from each & would take minutes on a crafted page.
+            // No entity is longer. Searching to the end from each & would take minutes on a crafted page.
             const qsizetype length = QStringView(html).sliced(at).first(qMin<qsizetype>(12, html.size() - at)).indexOf(u';');
             if (const QString text = length > 0 ? entityText(html.mid(at + 1, length - 1)) : QString(); !text.isEmpty()) {
                 out += text;

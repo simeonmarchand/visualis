@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// A one-line text field, with an accent border while it has the focus.
+// A one-line text field that has an accent border while it has the focus.
 TextField {
     id: field
     implicitHeight: 30

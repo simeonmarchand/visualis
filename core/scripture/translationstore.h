@@ -35,7 +35,7 @@ inline const QStringList kTranslationSources = {"bundled", "installed", "api_esv
 inline const QStringList kLicenseBases = {"public_domain", "open_license", "api_terms", "quotation_limits",
                                           "publisher_license"};
 
-// The translation in `all` called `abbrev`, in any case.
+// The translation in `all` called `abbrev`, ignoring case.
 std::optional<BibleTranslation> findTranslation(const QList<BibleTranslation> &all, const QString &abbrev);
 
 // The library's translation registry (bible_translation, migration 9). Bundled translations
@@ -70,7 +70,7 @@ public:
     Result remove(const QString &id);
 
     // The titles of the services with a reading that chose `abbrev`, newest first. A reading that shows the
-    // church's default isn't one. Nullopt when the library couldn't be read.
+    // church's default doesn't count. Nullopt when the library couldn't be read.
     std::optional<QStringList> usedBy(const QString &abbrev) const;
 
     // Adds the bundled translations that aren't registered yet and refreshes the record of

@@ -34,7 +34,7 @@ private slots:
         QCOMPARE(plainTextOfHtml(html), text);
     }
 
-    // Pages that would take minutes if anything were searched to the end again and again.
+    // Pages that would take minutes if the code repeatedly searched to the end.
     void aCraftedPageIsQuick_data()
     {
         QTest::addColumn<QString>("html");
