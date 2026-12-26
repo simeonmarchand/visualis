@@ -291,6 +291,17 @@ A slide in a service can also run a macro when the slide goes live. For example,
 - The macro belongs to the slide's place in this service. The same song in another service doesn't run it. If a section repeats in a song, every repeat runs the macro. If you add, move or delete slides, or import the deck again, check that the right slide has the macro.
 - If you delete the macro, the slide still goes live but runs nothing. The slide's menu shows the macro's name with "(missing)".
 
+## Template size
+
+By default a template fills the audience output, whatever shape the screen has. A template made for a 4:3 projector therefore gets wider boxes on a 16:9 screen, and its lines and readings can break in other places.
+
+To keep a template's shape, open its **Template** tab in Theme mode and pick the shape under **Size**. The default is **Audience output**. You can't change the size of a built-in template, so duplicate it first. A lower third has no size and always fills the output.
+
+- On a screen of another shape, the template's boxes are in the middle, as large as they fit. The background still covers the whole screen, and so does the picture of a presentation slide.
+- When you change the size, each box keeps its place and size relative to the template, so it looks wider or narrower. If the template is on screen, the audience sees the change at once.
+- On the screen, a shadow or a turned box can reach past the template's edge. The canvas in Theme and Edit modes ends at that edge, so it doesn't show that part.
+- A reading is split into slides for the size of its own template. If its reference comes from another template, that template's size doesn't matter.
+
 ## Transitions
 
 Each template sets one transition for its text and one for its background. Both are a cut unless someone changed them in Theme mode.
