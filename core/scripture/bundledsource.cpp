@@ -97,36 +97,42 @@ QString notNull(const QString &s)
     return s.isNull() ? QStringLiteral("") : s;
 }
 
-QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport &imported)
+QString removeAll(QSqlDatabase &db, const QString &abbrev)
 {
     QSqlQuery q(db);
-    for (const char *statement : kSchema)
-        if (!q.exec(QString::fromLatin1(statement)))
-            return q.lastError().text();
-
-    q.prepare(QStringLiteral("SELECT id FROM translation WHERE abbrev = ?"));
-    q.addBindValue(t.abbrev);
+    q.prepare(QStringLiteral("SELECT id FROM translation WHERE abbrev = ? COLLATE NOCASE"));
+    q.addBindValue(abbrev);
     if (!q.exec())
         return q.lastError().text();
-    if (q.next()) {
-        const QVariant old = q.value(0);
-        for (const char *table : {"verse", "book"}) {
-            q.prepare(QStringLiteral("DELETE FROM %1 WHERE translation_id = ?").arg(QLatin1String(table)));
-            q.addBindValue(old);
-            if (!q.exec())
-                return q.lastError().text();
-        }
-        const auto [first, end] = translationRows(old.toLongLong());
-        q.prepare(QStringLiteral("DELETE FROM verse_text WHERE rowid >= ? AND rowid < ?"));
-        q.addBindValue(first);
-        q.addBindValue(end);
-        if (!q.exec())
-            return q.lastError().text();
-        q.prepare(QStringLiteral("DELETE FROM translation WHERE id = ?"));
+    if (!q.next())
+        return {};
+    const QVariant old = q.value(0);
+    for (const char *table : {"verse", "book"}) {
+        q.prepare(QStringLiteral("DELETE FROM %1 WHERE translation_id = ?").arg(QLatin1String(table)));
         q.addBindValue(old);
         if (!q.exec())
             return q.lastError().text();
     }
+    const auto [first, end] = translationRows(old.toLongLong());
+    q.prepare(QStringLiteral("DELETE FROM verse_text WHERE rowid >= ? AND rowid < ?"));
+    q.addBindValue(first);
+    q.addBindValue(end);
+    if (!q.exec())
+        return q.lastError().text();
+    q.prepare(QStringLiteral("DELETE FROM translation WHERE id = ?"));
+    q.addBindValue(old);
+    return q.exec() ? QString() : q.lastError().text();
+}
+
+QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport &imported, const std::atomic_bool *stop)
+{
+    const auto stopped = [stop] { return stop && *stop; };
+    QSqlQuery q(db);
+    for (const char *statement : kSchema)
+        if (!q.exec(QString::fromLatin1(statement)))
+            return q.lastError().text();
+    if (const QString error = removeAll(db, t.abbrev); !error.isEmpty())
+        return error;
 
     q.prepare(QStringLiteral("INSERT INTO translation (abbrev, name, license_basis, attribution_short, "
                              "attribution_full, source) VALUES (?, ?, ?, ?, ?, ?)"));
@@ -153,6 +159,8 @@ QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport
     q.prepare(QStringLiteral("INSERT INTO verse (translation_id, book, chapter, verse, verse_end, paragraph, text, "
                              "markup) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
     for (const UsfxVerse &v : imported.verses) {
+        if (stopped())
+            return QStringLiteral("stopped");
         q.addBindValue(id);
         q.addBindValue(v.book);
         q.addBindValue(v.chapter);
@@ -171,6 +179,8 @@ QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport
         // A psalm title isn't a reading to add, and a left-out verse has no words.
         if (v.verse == 0 || v.text.isEmpty())
             continue;
+        if (stopped())
+            return QStringLiteral("stopped");
         q.addBindValue(row++);
         q.addBindValue(v.text);
         q.addBindValue(v.book);
@@ -182,24 +192,35 @@ QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport
     return {};
 }
 
+// Runs `change` as a whole or not at all.
+template <typename Change>
+QString inTransaction(QSqlDatabase &db, Change change)
+{
+    if (!db.transaction())
+        return db.lastError().text();
+    const QString error = change();
+    if (!error.isEmpty()) {
+        db.rollback();
+        return error;
+    }
+    return db.commit() ? QString() : db.lastError().text();
+}
+
 } // namespace
 
-QString writeBundledTranslation(QSqlDatabase db, const BundledTranslation &translation, const UsfxImport &imported)
+QString writeBundledTranslation(QSqlDatabase db, const BundledTranslation &translation, const UsfxImport &imported,
+                                const std::atomic_bool *stop)
 {
     if (translation.licenseBasis.isEmpty())   // plan 7.1: no text without a recorded basis
         return QStringLiteral("%1 has no license basis; it can't be bundled.").arg(translation.abbrev);
     if (!imported.ok())
         return imported.error;
-    if (!db.transaction())
-        return db.lastError().text();
-    const QString error = writeAll(db, translation, imported);
-    if (!error.isEmpty()) {
-        db.rollback();
-        return error;
-    }
-    if (!db.commit())
-        return db.lastError().text();
-    return {};
+    return inTransaction(db, [&] { return writeAll(db, translation, imported, stop); });
+}
+
+QString removeBundledTranslation(QSqlDatabase db, const QString &abbrev)
+{
+    return inTransaction(db, [&] { return removeAll(db, abbrev); });
 }
 
 BundledSource::BundledSource(const QString &path)

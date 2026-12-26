@@ -24,10 +24,12 @@ struct BibleTranslation {
     bool enabled = true;
 
     bool bundled() const { return source == QLatin1String("bundled"); }
+    // From a file the church chose (installedbibles.h, #418).
+    bool installed() const { return source == QLatin1String("installed"); }
     bool operator==(const BibleTranslation &) const = default;
 };
 
-inline const QStringList kTranslationSources = {"bundled", "api_esv", "api_nlt", "api_bible", "pasted", "licensed"};
+inline const QStringList kTranslationSources = {"bundled", "installed", "api_esv", "api_nlt", "api_bible", "pasted", "licensed"};
 inline const QStringList kLicenseBases = {"public_domain", "open_license", "api_terms", "quotation_limits",
                                           "publisher_license"};
 

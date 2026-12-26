@@ -6,6 +6,7 @@
 #include <QSqlDatabase>
 #include <QString>
 
+#include <atomic>
 #include <optional>
 
 namespace visualis {
@@ -23,9 +24,13 @@ struct BundledTranslation {
 };
 
 // Writes `imported` into the bibles database `db` (open and writable) as `translation`, creating
-// the tables if needed and replacing an earlier copy of the same translation. Returns an error,
-// or empty. Refuses a translation without a license basis.
-QString writeBundledTranslation(QSqlDatabase db, const BundledTranslation &translation, const UsfxImport &imported);
+// the tables if needed and replacing an earlier copy of the same translation, whatever the case of
+// its abbreviation. Returns an error, or empty. Refuses a translation without a license basis.
+// Once `stop` turns true, it writes nothing and returns an error.
+QString writeBundledTranslation(QSqlDatabase db, const BundledTranslation &translation, const UsfxImport &imported,
+                                const std::atomic_bool *stop = nullptr);
+// Removes the translation from `db`. Not an error when it isn't there.
+QString removeBundledTranslation(QSqlDatabase db, const QString &abbrev);
 
 // Verses found by their words (#238).
 struct VerseMatches {
