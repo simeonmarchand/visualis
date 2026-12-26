@@ -60,6 +60,10 @@ visualis_add_test(tst_stageshape Qt6::Quick visualis_ui visualis_uiplugin visual
 target_include_directories(tst_stageshape PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_livestreamlook visualis_ui visualis_core)
 target_include_directories(tst_livestreamlook PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_outputmask visualis_ui visualis_core)
+target_include_directories(tst_outputmask PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_maskdrawing Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_maskdrawing PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_midiinputs visualis_ui visualis_core)
 target_include_directories(tst_midiinputs PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_midicuelog visualis_ui visualis_core)
@@ -75,6 +79,10 @@ visualis_add_test(tst_outputdisplays Qt6::Multimedia Qt6::Quick visualis_ui visu
 target_include_directories(tst_outputdisplays PRIVATE ${CMAKE_SOURCE_DIR}/app)
 # Uses three displays so an output can go on one while the operator window is on another.
 set_tests_properties(tst_outputdisplays PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
+visualis_add_test(tst_displayspane Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_displayspane PRIVATE ${CMAKE_SOURCE_DIR}/app)
+set_tests_properties(tst_displayspane PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
 visualis_add_test(tst_toolbar Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_toolbar PRIVATE ${CMAKE_SOURCE_DIR}/app)

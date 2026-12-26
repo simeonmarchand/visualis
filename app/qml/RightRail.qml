@@ -122,6 +122,7 @@ Rectangle {
                     Item {
                         id: audiencePreview
                         objectName: "audiencePreview"
+                        readonly property bool clear: !rightRail.anyLive && !previewCover.up
                         anchors.fill: parent
                         anchors.margins: 1
                         visible: PreviewLayout.shownId === ""
@@ -158,7 +159,7 @@ Rectangle {
                         Item {
                             objectName: "outputClearOverlay"
                             anchors.fill: parent
-                            visible: !rightRail.anyLive
+                            visible: audiencePreview.clear
 
                             ColumnLayout {
                                 anchors.centerIn: parent
@@ -184,6 +185,18 @@ Rectangle {
                             id: previewCover
                             objectName: "previewCover"
                             anchors.fill: parent
+                        }
+
+                        // The audience's mask (#436), as its output draws it. It is hidden while
+                        // "Output Clear" shows, so that the text is readable.
+                        Loader {
+                            anchors.fill: parent
+                            active: !audiencePreview.clear && OutputMasks.maskedRoles.includes("audience")
+                            sourceComponent: OutputMask {
+                                objectName: "previewMask"
+                                role: "audience"
+                                outputAspect: OutputController.audienceAspect
+                            }
                         }
                     }
 

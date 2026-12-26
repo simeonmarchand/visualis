@@ -52,6 +52,8 @@ qt_add_qml_module(visualis_ui
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
         qml/OutputPicture.qml
+        qml/OutputMask.qml
+        qml/OutputMaskControls.qml
         qml/PerformancePanel.qml
         qml/OutputInWindow.qml
         qml/OutputsInWindows.qml
@@ -225,6 +227,7 @@ qt_add_qml_module(visualis_ui
         output/stagelayout.h output/stagelayout.cpp
         output/stagestatus.h output/stagestatus.cpp
         output/livestreamlook.h output/livestreamlook.cpp
+        output/outputmasks.h output/outputmasks.cpp
         output/outputcontent.h output/outputcontent.cpp
         output/regionlayout.h output/regionlayout.cpp
         output/textlist.h output/textlist.cpp
