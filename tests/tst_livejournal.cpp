@@ -795,6 +795,15 @@ private slots:
         QVERIFY2(bad.snapshot, qPrintable(bad.error));
         QCOMPARE(bad.snapshot->warnings.size(), 1);
         QCOMPARE(bad.snapshot->heldLowerThird->route, LowerThirdRoute::Both);
+
+        // A lower third always has the output's shape (#603), even in a journal edited by hand.
+        held["route"] = "livestream";
+        held["shape"] = "4:3";
+        obj["heldLowerThird"] = held;
+        const SnapshotResult shaped = snapshotFromJson(QJsonDocument(obj).toJson());
+        QVERIFY2(shaped.snapshot, qPrintable(shaped.error));
+        QCOMPARE(shaped.snapshot->warnings.size(), 1);
+        QCOMPARE(shaped.snapshot->heldLowerThird, std::optional<Content>(lt));
     }
 
     // The held lyrics come back even when the journal doesn't name their song (#378), as in journals

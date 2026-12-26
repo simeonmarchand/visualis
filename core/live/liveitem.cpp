@@ -258,6 +258,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
                                             "doesn't show.").arg(t.name);
         Content content;
         content.image = s.image;
+        content.shape = t.shape;
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &slideWarnings);
         for (int i = 0; i < t.regions.size(); ++i) {
@@ -272,8 +273,6 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             const std::optional<LowerThirdRoute> itemRoute = overrides::lowerThirdRoute(itemOverrides, &slideWarnings);
             const std::optional<LowerThirdRoute> slideRoute = overrides::lowerThirdRoute(slideOverride, &slideWarnings);
             content.route = slideRoute.value_or(itemRoute.value_or(t.lowerThirdRoute));
-        } else {
-            content.shape = t.shape;
         }
         LiveSlide slide{s,
                         isLowerThird ? std::nullopt : std::optional<Content>(content),

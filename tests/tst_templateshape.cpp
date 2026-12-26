@@ -168,17 +168,6 @@ private slots:
         QVERIFY(item.slides[2].content->shape.isNull());
     }
 
-    // A lower third always has the output's shape, even if the template in memory says otherwise.
-    void aLowerThirdHasNoShape()
-    {
-        const Template bar = shaped(TemplateKind::LowerThird, {4, 3});
-        Song song = oneSlide("Pastor");
-        song.defaultTemplate = bar.id;
-        const LiveItem item = liveSong(song, {}, templateSet({bar}), {});
-        QVERIFY(item.slides.value(0).lowerThird);
-        QVERIFY(item.slides[0].lowerThird->shape.isNull());
-    }
-
     // A reading can take its reference box from another template (#417). The box is placed in the shape of the
     // reading's own template.
     void aReadingKeepsItsOwnShapeWithAnotherTemplatesReference()

@@ -348,6 +348,10 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);
     if (o.contains("heldLowerThird"))
         s.heldLowerThird = contentFromJson(o.value("heldLowerThird"), &s.warnings);
+    if (s.heldLowerThird && !s.heldLowerThird->shape.isNull()) {
+        s.warnings << QStringLiteral("the held lower third has a shape, but it always has the output's shape; ignored");
+        s.heldLowerThird->shape = {};
+    }
     s.lowerThirdCleared = o.value("lowerThirdCleared").toBool();
     if (o.contains("cover")) {
         const QString cover = o.value("cover").toString();
