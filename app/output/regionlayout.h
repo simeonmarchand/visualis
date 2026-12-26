@@ -21,6 +21,9 @@ namespace visualis {
 // are whole pixels, so text that only just fits here may not fit on a display of another height, and the
 // reverse.
 QSize measuringSize(qreal aspect);
+// Returns the size to measure a slide's text at when its template has `shape` (#603). `outputSize` is the
+// output's measuringSize, which a template with no shape fills.
+QSize measuringSize(const TemplateShape &shape, QSize outputSize);
 
 // Lays text out where the audience output puts a region (AudienceLyrics.qml). The text wraps by word in the
 // frame less the box's padding, with the style's font, letter spacing and line height.

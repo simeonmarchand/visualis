@@ -72,19 +72,20 @@ void TextScroll::follow()
 
 void TextScroll::followLayer(Layer &layer, const Content &content, bool cleared)
 {
+    const QSize output = measuringSize(content.shape, m_output);
     Layer moving;
     for (auto it = content.regions.cbegin(); !cleared && it != content.regions.cend(); ++it) {
         if (!it->scrolls())
             continue;
         const auto known = layer.constFind(it.key());
         const bool sameText = known != layer.cend() && known->region.text == it->text;
-        if (sameText && known->region == *it && known->output == m_output) {
+        if (sameText && known->region == *it && known->output == output) {
             moving.insert(it.key(), *known);
             continue;
         }
-        const double ms = scrollPassMs(*it, m_output);
+        const double ms = scrollPassMs(*it, output);
         const double phase = sameText ? known->pass.phaseAt(now()) : 0;
-        moving.insert(it.key(), {*it, m_output, {now() - phase * ms, ms}});
+        moving.insert(it.key(), {*it, output, {now() - phase * ms, ms}});
     }
     layer = moving;
 }

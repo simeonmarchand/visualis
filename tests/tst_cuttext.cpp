@@ -176,6 +176,27 @@ private slots:
         QCOMPARE(m_size, QSize(1440, 1080));
     }
 
+    // A template with a shape (#603) is measured at that shape, whatever the output's is. The same words in
+    // another shape are another question.
+    void aTemplatesShapeIsMeasuredAtThatShape()
+    {
+        Content four = slide("long");
+        four.shape = {4, 3};
+        m_cut->answerFor(slide("long"));
+        QTRY_VERIFY(!m_cut->busy());
+        QCOMPARE(m_size, QSize(1920, 1080));
+        QCOMPARE(m_cut->answerFor(four), CutText::Answer::Unknown);
+        QVERIFY(m_cut->cutRegions(four).isEmpty());
+        QTRY_VERIFY(!m_cut->busy());
+        QCOMPARE(m_size, QSize(1440, 1080));
+        QCOMPARE(m_cut->answerFor(four), CutText::Answer::Cut);
+        QCOMPARE(m_cut->cutRegions(four), QStringList{"main"});
+        QCOMPARE(m_measured, (QStringList{"long", "long"}));   // each once
+        // Two names for one shape are one question.
+        four.shape = {8, 6};
+        QCOMPARE(m_cut->answerFor(four), CutText::Answer::Cut);
+    }
+
     // The window keeps handling events while CutText measures a long service. CutText notifies the views
     // and the check once, at the end.
     void manySlidesAreMeasuredInSlices()

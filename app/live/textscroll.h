@@ -39,7 +39,7 @@ public:
 
 // Stores the time at which each live text layer's scrolling text started (#599). Every live view reads the times from
 // this one object, so all views show the text at the same phase, whatever their size and whenever they opened. The
-// length of a pass comes from the shape of the audience output. If each view used its own shape, the views would drift
+// length of a pass comes from the shape of the slide's template (#603), or else of the audience output. If each view used its own shape, the views would drift
 // apart.
 //
 // Each region has its own start time. Its text starts when it goes live and when it shows again after a clear. The text
