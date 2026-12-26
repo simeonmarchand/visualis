@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
@@ -22,7 +23,7 @@ enum class DeckFailure {
     TimedOut,
     Cancelled,
     TooManyPages,
-    RenderFailed,      // the PDF couldn't be read or drawn
+    RenderFailed,      // a PDF or slide image couldn't be read or drawn
     StoreFailed,       // a slide image couldn't be written to the media folder
 };
 
@@ -60,7 +61,7 @@ DeckKind deckKindOf(const QString &path, bool isFolder);
 // check in installedfonts.h reads the fonts in them too, so both see the same fonts.
 QStringList libreOfficeFontFolders(const QString &soffice);
 
-// Whether convertToPdf checks the fonts of a deck with this file name: PowerPoint decks only.
+// Whether convertToImages checks the fonts of a deck with this file name: PowerPoint decks only.
 bool fontsAreChecked(const QString &fileName);
 
 // A fontconfig file that lets headless LibreOffice on macOS find the fonts in
@@ -74,7 +75,7 @@ QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFo
 // 26.8 and later. Only 26.8.3 was tested (spike #516). An empty or unreadable version isn't known.
 bool drawsEmbeddedFonts(const QString &libreOfficeVersion);
 
-struct PdfOptions {
+struct ConvertOptions {
     int timeoutMs = kDeckConversionTimeoutMs;
     QString fontCacheFolder;   // for libreOfficeFontsConfig; used on macOS only
     QList<FontFace> installedFonts;   // for checkFonts (installedfonts.h)
@@ -95,8 +96,13 @@ struct NotesReport {
     QString warning;     // which slides' notes were cut at the slide-notes limit or couldn't be read
 };
 
-struct PdfConversion {
-    QString pdf;   // absolute, inside the work folder; empty unless ok()
+struct ImageOptions {
+    QSize size;          // each image is as large as fits in this, in the slide's own shape
+    int maxSlides;       // a deck that shows more fails with TooManyPages
+};
+
+struct ImageConversion {
+    QStringList images;   // absolute PNG paths inside the work folder, in slide order; empty unless ok()
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
     FontReport fonts;   // once ok()
@@ -104,12 +110,16 @@ struct PdfConversion {
     bool ok() const { return failure == DeckFailure::None; }
 };
 
-// Converts `deck` to PDF with LibreOffice's `soffice`. Everything it writes goes in
-// `workFolder`, which must exist and be empty. It writes a copy of the deck, so it writes
-// nothing beside the original. It writes a LibreOffice profile of its own, so it never collides
-// with an open LibreOffice. It also writes the fonts config and the PDF.
+// Has LibreOffice's `soffice` draw each slide `deck` shows to a PNG, leaving out hidden slides.
+// `--convert-to png` writes only the first slide, so this runs a macro (slidemacro.h) that it puts
+// in the LibreOffice profile. Macros in the deck itself never run. Until #618 LibreOffice made a PDF
+// instead, which macOS drew with some slides cropped.
 //
-// Before it writes the PDF, it checks the deck's fonts against `options.installedFonts` with
+// Everything it writes goes in `workFolder`, which must exist and be empty. It writes a copy of the
+// deck, so it writes nothing beside the original. It writes a LibreOffice profile of its own, so it
+// never collides with an open LibreOffice. It also writes the fonts config and the images.
+//
+// Before it draws the slides, it checks the deck's fonts against `options.installedFonts` with
 // checkFonts, and it reads each slide's speaker notes with notesIn. LibreOffice first
 // converts an old .ppt or .pps to .pptx, so both can read it. It doesn't check Keynote or
 // OpenDocument decks, or read their notes. The check only warns, so it never
@@ -122,7 +132,8 @@ struct PdfConversion {
 // of an old .ppt gets at most half of it, which still covers a cold start.
 //
 // Blocks for seconds, so call it off the GUI thread. Setting `cancel` stops LibreOffice.
-PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
-                           const PdfOptions &options, const std::atomic_bool *cancel = nullptr);
+ImageConversion convertToImages(const QString &soffice, const QString &deck, const QString &workFolder,
+                                const ConvertOptions &options, const ImageOptions &images,
+                                const std::atomic_bool *cancel = nullptr);
 
 } // namespace visualis

@@ -35,8 +35,10 @@ struct EmbeddedFonts {
     // Whether presentation.xml sets embedTrueTypeFonts and lists at least one embedded font, so
     // LibreOffice decodes the list's parts when it opens the deck.
     bool listed = false;
-    // The names LibreOffice registers the fonts it can draw under: the family name and the full
-    // name in each EOT header. A list entry counts only when it has a part and every part it
+    // The names LibreOffice finds the fonts it can draw under: the list's typeface, and the family
+    // name and the full name in each EOT header. The typeface can differ from both. One deck lists
+    // "Open Sauce Heavy" for a font that calls itself "Open Sauce Black", and LibreOffice 26.8.3
+    // draws it (#618). A list entry counts only when it has a part and every part it
     // refers to is an EOT that LibreOffice reads. MicroType Express parts don't count, because
     // they're untested.
     QStringList names;

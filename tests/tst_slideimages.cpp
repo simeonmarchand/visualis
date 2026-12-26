@@ -52,7 +52,7 @@ class SlideImagesTest : public QObject
 
     DeckRequest request() const
     {
-        return {m_folder, DeckKind::SlideImages, {}, m_media, kOutput, {}};
+        return {.deck = m_folder, .kind = DeckKind::SlideImages, .mediaFolder = m_media, .outputSize = kOutput};
     }
 
     QStringList partials() const

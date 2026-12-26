@@ -55,7 +55,7 @@ QString deckWarnings(const QString &deck, const FontReport &fonts, const QString
                      + QStringLiteral("Install them, then re-import the deck. Or export the deck as a PDF on the "
                                       "computer that made it, and add the PDF.");
     }
-    // When the deck's package can't be read, convertToPdf gives the same reason for its fonts
+    // When the deck's package can't be read, convertToImages gives the same reason for its fonts
     // and its notes. Say it once.
     const QString fontsPrefix = QStringLiteral("Couldn't check the deck's fonts: ");
     const QString notesPrefix = QStringLiteral("Couldn't read the deck's notes: ");

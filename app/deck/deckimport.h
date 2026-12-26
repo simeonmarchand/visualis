@@ -37,7 +37,7 @@ struct DeckRequest {
     QString soffice;
     QString mediaFolder;
     QSize outputSize;
-    PdfOptions pdf;
+    ConvertOptions options;
 };
 
 struct DeckResult {
@@ -53,19 +53,21 @@ struct DeckResult {
     bool ok() const { return failure == DeckFailure::None; }
 };
 
-// Turns a deck into one PNG per slide (#343). LibreOffice converts the deck to PDF, after
-// checking its fonts against `request.pdf.installedFonts` (#484). PdfPages draws each page at
-// `outputSize`, and writeToPartial writes each image to media/.partial/. Each slide gets the
-// speaker notes convertToPdf read (#346), but only when there's one set of notes per slide, so
-// notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
-// skips LibreOffice and the font check and draws the pages as they are (#344). A folder of PNG
-// and JPEG slide images (slideimages.h) needs no LibreOffice either. DeckImport fits each image
-// to `outputSize` the same way it fits a PDF page, and lists the folder's other files in
-// `skipped` (#515). Calls
-// `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
-// is written. The import stamps the deck before reading it, so a save during the conversion
-// shows as a change later (#347). A failed or cancelled conversion removes the files it wrote. Blocks for seconds, so
-// call it off the GUI thread.
+// Turns a deck into one PNG per slide (#343). convertToImages has LibreOffice draw the slides, after
+// checking the deck's fonts against `request.options.installedFonts` (#484). Each slide is stored at
+// `outputSize`, and writeToPartial writes it to media/.partial/. Each slide gets the speaker notes
+// read from the deck (#346), but only when there's one set of notes per slide, so notes never show
+// with the wrong slide.
+//
+// A PDF needs no LibreOffice and has no font check or notes. PdfPages draws its pages as they are
+// (#344). A folder of PNG and JPEG slide images (slideimages.h) needs no LibreOffice either. Each
+// image is fitted to `outputSize` the way a PDF page is, and `skipped` lists the folder's other
+// files (#515).
+//
+// Calls `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
+// is written. The import stamps the deck before reading it, so a save during the conversion shows as
+// a change later (#347). A failed or cancelled conversion removes the files it wrote. Blocks for
+// seconds, so call it off the GUI thread.
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
                        const std::function<void(int done, int total)> &onPage = {});
 
@@ -83,7 +85,7 @@ class DeckImport : public QObject
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString error READ error NOTIFY statusChanged)
     Q_PROPERTY(int slidesDone READ slidesDone NOTIFY progressChanged)
-    // 0 until the PDF is open.
+    // 0 until LibreOffice has finished.
     Q_PROPERTY(int slideCount READ slideCount NOTIFY progressChanged)
     // Set once Finished. Holds the fonts the deck uses that this computer doesn't have (#484),
     // or the reason they couldn't be checked.
@@ -97,7 +99,7 @@ class DeckImport : public QObject
 public:
     enum Status {
         Idle,
-        Converting,   // LibreOffice is making the PDF; the slide count isn't known yet
+        Converting,   // LibreOffice is running; the slide count isn't known yet
         Rendering,    // drawing and storing slides; see slidesDone and slideCount
         Finished,
         Failed,

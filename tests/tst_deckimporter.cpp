@@ -158,7 +158,7 @@ private slots:
         DeckImporter *importer = this->importer();
         // The deck has notes for 3 slides, but LibreOffice makes 2.
         using syntheticdeck::notesPage;
-        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf("two.pdf", 2)));
+        convertDecksTo(2);
         const QString pptx = m_decks.filePath("Sermon.pptx");
         QVERIFY(syntheticdeck::write(pptx, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {}})));
         QVERIFY(importer->importDeck(m_services->openId(), QUrl::fromLocalFile(pptx), -1));

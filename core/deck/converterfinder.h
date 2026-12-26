@@ -10,7 +10,7 @@
 
 namespace visualis {
 
-// A program that can convert a slide deck to PDF (plan 5.7).
+// A program that can convert a slide deck (plan 5.7).
 struct Converter {
     enum class Kind { None, LibreOffice, PowerPoint };
 

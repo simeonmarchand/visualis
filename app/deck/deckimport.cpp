@@ -157,21 +157,31 @@ QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
     return notes.warning;
 }
 
-// LibreOffice converts the deck to a PDF. Each PDF page becomes a slide, and the slides keep the deck's notes.
+// LibreOffice draws the deck's slides (#618), and they keep the deck's notes.
 DeckResult slidesThroughLibreOffice(const DeckRequest &request, const std::atomic_bool &cancel,
                                     const std::function<void(int done, int total)> &onPage)
 {
     const QTemporaryDir work;
     if (!work.isValid())
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("No temporary folder for LibreOffice: %1").arg(work.errorString())};
-    const PdfConversion pdf = convertToPdf(request.soffice, request.deck, work.path(), request.pdf, &cancel);
-    if (!pdf.ok())
-        return {{}, pdf.failure, pdf.error};
-    DeckResult result = slidesFromPdf(pdf.pdf, request, cancel, onPage);
+    const ImageConversion drawn = convertToImages(request.soffice, request.deck, work.path(), request.options,
+                                                  {.size = request.outputSize, .maxSlides = kMaxDeckSlides}, &cancel);
+    if (!drawn.ok())
+        return {{}, drawn.failure, drawn.error};
+    if (drawn.images.isEmpty())
+        return {{}, DeckFailure::RenderFailed, QStringLiteral("The presentation has no slides.")};
+    const auto draw = [&](int i) -> DrawnSlide {
+        DrawnSlide slide = fittedImage(drawn.images[i], request.outputSize);
+        // LibreOffice made this image, so advice about the operator's own file would mislead.
+        if (slide.image.isNull())
+            return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice couldn't draw slide %1.").arg(i + 1)};
+        return slide;
+    };
+    DeckResult result = renderSlides(int(drawn.images.size()), draw, request, cancel, onPage);
     if (!result.ok())
         return result;
-    result.fonts = pdf.fonts;
-    result.notesProblem = placeNotes(result.slides, pdf.notes);
+    result.fonts = drawn.fonts;
+    result.notesProblem = placeNotes(result.slides, drawn.notes);
     return result;
 }
 
@@ -241,7 +251,7 @@ void DeckImport::start(const QString &deck, DeckKind kind, const Converters &con
                          .libreOfficeVersion = converters.libreOffice.version}};
     m_pool.start([this, request = std::move(request), scan = m_fontScan]() mutable {
         if (fontsAreChecked(request.deck))
-            request.pdf.installedFonts = scan(request.soffice, &m_cancel);
+            request.options.installedFonts = scan(request.soffice, &m_cancel);
         const auto onPage = [this](int done, int total) {
             QMetaObject::invokeMethod(this, [this, done, total] {
                 if (m_status == Converting)

@@ -8,9 +8,11 @@
 
 namespace visualis {
 
-// A PDF's pages drawn as slide images (#343). macOS draws them with CoreGraphics, as the P4
-// spike did (pdfpages_mac.mm). Other platforms can't draw them yet, and pdfpages_other.cpp
-// reports that as an error. Use one instance on one thread at a time.
+// A PDF's pages drawn as slide images (#343). Qt PDF draws them, with PDFium (pdfpages_qtpdf.cpp).
+// CoreGraphics, used before, cropped some of LibreOffice's slides. LibreOffice writes some form
+// XObjects with a q and no Q, and CoreGraphics then left the page's own clip in place (#618).
+// Builds for other platforms don't have Qt PDF yet, and pdfpages_other.cpp reports that as an
+// error. Use one instance on one thread at a time.
 class PdfPages
 {
 public:

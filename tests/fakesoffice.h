@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 #include <QtTest>
 
 #include <atomic>
@@ -32,12 +33,14 @@ namespace fakesoffice {
 //   print      prints a LibreOffice version line
 //   flood      prints without end
 //   fail       prints an error to standard error and exits with 1
-//   no-output  prints an error and exits with 0 without writing a PDF, as LibreOffice does
+//   no-output  prints an error and exits with 0 without writing anything, as LibreOffice does
 //   crash      dies by a signal
 //   spawn-crash  starts a copy of itself that hangs, writes its process id to kPidFile, and dies
 //              by a signal
-//   convert    writes <--outdir>/<input's base name>.<--convert-to format>: for pdf, a copy of
-//              kPdf or a stub without it; for pptx, a copy of kPptx or a stub without it
+//   convert    asked for a .pptx, writes <--outdir>/<input's base name>.pptx: a copy of kPptx, or a
+//              stub without it.
+//              Asked to run the slide macro (#618), it copies kImages's slide1.png, slide2.png and
+//              so on into the macro's folder and reports them, or reports not-opened without it.
 //   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs,
 //              as the Linux soffice script starts soffice.bin
 //   hang       never exits
@@ -49,11 +52,11 @@ namespace fakesoffice {
 constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
 // Optional. The fake writes its arguments to this file, one per line, then "FONTCONFIG_FILE=<value>".
 constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
-constexpr char kPdf[] = "VISUALIS_FAKE_PDF";
+constexpr char kImages[] = "VISUALIS_FAKE_SLIDE_IMAGES";
 constexpr char kPptx[] = "VISUALIS_FAKE_PPTX";
 constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
-// Optional. The fake adds a line to this file for each run, with the --convert-to format, so a
-// test can count runs. kLog keeps only the last run's arguments.
+// Optional. The fake adds a line to this file for each run, with the --convert-to format or
+// "macro", so a test can count runs. kLog keeps only the last run's arguments.
 constexpr char kRuns[] = "VISUALIS_FAKE_SOFFICE_RUNS";
 
 inline QString self()
@@ -68,19 +71,53 @@ inline QList<visualis::FontFace> noInstalledFonts(const QString &, const std::at
     return {};
 }
 
+// The macro's arguments, or an empty list when `args` ask for a conversion.
+inline QStringList macroArguments(const QStringList &args)
+{
+    // LibreOffice decodes the whole macro URL before it reads the arguments.
+    const QString last = QString::fromUtf8(QByteArray::fromPercentEncoding(args.value(args.size() - 1).toUtf8()));
+    if (!last.startsWith("macro:///"))
+        return {};
+    return last.section('(', 1).chopped(2).sliced(1).split("\",\"");
+}
+
+// The deck the arguments name, as a path.
+inline QString inputFile(const QStringList &args)
+{
+    const QStringList macro = macroArguments(args);
+    return macro.isEmpty() ? args.value(args.size() - 1) : QUrl(macro.first()).toLocalFile();
+}
+
+inline bool drawSlides(const QStringList &macro)
+{
+    const QDir out(QUrl(macro.value(1)).toLocalFile());
+    const QDir from(qEnvironmentVariable(kImages));
+    int slides = 0;
+    if (qEnvironmentVariableIsSet(kImages)) {
+        while (QFile::copy(from.filePath(QString("slide%1.png").arg(slides + 1)), out.filePath(QString("slide%1.png").arg(slides + 1))))
+            ++slides;
+    }
+    const QString report = slides == 0                      ? QString("not-opened")
+                           : slides > macro.value(4).toInt() ? QString("too-many %1").arg(slides)
+                                                             : QString("drawn %1").arg(slides);
+    QFile result(out.filePath("result.txt"));
+    return result.open(QIODevice::WriteOnly) && result.write(report.toUtf8()) > 0;
+}
+
 inline bool convert(const QStringList &args)
 {
+    if (const QStringList macro = macroArguments(args); !macro.isEmpty())
+        return drawSlides(macro);
     const QString input = args.value(args.size() - 1);
     const QString outdir = args.value(args.indexOf("--outdir") + 1);
     const QString format = args.value(args.indexOf("--convert-to") + 1).section(':', 0, 0);
     const QString output = outdir + '/' + QFileInfo(input).completeBaseName() + '.' + format;
     if (!QDir().mkpath(outdir))
         return false;
-    const char *source = format == "pptx" ? kPptx : kPdf;
-    if (qEnvironmentVariableIsSet(source))
-        return QFile::copy(qEnvironmentVariable(source), output);
+    if (qEnvironmentVariableIsSet(kPptx))
+        return QFile::copy(qEnvironmentVariable(kPptx), output);
     QFile file(output);
-    return file.open(QIODevice::WriteOnly) && file.write(format == "pptx" ? "PK fake pptx\n" : "%PDF-1.4 fake\n") > 0;
+    return file.open(QIODevice::WriteOnly) && file.write("PK fake pptx\n") > 0;
 }
 
 inline bool spawnHangingCopy()
@@ -119,7 +156,7 @@ inline int run(int argc, char **argv)
         QFile runs(qEnvironmentVariable(kRuns));
         if (!runs.open(QIODevice::Append))
             return 2;
-        runs.write((args.value(args.indexOf("--convert-to") + 1) + '\n').toUtf8());
+        runs.write(((macroArguments(args).isEmpty() ? args.value(args.indexOf("--convert-to") + 1) : "macro") + '\n').toUtf8());
     }
     QByteArray mode = qgetenv(kMode);
     if (mode == "print") {
@@ -142,7 +179,7 @@ inline int run(int argc, char **argv)
         return 0;
     }
     if (mode == "crash-on-embedded-fonts" || mode == "fail-on-embedded-fonts") {
-        QFile input(args.value(args.size() - 1));
+        QFile input(inputFile(args));
         if (!input.open(QIODevice::ReadOnly))
             return 2;
         if (!input.readAll().contains("embedTrueTypeFonts"))

@@ -43,7 +43,7 @@ private slots:
         QCOMPARE(read.notes, (QStringList{"Welcome", "Point one", "Close in prayer"}));
     }
 
-    // LibreOffice leaves hidden slides out of the PDF, so their notes would show with the next slide.
+    // LibreOffice leaves hidden slides out, so their notes would show with the next slide.
     void aHiddenSlideIsLeftOut()
     {
         const DeckNotesRead read = readDeckNotes(deck({{notesPage({"Shown"})}, {notesPage({"Hidden"}), true},

@@ -1,5 +1,6 @@
 #include "deck/deckconvert.h"
 #include "deck/process.h"
+#include "deck/slidemacro.h"
 #include "media/mediafiles.h"
 #include "template/overrides.h"
 
@@ -130,11 +131,6 @@ QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFo
 
 namespace {
 
-PdfConversion failed(DeckFailure failure, const QString &error)
-{
-    return {QString(), failure, error};
-}
-
 // The first line LibreOffice printed, for the error message.
 QString firstLine(const QByteArray &output)
 {
@@ -150,38 +146,38 @@ QString timedOut(int timeoutMs, const QString &name)
     return QStringLiteral("LibreOffice took more than %1 seconds to convert \"%2\" and was stopped.").arg(timeoutMs / 1000).arg(name);
 }
 
+// The LibreOffice profile's folder in the work folder.
+const QString kProfile = QStringLiteral("profile");
+
 // A file LibreOffice made, or the reason it didn't make one.
 struct Converted {
-    QString file;
+    QString file;           // from convertToPptx
+    QStringList images;     // from drawSlides
     DeckFailure failure = DeckFailure::None;
     QString error;
     bool aborted = false;   // LibreOffice crashed or exited with an error
+    QString printed;        // the first line LibreOffice printed, when it exited with 0
 };
 
-// Converts `copy`, the deck `name` copied into the work folder, to `format` ("pdf" or "pptx") in
-// <work folder>/<format>/. Every run uses the work folder's own LibreOffice profile. On macOS
-// LibreOffice draws with the fonts config and `rules`.
-Converted runLibreOffice(const QString &soffice, const QString &copy, const QString &name, const QString &format,
-                         const QList<FontRule> &rules, int timeoutMs, const PdfOptions &options,
+// Runs LibreOffice with `task`, the arguments that say what to do with `copy`, the deck `name`
+// copied into the work folder. Every run uses the work folder's own LibreOffice profile. On macOS
+// LibreOffice draws with the fonts config and `rules`. The result has no file: the caller checks
+// what the task wrote.
+Converted runLibreOffice(const QString &soffice, const QString &copy, const QString &name, const QStringList &task,
+                         const QList<FontRule> &rules, int timeoutMs, const ConvertOptions &options,
                          const std::atomic_bool *cancel)
 {
     const QDir work = QFileInfo(copy).dir();
-    const QString outFolder = work.filePath(format);
-    const QStringList args{QStringLiteral("--headless"),
-                           QStringLiteral("--norestore"),
-                           QStringLiteral("-env:UserInstallation=")
-                               + QUrl::fromLocalFile(work.filePath(QStringLiteral("profile"))).toString(QUrl::FullyEncoded),
-                           QStringLiteral("--convert-to"),
-                           format,
-                           QStringLiteral("--outdir"),
-                           outFolder,
-                           copy};
+    const QStringList args = QStringList{QStringLiteral("--headless"), QStringLiteral("--norestore"),
+                                         QStringLiteral("-env:UserInstallation=")
+                                             + QUrl::fromLocalFile(work.filePath(kProfile)).toString(QUrl::FullyEncoded)}
+                           + task;
     ProgramOptions program{.timeoutMs = timeoutMs, .cancel = cancel, .withErrors = true};
 #ifdef Q_OS_MACOS
     const QString fontsConfig = work.filePath(QStringLiteral("fonts.conf"));
     QFile config(fontsConfig);
     if (!config.open(QIODevice::WriteOnly) || config.write(libreOfficeFontsConfig(soffice, options.fontCacheFolder, rules)) < 0)
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("Couldn't prepare LibreOffice: %1").arg(config.errorString())};
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("Couldn't prepare LibreOffice: %1").arg(config.errorString())};
     config.close();
     program.environment.insert(QStringLiteral("FONTCONFIG_FILE"), fontsConfig);
 #else
@@ -194,17 +190,17 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     case ProgramRun::Outcome::Finished:
         break;
     case ProgramRun::Outcome::FailedToStart:
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice couldn't be started (%1).").arg(soffice)};
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("LibreOffice couldn't be started (%1).").arg(soffice)};
     case ProgramRun::Outcome::Crashed:
         return {.failure = DeckFailure::ConverterFailed,
                 .error = QStringLiteral("LibreOffice crashed while converting \"%1\".").arg(name),
                 .aborted = true};
     case ProgramRun::Outcome::TimedOut:
-        return {{}, DeckFailure::TimedOut, timedOut(timeoutMs, name)};
+        return {.failure = DeckFailure::TimedOut, .error = timedOut(timeoutMs, name)};
     case ProgramRun::Outcome::Cancelled:
-        return {{}, DeckFailure::Cancelled, QStringLiteral("Cancelled.")};
+        return {.failure = DeckFailure::Cancelled, .error = QStringLiteral("Cancelled.")};
     case ProgramRun::Outcome::OutputTooLong:
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice printed too much while converting \"%1\" "
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("LibreOffice printed too much while converting \"%1\" "
                                                                 "and was stopped.").arg(name)};
     }
     if (run.exitCode != 0) {
@@ -216,11 +212,59 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
                     .arg(said.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + said),
                 .aborted = true};
     }
+    return {.printed = firstLine(run.output)};
+}
+
+Converted couldntOpen(const QString &name)
+{
+    return {.failure = DeckFailure::Unreadable, .error = QStringLiteral("LibreOffice couldn't open \"%1\". It may be damaged, "
+                                                       "password-protected, or not a presentation.").arg(name)};
+}
+
+// Converts `copy` to .pptx in <work folder>/pptx/.
+Converted convertToPptx(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
+                        const ConvertOptions &options, const std::atomic_bool *cancel)
+{
+    const QString format = QStringLiteral("pptx");
+    const QString outFolder = QFileInfo(copy).dir().filePath(format);
+    const Converted run = runLibreOffice(soffice, copy, name,
+                                         {QStringLiteral("--convert-to"), format, QStringLiteral("--outdir"), outFolder, copy},
+                                         {}, timeoutMs, options, cancel);
+    if (run.failure != DeckFailure::None)
+        return run;
     const QString made = QDir(outFolder).filePath(QFileInfo(copy).completeBaseName() + '.' + format);
-    if (!QFileInfo(made).isFile())
-        return {{}, DeckFailure::Unreadable, QStringLiteral("LibreOffice couldn't open \"%1\". It may be damaged, "
-                                                           "password-protected, or not a presentation.").arg(name)};
-    return {made, DeckFailure::None, QString()};
+    return QFileInfo(made).isFile() ? Converted{.file = made} : couldntOpen(name);
+}
+
+// Draws the slides of `copy` as PNGs in <work folder>/slides/ with the macro installSlideMacro put
+// in the profile.
+Converted drawSlides(const ImageOptions &images, const QString &soffice, const QString &copy, const QString &name,
+                     const QList<FontRule> &rules, int timeoutMs, const ConvertOptions &options, const std::atomic_bool *cancel)
+{
+    const QString folder = QFileInfo(copy).dir().filePath(QStringLiteral("slides"));
+    // A crashed first try may have left images.
+    if (!QDir(folder).removeRecursively() || !QDir().mkpath(folder))
+        return {.failure = DeckFailure::ConverterFailed, .error = QStringLiteral("Couldn't prepare LibreOffice: no folder for the slides.")};
+    const Converted run = runLibreOffice(soffice, copy, name, {slideMacroUrl(copy, folder, images.size, images.maxSlides)},
+                                         rules, timeoutMs, options, cancel);
+    if (run.failure != DeckFailure::None)
+        return run;
+    const SlideMacroResult result = readSlideMacroResult(folder);
+    switch (result.outcome) {
+    case SlideMacroResult::Outcome::Drawn:
+        return {.images = result.images};
+    case SlideMacroResult::Outcome::NotOpened:
+        return couldntOpen(name);
+    case SlideMacroResult::Outcome::TooMany:
+        return {.failure = DeckFailure::TooManyPages, .error =
+                QStringLiteral("The presentation has %1 slides; Visualis takes at most %2.").arg(result.slides).arg(images.maxSlides)};
+    case SlideMacroResult::Outcome::Failed:
+        break;
+    }
+    const QString why = result.error.isEmpty() ? run.printed : result.error;
+    return {.failure = DeckFailure::ConverterFailed,
+            .error = QStringLiteral("LibreOffice couldn't draw the slides of \"%1\"%2")
+                         .arg(name, why.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + why)};
 }
 
 // "4", "4 and 7", or "4, 7 and 9".
@@ -265,13 +309,13 @@ struct PptxRead {
 // Returns the fonts `copy` uses and its speaker notes, read in one pass under one read budget.
 // LibreOffice first converts an old binary PowerPoint deck to .pptx (spike P4, Finding 6).
 PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
-                    const PdfOptions &options, const std::atomic_bool *cancel)
+                    const ConvertOptions &options, const std::atomic_bool *cancel)
 {
     if (!fontsAreChecked(copy))
         return {.error = QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.")};
     QString pptx = copy;
     if (!kOfficeOpenXml.contains(QFileInfo(copy).suffix())) {
-        const Converted converted = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
+        const Converted converted = convertToPptx(soffice, copy, name, timeoutMs, options, cancel);
         if (converted.failure != DeckFailure::None)
             return {.error = converted.error};
         pptx = converted.file;
@@ -282,8 +326,8 @@ PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &
         return {.error = read.error};
     // Read the embedded font parts after the deck's fonts and notes, so the font parts can't use up
     // the read budget first.
-    // LibreOffice makes a .ppt's PDF from the .ppt, so the .pptx it made says nothing about the
-    // fonts the PDF shows.
+    // LibreOffice draws a .ppt's slides from the .ppt, so the .pptx it made says nothing about the
+    // fonts the slides show.
     if (pptx == copy)
         read.embedded = embeddedFontsIn(package);
     return read;
@@ -293,16 +337,16 @@ PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &
 // retry. Not QFile::copy: on APFS that clones the file with its flags and permissions. A
 // Finder-locked deck then gives a locked clone that QFile::copy can't finish, and a read-only
 // deck gives a copy the retry can't rewrite. Setting `cancel` stops the copy.
-PdfConversion copyDeck(const QString &deck, const QString &copy, const QString &name, const std::atomic_bool *cancel)
+Converted copyDeck(const QString &deck, const QString &copy, const QString &name, const std::atomic_bool *cancel)
 {
     constexpr qint64 kStepBytes = 1024 * 1024;
     const auto unreadable = [&](const QString &why) {
-        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, why));
+        return Converted{.failure = DeckFailure::Unreadable, .error = QStringLiteral("Couldn't read \"%1\": %2").arg(name, why)};
     };
     const auto unwritable = [&](const QFile &target) {
         // A write cut short by a full disk sets no error.
         const QString why = target.error() == QFileDevice::NoError ? QStringLiteral("the disk may be full.") : target.errorString();
-        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't copy \"%1\" to a temporary folder: %2").arg(name, why));
+        return Converted{.failure = DeckFailure::Unreadable, .error = QStringLiteral("Couldn't copy \"%1\" to a temporary folder: %2").arg(name, why)};
     };
     QFile source(deck);
     if (!source.open(QIODevice::ReadOnly))
@@ -312,7 +356,7 @@ PdfConversion copyDeck(const QString &deck, const QString &copy, const QString &
         return unwritable(target);
     for (;;) {
         if (cancel && cancel->load())
-            return failed(DeckFailure::Cancelled, QStringLiteral("Cancelled."));
+            return {.failure = DeckFailure::Cancelled, .error = QStringLiteral("Cancelled.")};
         const QByteArray chunk = source.read(kStepBytes);
         if (chunk.isEmpty())
             break;
@@ -328,9 +372,10 @@ PdfConversion copyDeck(const QString &deck, const QString &copy, const QString &
 
 } // namespace
 
-PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
-                           const PdfOptions &options, const std::atomic_bool *cancel)
+ImageConversion convertToImages(const QString &soffice, const QString &deck, const QString &workFolder,
+                                const ConvertOptions &options, const ImageOptions &images, const std::atomic_bool *cancel)
 {
+    const auto failed = [](DeckFailure failure, const QString &error) { return ImageConversion{.failure = failure, .error = error}; };
     const QString name = QFileInfo(deck).fileName();
     if (!isDeckFile(name))
         return failed(DeckFailure::NotADeck, QStringLiteral("\"%1\" isn't a presentation. Visualis converts "
@@ -344,8 +389,13 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
         return failed(DeckFailure::Unreadable, QStringLiteral("\"%1\" couldn't be found.").arg(name));
     const QDir work(workFolder);
     const QString copy = work.filePath(QStringLiteral("deck.") + QFileInfo(deck).suffix().toLower());
-    if (PdfConversion copied = copyDeck(deck, copy, name, cancel); !copied.ok())
-        return copied;
+    if (const Converted copied = copyDeck(deck, copy, name, cancel); copied.failure != DeckFailure::None)
+        return failed(copied.failure, copied.error);
+
+    // Before the first run, which for an old .ppt is the conversion to .pptx: LibreOffice sets up a
+    // profile the first time it uses it.
+    if (const QString why = installSlideMacro(work.filePath(kProfile)); !why.isEmpty())
+        return failed(DeckFailure::ConverterFailed, QStringLiteral("Couldn't prepare LibreOffice: %1").arg(why));
 
     // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
     const QDeadlineTimer deadline(options.timeoutMs);
@@ -355,26 +405,24 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     FontCheck check = checkFonts(read.fonts, options.installedFonts,
                                  drawsEmbeddedFonts(options.libreOfficeVersion) ? read.embedded.names : QStringList());
 
-    Converted pdf = runLibreOffice(soffice, copy, name, QStringLiteral("pdf"), check.rules,
-                                   int(deadline.remainingTime()), options, cancel);
+    Converted drawn = drawSlides(images, soffice, copy, name, check.rules, int(deadline.remainingTime()), options, cancel);
     QString fontsWarning;
     // A broken embedded font makes LibreOffice abort, which would lose the whole deck (spike
     // #516). Convert once more without the embedded fonts, and check the fonts without them.
-    if (pdf.aborted && read.embedded.listed && dropEmbeddedFonts(copy)) {
+    if (drawn.aborted && read.embedded.listed && dropEmbeddedFonts(copy)) {
         check = checkFonts(read.fonts, options.installedFonts);
-        pdf = runLibreOffice(soffice, copy, name, QStringLiteral("pdf"), check.rules, int(deadline.remainingTime()),
-                             options, cancel);
+        drawn = drawSlides(images, soffice, copy, name, check.rules, int(deadline.remainingTime()), options, cancel);
         // Only the first run had the embedded fonts. Older versions weren't tested, so don't say
         // the fonts caused the failure.
         fontsWarning = QStringLiteral("LibreOffice couldn't convert the deck with its embedded fonts, so Visualis "
                                       "converted it without them.");
     }
-    if (pdf.failure == DeckFailure::TimedOut)   // say the whole conversion's limit, not what was left of it
+    if (drawn.failure == DeckFailure::TimedOut)   // say the whole conversion's limit, not what was left of it
         return failed(DeckFailure::TimedOut, timedOut(options.timeoutMs, name));
-    if (pdf.failure != DeckFailure::None)
-        return failed(pdf.failure, pdf.error);
+    if (drawn.failure != DeckFailure::None)
+        return failed(drawn.failure, drawn.error);
     const QString notesError = read.error.isEmpty() ? read.notes.error : read.error;
-    return {pdf.file, DeckFailure::None, QString(),
+    return {drawn.images, DeckFailure::None, QString(),
             {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error),
              fontsWarning},
             {read.notes.notes, notesError.isEmpty() ? QString() : QStringLiteral("Couldn't read the deck's notes: %1").arg(notesError),

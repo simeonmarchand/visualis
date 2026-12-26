@@ -277,7 +277,11 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &package)
     if (presentation.isEmpty())
         return {};
     bool flagged = false;
-    QList<QStringList> entries;   // each `<p:embeddedFont>`'s parts, by relationship id
+    struct Entry {
+        QString typeface;
+        QStringList parts;   // by relationship id
+    };
+    QList<Entry> entries;   // one per `<p:embeddedFont>`
     bool inEntry = false;
     QXmlStreamReader xml(package.read(presentation));
     while (!xml.atEnd()) {
@@ -288,13 +292,15 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &package)
         if (name == QLatin1String("embeddedFont")) {
             inEntry = token == QXmlStreamReader::StartElement;
             if (inEntry)
-                entries.append(QStringList());
+                entries.append(Entry());
         }
         if (token != QXmlStreamReader::StartElement)
             continue;
         if (name == QLatin1String("presentation")) {
             const QStringView flag = xml.attributes().value(QLatin1String("embedTrueTypeFonts"));
             flagged = flag == QLatin1String("1") || flag == QLatin1String("true");
+        } else if (inEntry && name == QLatin1String("font")) {
+            entries.last().typeface = xml.attributes().value(QLatin1String("typeface")).toString();
         } else if (inEntry && (name == QLatin1String("regular") || name == QLatin1String("bold") || name == QLatin1String("italic")
                                || name == QLatin1String("boldItalic"))) {
             QString id;   // r:id; a part with none can't be found
@@ -302,7 +308,7 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &package)
                 if (a.name() == QLatin1String("id") && isOfficeRelationships(a.namespaceUri()))
                     id = a.value().toString();
             }
-            entries.last() << id;
+            entries.last().parts << id;
         }
     }
     // LibreOffice can't open a deck whose presentation part is malformed, so nothing in it counts.
@@ -311,10 +317,12 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &package)
 
     EmbeddedFonts embedded{true, {}};
     const QHash<QString, QString> targets = package.relationshipTargets(presentation);
-    for (const QStringList &ids : std::as_const(entries)) {
+    for (const Entry &entry : std::as_const(entries)) {
         QStringList names;
-        bool drawn = !ids.isEmpty();
-        for (const QString &id : ids) {
+        if (!entry.typeface.isEmpty())
+            names << entry.typeface;
+        bool drawn = !entry.parts.isEmpty();
+        for (const QString &id : entry.parts) {
             // A relationship with no Id is stored under "", so a part with no r:id would find it.
             const QString part = id.isEmpty() ? QString() : targets.value(id);
             const std::optional<QStringList> header = part.isEmpty() ? std::nullopt

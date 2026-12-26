@@ -423,10 +423,10 @@ Two strategies:
 
 **Renderers available:**
 1. **PowerPoint for Mac** (optional, only when installed) exports every slide as PNG/JPEG at a chosen width and height, or as PDF [Verified: Microsoft support]. Scripting it (AppleScript) needs PowerPoint installed and licensed on that Mac, and exact automation commands are **Unverified**. Highest fidelity.
-2. **LibreOffice headless** (`soffice --headless --convert-to pdf`) [Verified: soffice man page], then rasterize PDF pages. Free and runs on macOS, Windows, and Linux, which matches D1. Fidelity depends on fonts installed and LibreOffice's PPTX import, so expect differences with custom fonts.
+2. **LibreOffice headless** draws each slide to a PNG with a macro the app puts in its own LibreOffice profile (#618), because `--convert-to png` writes only the first slide. Free and runs on macOS, Windows, and Linux, which matches D1. Fidelity depends on fonts installed and LibreOffice's PPTX import, so expect differences with custom fonts.
 3. **Keynote** can open `.pptx` and export PDF, but it's Mac-only and unattended automation is unverified, so it's a manual fallback rather than a pipeline [Unverified].
 
-**Recommendation (updated for draft 2):** PowerPoint is often not installed on the presentation computer, so v1 uses A with **LibreOffice headless as the primary renderer** and PDF as the intermediate (vector, scales to any output). There are three entry paths:
+**Recommendation (updated for draft 2):** PowerPoint is often not installed on the presentation computer, so v1 uses A with **LibreOffice headless as the primary renderer**, straight to PNG. PDF was the intermediate until #618, when macOS drew some of LibreOffice's pages cropped. There are three entry paths:
 
 1. **`.pptx` through LibreOffice** (primary). The app finds an installed LibreOffice and runs it as a separate process. It doesn't bundle or link it, which keeps the app small and sidesteps license mixing (LibreOffice is MPL-2.0 [Unverified: confirm]). If LibreOffice is missing, the import screen says so and links to the download.
 2. **PDF import** (always available, no converter). The pastor or operator exports a PDF from PowerPoint, Keynote, or Google Slides on any computer. This gives exact fidelity whenever the deck's author has PowerPoint, and is the recommended fallback when LibreOffice renders a deck badly.
@@ -435,7 +435,7 @@ Two strategies:
 
 The main fidelity risk with LibreOffice is fonts: a deck using a font the presentation machine doesn't have will reflow. Mitigations: show a list of missing fonts after import (read from the `.pptx` theme and runs), keep the church's common sermon fonts installed on the presentation machine, and fall back to PDF import. Animations and builds are out of scope (confirmed not needed). B starts later and only for simple text slides (title plus body on a plain background), where a pastor would benefit from editing in the app.
 
-Rendering PDF pages needs a PDF rasterizer in the app. Qt PDF is a candidate, but its license isn't shown on Qt's licensing page and must be checked [Unverified]. Poppler (GPL) and PDFium (BSD-style) are alternatives [Unverified: confirm licenses]. GPLv3 for the project keeps all three options open.
+PDF files are drawn with Qt PDF, which is LGPLv3 and includes PDFium (BSD 3-Clause and Apache 2.0) (#618). Only the macOS build has it so far. CoreGraphics drew them until then, but it cropped pages whose drawings don't restore the graphics state.
 
 ### 5.8 Keyboard, mouse, and MIDI input
 
