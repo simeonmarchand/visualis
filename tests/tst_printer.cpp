@@ -60,8 +60,9 @@ private slots:
     {
         allowForLowPriorityThreads();
         // The offscreen platform's default font, "Sans Serif", isn't on the Mac. Qt lists every font's
-        // aliases the first time it looks for it, which took 18 s on a loaded Mac, so do that before any
-        // timed wait (#615). The app's own default font exists, so its first print doesn't pay for this.
+        // aliases the first time it looks for a font that isn't there, which took 18 s on a loaded Mac, so
+        // do that before any timed wait (#615). The app's own default font exists, so its first print
+        // doesn't pay for this.
         QFontInfo(QGuiApplication::font()).family();
     }
     void init()
