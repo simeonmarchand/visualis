@@ -73,8 +73,6 @@ private:
     void stop(const QString &why = {});
     void showProgress();
     void finish();
-    void end(Status status, const QString &title, const QString &report, bool hasProblems,
-             const QString &folder = {});
 
     QPointer<SongLibrary> m_songs;
     QPointer<ServiceList> m_services;

@@ -29,8 +29,6 @@ class ExportJob : public QObject
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The absolute path of the last export's folder. Empty unless that export succeeded.
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
-    // Whether the last export's report names something that was left out.
-    Q_PROPERTY(bool hasProblems READ hasProblems NOTIFY reportChanged)
     // Whether the operator has to see the last export's report, because it failed or left something out.
     Q_PROPERTY(bool needsLook READ needsLook NOTIFY reportChanged)
     // The title and what matters of the report, in one line for the banner.
@@ -55,6 +53,7 @@ public:
     QString title() const { return m_state.title; }
     QString report() const { return m_state.report; }
     QString folder() const { return m_state.folder; }
+    // Whether the last export's report names something that was left out.
     bool hasProblems() const { return !m_state.leftOut.isEmpty(); }
     bool needsLook() const { return m_state.status == Status::Failed || hasProblems(); }
     QString summary() const;
@@ -75,6 +74,8 @@ protected:
     using QObject::QObject;
 
     void set(const State &state);
+    void setCancelled();
+    void setFailed(const QString &report);
     void setReport(const QString &report);
 
 private:

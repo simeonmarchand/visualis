@@ -25,6 +25,16 @@ void ExportJob::set(const State &state)
     emit statusChanged();
 }
 
+void ExportJob::setCancelled()
+{
+    set({.status = Status::Cancelled, .title = tr("Export cancelled"), .report = tr("The export was cancelled.")});
+}
+
+void ExportJob::setFailed(const QString &report)
+{
+    set({.status = Status::Failed, .title = tr("Export failed"), .report = report});
+}
+
 void ExportJob::setReport(const QString &report)
 {
     m_state.report = report;

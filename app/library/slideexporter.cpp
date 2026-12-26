@@ -210,9 +210,7 @@ bool SlideExporter::exportItem(ExportItem::Kind kind, const QString &id, const Q
     const QHash<QUuid, QString> unsaved = m_songs->unsavedEdits();   // first, because it can save typing
     const SlidePictures pictures = picturesOf(kind, QUuid::fromString(id), title);
     if (pictures.pictures.isEmpty()) {
-        end(Status::Failed, tr("Export failed"),
-            QStringList{tr("There are no slides to export."), pictures.problems.join(u'\n')}.join(u'\n').trimmed(),
-            true);
+        setFailed(QStringList{tr("There are no slides to export."), pictures.problems.join(u'\n')}.join(u'\n').trimmed());
         return true;
     }
     m_unsaved = SongLibrary::unsavedLines(unsaved, [&](const QUuid &used) { return pictures.uses.contains(used); });
@@ -340,29 +338,21 @@ void SlideExporter::finish()
     m_request.reset();
     if (result.cancelled) {
         if (m_stopped.isEmpty())
-            end(Status::Cancelled, tr("Export cancelled"), tr("The export was cancelled."), false);
+            setCancelled();
         else
-            end(Status::Failed, tr("Export failed"), m_stopped, false);
+            setFailed(m_stopped);
         return;
     }
-    QStringList report{result.error.isEmpty()
-                           ? tr("Exported %1.").arg(countText(result.written, tr("%1 picture"), tr("%1 pictures")))
-                           : tr("The export failed: %1").arg(result.error)};
     const QStringList problems = result.problems + m_unsaved;
-    if (!problems.isEmpty())
-        report << tr("Some things aren't in the pictures:") << problems;
-    if (result.error.isEmpty())
-        end(Status::Done, tr("Slides exported"), report.join(u'\n'), !problems.isEmpty(), result.folder);
-    else
-        end(Status::Failed, tr("Export failed"), report.join(u'\n'), !problems.isEmpty());
-}
-
-void SlideExporter::end(Status status, const QString &title, const QString &report, bool hasProblems,
-                        const QString &folder)
-{
-    set({.status = status,
-         .title = title,
-         .report = report,
-         .folder = folder,
-         .leftOut = hasProblems ? tr("some things aren't in the pictures") : QString()});
+    const QStringList missing = problems.isEmpty() ? problems : QStringList{tr("Some things aren't in the pictures:")} + problems;
+    if (!result.error.isEmpty()) {
+        setFailed((QStringList{tr("The export failed: %1").arg(result.error)} + missing).join(u'\n'));
+        return;
+    }
+    const QString counted = tr("Exported %1.").arg(countText(result.written, tr("%1 picture"), tr("%1 pictures")));
+    set({.status = Status::Done,
+         .title = tr("Slides exported"),
+         .report = (QStringList{counted} + missing).join(u'\n'),
+         .folder = result.folder,
+         .leftOut = problems.isEmpty() ? QString() : tr("some things aren't in the pictures")});
 }
