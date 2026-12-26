@@ -375,6 +375,22 @@ protected:
         return settings;
     }
 
+    // Picks the entry whose label starts with `label`, as the operator would.
+    static void choose(QQuickItem *picker, const QString &label)
+    {
+        const int count = picker->property("count").toInt();
+        for (int i = 0; i < count; ++i) {
+            QString text;
+            QMetaObject::invokeMethod(picker, "textAt", Q_RETURN_ARG(QString, text), Q_ARG(int, i));
+            if (text.startsWith(label)) {
+                picker->setProperty("currentIndex", i);
+                QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, i)));
+                return;
+            }
+        }
+        QFAIL(qPrintable("no entry " + label));
+    }
+
     static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
 
     // Opens the menu of row `row` in a rail list of `count` rows named `list`<N>, such as

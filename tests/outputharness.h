@@ -3,10 +3,16 @@
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
+#include "media/mediastore.h"
 #include "output/livestreamlook.h"
+#include "output/outputcontroller.h"
+#include "output/outputmasks.h"
 #include "output/stagelayout.h"
+#include "output/testpattern.h"
 
+#include <QHash>
 #include <QImage>
+#include <QImageReader>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -81,6 +87,8 @@ protected:
         m_live = nullptr;
         m_boxStage = {};
         m_boxWindow = nullptr;
+        m_media.clear();
+        m_scaling.clear();
     }
 
     LivestreamLook *livestreamLook() const
@@ -98,6 +106,93 @@ protected:
         auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
         if (!songs->openLibrary(m_files.path() + "/library"))
             qFatal("library didn't open");
+    }
+
+    // Checks media against the files that addMedia and addStill make, not against a library.
+    void checkTestMedia()
+    {
+        m_live->setMediaCheck([this](const QUuid &id) {
+            MediaCheck c;
+            c.status = m_media.contains(id) ? MediaStatus::Ok : MediaStatus::UnknownId;
+            c.kind = m_media.value(id).first;
+            c.path = m_media.value(id).second;
+            c.scaling = m_scaling.value(id, MediaAsset::Scaling::Default);
+            if (c.kind == MediaAsset::Kind::Image && !c.path.isEmpty()) {   // as an import stores it: turned
+                const QImageReader reader(c.path);
+                c.size = reader.transformation() & QImageIOHandler::TransformationRotate90 ? reader.size().transposed()
+                                                                                           : reader.size();
+            }
+            return c;
+        });
+    }
+
+    QUuid addMedia(MediaAsset::Kind kind, const QString &path)
+    {
+        const QUuid id = QUuid::createUuid();
+        m_media[id] = {kind, path};
+        return id;
+    }
+
+    // A still of one color, as a file the media check points at.
+    QUuid addStill(const QColor &color, const QSize &size = {320, 180})
+    {
+        QImage image(size, QImage::Format_RGB32);
+        image.fill(color);
+        const QString path = m_files.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".png");
+        if (!image.save(path))
+            qFatal("can't write a test still");
+        return addMedia(MediaAsset::Kind::Image, path);
+    }
+
+    OutputController *outputs() const
+    {
+        return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    }
+
+    OutputMasks *masks() const
+    {
+        return m_engine->singletonInstance<OutputMasks *>("Visualis.Ui", "OutputMasks");
+    }
+
+    TestPattern *testPattern() const
+    {
+        return m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
+    }
+
+    // A song with no text shadow, so its lyrics draw as plain Text. MultiEffect draws nothing offscreen.
+    static LiveItem plainLyrics()
+    {
+        return throughTemplate(sample(), [](Template &t) { t.regions[0].style.shadow.enabled = false; });
+    }
+
+    // Each channel within 40 of the color's.
+    static bool matches(const QColor &c, const QColor &color)
+    {
+        return qAbs(c.red() - color.red()) < 40 && qAbs(c.green() - color.green()) < 40
+               && qAbs(c.blue() - color.blue()) < 40;
+    }
+
+    // Every pixel, so a thin glyph stroke over the color fails it.
+    static bool isAll(const QImage &image, const QColor &color)
+    {
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (!matches(image.pixelColor(x, y), color))
+                    return false;
+            }
+        }
+        return !image.isNull();
+    }
+
+    static bool isMostly(const QImage &image, const QColor &color)
+    {
+        int matching = 0, total = 0;
+        for (int y = 0; y < image.height(); y += 16) {
+            for (int x = 0; x < image.width(); x += 16, ++total) {
+                matching += matches(image.pixelColor(x, y), color);
+            }
+        }
+        return total > 0 && matching > total * 9 / 10;
     }
 
     // Searches the item tree, because a Repeater's delegates aren't QObject children of the window.
@@ -203,6 +298,8 @@ protected:
     LiveState *m_live = nullptr;
     std::vector<std::unique_ptr<QObject>> m_windows;
     QTemporaryDir m_files;
+    QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
+    QHash<QUuid, MediaAsset::Scaling> m_scaling;   // the files with their own scaling (#420)
 };
 
 } // namespace visualis

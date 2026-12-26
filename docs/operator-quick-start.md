@@ -16,6 +16,8 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    To check a projector's focus, color and edges, scroll down to **Test pattern** on the same Displays page. Pick a pattern and an output. **Identify** shows which output is on which display. The pattern covers whatever that output shows. To remove it, pick **None**, click **Stop** in the main window, use **Clear All**, close Settings, or take a slide live. Black and the logo don't remove it.
 
+   If the picture spills over the edge of the screen, or the screen isn't a full rectangle, set up a mask once for the room. See [Masks](#masks).
+
    To check that the outputs run smoothly on the real displays, play a background video. Then select **Show performance statistics on the outputs** at the bottom of the Displays page. Each output shows its statistics in the top left corner:
 
    - The output's resolution and its display's refresh rate.
@@ -331,6 +333,22 @@ You can start a timer that counts down to a time of day up to an hour late, and 
 
 The timer shows in the stage template's Timer box. The built-in Default template has a Timer box next to the clock. Your own templates don't have one until you add it in **Edit Stage…**. If the timer doesn't reach the stage, the rail tells you why.
 
+## Masks
+
+A mask keeps the edges of an output black. Use one when the projector spills onto the wall, or when the screen is round or has rounded corners. The audience and stage outputs can each have their own mask. The livestream can't have one.
+
+To set up a mask in the room:
+
+1. Open Settings (⌘,), choose Displays, and scroll down to **Test pattern**. Pick **Focus grid** and the output.
+2. Scroll back up to that output. Under **Mask**, pick **Rectangle**, **Rounded** or **Ellipse**.
+3. Watch the screen while you change **Left**, **Right**, **Top** and **Bottom**. Stop when no light falls beside the screen. Each value is how much the mask cuts off on that side, up to 45%. For **Rounded**, **Corners** sets how round the corners are.
+4. Close Settings. The test pattern ends and the mask stays.
+
+- The mask covers everything on that output, including backgrounds, props and the logo. It doesn't move or shrink the slide. To keep the words inside the mask, make the boxes in the template smaller.
+- The mask stays until you pick **Off**, even after **Clear All** or a restart. Visualis saves it on this Mac, not in the library, so another Mac needs its own mask.
+- **Off** keeps the sizes for next time. **Reset** sets the sides back to 0% and the corners to 10%.
+- The **Live Output** preview shows the audience's mask while something is live. Slide tiles, editors and exported pictures don't show it.
+
 ## Song usage report
 
 If your church reports the songs it uses to CCLI, choose **File > Song Usage Report…** to see the list. Visualis records a song once its lyrics have been on the audience display for 10 seconds in total. It doesn't record a song while the audience output is off, has no display, or is under black or the logo. A song counts once per service per day, however often you show it. A day runs from 4 a.m. to 4 a.m., so a Christmas Eve service that goes past midnight counts as one day.
@@ -413,7 +431,8 @@ Check these in order:
 2. **The output is turned off.** The **Audience** or **Stage** button in the toolbar is amber and reads "Off". Click it, or press ⌘⇧1 for the audience output or ⌘⇧2 for the stage output.
 3. **Everything is cleared.** The preview says **Output Clear** (when the menu above the preview is set to the audience). Take a slide live, or click **Show Bg** to bring the background back.
 4. **The background file is missing or won't play.** A banner above the panes says so. Choose another background with **Choose…**.
-5. **Visualis looks fine.** If the preview shows the slide and the **Audience** button is green, Visualis is sending it. Check that the projector or TV is on and on the right input, and that its cable is in.
+5. **A mask hides part of it.** If the edges are black while a slide or background is live, open Settings, choose Displays, and look under **Mask** for that output. Pick **Off** to remove it. Black bars around one picture or video come from its **Scaling** instead.
+6. **Visualis looks fine.** If the preview shows the slide and the **Audience** button is green, Visualis is sending the picture. Check that the projector or TV is on, that it is set to the right input, and that its cable is plugged in.
 
 ### A display is unplugged
 
