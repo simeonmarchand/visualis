@@ -1702,8 +1702,8 @@ private slots:
     // doxology at 14:24-26 and only a footnote at 16:25; it pairs with the KJV's 16:25-27.
     void sideBySidePairsTheMovedDoxology()
     {
-        ScriptureExpander expander(buildBiblesFrom({
-            {"KJV", "romans_standard_usfx.xml"}, {"WEB", "romans_moved_usfx.xml"}}));
+        ScriptureExpander expander(BibleTexts{buildBiblesFrom({
+            {"KJV", "romans_standard_usfx.xml"}, {"WEB", "romans_moved_usfx.xml"}})});
         ServiceItem item;
         item.id = QUuid::createUuid();
         item.kind = ServiceItem::Kind::Scripture;
@@ -1774,7 +1774,7 @@ private slots:
     // screen in the single template, so it's split for that, not for half-width columns.
     void sideBySideWithOneTranslationIsSplitForTheWholeScreen()
     {
-        ScriptureExpander expander(buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ScriptureExpander expander(BibleTexts{buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}})});
         ServiceItem item;
         item.id = QUuid::createUuid();
         item.kind = ServiceItem::Kind::Scripture;
@@ -1800,7 +1800,7 @@ private slots:
     // fractions of the height, so a narrower screen fits fewer words on a line and needs more slides.
     void aReadingIsSplitForTheAudiencesShape()
     {
-        ScriptureExpander expander(buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ScriptureExpander expander(BibleTexts{buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}})});
         ServiceItem item;
         item.id = QUuid::createUuid();
         item.kind = ServiceItem::Kind::Scripture;

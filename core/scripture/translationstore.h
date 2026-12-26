@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 namespace visualis {
 
 class Library;
@@ -24,12 +26,17 @@ struct BibleTranslation {
     bool enabled = true;
 
     bool bundled() const { return source == QLatin1String("bundled"); }
+    // From a file the church chose (installedbibles.h, #418).
+    bool installed() const { return source == QLatin1String("installed"); }
     bool operator==(const BibleTranslation &) const = default;
 };
 
-inline const QStringList kTranslationSources = {"bundled", "api_esv", "api_nlt", "api_bible", "pasted", "licensed"};
+inline const QStringList kTranslationSources = {"bundled", "installed", "api_esv", "api_nlt", "api_bible", "pasted", "licensed"};
 inline const QStringList kLicenseBases = {"public_domain", "open_license", "api_terms", "quotation_limits",
                                           "publisher_license"};
+
+// The translation in `all` called `abbrev`, ignoring case.
+std::optional<BibleTranslation> findTranslation(const QList<BibleTranslation> &all, const QString &abbrev);
 
 // The library's translation registry (bible_translation, migration 9). Bundled translations
 // are registered from bibles.sqlite and can't be edited or removed; the store refuses any
@@ -61,6 +68,10 @@ public:
     Result save(BibleTranslation &translation);
     // Not ok for a bundled translation, or if there was no such translation.
     Result remove(const QString &id);
+
+    // The titles of the services with a reading that chose `abbrev`, newest first. A reading that shows the
+    // church's default doesn't count. Nullopt when the library couldn't be read.
+    std::optional<QStringList> usedBy(const QString &abbrev) const;
 
     // Adds the bundled translations that aren't registered yet and refreshes the record of
     // those that are, all or nothing. One without a license basis fails the whole call. One

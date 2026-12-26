@@ -1,6 +1,6 @@
 #pragma once
 
-#include "scripture/bundledsource.h"
+#include "scripture/biblesource.h"
 #include "scripture/expansion.h"
 #include "scripture/translationstore.h"
 #include "service/service.h"
@@ -24,7 +24,7 @@ struct TranslationChoice {
 };
 
 // Makes a scripture item's song for liveItem (Phase 4 spec, section 5): its passage from the
-// bundled Bibles or the text pasted for it (#207), in the reading's translation (else the
+// bundled or installed Bibles (#418) or the text pasted for it (#207), in the reading's translation (else the
 // church's default), then the fallback, split at the breaks the operator moved and to fit
 // the passage region of the item's template as the audience output lays it out. Runs on the GUI
 // thread: a bundled lookup takes about 1 ms (spike P5 finding 2), but splitting lays the text
@@ -33,7 +33,7 @@ struct TranslationChoice {
 class ScriptureExpander
 {
 public:
-    explicit ScriptureExpander(QString biblesPath);
+    explicit ScriptureExpander(const BibleTexts &texts);
     ~ScriptureExpander();
 
     // `library` gives the credit for each translation's slides. The item's passage gives the layout and the
@@ -42,13 +42,20 @@ public:
     // Text sizes are fractions of the output's height, so only its shape changes the split.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
                               QSize outputSize, const TranslationChoice &church);
+    // Whether an expansion since the last call shows something else because an installed text couldn't be read at
+    // that moment (BibleSource::takeUnreadable). It's kept like any other, so that a reading's slides and its
+    // editor agree, until BibleLibrary has read the text again and setTexts() drops it.
+    bool takeUnreadable();
     // Drops the expansions kept, for another library.
-    void forget() { m_made.clear(); }
-    QString biblesPath() const { return m_biblesPath; }
+    void forget();
+    const BibleTexts &texts() const { return m_texts; }
+    // Drops the expansions kept, because a text changed. Verses read before still stand in while the file is
+    // locked (BibleSource).
+    void setTexts(const BibleTexts &texts);
 
 private:
-    QString m_biblesPath;
-    std::unique_ptr<BundledSource> m_source;   // opened on first use, kept for the next
+    BibleTexts m_texts;
+    std::unique_ptr<BibleSource> m_source;   // opened on first use, kept for the next
     // By everything an expansion depends on: the item's id, reference, overrides and passage
     // (its layout and translations among them), the template's id and revision, and the output size.
     QHash<QByteArray, ScriptureExpansion> m_made;

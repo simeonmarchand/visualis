@@ -41,6 +41,7 @@ Core has a `VerseSource` interface. Code above it calls `verses(translation, ran
 | Source | Translations | Where the text lives | In Phase 4 |
 |---|---|---|---|
 | `bundled` | KJV, BSB, WEB, LSV | `bibles.sqlite` in the app bundle's Resources, read-only | yes |
+| `installed` | public domain or openly licensed ones the church installs from a file (#418) | `installed-bibles.sqlite` in the library folder | added later |
 | `api` | ESV (api.esv.org), NLT (api.nlt.to), NKJV and CSB (API.Bible) | the `scripture_cache` table in the library, with expiry | yes |
 | `pasted` | any | the service item | yes |
 | `licensed` | future publisher agreements | an imported file in the library folder | interface only |
@@ -92,7 +93,7 @@ Library migration **v9** (`Library::migrations()`, S3) adds `bible_translation`.
 | Column | Values |
 |---|---|
 | `id`, `abbrev`, `name` | |
-| `source` | `bundled`, `api_esv`, `api_nlt`, `api_bible`, `pasted`, `licensed` |
+| `source` | `bundled`, `installed`, `api_esv`, `api_nlt`, `api_bible`, `pasted`, `licensed` |
 | `source_config` | JSON, for example the API.Bible bible id |
 | `license_basis` | `public_domain`, `open_license`, `api_terms`, `quotation_limits`, `publisher_license` |
 | `attribution_short` | for example "NLT" |

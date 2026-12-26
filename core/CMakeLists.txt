@@ -9,6 +9,7 @@ qt_add_library(visualis_core STATIC
     library/libraryfiles.h library/libraryfiles.cpp
     library/rotatinglog.h library/rotatinglog.cpp
     library/searchtext.h library/searchtext.cpp
+    library/fileswap.h library/fileswap.cpp
     library/hexcolor.h library/hexcolor.cpp
     library/edithistory.h
     song/song.h song/song.cpp
@@ -100,11 +101,14 @@ qt_add_library(visualis_core STATIC
     pco/reimport.h pco/reimport.cpp
     pco/reimportproposal.h pco/reimportproposal.cpp
     pco/songlink.h pco/songlink.cpp
+    text/htmltext.h text/htmltext.cpp
     scripture/books.h scripture/books.cpp
     scripture/reference.h scripture/reference.cpp
     scripture/usfx.h scripture/usfx.cpp
+    scripture/biblefile.h scripture/biblefile.cpp
     scripture/versesource.h
     scripture/bundledsource.h scripture/bundledsource.cpp
+    scripture/biblesource.h scripture/biblesource.cpp
     scripture/passage.h scripture/passage.cpp
     scripture/passagepaste.h scripture/passagepaste.cpp
     scripture/pastedsource.h scripture/pastedsource.cpp
@@ -112,6 +116,7 @@ qt_add_library(visualis_core STATIC
     scripture/pairing.h scripture/pairing.cpp
     scripture/itempassage.h scripture/itempassage.cpp
     scripture/translationstore.h scripture/translationstore.cpp
+    scripture/installedbibles.h scripture/installedbibles.cpp
     output/displaykeys.h
     output/displayplacement.h output/displayplacement.cpp
     output/displaysettle.h output/displaysettle.cpp

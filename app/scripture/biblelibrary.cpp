@@ -16,13 +16,49 @@ Q_LOGGING_CATEGORY(lcBibles, "visualis.bibles")
 
 namespace {
 
+// How soon to read an installed text again that couldn't be read. Each wait is twice the one before.
+constexpr int kFirstWaitMs = 500;
+constexpr int kLongestWaitMs = 4000;
+
 QString sourceLabel(const QString &source)
 {
     static const QHash<QString, QString> labels = {
-        {"bundled", "Bundled"}, {"api_esv", "ESV API"}, {"api_nlt", "NLT API"},
+        {"bundled", "Bundled"}, {"installed", "Installed"}, {"api_esv", "ESV API"}, {"api_nlt", "NLT API"},
         {"api_bible", "API.Bible"}, {"pasted", "Pasted"}, {"licensed", "Licensed file"},
     };
     return labels.value(source, source);
+}
+
+// How the Bibles page describes a translation.
+struct Labels {
+    QString status;   // its badge
+    QString note;     // what to do about it
+};
+
+Labels labelsFor(const BibleTranslation &t, TextState text)
+{
+    switch (text) {
+    case TextState::Here:
+        if (t.bundled())
+            return {QStringLiteral("Ready"), {}};
+        if (!t.enabled)
+            return {QStringLiteral("Off"), {}};
+        return {t.installed() ? QStringLiteral("Ready") : QStringLiteral("On"), {}};
+    case TextState::NotInBuild:
+        return {QStringLiteral("Missing from this build"), {}};
+    case TextState::NotOnMac:
+        return {QStringLiteral("Not on this Mac"),
+                QStringLiteral("Not installed on this Mac. Install it again from its file.")};
+    case TextState::Damaged:
+        return {QStringLiteral("Damaged"), QStringLiteral("Its text is damaged. Install it again from its file.")};
+    case TextState::TooNew:
+        return {QStringLiteral("Needs an update"),
+                QStringLiteral("A newer Visualis installed it. Update Visualis on this Mac to use it.")};
+    case TextState::Unreadable:
+        return {QStringLiteral("Can't be read"),
+                QStringLiteral("Another program may be using its text. Visualis keeps trying to read it.")};
+    }
+    return {};
 }
 
 } // namespace
@@ -31,6 +67,7 @@ BibleLibrary::BibleLibrary(SongLibrary *songs, QString biblesPath, QObject *pare
     : QObject(parent)
     , m_songs(songs)
     , m_biblesPath(std::move(biblesPath))
+    , m_texts{m_biblesPath}
     , m_chosenDefault(QString::fromLatin1(TranslationStore::kDefaultSetting), tr("The saved default translation"),
                       [this] { return m_songs ? m_songs->library() : nullptr; }, [this](const SavedText::Change &change) {
                           if (change.late)
@@ -42,6 +79,9 @@ BibleLibrary::BibleLibrary(SongLibrary *songs, QString biblesPath, QObject *pare
                                choiceReadLate();
                        })
 {
+    m_retry.setSingleShot(true);
+    m_retry.setInterval(kFirstWaitMs);
+    m_retry.callOnTimeout(this, &BibleLibrary::readInstalledAgain);
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &BibleLibrary::libraryChanged);
     libraryChanged();
@@ -103,39 +143,108 @@ void BibleLibrary::registerBundled()
             qCWarning(lcBibles).noquote() << m_status;
         }
     }
+    readInstalled();
+    reload();
+}
+
+// Like registerBundled, this reads a few rows from a small read-only table. It writes only when a
+// row differs from its text's own record.
+void BibleLibrary::readInstalled()
+{
+    using State = InstalledBibles::State;
+    m_retry.stop();
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    const QString path = library ? installedBiblesPath(library->folder()) : QString();
+    const InstalledBibles read = library ? readInstalledBibles(path) : InstalledBibles();
+    if (read.state == State::Unreadable) {
+        m_retry.start();
+        // Nothing is known to have changed, so readings that are right stay so.
+        if (m_installed.state == State::Ok && m_installedPath == path)
+            return;
+    } else {
+        m_retry.setInterval(kFirstWaitMs);
+    }
+    m_installed = read;
+    m_installedPath = path;
+    ++m_revision;
+    if (m_installed.translations.isEmpty() || locked())   // as in reload(): choiceReadLate() reads them again
+        return;
+    if (const TranslationStore::Result r = refreshInstalled(*library, m_installed.translations); !r.ok)
+        qCWarning(lcBibles).noquote() << "couldn't refresh the installed translations:" << r.error;
+}
+
+void BibleLibrary::readInstalledSoon()
+{
+    if (!m_retry.isActive() && !m_texts.installed.isEmpty())
+        m_retry.start();
+}
+
+void BibleLibrary::readInstalledAgain()
+{
+    const Library *library = m_songs ? m_songs->library() : nullptr;
+    if (!library)
+        return;
+    m_retry.setInterval(qMin(m_retry.interval() * 2, kLongestWaitMs));
+    const bool stillUnreadable =
+        readInstalledBibles(installedBiblesPath(library->folder())).state == InstalledBibles::State::Unreadable;
+    // A program that holds the text may hold the library too, and reload() would wait for it.
+    if (stillUnreadable || locked()
+        || library->readSettingNow(QString::fromLatin1(TranslationStore::kDefaultSetting)).busy) {
+        m_retry.start();
+        return;
+    }
+    readInstalled();
+    reload();   // a lookup that fails again starts the next wait
+}
+
+void BibleLibrary::installedChanged(const QString &abbrev)
+{
+    ++m_changes[abbrev.toCaseFolded()];
+    readInstalled();
+    // Removing the default translation made KJV the default again.
+    if (const Library *library = m_songs ? m_songs->library() : nullptr)
+        m_chosenDefault.replace(library->setting(QString::fromLatin1(TranslationStore::kDefaultSetting)));
     reload();
 }
 
 void BibleLibrary::reload()
 {
+    m_entries.clear();
     m_translations.clear();
     m_choiceProblems.clear();
     m_default = QString::fromLatin1(TranslationStore::kDefaultTranslation);
     m_fallback = QString::fromLatin1(TranslationStore::kFallbackTranslation);
+    m_texts = {m_biblesPath};
     // While another program has the library locked, a read here would block the window.
     // choiceReadLate() lists them.
     if (Library *library = m_songs && !locked() ? m_songs->library() : nullptr) {
         const QList<BibleTranslation> all = TranslationStore(*library).list();
         for (const BibleTranslation &t : all) {
-            const bool ready = t.bundled() ? m_present.contains(t.abbrev) : t.enabled;
-            QString status;
-            if (t.bundled())
-                status = ready ? QStringLiteral("Ready") : QStringLiteral("Missing from this build");
-            else
-                status = t.enabled ? QStringLiteral("On") : QStringLiteral("Off");
-            m_translations << QVariantMap{{"id", t.id}, {"abbrev", t.abbrev}, {"name", t.name},
-                                          {"source", sourceLabel(t.source)}, {"bundled", t.bundled()},
-                                          {"enabled", t.enabled}, {"ready", ready},
-                                          {"licenseBasis", t.licenseBasis}, {"status", status}};
+            Entry entry{t, TextState::Here};
+            if (t.bundled() && !m_present.contains(t.abbrev))
+                entry.text = TextState::NotInBuild;
+            if (t.installed()) {
+                entry.text = m_installed.textOf(t.abbrev);
+                // Installed since m_installed was read, perhaps: only the file can tell.
+                if (entry.text == TextState::NotOnMac && m_retry.isActive())
+                    entry.text = TextState::Unreadable;
+                m_texts.installed << InstalledText{t.abbrev, entry.text, m_changes.value(t.abbrev.toCaseFolded())};
+            }
+            m_entries << entry;
+            m_translations << forQml(entry);
+        }
+        if (!m_texts.installed.isEmpty()) {
+            m_texts.installedPath = installedBiblesPath(library->folder());
+            m_texts.revision = m_revision;
         }
         m_default = TranslationStore::usableDefault(all, m_chosenDefault.value());
         m_fallback = TranslationStore::usableFallback(all, m_chosenFallback.value());
-        // Chosen under an earlier build whose bundle had it: still the choice, but say so.
+        // It was chosen on another Mac, or under an earlier build that bundled it. Keep the choice, but say so.
         QStringList problems;
-        if (const QString missing = missingFromThisBuild(m_default); !missing.isEmpty())
-            problems << QStringLiteral("The default translation, %1, isn't in this build; choose another.").arg(m_default);
-        if (const QString missing = missingFromThisBuild(m_fallback); !missing.isEmpty())
-            problems << QStringLiteral("The fallback translation, %1, isn't in this build; choose another.").arg(m_fallback);
+        if (const QString why = missingText(m_default); !why.isEmpty())
+            problems << QStringLiteral("The default translation can't be shown. %1 Choose another.").arg(why);
+        if (const QString why = missingText(m_fallback); !why.isEmpty())
+            problems << QStringLiteral("The fallback translation can't be shown. %1 Choose another.").arg(why);
         m_choiceProblems = problems.join(QLatin1Char('\n'));
     }
     emit changed();
@@ -157,14 +266,28 @@ bool BibleLibrary::apply(const TranslationStore::Result &result)
     return result.ok;
 }
 
-QString BibleLibrary::missingFromThisBuild(const QString &abbrev) const
+QVariantMap BibleLibrary::forQml(const Entry &entry)
 {
-    for (const QVariant &v : m_translations) {
-        const QVariantMap t = v.toMap();
-        if (t.value("bundled").toBool() && !t.value("ready").toBool()
-            && t.value("abbrev").toString().compare(abbrev, Qt::CaseInsensitive) == 0)
-            return QStringLiteral("%1 isn't in this build's bundled Bibles.").arg(t.value("abbrev").toString());
-    }
+    const BibleTranslation &t = entry.translation;
+    const Labels labels = labelsFor(t, entry.text);
+    return {{"id", t.id}, {"abbrev", t.abbrev}, {"name", t.name}, {"source", sourceLabel(t.source)},
+            {"bundled", t.bundled()}, {"installed", t.installed()}, {"enabled", t.enabled}, {"ready", entry.ready()},
+            {"licenseBasis", t.licenseBasis}, {"status", labels.status}, {"note", labels.note}};
+}
+
+QList<BibleTranslation> BibleLibrary::registered() const
+{
+    QList<BibleTranslation> out;
+    for (const Entry &entry : m_entries)
+        out << entry.translation;
+    return out;
+}
+
+QString BibleLibrary::missingText(const QString &abbrev) const
+{
+    for (const Entry &entry : m_entries)
+        if (entry.translation.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
+            return visualis::missingText(entry.translation.abbrev, entry.text);
     return {};
 }
 
@@ -173,8 +296,8 @@ bool BibleLibrary::setDefaultTranslation(const QString &abbrev)
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
         return apply({false, QStringLiteral("The library isn't open.")});
-    if (const QString missing = missingFromThisBuild(abbrev); !missing.isEmpty())
-        return apply({false, missing});
+    if (const QString why = missingText(abbrev); !why.isEmpty())
+        return apply({false, why});
     const TranslationStore::Result saved = TranslationStore(*library).setDefaultTranslation(abbrev);
     if (saved.ok)
         m_chosenDefault.replace(abbrev);
@@ -186,8 +309,8 @@ bool BibleLibrary::setFallbackTranslation(const QString &abbrev)
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
         return apply({false, QStringLiteral("The library isn't open.")});
-    if (const QString missing = missingFromThisBuild(abbrev); !missing.isEmpty())
-        return apply({false, missing});
+    if (const QString why = missingText(abbrev); !why.isEmpty())
+        return apply({false, why});
     const TranslationStore::Result saved = TranslationStore(*library).setFallbackTranslation(abbrev);
     if (saved.ok)
         m_chosenFallback.replace(abbrev);

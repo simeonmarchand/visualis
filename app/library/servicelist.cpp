@@ -283,7 +283,7 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 {
     disconnect(m_biblesChanged);
     m_bibles = bibles;
-    m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
+    m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->texts()) : nullptr;
     if (bibles)
         m_biblesChanged = connect(bibles, &BibleLibrary::changed, this, &ServiceList::biblesChanged);
     biblesChanged();
@@ -291,8 +291,8 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 
 void ServiceList::biblesChanged()
 {
-    if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath())
-        m_scripture = std::make_unique<ScriptureExpander>(m_bibles->biblesPath());   // another bibles.sqlite
+    if (m_bibles && m_scripture && m_scripture->texts() != m_bibles->texts())
+        m_scripture->setTexts(m_bibles->texts());   // a translation installed, removed or read late
     renderAroundLive();
 }
 
@@ -309,7 +309,7 @@ QSize ServiceList::audienceSize() const
     return measuringSize(m_audienceAspect);
 }
 
-void ServiceList::renderAroundLive()
+void ServiceList::freezeLive()
 {
     // The live item stays as it is on screen until another item goes live (followLive), even if the operator
     // clicks one of its slides. Splitting a live reading again could put other verses under the reader, and a
@@ -330,6 +330,11 @@ void ServiceList::renderAroundLive()
         }
         m_keptLive = m_live->itemId();
     }
+}
+
+void ServiceList::renderAroundLive()
+{
+    freezeLive();
     const std::optional<LiveItem> kept = keptLive(false);
     if (m_open) {
         rebuild(kept ? &*kept : nullptr);
@@ -879,7 +884,11 @@ ScriptureExpansion ServiceList::expandScripture(const ServiceItem &item, const T
 {
     const TranslationChoice church = m_bibles
         ? TranslationChoice{m_bibles->defaultTranslation(), m_bibles->fallbackTranslation()} : TranslationChoice{};
-    return m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates, audienceSize(), church);
+    const ScriptureExpansion made =
+        m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates, audienceSize(), church);
+    if (m_bibles && m_scripture->takeUnreadable())
+        m_bibles->readInstalledSoon();
+    return made;
 }
 
 RenderedItem ServiceList::expandReading(const ServiceItem &item, const TemplateSet &templates) const
@@ -1860,6 +1869,10 @@ void ServiceList::show(ShowSource source)
 
 void ServiceList::refresh(bool contentChanged, LiveLicense license)
 {
+    // A new look has the live reading's verses looked up again. If it went live in the fallback because of a
+    // lock, they could be in its own translation by now.
+    if (contentChanged && m_bibles && m_bibles->readingInstalledSoon())
+        freezeLive();
     const std::optional<LiveItem> keep = keptLive(contentChanged, license);
     if (m_open) {
         rebuild(keep ? &*keep : nullptr);
