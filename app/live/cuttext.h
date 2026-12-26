@@ -54,8 +54,7 @@ public:
 
 signals:
     void revisionChanged();
-    // Emitted when a batch of answers is in, or when CutText forgets all of them. Any caller that has an
-    // Unknown asks again.
+    // Emitted when a batch of answers is in, or when the output's size changes. Callers then ask again.
     void answersChanged();
 
 private:

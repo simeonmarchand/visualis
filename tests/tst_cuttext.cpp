@@ -36,7 +36,7 @@ bool slowMeasure(const ContentRegion &, QSize)
 } // namespace
 
 // These tests check which answers CutText queues, stores and forgets. A stand-in replaces the measuring and
-// reports text that contains "long" as cut. tst_regionlayout checks the real measuring against the audience
+// reports text that contains "long" as cut, and text that contains "tight" as cut on an output narrower than 16:9. tst_regionlayout checks the real measuring against the audience
 // output.
 class CutTextTest : public QObject
 {
@@ -49,7 +49,7 @@ private slots:
         m_cut = std::make_unique<CutText>([this](const ContentRegion &r, QSize size) {
             m_measured << r.text;
             m_size = size;
-            return r.text.contains("long");
+            return r.text.contains("long") || (r.text.contains("tight") && size.width() < 1900);
         });
     }
 
@@ -155,7 +155,7 @@ private slots:
         QCOMPARE(m_cut->messageFor(content), QString());
     }
 
-    void anotherSizeForgetsTheAnswers()
+    void anotherOutputSizeIsMeasuredAgain()
     {
         m_cut->answerFor(slide("long"));
         QTRY_VERIFY(!m_cut->busy());
@@ -174,6 +174,34 @@ private slots:
         QCOMPARE(m_cut->answerFor(slide("long")), CutText::Answer::Unknown);
         QTRY_VERIFY(!m_cut->busy());
         QCOMPARE(m_size, QSize(1440, 1080));
+    }
+
+    // An answer belongs to the size it was measured at, also when the output changes while a slide waits to be
+    // measured. The answers for a size are kept for when the output has it again.
+    void anAnswerBelongsToItsSize()
+    {
+        QCOMPARE(m_cut->answerFor(slide("tight")), CutText::Answer::Unknown);   // waiting, at 16:9
+        m_cut->setOutputSize(QSize(1440, 1080));
+        QCOMPARE(m_cut->answerFor(slide("tight")), CutText::Answer::Unknown);
+        QTRY_VERIFY(!m_cut->busy());
+        QCOMPARE(m_cut->answerFor(slide("tight")), CutText::Answer::Cut);
+        m_cut->setOutputSize(QSize(1920, 1080));
+        QTRY_COMPARE(m_cut->answerFor(slide("tight")), CutText::Answer::Fits);
+        m_cut->setOutputSize(QSize(1440, 1080));
+        QCOMPARE(m_cut->answerFor(slide("tight")), CutText::Answer::Cut);
+    }
+
+    // A slide whose template has its own shape (#603) keeps its mark when the output's shape changes.
+    void aShapedSlideKeepsItsAnswerOnAnotherOutput()
+    {
+        Content four = slide("tight");
+        four.shape = {4, 3};
+        m_cut->answerFor(four);
+        QTRY_VERIFY(!m_cut->busy());
+        QCOMPARE(m_cut->answerFor(four), CutText::Answer::Cut);
+        m_cut->setOutputSize(QSize(2520, 1080));
+        QCOMPARE(m_cut->answerFor(four), CutText::Answer::Cut);
+        QVERIFY(!m_cut->busy());
     }
 
     // A template with a shape (#603) is measured at that shape, whatever the output's is. The same words in

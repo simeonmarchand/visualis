@@ -61,12 +61,8 @@ void CutText::setOutputSize(QSize size)
 {
     if (size.isEmpty() || size == m_size)
         return;
+    // The answers stay, because each belongs to the size it was measured at.
     m_size = size;
-    m_known.clear();
-    m_batch.clear();
-    m_queue.clear();
-    m_batchHasCut = false;
-    m_timer.stop();
     raiseRevision();
     emit answersChanged();
 }
