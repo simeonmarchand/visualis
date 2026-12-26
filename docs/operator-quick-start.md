@@ -335,18 +335,18 @@ The timer shows in the stage template's Timer box. The built-in Default template
 
 ## Masks
 
-A mask keeps the edges of an output black. Use one when the projector spills onto the wall, or when the screen has rounded corners or is round. The audience and the stage outputs can each have one. The livestream can't.
+A mask keeps the edges of an output black. Use one when the projector spills onto the wall, or when the screen is round or has rounded corners. The audience and stage outputs can each have their own mask. The livestream can't have one.
 
-To set one up in the room:
+To set up a mask in the room:
 
 1. Open Settings (⌘,), choose Displays, and scroll down to **Test pattern**. Pick **Focus grid** and the output.
 2. Scroll back up to that output. Under **Mask**, pick **Rectangle**, **Rounded** or **Ellipse**.
-3. Watch the screen while you change **Left**, **Right**, **Top** and **Bottom**, until no light falls beside the screen. Each is the part that is cut off on that side, up to 45%. For **Rounded**, **Corners** sets how round the corners are.
+3. Watch the screen while you change **Left**, **Right**, **Top** and **Bottom**. Stop when no light falls beside the screen. Each value is how much the mask cuts off on that side, up to 45%. For **Rounded**, **Corners** sets how round the corners are.
 4. Close Settings. The test pattern ends and the mask stays.
 
 - The mask covers everything on that output, including backgrounds, props and the logo. It doesn't move or shrink the slide. To keep the words inside the mask, make the boxes in the template smaller.
-- The mask stays until you pick **Off**, even after **Clear All** or a restart. It is saved on this Mac and not in the library, so another Mac needs its own.
-- **Off** keeps the sizes for the next time. **Reset** sets the sides back to 0% and the corners to 10%.
+- The mask stays until you pick **Off**, even after **Clear All** or a restart. Visualis saves it on this Mac, not in the library, so another Mac needs its own mask.
+- **Off** keeps the sizes for next time. **Reset** sets the sides back to 0% and the corners to 10%.
 - The **Live Output** preview shows the audience's mask while something is live. Slide tiles, editors and exported pictures don't show it.
 
 ## Song usage report
@@ -428,8 +428,8 @@ Check these in order:
 2. **The output is turned off.** The **Audience** or **Stage** button in the toolbar is amber and reads "Off". Click it, or press ⌘⇧1 for the audience output or ⌘⇧2 for the stage output.
 3. **Everything is cleared.** The preview says **Output Clear** (when the menu above the preview is set to the audience). Take a slide live, or click **Show Bg** to bring the background back.
 4. **The background file is missing or won't play.** A banner above the panes says so. Choose another background with **Choose…**.
-5. **A mask hides part of it.** If only the edges stay black, even after **Clear All**, the output has a mask. Open Settings, choose Displays, and pick **Off** under **Mask** for that output.
-6. **Visualis looks fine.** If the preview shows the slide and the **Audience** button is green, Visualis is sending it. Check that the projector or TV is on and on the right input, and that its cable is in.
+5. **A mask hides part of it.** If the edges are black while a slide or background is live, open Settings, choose Displays, and look under **Mask** for that output. Pick **Off** to remove it. Black bars around one picture or video come from its **Scaling** instead.
+6. **Visualis looks fine.** If the preview shows the slide and the **Audience** button is green, Visualis is sending the picture. Check that the projector or TV is on, that it is set to the right input, and that its cable is plugged in.
 
 ### A display is unplugged
 
