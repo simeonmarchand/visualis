@@ -267,7 +267,8 @@ private slots:
     // the whole service (20 items, 10 long songs here). Each round changes the songs in the
     // library without telling the app, so a song that shows its new words was rendered again.
     // It counts those songs and doesn't time Next, because on a loaded Mac a Next that takes
-    // under 2 ms of CPU can wait 100 ms for a core (#617). tst_outputs'
+    // under 2 ms of CPU can wait 100 ms for a core (#617). It can't see a render whose result
+    // is thrown away. tst_outputs'
     // nextPastAKeptItemReachesTheOutputQuickly measures the frame for a kept song, and
     // tst_cclilicense's leavingAKeptSongDoesntWaitOnALock covers a locked library.
     void nextPastAFrozenReadingRendersOnlyThatReading()
@@ -309,8 +310,7 @@ private slots:
         QVERIFY(ServiceStore(*songs.library()).save(service).ok);
         QVERIFY(services.openService(service.id.toString(QUuid::WithoutBraces)));
 
-        const auto songsWith = [&live](const QString &words) -> qsizetype {
-            const QList<LiveItem> &items = live.serviceItems();
+        const auto songsWith = [](const QString &words, const QList<LiveItem> &items) -> qsizetype {
             return std::count_if(items.begin(), items.end(), [&words](const LiveItem &item) {
                 return !item.song.groups.isEmpty() && item.song.groups.first().slides.contains(words);
             });
@@ -320,7 +320,9 @@ private slots:
         for (int round = 0; round < 3; ++round) {
             QVERIFY(services.goLive(0, -1));
             QVERIFY(bibles.setDefaultTranslation(translations[round]));   // freezes the reading
-            QCOMPARE(songsWith(words), stored.size());   // this rendered every song, so the count works
+            // From the second round on, this shows that the Bibles change rendered every song.
+            QCOMPARE(songsWith(words, live.serviceItems()), stored.size());
+            QCOMPARE(songsWith(words, services.liveItems()), stored.size());
             words = QStringLiteral("Changed %1").arg(round);
             for (Song &song : stored) {
                 song.groups.first().slides.first() = words;
@@ -328,7 +330,8 @@ private slots:
             }
             const QString shown = live.content().regions.value("attribution").text;
             QVERIFY(live.next());   // past the frozen reading
-            QCOMPARE(songsWith(words), 0);
+            QCOMPARE(songsWith(words, live.serviceItems()), 0);
+            QCOMPARE(songsWith(words, services.liveItems()), 0);
             QVERIFY(live.previous());   // back to it, in the new translation
             QCOMPARE(live.content().regions.value("attribution").text, translations[round]);
             QVERIFY(shown != translations[round]);
