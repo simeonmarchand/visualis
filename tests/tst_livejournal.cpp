@@ -308,6 +308,7 @@ private slots:
                                     {}, {}, {}, {}, {}, {}, {}};
         s.slideIndex = 0;
         held.song = LayerSong{QUuid::createUuid(), QUuid::createUuid(), "Joy", "Isaac Watts", "24016"};
+        held.shape = {4, 3};   // its template's (#603), which the journal doesn't have
         s.heldContent = held;
         s.savedAt = QDateTime::currentDateTimeUtc();
 
@@ -317,6 +318,12 @@ private slots:
         QVERIFY(r.snapshot->warnings.isEmpty());
         QVERIFY(r.snapshot->heldContent.has_value());
         QCOMPARE(*r.snapshot->heldContent, held);
+
+        held.shape = {};   // as every journal was before #603
+        s.heldContent = held;
+        const QByteArray unshaped = snapshotToJson(s);
+        QVERIFY(!unshaped.contains("shape"));
+        QCOMPARE(*snapshotFromJson(unshaped).snapshot->heldContent, held);
 
         LiveSnapshot plain;
         plain.song = sample();
@@ -404,6 +411,9 @@ private slots:
             << 1;
         QTest::newRow("bad transition falls back")
             << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"}},"transition":{"kind":"starwipe"}})")
+            << 1;
+        QTest::newRow("bad shape fills the output")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"}},"shape":"wide"})")
             << 1;
     }
 

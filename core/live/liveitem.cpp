@@ -272,6 +272,8 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             const std::optional<LowerThirdRoute> itemRoute = overrides::lowerThirdRoute(itemOverrides, &slideWarnings);
             const std::optional<LowerThirdRoute> slideRoute = overrides::lowerThirdRoute(slideOverride, &slideWarnings);
             content.route = slideRoute.value_or(itemRoute.value_or(t.lowerThirdRoute));
+        } else {
+            content.shape = t.shape;
         }
         LiveSlide slide{s,
                         isLowerThird ? std::nullopt : std::optional<Content>(content),

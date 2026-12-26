@@ -530,12 +530,13 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
 
     r.opaqueColor("backgroundColor", t.backgroundColor);
     if (const QJsonValue shape = o.value("shape"); !shape.isUndefined()) {
-        if (t.kind != TemplateKind::Stage)
-            r.report(QStringLiteral("%1 is %2, but only stage templates have a size; ignored").arg(r.where("shape"), show(shape)));
+        if (t.kind == TemplateKind::LowerThird)
+            r.report(QStringLiteral("%1 is %2, but a lower third always has the output's shape; ignored")
+                         .arg(r.where("shape"), show(shape)));
         else if (const auto parsed = templateShapeFromName(shape.toString()))
             t.shape = *parsed;
         else
-            r.report(QStringLiteral("%1 is %2, which isn't valid; the layout fills the stage's screen")
+            r.report(QStringLiteral("%1 is %2, which isn't valid; the template fills the output")
                          .arg(r.where("shape"), show(shape)));
     }
     r.background("background", t.background);

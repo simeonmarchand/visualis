@@ -117,10 +117,10 @@ private slots:
         QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
-    // Only stage layouts have a shape. A shape on another kind is reported, and the next save removes it.
-    void anotherKindsSizeIsReportedAndDropped()
+    // A lower third always has the output's shape. A shape on one is reported, and the next save removes it.
+    void aLowerThirdsSizeIsReportedAndDropped()
     {
-        const TemplateJsonResult r = templateFromJson(templateFile("lyrics", "4:3"));
+        const TemplateJsonResult r = templateFromJson(templateFile("lower_third", "4:3"));
         QVERIFY2(r.tmpl, qPrintable(r.error));
         QVERIFY(r.tmpl->shape.isNull());
         QCOMPARE(r.warnings.size(), 1);

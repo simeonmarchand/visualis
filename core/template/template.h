@@ -371,8 +371,8 @@ inline bool routesToLivestream(LowerThirdRoute route)
     return route == LowerThirdRoute::Livestream || route == LowerThirdRoute::Both;
 }
 
-// The shape a stage layout is drawn at (#437), as a width and a height, such as 4 and 3. They aren't pixels,
-// because boxes are stored as shares of the layout. Null means the layout fills the screen it's on.
+// The shape a template is drawn at (#437, #603), as a width and a height, such as 4 and 3. They aren't pixels,
+// because boxes are stored as shares of the template. Null means the template fills the output it's on.
 struct TemplateShape {
     int width = 0;
     int height = 0;
@@ -412,7 +412,7 @@ struct Template {
     // What a stage template draws behind its boxes (#395), as "#rrggbb". Other kinds draw the
     // live background instead.
     QString backgroundColor = QStringLiteral("#000000");
-    // The shape a stage template is drawn at (#437). Other kinds of template ignore it.
+    // The shape the template is drawn at. A lower third ignores it, because it always has the output's shape.
     TemplateShape shape;
     // The background its slides show when the item, slide, group and song set none (#535). Null
     // for none. A stage template has none, and reading one drops it.

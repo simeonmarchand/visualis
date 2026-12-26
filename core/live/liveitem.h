@@ -79,9 +79,13 @@ struct Content {
     Q_PROPERTY(bool showsOnMain READ showsOnMain)
     Q_PROPERTY(bool showsOnLivestream READ showsOnLivestream)
     Q_PROPERTY(bool scrolls READ scrolls)
+    Q_PROPERTY(double aspect READ aspect)
 
 public:
     QHash<QString, ContentRegion> regions;
+    // The shape of the slide's template (#603). The regions are drawn in the middle of the output at this shape.
+    // Null when they fill the output, as a lower third's always do.
+    TemplateShape shape;
     // A presentation slide's image (#345), as an absolute path in the media folder. Empty when
     // there is none.
     QString image;
@@ -99,6 +103,8 @@ public:
     QString routeName() const { return lowerThirdRouteName(route); }
     bool showsOnMain() const { return routesToMain(route); }
     bool showsOnLivestream() const { return routesToLivestream(route); }
+    // The shape's width divided by its height, or 0 when the shape is null.
+    double aspect() const { return shape.aspect(); }
     // Whether any region's text scrolls.
     bool scrolls() const { return std::ranges::any_of(regions, &ContentRegion::scrolls); }
 };
