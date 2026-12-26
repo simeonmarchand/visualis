@@ -64,6 +64,9 @@ public:
     // follows, so changes to the list while the deck converts don't move it. Refuses the file
     // while another deck is in progress, or when canImport rejects it.
     Q_INVOKABLE bool importDeck(const QString &serviceId, const QUrl &file, int at = -1);
+    // The same, but LibreOffice goes through a PDF, and the item's name ends in "(PDF)". It's here
+    // so the operator can compare the two routes (#618). A re-import takes the usual route.
+    Q_INVOKABLE bool importDeckThroughPdf(const QString &serviceId, const QUrl &file);
     // Converts presentation item `itemId`'s deck again from its file and replaces the item's
     // slides (#347). The item keeps its place and its settings. The service's report line
     // says whether the re-import succeeded. Refuses while another deck is converting, or when the
@@ -105,11 +108,13 @@ private:
         visualis::DeckKind kind = visualis::DeckKind::None;
         QString title;
         QString mediaFolder;
+        visualis::DeckRoute route = visualis::DeckRoute::Direct;
         Stage stage = Stage::FindingConverter;
         Stop stopped = Stop::None;
         std::optional<QDeadlineTimer> saveDeadline;   // set at the first busy attempt
     };
 
+    bool addDeck(const QString &serviceId, const QUrl &file, int at, visualis::DeckRoute route);
     // Finds a converter for the job, then converts. A PDF needs no converter, and tests can set their own.
     void start();
     void convert(const visualis::Converters &converters);

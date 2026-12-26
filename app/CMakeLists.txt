@@ -377,9 +377,11 @@ if(NOT MSVC)
 endif()
 if(APPLE)
     enable_language(OBJCXX)
+    find_package(Qt6 REQUIRED COMPONENTS Pdf)   # draws PDF pages (deck/pdfpages.h)
+    target_link_libraries(visualis_ui PRIVATE Qt6::Pdf)
     target_sources(visualis_ui PRIVATE
         deck/installedfonts_mac.mm
-        deck/pdfpages_mac.mm
+        deck/pdfpages_qtpdf.cpp
         library/diskio_mac.cpp
         live/reveallog_mac.mm
         media/mediaprobe_mac.mm

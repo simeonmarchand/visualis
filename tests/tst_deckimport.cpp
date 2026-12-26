@@ -31,6 +31,7 @@
 
 using namespace visualis;
 using fakesoffice::self;
+Q_DECLARE_METATYPE(visualis::DeckRoute)
 
 namespace {
 
@@ -57,6 +58,31 @@ void writeFixturePdf(const QString &path, int blank = 1)
     }
 }
 
+// The same slides as LibreOffice draws them itself (#618): slide1.png and so on in `folder`, each in
+// its page's own shape.
+void writeFixtureImages(const QString &folder, int blank = 1)
+{
+    QDir(folder).removeRecursively();
+    if (!QDir().mkpath(folder))
+        qFatal("couldn't make the image folder");
+    int slide = 0;
+    const auto save = [&](const QImage &image) {
+        if (!image.save(folder + QString("/slide%1.png").arg(++slide)))
+            qFatal("couldn't write a slide image");
+    };
+    QImage wide(kOutput, QImage::Format_RGB32);
+    wide.fill(Qt::red);
+    QPainter(&wide).fillRect(QRect(0, 90, 320, 90), Qt::blue);
+    save(wide);
+    QImage narrow(QSize(240, 180), QImage::Format_RGB32);
+    narrow.fill(Qt::green);
+    save(narrow);
+    QImage white(kOutput, QImage::Format_RGB32);
+    white.fill(Qt::white);
+    for (int i = 0; i < blank; ++i)
+        save(white);
+}
+
 // A 4:3 page with only a small black square in its middle and no background of its own, as in
 // many PDFs printed from a word processor.
 void writePdfWithNoBackground(const QString &path)
@@ -69,17 +95,14 @@ void writePdfWithNoBackground(const QString &path)
     painter.fillRect(QRect(340, 250, 40, 40), Qt::black);
 }
 
-// A 200 by 100 point page, red on the left and blue on the right, whose /Rotate of 90 turns it a
-// quarter turn clockwise. Upright, it's red on top and blue below. QPdfWriter can't write /Rotate.
-void writeRotatedPdf(const QString &path)
+QByteArray pdfStream(const QByteArray &entries, const QByteArray &content)
 {
-    const QByteArray content = "1 0 0 rg 0 0 100 100 re f 0 0 1 rg 100 0 100 100 re f";
-    const QList<QByteArray> objects{
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Rotate 90 /Contents 4 0 R >>",
-        "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream",
-    };
+    return "<< " + entries + " /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream";
+}
+
+// Writes a PDF of `objects`, numbered from 1. The first is the catalog.
+void writePdfObjects(const QString &path, const QList<QByteArray> &objects)
+{
     QByteArray pdf = "%PDF-1.4\n";
     QList<qsizetype> offsets;
     for (qsizetype i = 0; i < objects.size(); ++i) {
@@ -94,7 +117,31 @@ void writeRotatedPdf(const QString &path)
          + QByteArray::number(xref) + "\n%%EOF\n";
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(pdf) != pdf.size())
-        qFatal("couldn't write the rotated PDF");
+        qFatal("couldn't write the PDF");
+}
+
+// A 200 by 100 point page, red on the left and blue on the right, whose /Rotate of 90 turns it a
+// quarter turn clockwise. Upright, it's red on top and blue below. QPdfWriter can't write /Rotate.
+void writeRotatedPdf(const QString &path)
+{
+    writePdfObjects(path, {"<< /Type /Catalog /Pages 2 0 R >>",
+                           "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                           "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Rotate 90 /Contents 4 0 R >>",
+                           pdfStream({}, "1 0 0 rg 0 0 100 100 re f 0 0 1 rg 100 0 100 100 re f")});
+}
+
+// A 16:9 page that clips to its lower-left corner, draws a half-transparent form there, restores
+// the clip and fills itself red. The form saves the graphics state and never restores it, as
+// LibreOffice writes a faint picture (#618). That mustn't use up one of the page's own restores.
+void writePdfWithAnUnbalancedForm(const QString &path)
+{
+    writePdfObjects(path, {"<< /Type /Catalog /Pages 2 0 R >>",
+                           "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                           "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 180] /Contents 4 0 R /Resources << /XObject "
+                           "<< /F 5 0 R >> /ExtGState << /G << /ca 0.5 >> >> >> >>",
+                           pdfStream({}, "q 0 0 80 60 re W* n q /G gs /F Do Q Q 1 0 0 rg 0 0 320 180 re f"),
+                           pdfStream("/Type /XObject /Subtype /Form /BBox [0 0 80 60] /Group << /S /Transparency /CS /DeviceRGB /K true >>",
+                                     "q 0 0 80 60 re W* n 0 0 1 rg 0 0 80 60 re f")});
 }
 
 #ifdef Q_OS_MACOS
@@ -169,22 +216,28 @@ class DeckImportTest : public QObject
     // fake that stalls under load fails one test instead of aborting the binary (#497).
     DeckRequest request() const
     {
-        return {m_deck, DeckKind::Deck, self(), m_media, kOutput, {.timeoutMs = 120 * 1000}};
+        return {m_deck, DeckKind::Deck, DeckRoute::Direct, self(), m_media, kOutput, {.timeoutMs = 120 * 1000}};
     }
 
-    // Rows for a test that runs on a deck, which the fake soffice turns into m_pdf, and on
-    // m_pdf given directly (#344). Both rows run the same page drawing code.
+    QString images() const { return m_dir.filePath("images"); }
+
+    // Rows for a test that runs on a deck by both routes (#618), where the fake soffice makes
+    // images() or m_pdf, and on m_pdf given directly (#344).
     static void addSourceRows()
     {
         QTest::addColumn<bool>("pdf");
-        QTest::newRow("deck") << false;
-        QTest::newRow("pdf") << true;
+        QTest::addColumn<DeckRoute>("route");
+        QTest::newRow("deck") << false << DeckRoute::Direct;
+        QTest::newRow("deck through a PDF") << false << DeckRoute::ThroughPdf;
+        QTest::newRow("pdf") << true << DeckRoute::Direct;
     }
 
     DeckRequest sourceRequest() const
     {
         QFETCH(bool, pdf);
+        QFETCH(DeckRoute, route);
         DeckRequest r = request();
+        r.route = route;
         if (pdf) {
             r.deck = m_pdf;
             r.kind = DeckKind::Pdf;
@@ -212,9 +265,11 @@ private slots:
         deck.close();
         m_pdf = m_dir.filePath("fixture.pdf");
         writeFixturePdf(m_pdf);
+        writeFixtureImages(images());
         m_media = m_dir.filePath("media");
         qputenv(fakesoffice::kMode, "convert");
         qputenv(fakesoffice::kPdf, QFile::encodeName(m_pdf));
+        qputenv(fakesoffice::kImages, QFile::encodeName(images()));
     }
 
     void cleanupTestCase()
@@ -323,6 +378,20 @@ private slots:
         QVERIFY(near(image.pixel(300, 90), Qt::black));
     }
 
+    // #618: CoreGraphics kept the page's clip after such a form, so the slide showed only in a corner.
+    void aFormThatDoesntRestoreItsStateDoesntCropThePage()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        writePdfWithAnUnbalancedForm(m_pdf);
+        const PdfPages pages(m_pdf);
+        QVERIFY2(pages.error().isEmpty(), qPrintable(pages.error()));
+        const QImage image = pages.render(0, kOutput);
+        QVERIFY(near(image.pixel(300, 20), Qt::red));
+        QVERIFY(near(image.pixel(20, 160), Qt::red));
+    }
+
     void aPageOutOfRangeIsANullImage()
     {
         const PdfPages pages(m_pdf);
@@ -339,6 +408,7 @@ private slots:
 
     // --- convertDeck ---
 
+    void aDeckBecomesOnePngPerSlideInTheMediaFolder_data() { addSourceRows(); }
     void aDeckBecomesOnePngPerSlideInTheMediaFolder()
     {
 #ifndef Q_OS_MACOS
@@ -346,7 +416,7 @@ private slots:
 #endif
         QList<std::pair<int, int>> progress;
         const std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(request(), cancel, [&](int done, int total) { progress << std::pair{done, total}; });
+        const DeckResult result = convertDeck(sourceRequest(), cancel, [&](int done, int total) { progress << std::pair{done, total}; });
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), 3);
         QCOMPARE(progress, (QList<std::pair<int, int>>{{0, 3}, {1, 3}, {2, 3}, {3, 3}}));
@@ -362,6 +432,12 @@ private slots:
             QCOMPARE(slide.size, kOutput);
         }
         QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 45), Qt::red));
+        // The 4:3 slide keeps its shape, with black bars at the sides.
+        const QImage narrow(result.slides[1].partial);
+        QVERIFY(near(narrow.pixel(160, 90), Qt::green));
+        QVERIFY(near(narrow.pixel(160, 2), Qt::green));
+        QVERIFY(near(narrow.pixel(10, 90), Qt::black));
+        QVERIFY(near(narrow.pixel(310, 90), Qt::black));
     }
 
     void aFailedConversionWritesNothing()
@@ -378,7 +454,9 @@ private slots:
     {
         qputenv(fakesoffice::kPdf, QFile::encodeName(m_deck));   // not a PDF
         const std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(request(), cancel);
+        DeckRequest r = request();
+        r.route = DeckRoute::ThroughPdf;
+        const DeckResult result = convertDeck(r, cancel);
         QCOMPARE(result.failure, DeckFailure::RenderFailed);
         QVERIFY(!result.error.isEmpty());
     }
@@ -390,6 +468,7 @@ private slots:
         QSKIP("PDF pages are counted on macOS only (pdfpages.h)");
 #endif
         writeFixturePdf(m_pdf, kMaxDeckSlides - 1);   // two more pages make kMaxDeckSlides + 1
+        writeFixtureImages(images(), kMaxDeckSlides - 1);
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(sourceRequest(), cancel);
         QCOMPARE(result.failure, DeckFailure::TooManyPages);
@@ -811,9 +890,18 @@ private slots:
 
     // With LibreOffice installed, a synthetic deck goes through DeckImport as the app runs it: the
     // real font scan, then the real converter. Set VISUALIS_DECK_SLIDES=40 to time the plan's
-    // 40-slide target (docs/benchmarks/2026-12-12-deck-conversion.md).
+    // 40-slide target (docs/benchmarks/2026-12-12-deck-conversion.md). The deck also has a hidden
+    // slide, which neither route shows (#618).
+    void aRealLibreOfficeConvertsASyntheticDeck_data()
+    {
+        QTest::addColumn<DeckRoute>("route");
+        QTest::newRow("direct") << DeckRoute::Direct;
+        QTest::newRow("through a PDF") << DeckRoute::ThroughPdf;
+    }
+
     void aRealLibreOfficeConvertsASyntheticDeck()
     {
+        QFETCH(DeckRoute, route);
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
@@ -843,13 +931,16 @@ private slots:
         QString pages;
         for (int i = 1; i <= count; ++i)
             pages += QString(R"(<draw:page draw:name="p%1" draw:master-page-name="Default"><draw:frame svg:x="2cm" svg:y="2cm" svg:width="28cm" svg:height="6cm"><draw:text-box><text:p><text:span text:style-name="T1">Slide %1</text:span></text:p><text:p>Synthetic body text for slide %1</text:p></draw:text-box></draw:frame></draw:page>)").arg(i);
+        pages.prepend(R"(<draw:page draw:name="hidden" draw:style-name="hidden" draw:master-page-name="Default"/>)");
+        // The first shown slide has a box in its lower right corner, in the theme's color.
+        pages.insert(pages.indexOf("</draw:page>"), R"(<draw:rect svg:x="20cm" svg:y="10cm" svg:width="8cm" svg:height="5.75cm"/>)");
         const QString fodp = m_dir.filePath("synthetic.fodp");
         QFile file(fodp);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(QString(R"(<?xml version="1.0" encoding="UTF-8"?>
-<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
+<office:document xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
 <office:font-face-decls><style:font-face style:name="Visualis Missing Font" svg:font-family="&apos;Visualis Missing Font&apos;"/></office:font-face-decls>
-<office:automatic-styles><style:style style:name="T1" style:family="text"><style:text-properties style:font-name="Visualis Missing Font"/></style:style><style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="33.867cm" fo:page-height="19.05cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles>
+<office:automatic-styles><style:style style:name="T1" style:family="text"><style:text-properties style:font-name="Visualis Missing Font"/></style:style><style:style style:name="hidden" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="hidden"/></style:style><style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="33.867cm" fo:page-height="19.05cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles>
 <office:master-styles><style:master-page style:name="Default" style:page-layout-name="PM1"/></office:master-styles>
 <office:body><office:presentation>%1</office:presentation></office:body></office:document>
 )").arg(pages).toUtf8());
@@ -891,7 +982,7 @@ private slots:
                 pdfMs = t.elapsed();
         });
         t.start();
-        import.start(pptx, DeckKind::Deck, converters, m_media, QSize(1920, 1080));
+        import.start(pptx, DeckKind::Deck, converters, m_media, QSize(1920, 1080), route);
         if (!QTest::qWaitFor([&] { return !import.isRunning(); }, deadline)) {
             import.cancel();
             QTRY_VERIFY_WITH_TIMEOUT(!import.isRunning(), kStopMs);
@@ -903,10 +994,14 @@ private slots:
             QSKIP(qPrintable(outOfTime(QString("The import didn't finish in time (%1 s)").arg(totalMs / 1000))));
         QVERIFY2(import.status() == DeckImport::Finished, qPrintable(import.error()));
         QCOMPARE(import.slides().size(), count);
+        const QImage first(import.slides()[0].partial);
+        QCOMPARE(first.size(), QSize(1920, 1080));
+        QVERIFY2(!near(first.pixel(1700, 950), Qt::white), qPrintable(QColor(first.pixel(1700, 950)).name()));
+        QVERIFY2(near(first.pixel(1800, 60), Qt::white), qPrintable(QColor(first.pixel(1800, 60)).name()));
         // #484: the check reads the made-up font from the .pptx LibreOffice wrote and reports it.
         QVERIFY2(import.fontCheckError().isEmpty(), qPrintable(import.fontCheckError()));
         QVERIFY2(import.missingFonts().contains("Visualis Missing Font"), qPrintable(import.missingFonts().join(", ")));
-        qInfo("%d slides: font scan %lld ms (%lld faces), to PDF %lld ms, drawn and stored %lld ms, total %lld ms "
+        qInfo("%d slides: font scan %lld ms (%lld faces), LibreOffice %lld ms, drawn and stored %lld ms, total %lld ms "
               "(LibreOffice %s)",
               count, scanMs, qlonglong(faces), pdfMs - scanMs, totalMs - pdfMs, totalMs, qPrintable(soffice.version));
     }

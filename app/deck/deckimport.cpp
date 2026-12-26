@@ -157,22 +157,36 @@ QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
     return notes.warning;
 }
 
-// LibreOffice converts the deck to a PDF. Each PDF page becomes a slide, and the slides keep the deck's notes.
+// LibreOffice draws the slides, or converts the deck to a PDF whose pages become the slides. The slides keep the deck's notes.
 DeckResult slidesThroughLibreOffice(const DeckRequest &request, const std::atomic_bool &cancel,
                                     const std::function<void(int done, int total)> &onPage)
 {
     const QTemporaryDir work;
     if (!work.isValid())
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("No temporary folder for LibreOffice: %1").arg(work.errorString())};
-    const PdfConversion pdf = convertToPdf(request.soffice, request.deck, work.path(), request.pdf, &cancel);
-    if (!pdf.ok())
-        return {{}, pdf.failure, pdf.error};
-    DeckResult result = slidesFromPdf(pdf.pdf, request, cancel, onPage);
-    if (!result.ok())
+    // Stores what `conversion` made, unless it failed.
+    const auto store = [](const auto &conversion, const auto &slidesOf) -> DeckResult {
+        if (!conversion.ok())
+            return {{}, conversion.failure, conversion.error};
+        DeckResult result = slidesOf();
+        if (!result.ok())
+            return result;
+        result.fonts = conversion.fonts;
+        result.notesProblem = placeNotes(result.slides, conversion.notes);
         return result;
-    result.fonts = pdf.fonts;
-    result.notesProblem = placeNotes(result.slides, pdf.notes);
-    return result;
+    };
+    if (request.route == DeckRoute::ThroughPdf) {
+        const PdfConversion made = convertToPdf(request.soffice, request.deck, work.path(), request.pdf, &cancel);
+        return store(made, [&] { return slidesFromPdf(made.pdf, request, cancel, onPage); });
+    }
+    const ImageConversion made = convertToImages(request.soffice, request.deck, work.path(), request.pdf,
+                                                 {.size = request.outputSize, .maxSlides = kMaxDeckSlides}, &cancel);
+    return store(made, [&]() -> DeckResult {
+        if (made.images.isEmpty())
+            return {{}, DeckFailure::RenderFailed, QStringLiteral("The presentation has no slides.")};
+        const auto draw = [&](int i) { return fittedImage(made.images[i], request.outputSize); };
+        return renderSlides(int(made.images.size()), draw, request, cancel, onPage);
+    });
 }
 
 } // namespace
@@ -210,7 +224,7 @@ DeckImport::~DeckImport()
 }
 
 void DeckImport::start(const QString &deck, DeckKind kind, const Converters &converters, const QString &mediaFolder,
-                       QSize outputSize)
+                       QSize outputSize, DeckRoute route)
 {
     if (isRunning())
         return;
@@ -234,7 +248,7 @@ void DeckImport::start(const QString &deck, DeckKind kind, const Converters &con
     }
     setStatus(needsConverter ? Converting : Rendering);
 
-    DeckRequest request{deck, kind, converters.libreOffice.path, mediaFolder, outputSize,
+    DeckRequest request{deck, kind, route, converters.libreOffice.path, mediaFolder, outputSize,
                         {.timeoutMs = m_timeoutMs,
                          .fontCacheFolder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
                                             + QStringLiteral("/fontconfig"),

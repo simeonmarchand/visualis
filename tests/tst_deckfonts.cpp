@@ -300,9 +300,11 @@ private slots:
                                        << "Lobster Two Bold";
         QTest::newRow("another case and spacing") << Fonts{{"Lobster", {{"regular", eot("Lobster Two", "Lobster Two")}}}}
                                                   << flag << "lobstertwo";
-        // LibreOffice registers the font under the header's name, not the list's typeface.
+        // LibreOffice finds the font under the header's name and under the list's typeface (#618).
         QTest::newRow("the list names it otherwise") << Fonts{{"Lobster Std", {{"regular", eot("Lobster", "Lobster")}}}}
                                                      << flag << "Lobster";
+        QTest::newRow("the slide uses the list's name") << Fonts{{"Open Sauce Heavy", {{"regular", eot("Open Sauce", "Open Sauce Black")}}}}
+                                                        << flag << "Open Sauce Heavy";
         QTest::newRow("the flag as true") << Fonts{{"Lobster", {{"regular", eot("Lobster", "Lobster")}}}}
                                           << "embedTrueTypeFonts=\"true\"" << "Lobster";
     }
@@ -405,8 +407,6 @@ private slots:
         QTest::newRow("a part that doesn't exist") << deckWith({{"Lobster", {{"regular", lobster}, {"bold", {}}}}}) << true;
         QTest::newRow("an unknown EOT version")
             << deckWith({{"Lobster", {{"regular", eot("Lobster", "Lobster", 0, 0x00030000)}}}}) << true;
-        QTest::newRow("another name in the header") << deckWith({{"Lobster", {{"regular", eot("Pacifico", "Pacifico")}}}})
-                                                    << true;
         QTest::newRow("a header cut short") << deckWith({{"Lobster", {{"regular", lobster.first(90)}}}}) << true;
         // The full name starts past the first 64 KB of the part, which is all the check reads.
         QTest::newRow("a header over the cap")

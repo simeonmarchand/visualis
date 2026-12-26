@@ -1,4 +1,5 @@
 #include "deck/deckconvert.h"
+#include "deck/slidemacro.h"
 #include "deck/zipreader.h"
 #include "fakesoffice.h"
 #include "syntheticdeck.h"
@@ -37,6 +38,7 @@ void writeFile(const QString &path, const QByteArray &bytes)
 // How a retry test protects its source deck.
 enum class Lock { None, ReadOnly, Locked };
 Q_DECLARE_METATYPE(Lock)
+Q_DECLARE_METATYPE(visualis::DeckFailure)
 
 // Tests the first step of turning a deck into slides (#343): LibreOffice converts it to PDF.
 class DeckConvertTest : public QObject
@@ -108,6 +110,16 @@ class DeckConvertTest : public QObject
         return QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
     }
 
+    // Makes the fake soffice draw `slides` slides. Each file holds its slide's number.
+    void fakeSlides(int slides)
+    {
+        const QString folder = m_dir.filePath("images");
+        QVERIFY(QDir().mkpath(folder));
+        for (int i = 1; i <= slides; ++i)
+            writeFile(folder + QString("/slide%1.png").arg(i), QByteArray::number(i));
+        qputenv(fakesoffice::kImages, QFile::encodeName(folder));
+    }
+
 private slots:
     void init()
     {
@@ -131,6 +143,7 @@ private slots:
             setLocked(it.next(), false);
         qunsetenv(fakesoffice::kPptx);
         qunsetenv(fakesoffice::kRuns);
+        qunsetenv(fakesoffice::kImages);
     }
 
     void cleanupTestCase()
@@ -613,6 +626,86 @@ private slots:
         QCOMPARE(pdf.failure, DeckFailure::ConverterFailed);
         QVERIFY2(pdf.error.contains("crashed"), qPrintable(pdf.error));
         QCOMPARE(runs(), QStringList(pdfRuns, "pdf"));
+    }
+
+    // --- convertToImages (#618) ---
+
+    // "slide10" must not come before "slide2".
+    void theSlidesAreDrawnInOrder()
+    {
+        fakeSlides(11);
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, {QSize(1920, 1080), 20});
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.images.size(), 11);
+        for (int i = 0; i < drawn.images.size(); ++i) {
+            QFile file(drawn.images[i]);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), QByteArray::number(i + 1));
+        }
+        const QStringList args = logged();
+        QVERIFY2(args.contains("--headless"), qPrintable(args.join(' ')));
+        // The profile has the macro, and is marked as set up so LibreOffice keeps it.
+        QFile macro(m_work + "/profile/user/basic/Standard/Visualis.xba");
+        QVERIFY(macro.open(QIODevice::ReadOnly));
+        QVERIFY(macro.readAll().contains("Sub DrawSlides("));
+        QFile settings(m_work + "/profile/user/registrymodifications.xcu");
+        QVERIFY(settings.open(QIODevice::ReadOnly));
+        QVERIFY(settings.readAll().contains("ooSetupInstCompleted"));
+    }
+
+    void aDeckThatCantBeDrawnIsReported_data()
+    {
+        QTest::addColumn<QByteArray>("mode");
+        QTest::addColumn<int>("slides");
+        QTest::addColumn<DeckFailure>("failure");
+        QTest::newRow("not opened") << QByteArray("convert") << 0 << DeckFailure::Unreadable;
+        QTest::newRow("too many slides") << QByteArray("convert") << 4 << DeckFailure::TooManyPages;
+        QTest::newRow("the macro never ran") << QByteArray("no-output") << 1 << DeckFailure::ConverterFailed;
+        QTest::newRow("an exit code") << QByteArray("fail") << 1 << DeckFailure::ConverterFailed;
+        QTest::newRow("a crash") << QByteArray("crash") << 1 << DeckFailure::ConverterFailed;
+    }
+
+    void aDeckThatCantBeDrawnIsReported()
+    {
+        QFETCH(QByteArray, mode);
+        QFETCH(int, slides);
+        QFETCH(DeckFailure, failure);
+        fake(mode);
+        if (slides > 0)
+            fakeSlides(slides);
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, {QSize(1920, 1080), 3});
+        QCOMPARE(drawn.failure, failure);
+        QVERIFY(!drawn.error.isEmpty());
+        QVERIFY(drawn.images.isEmpty());
+    }
+
+    // LibreOffice exits with 0 when a macro fails, so only the macro's own report tells.
+    void theMacrosReportIsRead()
+    {
+        const QString report = m_work + "/result.txt";
+        writeFile(report, "failed Disk full\n");
+        QCOMPARE(readSlideMacroResult(m_work).outcome, SlideMacroResult::Outcome::Failed);
+        QCOMPARE(readSlideMacroResult(m_work).error, QString("Disk full"));
+        writeFile(report, "drawn 2\n");
+        writeFile(m_work + "/slide1.png", "1");
+        QCOMPARE(readSlideMacroResult(m_work).outcome, SlideMacroResult::Outcome::Failed);   // slide 2 is missing
+        writeFile(m_work + "/slide2.png", "2");
+        QCOMPARE(readSlideMacroResult(m_work).outcome, SlideMacroResult::Outcome::Drawn);
+        QCOMPARE(readSlideMacroResult(m_work).slides, 2);
+    }
+
+    void aBrokenEmbeddedFontIsRetriedWhenDrawingToo()
+    {
+        fake("crash-on-embedded-fonts");
+        fakeSlides(1);
+        qputenv(fakesoffice::kRuns, QFile::encodeName(m_dir.filePath("runs.log")));
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}),
+                                                                              {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}}), false));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, {QSize(1920, 1080), 3});
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(runs(), (QStringList{"macro", "macro"}));
+        QVERIFY(!drawn.fonts.warning.isEmpty());
+        QCOMPARE(drawn.fonts.missing, QStringList{"Lobster"});
     }
 
     // The stage display shows each slide's notes (#346). They're read from the same .pptx as the fonts.

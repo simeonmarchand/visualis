@@ -73,10 +73,17 @@ protected:
         return pdf;
     }
 
-    // A synthetic deck that the fake soffice converts into a PDF of `pages` pages.
+    // Makes the fake soffice turn any deck into `slides` slides, by either route (#618).
+    void convertDecksTo(int slides)
+    {
+        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf(QStringLiteral("deck%1.pdf").arg(slides), slides)));
+        qputenv(fakesoffice::kImages, QFile::encodeName(imageFolder(QStringLiteral("deck%1").arg(slides), slides, QStringLiteral("slide")).toLocalFile()));
+    }
+
+    // A synthetic deck that the fake soffice converts into `pages` slides.
     QUrl deck(int pages)
     {
-        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf(QStringLiteral("deck%1.pdf").arg(pages), pages)));
+        convertDecksTo(pages);
         // An OpenDocument file, so the import skips the missing-fonts scan (#484). That scan
         // takes seconds.
         const QString path = m_decks.filePath("Sermon.odp");
@@ -90,8 +97,8 @@ protected:
     QUrl pdf(int pages) { return QUrl::fromLocalFile(writePdf(QStringLiteral("Announcements.pdf"), pages)); }
 
     // A folder of `images` slide images, laid out as PowerPoint's File > Export > PNG writes them
-    // (#515). The files are Slide1.png to Slide<images>.png, and each is one solid color.
-    QUrl imageFolder(const QString &name, int images)
+    // (#515), or as the slide macro does with `prefix` "slide" (#618). The files are Slide1.png to Slide<images>.png, and each is one solid color.
+    QUrl imageFolder(const QString &name, int images, const QString &prefix = QStringLiteral("Slide"))
     {
         const QString folder = m_decks.filePath(name);
         if (!QDir().mkpath(folder))
@@ -99,7 +106,7 @@ protected:
         for (int i = 1; i <= images; ++i) {
             QImage image(640, 360, QImage::Format_RGB32);
             image.fill(QColor::fromHsv(i * 40 % 360, 200, 200));
-            if (!image.save(folder + QStringLiteral("/Slide%1.png").arg(i)))
+            if (!image.save(folder + QStringLiteral("/%1%2.png").arg(prefix).arg(i)))
                 qFatal("couldn't write a slide image");
         }
         return QUrl::fromLocalFile(folder);

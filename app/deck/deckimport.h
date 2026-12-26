@@ -31,9 +31,16 @@ struct DeckSlide {
 
 inline const QString kDeckSlideExtension = QStringLiteral("png");
 
+// How LibreOffice turns a deck into slides (#618). Only DeckKind::Deck uses it.
+enum class DeckRoute {
+    Direct,       // LibreOffice draws each slide to a PNG
+    ThroughPdf,   // LibreOffice makes a PDF, and PdfPages draws its pages
+};
+
 struct DeckRequest {
     QString deck;
     DeckKind kind = DeckKind::None;
+    DeckRoute route = DeckRoute::Direct;
     QString soffice;
     QString mediaFolder;
     QSize outputSize;
@@ -53,10 +60,10 @@ struct DeckResult {
     bool ok() const { return failure == DeckFailure::None; }
 };
 
-// Turns a deck into one PNG per slide (#343). LibreOffice converts the deck to PDF, after
-// checking its fonts against `request.pdf.installedFonts` (#484). PdfPages draws each page at
-// `outputSize`, and writeToPartial writes each image to media/.partial/. Each slide gets the
-// speaker notes convertToPdf read (#346), but only when there's one set of notes per slide, so
+// Turns a deck into one PNG per slide (#343). LibreOffice draws the slides itself, or makes a PDF
+// whose pages PdfPages draws, as `request.route` says (#618). First the deck's fonts are checked
+// against `request.pdf.installedFonts` (#484). Each slide is drawn at `outputSize`, and writeToPartial writes each image to media/.partial/. Each slide gets the
+// speaker notes read from the deck (#346), but only when there's one set of notes per slide, so
 // notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
 // skips LibreOffice and the font check and draws the pages as they are (#344). A folder of PNG
 // and JPEG slide images (slideimages.h) needs no LibreOffice either. DeckImport fits each image
@@ -83,7 +90,7 @@ class DeckImport : public QObject
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString error READ error NOTIFY statusChanged)
     Q_PROPERTY(int slidesDone READ slidesDone NOTIFY progressChanged)
-    // 0 until the PDF is open.
+    // 0 until LibreOffice has finished.
     Q_PROPERTY(int slideCount READ slideCount NOTIFY progressChanged)
     // Set once Finished. Holds the fonts the deck uses that this computer doesn't have (#484),
     // or the reason they couldn't be checked.
@@ -97,7 +104,7 @@ class DeckImport : public QObject
 public:
     enum Status {
         Idle,
-        Converting,   // LibreOffice is making the PDF; the slide count isn't known yet
+        Converting,   // LibreOffice is running; the slide count isn't known yet
         Rendering,    // drawing and storing slides; see slidesDone and slideCount
         Finished,
         Failed,
@@ -113,7 +120,7 @@ public:
     // straight to Rendering, and no font check runs.
     // Does nothing while a conversion is running.
     void start(const QString &deck, visualis::DeckKind kind, const visualis::Converters &converters,
-               const QString &mediaFolder, QSize outputSize);
+               const QString &mediaFolder, QSize outputSize, visualis::DeckRoute route = visualis::DeckRoute::Direct);
     // The status turns Cancelled once the conversion has stopped and removed what it wrote.
     // QML cancels through DeckImporter::cancel, so the importer updates its job too.
     void cancel();

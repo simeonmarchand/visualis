@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
@@ -124,5 +125,27 @@ struct PdfConversion {
 // Blocks for seconds, so call it off the GUI thread. Setting `cancel` stops LibreOffice.
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
                            const PdfOptions &options, const std::atomic_bool *cancel = nullptr);
+
+struct ImageOptions {
+    QSize size;          // each image is as large as fits in this, in the slide's own shape
+    int maxSlides = 0;   // a deck that shows more fails with TooManyPages
+};
+
+struct ImageConversion {
+    QStringList images;   // absolute PNG paths inside the work folder, in slide order; empty unless ok()
+    DeckFailure failure = DeckFailure::None;
+    QString error;   // for the operator
+    FontReport fonts;   // once ok()
+    NotesReport notes;   // once ok()
+    bool ok() const { return failure == DeckFailure::None; }
+};
+
+// Does what convertToPdf does, but LibreOffice draws each slide to a PNG itself, with no PDF in
+// between (#618). `--convert-to png` writes only the first slide, so this runs a macro that
+// convertToImages puts in the work folder's LibreOffice profile. Like the PDF, the images leave out
+// hidden slides. Macros in the deck itself never run.
+ImageConversion convertToImages(const QString &soffice, const QString &deck, const QString &workFolder,
+                                const PdfOptions &options, const ImageOptions &images,
+                                const std::atomic_bool *cancel = nullptr);
 
 } // namespace visualis

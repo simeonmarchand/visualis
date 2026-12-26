@@ -250,7 +250,7 @@ private slots:
         QVERIFY(layout->problem().isEmpty());
 
         using syntheticdeck::notesPage;
-        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf("notes.pdf", 2)));
+        convertDecksTo(2);
         const QString pptx = m_decks.filePath("Sermon.pptx");
         QVERIFY(syntheticdeck::write(pptx, syntheticdeck::deckWithNotes({{notesPage({"Tell the story"})}, {}})));
         QVERIFY(m_services->createService("Sunday"));
@@ -542,6 +542,39 @@ private slots:
         dialog->setProperty("selectedFile", file);
         QMetaObject::invokeMethod(dialog, "accepted");
         QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
+    }
+
+    // Smoke test that the + menu's Presentation through PDF… item reaches
+    // DeckImporter::importDeckThroughPdf (#618). The item's name tells the two routes apart.
+    void presentationThroughPdfInTheAddMenuImportsTheChosenDeck()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        importer();
+        const QUrl file = deck(2);
+        const QString runs = m_decks.filePath("runs.log");
+        qputenv(fakesoffice::kRuns, QFile::encodeName(runs));
+        const auto stopLogging = qScopeGuard([] { qunsetenv(fakesoffice::kRuns); });
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("addMenu");
+        QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+        QObject *menuItem = window->findChild<QObject *>("addPresentationThroughPdf");
+        QVERIFY(menuItem);
+        QVERIFY(menuItem->property("enabled").toBool());
+        QMetaObject::invokeMethod(menuItem, "triggered");
+        QObject *dialog = window->findChild<QObject *>("pdfRouteDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QMetaObject::invokeMethod(dialog, "close");
+        dialog->setProperty("selectedFile", file);
+        QMetaObject::invokeMethod(dialog, "accepted");
+        QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
+        QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Sermon (PDF)\" was added."));
+        QFile log(runs);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QCOMPARE(log.readAll(), QByteArray("pdf\n"));
     }
 
     // Smoke test that the + menu's Folder of slide images… item opens a folder dialog, and that

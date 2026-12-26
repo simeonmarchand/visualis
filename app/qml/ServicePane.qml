@@ -783,6 +783,16 @@ ColumnLayout {
                 deckDialog.open()
             }
         }
+        // The same deck by way of a PDF, to compare with Presentation… (#618).
+        VMenuItem {
+            objectName: "addPresentationThroughPdf"
+            text: "Presentation through PDF…"
+            enabled: addMenu.serviceId !== "" && !DeckImporter.busy
+            onTriggered: {
+                pdfRouteDialog.serviceId = addMenu.serviceId
+                pdfRouteDialog.open()
+            }
+        }
         // A folder of PNG or JPEG slides exported by the program that made the deck. The slides
         // keep the deck's fonts (#515).
         VMenuItem {
@@ -803,6 +813,15 @@ ColumnLayout {
         title: "Choose a presentation"
         nameFilters: DeckImporter.nameFilters
         onAccepted: DeckImporter.importDeck(serviceId, selectedFile, -1)
+    }
+
+    FileDialog {
+        id: pdfRouteDialog
+        objectName: "pdfRouteDialog"
+        property string serviceId
+        title: "Choose a presentation to convert through a PDF"
+        nameFilters: DeckImporter.nameFilters
+        onAccepted: DeckImporter.importDeckThroughPdf(serviceId, selectedFile)
     }
 
     FolderDialog {
