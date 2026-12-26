@@ -1,6 +1,6 @@
 # 0003: Bible text comes from three sources: bundled, per-church API keys, and later publisher licenses
 
-**Status:** Accepted, 2026-12-01 (Phase 4 spec).
+**Status:** Accepted, 2026-12-01 (Phase 4 spec). Added to on 2026-12-25: a fourth source, translations the church installs from a file (#418).
 
 ## Context
 
@@ -39,6 +39,16 @@ Simeon checked what is available on 2026-12-01:
    - A preview lookup times out after 3 s. If text is missing, the item falls back to BSB or a pasted passage, and the app shows a warning before the service. **The output never waits on the network.**
 3. **Pasted passages stay** as the manual route for any translation.
 4. **Publisher full-text licenses come later**, once the app has users. Start with Tyndale. The `VerseSource` interface can take a licensed source, so adding one changes no code above that interface.
+
+## Addition, 2026-12-25: translations installed from a file (#418)
+
+eBible.org publishes hundreds of other translations that are public domain or openly licensed, many of them in languages the bundled four don't cover. A church can now install one from a USFX file it has downloaded.
+
+- **The church records the license basis itself:** public domain or open license. An open license also needs an attribution, which shows on the slides. The app can't check the answer, so it shows the copyright notice from the file. It has no choice for other copyrighted text and says that such a translation needs its publisher's permission.
+- **The app downloads nothing and lists no catalog.** It links to eBible.org.
+- **The text goes in `installed-bibles.sqlite` in the library folder**, with the schema of `bibles.sqlite`. The registry row has the source `installed`. A translation without a row is never shown.
+- **Backups and exports leave the text out.** Where it's missing, readings use the fallback translation with a warning until the church installs the file again.
+- **An installed translation can't be the fallback**, because the fallback must always be there.
 
 ## Consequences
 

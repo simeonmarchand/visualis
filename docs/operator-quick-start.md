@@ -239,6 +239,24 @@ A clock on the item's header shows that the item has a slide timer. Point at the
 - If you add, move or delete slides, or import the deck again, check those times. A time stays with the slide's place in its section or deck and doesn't move with the slide.
 - To remove the slide timer, open **Slide timer…** again and click **No Slide Timer**. This also removes any times you set for single slides.
 
+## Bible translations
+
+KJV, BSB, WEB and LSV come with Visualis. You can install others, such as one in your church's second language, if they're in the public domain or have an open license.
+
+1. Find a translation on [eBible.org](https://ebible.org/find/) and download its **USFX** file. It's a zip file, and you don't need to open it.
+2. Open Settings (⌘,), choose **Bibles**, then **Install Translation…**, and pick the file.
+3. Type an abbreviation and a name, and choose why your church may use the translation. If the file came with a copyright notice, the window shows it. For an open license, copy the attribution it asks for. The attribution shows on the slides.
+4. Choose **Install**.
+
+The translation then works like the others. You can make it the default, choose it for a reading, show it beside another translation, and search in it.
+
+- Translations such as the NIV and NLT need their publisher's permission, so don't install one from a file. You can paste a passage into a reading instead.
+- Visualis installs the 66 books that the bundled translations have. A file with only the New Testament works too. If a reading needs a book that isn't there, it shows your fallback translation, and the pre-service check says so.
+- Verse numbers come from the file. Some translations number a few verses differently from the KJV, so check a reading that shows two translations side by side.
+- An installed translation can't be the fallback.
+- To replace a translation with a newer file, install it again with the same abbreviation. To remove one, choose **Remove…** beside it. A reading that's live doesn't change.
+- Backups and exports don't include the text of an installed translation. If you restore a backup on another Mac, the Bibles page says that the translation isn't installed there. Install it again from its file.
+
 ## Props
 
 A prop is a picture or a few words that stay on the audience's screen while the slides change under it. Examples are the church logo in a corner, "Text GIVE to 12345", or a call for a child's parent. Your saved props are in the right rail, under **Props**.
@@ -393,7 +411,7 @@ You can export a single service, song, presentation or template, along with the 
 Before you export, check what the other Mac will and won't get:
 
 - The import doesn't change items that the other Mac already has. If you change a song and export it again, the other Mac keeps its old version.
-- The export includes Bible text that you pasted into a reading. It doesn't include other Bible text. Set up the same translation on the other Mac, or the reading shows its fallback translation.
+- The export includes Bible text that you pasted into a reading. It doesn't include other Bible text. Set up or install the same translation on the other Mac, or the reading shows its fallback translation.
 - A service or presentation goes with its speaker notes and Planning Center details, including those of items you deleted from the service.
 - If a song is live, what you type in Reflow waits until you apply it. The export leaves out typing that is still waiting, and the report names the song. Apply the typing, then export the song again.
 - The export leaves out props, macros, stage messages, stage timers, media playlists, slide labels and song usage records. A slide keeps the name of its label but loses the color. A slide that runs a macro runs it on the other Mac only if that Mac got the macro from **File > Export Library…**. A macro you made there with the same name doesn't count, so choose it again with **Run Macro**. To include everything the export leaves out, choose **File > Export Library…** instead.
