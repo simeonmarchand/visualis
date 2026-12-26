@@ -13,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <functional>
+
 using namespace visualis;
 
 namespace {
@@ -75,6 +77,18 @@ class InstalledBiblesTest : public QObject
         for (const QString &name : QDir(m_library->folder()).entryList({QStringLiteral("installed-bibles*")}, QDir::Files))
             out << name;
         return out;
+    }
+
+    static void withDatabase(const QString &path, const std::function<void(QSqlDatabase &)> &change)
+    {
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "changes-the-bibles");
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            change(db);
+            db.close();
+        }
+        QSqlDatabase::removeDatabase("changes-the-bibles");
     }
 
 private slots:
@@ -462,6 +476,21 @@ private slots:
         const auto after = m_library->changeCount();
         QVERIFY(refreshInstalled(*m_library, readInstalledBibles(m_path).translations).ok);
         QCOMPARE(m_library->changeCount(), after);
+    }
+
+    // As a build before the fix for "СИН" and "син" left it.
+    void theNewestOfTwoTextsWithOneAbbreviationCounts()
+    {
+        QVERIFY(install(openLicense("СИН", "Old"), "Old.").ok);
+        withDatabase(m_path, [](QSqlDatabase &db) {
+            QVERIFY(QSqlQuery(db).exec("INSERT INTO translation (abbrev, name, license_basis, attribution_short, "
+                                       "attribution_full, source) VALUES ('син', 'New', 'public_domain', 'син', '', 'x')"));
+        });
+        for (int opened = 0; opened < 2; ++opened) {
+            QVERIFY(refreshInstalled(*m_library, readInstalledBibles(m_path).translations).ok);
+            QVERIFY(row("син"));
+            QCOMPARE(row("син")->name, "New");
+        }
     }
 
     // A backup has the row and not the text. Restoring it on the same Mac leaves the text in place.

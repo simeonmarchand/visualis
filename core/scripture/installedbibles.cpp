@@ -228,7 +228,13 @@ TranslationStore::Result refreshInstalled(Library &library, const QList<BundledT
 {
     TranslationStore store(library);
     const QList<BibleTranslation> all = store.list();
-    for (const BundledTranslation &t : installed) {
+    for (auto it = installed.cbegin(); it != installed.cend(); ++it) {
+        const BundledTranslation &t = *it;
+        // The newest text counts, if a build before the one that compared all letters left two.
+        if (std::any_of(it + 1, installed.cend(), [&t](const BundledTranslation &newer) {
+                return newer.abbrev.compare(t.abbrev, Qt::CaseInsensitive) == 0;
+            }))
+            continue;
         const std::optional<BibleTranslation> old = findTranslation(all, t.abbrev);
         if (!old || !old->installed())
             continue;
