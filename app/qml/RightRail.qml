@@ -195,6 +195,7 @@ Rectangle {
                             sourceComponent: OutputMask {
                                 objectName: "previewMask"
                                 role: "audience"
+                                outputAspect: OutputController.audienceAspect
                             }
                         }
                     }

@@ -1,5 +1,6 @@
 #include "library/templatelibrary.h"
 #include "live/textscroll.h"
+#include "output/outputmasks.h"
 #include "output/previewlayout.h"
 #include "output/stagelayout.h"
 #include "library/library.h"
@@ -63,8 +64,10 @@ private slots:
     void previewsStandForTheAudiencesShape()
     {
         QSettings().setValue("outputs/audience-aspect", 4.0 / 3.0);
+        m_engine->singletonInstance<OutputMasks *>("Visualis.Ui", "OutputMasks")->setShape("audience", OutputMasks::Ellipse);
         QQuickWindow *window = liveOperatorWindow();
         QCOMPARE(outputAspects(item(window, "audiencePreview")), (QList<double>{4.0 / 3.0, 4.0 / 3.0}));   // text and lower third
+        QCOMPARE(item(window, "previewMask")->property("outputAspect").toDouble(), 4.0 / 3.0);
         QQuickItem *show = nullptr;
         QTRY_VERIFY((show = item(window, "showView")) && !outputAspects(show).isEmpty());
         for (const double aspect : outputAspects(show))

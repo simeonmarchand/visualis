@@ -166,6 +166,52 @@ private slots:
         }());
     }
 
+    // The rail's picture is 16:9 whatever the output's shape. It stands for the output, so it cuts off the
+    // same part: each point here is where the mask's edge passes on the output, scaled to 1600 x 900.
+    void aPictureOfAnotherShapeCutsOffTheSamePart_data()
+    {
+        QTest::addColumn<double>("outputAspect");
+        QTest::addColumn<int>("shape");
+        QTest::addColumn<double>("sides");   // left and right
+        QTest::addColumn<QPoint>("black");
+        QTest::addColumn<QPoint>("white");
+        // On 1200 x 900 a 25 % corner is 225 px, so here it's 300 wide and 225 high.
+        QTest::newRow("4:3, rounded") << 4.0 / 3 << int(OutputMasks::RoundedRectangle) << 0.0 << QPoint(84, 62) << QPoint(92, 70);
+        // On 3600 x 900 it's 225 px too, which is 100 wide here.
+        QTest::newRow("4:1, rounded") << 4.0 << int(OutputMasks::RoundedRectangle) << 0.0 << QPoint(26, 62) << QPoint(33, 70);
+        // The visible part of 1200 x 900 is 480 wide, so its corner is 120 px: 160 wide here, from 480 on.
+        QTest::newRow("4:3, a tall part") << 4.0 / 3 << int(OutputMasks::RoundedRectangle) << 30.0 << QPoint(523, 32) << QPoint(531, 39);
+        QTest::newRow("4:3, ellipse") << 4.0 / 3 << int(OutputMasks::Ellipse) << 0.0 << QPoint(230, 128) << QPoint(239, 136);
+        QTest::newRow("4:1, ellipse") << 4.0 << int(OutputMasks::Ellipse) << 0.0 << QPoint(230, 128) << QPoint(239, 136);
+        QTest::newRow("4:3, sides") << 4.0 / 3 << int(OutputMasks::Rectangle) << 30.0 << QPoint(479, 5) << QPoint(480, 5);
+        QTest::newRow("4:1, sides") << 4.0 << int(OutputMasks::Rectangle) << 30.0 << QPoint(479, 5) << QPoint(480, 5);
+    }
+    void aPictureOfAnotherShapeCutsOffTheSamePart()
+    {
+        QFETCH(double, outputAspect);
+        QFETCH(int, shape);
+        QFETCH(double, sides);
+        QFETCH(QPoint, black);
+        QFETCH(QPoint, white);
+        masks()->setShape("audience", OutputMasks::Shape(shape));
+        masks()->setSize("audience", OutputMasks::Left, sides);
+        masks()->setSize("audience", OutputMasks::Right, sides);
+        masks()->setSize("audience", OutputMasks::Corner, 25);
+        QQuickWindow w;
+        w.setColor(Qt::white);
+        w.resize(1600, 900);
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputMask");
+        const std::unique_ptr<QObject> mask(component.createWithInitialProperties(
+            {{"role", "audience"}, {"width", 1600}, {"height", 900}, {"outputAspect", outputAspect}}));
+        QVERIFY2(mask, qPrintable(component.errorString()));
+        qobject_cast<QQuickItem *>(mask.get())->setParentItem(w.contentItem());
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        const QImage shot = w.grabWindow();
+        QCOMPARE(shot.pixelColor(black), QColor(Qt::black));
+        QCOMPARE(shot.pixelColor(white), QColor(Qt::white));
+    }
+
 private:
     static QString at(const char *role, const QPoint &p, const QImage &shot)
     {

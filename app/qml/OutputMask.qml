@@ -8,11 +8,15 @@ import Visualis.Ui
 Item {
     id: root
     required property string role
+    // The shape of the output this stands for, when it's drawn at another shape, as in the rail.
+    property real outputAspect: width / height
     readonly property var mask: OutputMasks.masks[role]
 
     // The outer rectangle goes a pixel past the edges, so that no line of light is left there. The inner
     // shape's sides are on whole pixels, so that they are sharp.
     function path(): string {
+        if (width <= 0 || height <= 0)
+            return ""
         const left = Math.round(width * mask.left / 100)
         const right = width - Math.round(width * mask.right / 100)
         const top = Math.round(height * mask.top / 100)
@@ -24,7 +28,12 @@ Item {
             rx = (right - left) / 2
             ry = (bottom - top) / 2
         } else if (mask.shape === OutputMasks.RoundedRectangle) {
-            rx = ry = Math.min(right - left, bottom - top) * mask.corner / 100
+            // The radius is a part of the shorter side as the output has it, here in output heights.
+            const partWidth = (right - left) / width * outputAspect
+            const partHeight = (bottom - top) / height
+            const radius = Math.min(partWidth, partHeight) * mask.corner / 100
+            rx = radius / outputAspect * width
+            ry = radius * height
         }
         const arc = `A${rx} ${ry} 0 0 1 `
         return `M-1 -1H${width + 1}V${height + 1}H-1Z`
