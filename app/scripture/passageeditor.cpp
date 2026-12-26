@@ -202,6 +202,8 @@ QVariantList PassageEditor::translations() const
             status = t.value("status").toString();
         else if (t.value("bundled").toBool())
             status = tr("Bundled");
+        else if (t.value("installed").toBool())
+            status = tr("Installed");
         else if (pastable)
             status = pasted ? tr("Pasted") : tr("Needs pasted text");
         else

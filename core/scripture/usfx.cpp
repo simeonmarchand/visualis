@@ -1,5 +1,7 @@
 #include "scripture/usfx.h"
 
+#include "scripture/books.h"
+
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
@@ -84,13 +86,29 @@ QString tidyMarkup(const QString &raw)
     return m;
 }
 
+// Larger than any chapter or verse number, so that a wrong number can't fill in millions of verses.
+constexpr int kMaxNumber = 999;
+// Deeper nesting of elements than any Bible has. Each verse opens the spans around it again.
+constexpr qsizetype kMaxDepth = 100;
+
+// Reads "5a" as 5.
+QStringView withoutPartLetter(QStringView number)
+{
+    const bool lettered = number.size() > 1 && number.back() >= u'a' && number.back() <= u'z'
+                          && number[number.size() - 2].isDigit();
+    return lettered ? number.chopped(1) : number;
+}
+
 class Importer
 {
 public:
+    explicit Importer(const UsfxOptions &options) : m_options(options) {}
+
     UsfxImport run(QIODevice &in)
     {
         QXmlStreamReader xml(&in);
         while (!xml.atEnd() && m_error.isEmpty()) {
+            checkStop(xml);
             switch (xml.readNext()) {
             case QXmlStreamReader::StartElement:
                 start(xml);
@@ -99,21 +117,28 @@ public:
                 end(xml.name());
                 break;
             case QXmlStreamReader::Characters:
-                append(xml.text().toString());
+                append(xml);
+                break;
+            case QXmlStreamReader::DTD:   // its entities could expand a small file into gigabytes
+                fail(xml, QStringLiteral("it declares a DTD, which a USFX Bible doesn't"));
                 break;
             default:
                 break;
             }
+            checkSizes(xml);
         }
         if (m_error.isEmpty() && xml.hasError())
-            m_error = QStringLiteral("Line %1: %2").arg(xml.lineNumber()).arg(xml.errorString());
-        flush();
+            fail(xml, QStringLiteral("the file isn't whole, or is damaged (%1)").arg(xml.errorString()));
+        if (m_error.isEmpty())
+            flush();
         UsfxImport out;
+        if (m_error.isEmpty() && !fillGaps(out.verses))
+            m_error = tooManyVerses();
         if (!m_error.isEmpty()) {
+            out.verses.clear();
             out.error = m_error;
             return out;
         }
-        out.verses = withGapsFilled(m_rows);
         out.droppedPieces = m_dropped;
         return out;
     }
@@ -122,12 +147,12 @@ private:
     // Some translations leave a verse out by skipping its number (BSB has no marker for Acts
     // 8:37). Each skipped number inside a chapter gets an empty row, as a verse left out with a
     // marker does, so lookups and side-by-side pairing see the gap.
-    static QList<UsfxVerse> withGapsFilled(const QList<UsfxVerse> &rows)
+    // Returns false when that makes more than maxVerses.
+    bool fillGaps(QList<UsfxVerse> &out) const
     {
-        QList<UsfxVerse> out;
-        out.reserve(rows.size());
+        out.reserve(m_rows.size());
         const UsfxVerse *previous = nullptr;   // the last verse row (not a title)
-        for (const UsfxVerse &row : rows) {
+        for (const UsfxVerse &row : m_rows) {
             if (row.verse > 0) {
                 if (previous && previous->book == row.book && previous->chapter == row.chapter)
                     for (int v = previous->verseEnd + 1; v < row.verse; ++v)
@@ -135,8 +160,57 @@ private:
                 previous = &row;
             }
             out << row;
+            if (out.size() > m_options.maxVerses)
+                return false;
         }
-        return out;
+        return true;
+    }
+
+    QString tooManyVerses() const { return QStringLiteral("it has more than %1 verses").arg(m_options.maxVerses); }
+
+    void checkStop(QXmlStreamReader &xml)
+    {
+        if (m_options.stop && *m_options.stop)
+            fail(xml, QStringLiteral("stopped"));
+    }
+
+    void checkDepth(QXmlStreamReader &xml, qsizetype depth)
+    {
+        if (depth > kMaxDepth)
+            fail(xml, QStringLiteral("it has too many elements inside each other"));
+    }
+
+    void checkSizes(QXmlStreamReader &xml)
+    {
+        if (m_rows.size() > m_options.maxVerses)
+            fail(xml, tooManyVerses());
+        checkDepth(xml, m_open.size());
+        if (m_markup.size() > maxMarkupLength())
+            fail(xml, tooLong(openVerse()));
+    }
+
+    // The markup escapes characters and adds tags to the text.
+    qint64 maxMarkupLength() const { return 1024 + qint64(m_options.maxVerseLength) * 8; }
+    // The verse being read, or 0 in a title.
+    int openVerse() const { return !m_title && m_verse ? m_verse->first : 0; }
+
+    // As skipCurrentElement(), but it stops when asked and at the depth limit.
+    void skip(QXmlStreamReader &xml)
+    {
+        for (qsizetype depth = 1; depth > 0 && !xml.atEnd() && m_error.isEmpty();) {
+            checkStop(xml);
+            xml.readNext();
+            if (xml.isStartElement())
+                checkDepth(xml, m_open.size() + ++depth);
+            else if (xml.isEndElement())
+                --depth;
+        }
+    }
+
+    QString tooLong(int verse) const
+    {
+        return QStringLiteral("%1 %2:%3 is longer than %4 characters")
+            .arg(m_book).arg(m_chapter).arg(verse).arg(m_options.maxVerseLength);
     }
 
     bool inText() const { return m_verse || m_title; }
@@ -151,12 +225,16 @@ private:
             m_book = attrs.value(u"id").toString();
             m_chapter = 0;
             m_pendingParagraph = false;   // an introduction's paragraphs don't carry into the text
+            if (m_options.canonOnly && !scriptureBookByCode(m_book)) {
+                skip(xml);
+                return;
+            }
         } else if (tag == u"c") {
             flush();
             m_verse.reset();
             bool ok = false;
             m_chapter = attrs.value(u"id").toInt(&ok);
-            if (!ok || m_chapter < 1)
+            if (!ok || m_chapter < 1 || m_chapter > kMaxNumber)
                 fail(xml, QStringLiteral("%1: a chapter number '%2'").arg(m_book, attrs.value(u"id")));
         } else if (tag == u"v") {
             flush();
@@ -175,8 +253,8 @@ private:
         }
 
         if (skipped().contains(tag)) {
-            // skipCurrentElement also reads its end element, so nothing is pushed for it.
-            xml.skipCurrentElement();
+            // skip() also reads its end element, so nothing is pushed for it.
+            skip(xml);
             return;
         }
         const QString wrap = markupTag(tag);
@@ -202,9 +280,9 @@ private:
     {
         const qsizetype dash = id.indexOf(u'-');
         bool okStart = false, okEnd = true;
-        const int first = (dash < 0 ? id : id.left(dash)).toInt(&okStart);
-        const int last = dash < 0 ? first : id.mid(dash + 1).toInt(&okEnd);
-        if (!okStart || !okEnd || first < 1 || last < first || m_chapter < 1) {
+        const int first = withoutPartLetter(dash < 0 ? id : id.left(dash)).toInt(&okStart);
+        const int last = dash < 0 ? first : withoutPartLetter(id.mid(dash + 1)).toInt(&okEnd);
+        if (!okStart || !okEnd || first < 1 || last < first || last > kMaxNumber || m_chapter < 1) {
             fail(xml, QStringLiteral("%1 %2: a verse number '%3'").arg(m_book).arg(m_chapter).arg(id));
             return;
         }
@@ -223,15 +301,19 @@ private:
                 m_markup += QLatin1Char('<') + wrap + QLatin1Char('>');
     }
 
-    void append(QString s)
+    void append(QXmlStreamReader &xml)
     {
-        if (s.isEmpty())
+        const QStringView read = xml.text();
+        if (read.isEmpty())
             return;
         if (!inText()) {
-            if (!s.trimmed().isEmpty())
+            if (!read.trimmed().isEmpty())
                 ++m_dropped;
             return;
         }
+        if (m_text.size() + read.size() > m_options.maxVerseLength)   // before it's copied
+            return fail(xml, tooLong(openVerse()));
+        QString s = read.toString();
         if (s.contains(kPilcrow)) {   // KJV paragraph marks become the paragraph flag
             m_paragraph = true;
             s.remove(kPilcrow);
@@ -269,9 +351,18 @@ private:
         if (const auto it = m_index.constFind(key); it != m_index.cend()) {
             // The same verse again, after something that ended it: join the parts.
             UsfxVerse &row = m_rows[*it];
+            if (row.text.size() + text.size() > m_options.maxVerseLength
+                || row.markup.size() + markup.size() > maxMarkupLength()) {
+                m_error = tooLong(verse);
+                return;
+            }
             row.verseEnd = qMax(row.verseEnd, verseEnd);
-            row.text = (row.text + QLatin1Char(' ') + text).trimmed();
-            row.markup = (row.markup + QLatin1Char(' ') + markup).trimmed();
+            // In place: a copy of the whole verse for each of its parts could take hours on a crafted file.
+            for (const auto &[whole, part] : {std::pair{&row.text, &text}, std::pair{&row.markup, &markup}}) {
+                if (!whole->isEmpty() && !part->isEmpty())
+                    *whole += QLatin1Char(' ');
+                *whole += *part;
+            }
             return;
         }
         m_index.insert(key, m_rows.size());
@@ -284,6 +375,7 @@ private:
             m_error = QStringLiteral("Line %1: %2").arg(xml.lineNumber()).arg(what);
     }
 
+    const UsfxOptions m_options;
     QString m_book;
     int m_chapter = 0;
     std::optional<std::pair<int, int>> m_verse;   // first and last verse while inside one
@@ -301,9 +393,9 @@ private:
 
 } // namespace
 
-UsfxImport importUsfx(QIODevice &in)
+UsfxImport importUsfx(QIODevice &in, const UsfxOptions &options)
 {
-    return Importer().run(in);
+    return Importer(options).run(in);
 }
 
 } // namespace visualis

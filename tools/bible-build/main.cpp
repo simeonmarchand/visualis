@@ -42,13 +42,12 @@ QTextStream &err()
     return s;
 }
 
-// The 66-book canon only (the deuterocanon is out of scope, spec "Non-goals"). Fails when a
-// canon book is missing, so a changed download can't quietly ship a short Bible.
-QString keepCanon(UsfxImport &imported)
+// Fails when a book of the canon is missing, so that a changed download can't ship an incomplete
+// Bible unnoticed. The deuterocanon is out of scope (spec "Non-goals").
+QString missingBooks(const UsfxImport &imported)
 {
-    imported.verses.removeIf([](const UsfxVerse &v) { return !scriptureBookByCode(v.book); });
     QSet<QString> found;
-    for (const UsfxVerse &v : std::as_const(imported.verses))
+    for (const UsfxVerse &v : imported.verses)
         found.insert(v.book);
     QStringList missing;
     for (const ScriptureBook &b : scriptureBooks())
@@ -70,16 +69,16 @@ QString build(const QString &downloads, const QString &out)
         QFile file(QDir(downloads).filePath(QStringLiteral("%1/%2").arg(QLatin1String(s.ebibleId), t.source)));
         if (!file.open(QIODevice::ReadOnly))
             return QStringLiteral("%1: can't read %2; run scripts/fetch-bibles.sh").arg(t.abbrev, file.fileName());
-        UsfxImport imported = importUsfx(file);
+        const UsfxImport imported = importUsfx(file, {.canonOnly = true});
         if (!imported.ok())
             return QStringLiteral("%1: %2").arg(file.fileName(), imported.error);
-        if (const QString e = keepCanon(imported); !e.isEmpty())
+        if (const QString e = missingBooks(imported); !e.isEmpty())
             return QStringLiteral("%1: %2").arg(t.abbrev, e);
         if (const QString e = writeBundledTranslation(db, t, imported); !e.isEmpty())
             return QStringLiteral("%1: %2").arg(t.abbrev, e);
 
         int merged = 0, empty = 0, titles = 0;
-        for (const UsfxVerse &v : std::as_const(imported.verses)) {
+        for (const UsfxVerse &v : imported.verses) {
             merged += v.verseEnd > v.verse;
             empty += v.verse > 0 && v.text.isEmpty();
             titles += v.verse == 0;

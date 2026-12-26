@@ -1,7 +1,10 @@
 #include "scripture/translationstore.h"
 
 #include "library/library.h"
+#include "scripture/itempassage.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
@@ -67,14 +70,6 @@ bool isBundledId(Library &library, const QString &id)
     return q.exec() && q.next();
 }
 
-std::optional<BibleTranslation> find(const QList<BibleTranslation> &all, const QString &abbrev)
-{
-    for (const BibleTranslation &t : all)
-        if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
-            return t;
-    return std::nullopt;
-}
-
 TranslationStore::Result setSetting(Library &library, const char *key, const QString &abbrev)
 {
     return fromWrite(library.setSetting(QString::fromLatin1(key), abbrev),
@@ -82,6 +77,14 @@ TranslationStore::Result setSetting(Library &library, const char *key, const QSt
 }
 
 } // namespace
+
+std::optional<BibleTranslation> findTranslation(const QList<BibleTranslation> &all, const QString &abbrev)
+{
+    for (const BibleTranslation &t : all)
+        if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
+            return t;
+    return std::nullopt;
+}
 
 TranslationStore::TranslationStore(Library &library)
     : m_library(library)
@@ -154,6 +157,29 @@ TranslationStore::Result TranslationStore::remove(const QString &id)
     return {};
 }
 
+std::optional<QStringList> TranslationStore::usedBy(const QString &abbrev) const
+{
+    QStringList out;
+    QString last;   // the last service listed, so it's listed once
+    QSqlQuery q(m_library.database());
+    if (!q.exec(QStringLiteral("SELECT s.id, s.title, i.passage FROM service s JOIN service_item i ON i.service_id = s.id "
+                               "WHERE i.kind = 'scripture' ORDER BY s.date DESC, s.title, s.id")))
+        return std::nullopt;
+    while (q.next()) {
+        const QString id = q.value(0).toString();
+        if (id == last)
+            continue;
+        const QJsonObject passage = QJsonDocument::fromJson(q.value(2).toString().toUtf8()).object();
+        if (itempassage::translations(passage).contains(abbrev, Qt::CaseInsensitive)) {
+            out << q.value(1).toString();
+            last = id;
+        }
+    }
+    if (q.lastError().isValid())   // a read that stopped part way
+        return std::nullopt;
+    return out;
+}
+
 TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTranslation> &bundled)
 {
     QList<BibleTranslation> records;
@@ -207,7 +233,7 @@ TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTr
 // scripture never asks for a translation the church no longer has.
 QString TranslationStore::usableDefault(const QList<BibleTranslation> &all, const QString &chosen)
 {
-    const std::optional<BibleTranslation> t = find(all, chosen);
+    const std::optional<BibleTranslation> t = findTranslation(all, chosen);
     return t && t->enabled ? t->abbrev : QString::fromLatin1(kDefaultTranslation);
 }
 
@@ -216,7 +242,7 @@ QString TranslationStore::usableDefault(const QList<BibleTranslation> &all, cons
 QString TranslationStore::usableFallback(const QList<BibleTranslation> &all, const QString &chosen)
 {
     for (const QString &abbrev : {chosen, QString::fromLatin1(kFallbackTranslation)})
-        if (const std::optional<BibleTranslation> t = find(all, abbrev); t && t->bundled())
+        if (const std::optional<BibleTranslation> t = findTranslation(all, abbrev); t && t->bundled())
             return t->abbrev;
     for (const BibleTranslation &t : all)   // bundled first
         if (t.bundled())
@@ -226,7 +252,7 @@ QString TranslationStore::usableFallback(const QList<BibleTranslation> &all, con
 
 TranslationStore::Result TranslationStore::setDefaultTranslation(const QString &abbrev)
 {
-    const std::optional<BibleTranslation> t = find(list(), abbrev);
+    const std::optional<BibleTranslation> t = findTranslation(list(), abbrev);
     if (!t)
         return {false, QStringLiteral("%1 isn't one of the church's translations.").arg(abbrev)};
     if (!t->enabled)
@@ -236,7 +262,7 @@ TranslationStore::Result TranslationStore::setDefaultTranslation(const QString &
 
 TranslationStore::Result TranslationStore::setFallbackTranslation(const QString &abbrev)
 {
-    const std::optional<BibleTranslation> t = find(list(), abbrev);
+    const std::optional<BibleTranslation> t = findTranslation(list(), abbrev);
     if (!t || !t->bundled())
         return {false, QStringLiteral("The fallback has to be a bundled translation, so it's there without the "
                                       "network.")};

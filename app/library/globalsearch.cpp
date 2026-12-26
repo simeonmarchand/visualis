@@ -5,7 +5,7 @@
 
 #include "library/searchtext.h"
 #include "scripture/biblelibrary.h"
-#include "scripture/bundledsource.h"
+#include "scripture/biblesource.h"
 #include "scripture/reference.h"
 #include "scripture/translationstore.h"
 #include "song/songstore.h"
@@ -299,23 +299,23 @@ void GlobalSearch::findVerses()
 {
     // A song or media change runs the search again, but can't change the verses: skip the find,
     // which holds the GUI thread.
-    const QStringList searchedFor = m_bibles ? QStringList{m_query, m_bibles->defaultTranslation(), m_bibles->biblesPath()}
-                                             : QStringList{m_query};
-    if (searchedFor == m_versesFor)
+    const QStringList searchedFor = m_bibles ? QStringList{m_query, m_bibles->defaultTranslation()} : QStringList{m_query};
+    const bool sameTexts = !m_verseSource || (m_bibles && m_verseSource->texts() == m_bibles->texts());
+    if (searchedFor == m_versesFor && sameTexts)
         return;
     m_versesFor = searchedFor;
     m_results.verses.clear();
     int total = 0;
     const qsizetype letters = std::count_if(m_query.cbegin(), m_query.cend(), [](QChar c) { return c.isLetter(); });
     if (m_bibles && letters >= kVerseMinLetters) {
-        // Opened again only for other Bibles (tests), so a missing index is reported once.
-        if (!m_verseSource || m_verseSourcePath != m_bibles->biblesPath()) {
-            m_verseSourcePath = m_bibles->biblesPath();
-            m_verseSource = std::make_unique<BundledSource>(m_verseSourcePath);
-        }
+        // The index is opened again only for other texts, so a missing one is reported once.
+        if (!m_verseSource || !sameTexts)
+            m_verseSource = std::make_unique<BibleSource>(m_bibles->texts());
         const QString translation = m_bibles->defaultTranslation();
         // As typed: a space after the last word means it's finished.
         const VerseMatches found = m_verseSource->findVerses(translation, m_query, kGroupLimit);
+        if (m_verseSource->takeUnreadable())
+            m_bibles->readInstalledSoon();
         total = found.total;
         for (const Verse &v : found.verses) {
             const QString reference = formatReference({VerseRange{v.book, v.chapter, v.verse, v.chapter, v.verseEnd}});

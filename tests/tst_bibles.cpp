@@ -489,7 +489,7 @@ private slots:
         }
         QSqlDatabase::removeDatabase(QStringLiteral("old"));
 
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("can't search the bundled Bibles")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("can't search the Bibles in")));
         BundledSource source(path);
         QTest::failOnWarning(QRegularExpression(QStringLiteral("can't search")));   // once, when it opened
         QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));

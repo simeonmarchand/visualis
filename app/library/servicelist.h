@@ -584,6 +584,8 @@ private:
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
     void biblesChanged();
+    // Has the live item stay as it is on screen until another item goes live or it's edited.
+    void freezeLive();
     // Renders the open service and the live service again, for the church's translations, its license number or
     // the audience output's shape. Keeps the live item as it is on screen.
     void renderAroundLive();
