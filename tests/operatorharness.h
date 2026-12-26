@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/libraryworker.h"
 #include "library/medialibrary.h"
 #include "library/mediaplaylists.h"
 #include "library/servicegridmodel.h"
@@ -22,7 +23,18 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <atomic>
 #include <functional>
+
+// A worker's job that waits for `release` or until it's stopped.
+inline LibraryWorker::Job waitFor(std::shared_ptr<std::atomic_bool> release = std::make_shared<std::atomic_bool>(false))
+{
+    return [release = std::move(release)](const std::atomic_bool &stop) {
+        QDeadlineTimer deadline(20'000);
+        while (!*release && !stop && !deadline.hasExpired())
+            QThread::msleep(5);
+    };
+}
 
 // Shared setup for the tests that drive the app's singletons with no window: a new library per
 // test, the engine, the singletons, and helpers to fill the library. A test class derives from

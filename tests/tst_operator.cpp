@@ -6,6 +6,7 @@
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
 #include "library/libraryexporter.h"
+#include "library/slideexporter.h"
 #include "library/libraryimporter.h"
 #include "library/librarylocation.h"
 #include "library/libraryrestore.h"
@@ -775,7 +776,152 @@ private slots:
         QCOMPARE(QFileInfo(exporter->folder()).absolutePath(), QFileInfo(folder.path()).absoluteFilePath());
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());
-        QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
+        QCOMPARE(outcome->findChild<QObject *>("exportReport")->property("text").toString(), exporter->report());
+    }
+
+    // #613. An export can run during a service, so the live keys work while its dialog is open. The dialog's
+    // close button hides it, and a banner then shows the export and how it ended.
+    void theLiveKeysWorkDuringALibraryExportAndItsReportStaysInReach()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *exporter = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        const auto release = std::make_shared<std::atomic_bool>(false);
+        exporter->setBeforeExport(waitFor(release));
+        const auto unhook = qScopeGuard([&] {
+            exporter->cancel();
+            exporter->setBeforeExport({});
+        });
+        QObject *dialog = window->findChild<QObject *>("exportLibraryDialog");
+        startLibraryExport(window, folder.path());
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(exporter->running());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(dialog->findChild<QObject *>("dialogClose"), "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(exporter->running());
+        QObject *banner = window->findChild<QObject *>("libraryExportBanner");
+        QVERIFY(banner);
+        QVERIFY(banner->property("visible").toBool());
+        QCOMPARE(banner->property("text").toString(),
+                 QStringLiteral("Exporting the library: Writing songs, services, templates, presentations and media."));
+        *release = true;
+        QTRY_COMPARE(banner->property("text").toString(), QStringLiteral("Library exported."));
+        QVERIFY(banner->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(banner->findChild<QObject *>("exportDetails"), "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!banner->property("visible").toBool());
+        QCOMPARE(dialog->findChild<QObject *>("exportReport")->property("text").toString(), exporter->report());
+    }
+
+    // #613. A new export would replace the last one's report. If that report names a problem and the operator
+    // hasn't seen it, choosing Export Library… again shows it first.
+    void anUnreadExportReportShowsBeforeTheNextExport()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *exporter = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        const auto release = std::make_shared<std::atomic_bool>(false);
+        exporter->setBeforeExport(waitFor(release));
+        QObject *dialog = window->findChild<QObject *>("exportLibraryDialog");
+        QObject *folderDialog = window->findChild<QObject *>("exportLibraryFolderDialog");
+        startLibraryExport(window, folder.filePath("Unplugged Drive"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        *release = true;
+        QTRY_COMPARE(exporter->status(), LibraryExporter::Status::Failed);
+
+        QObject *action = window->findChild<QObject *>("exportLibraryAction");
+        QTRY_VERIFY(action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!folderDialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!window->findChild<QObject *>("libraryExportBanner")->property("visible").toBool());
+        startLibraryExport(window, folder.path());   // now it asks for a folder
+        QTRY_COMPARE(exporter->status(), LibraryExporter::Status::Done);
+    }
+
+    // #613. A job can fail just as the operator presses Esc to hide it. Its report counts as read once they click
+    // Done, or open the dialog on it. Until then, the banner asks for a look.
+    void escOnAFailedJobsReportLeavesItsBanner_data()
+    {
+        QTest::addColumn<QString>("job");
+        for (const char *job : {"Export", "Import"})
+            QTest::newRow(job) << QString::fromLatin1(job);
+    }
+    void escOnAFailedJobsReportLeavesItsBanner()
+    {
+        QFETCH(QString, job);
+        QTemporaryDir empty;
+        const bool isExport = job == "Export";
+        const QString folder = isExport ? empty.filePath("Unplugged Drive") : empty.path();
+        const QByteArray name = isExport ? "exportLibrary" : "importLibrary";
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>(name + "Dialog");
+        QObject *banner = window->findChild<QObject *>(isExport ? "libraryExportBanner" : "libraryImportBanner");
+        const auto fail = [&] {
+            pickFolder(window, name + "Action", name + "FolderDialog", folder);
+            QTRY_COMPARE(dialog->property("title").toString(), job + " failed");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+        };
+        fail();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(banner->property("visible").toBool());
+        QCOMPARE(banner->property("tone").toString(), QStringLiteral("warning"));
+
+        QObject *details = banner->findChild<QObject *>(isExport ? "exportDetails" : "libraryImportDetails");
+        QVERIFY(QMetaObject::invokeMethod(details, "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!banner->property("visible").toBool());
+
+        fail();
+        QVERIFY(QMetaObject::invokeMethod(dialog->findChild<QObject *>("jobDone"), "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!banner->property("visible").toBool());
+    }
+
+    // #613. Each running export has its own banner, so one doesn't hide the other.
+    void twoExportsAtOnceEachHaveABanner()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *library = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        auto *slides = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
+        library->setBeforeExport(waitFor());
+        slides->setBeforeExport(waitFor());
+        const auto unhook = qScopeGuard([&] {
+            library->cancel();
+            slides->cancel();
+        });
+        QObject *libraryDialog = window->findChild<QObject *>("exportLibraryDialog");
+        QObject *slidesDialog = window->findChild<QObject *>("slideExportDialog");
+        QObject *libraryBanner = window->findChild<QObject *>("libraryExportBanner");
+        QObject *slidesBanner = window->findChild<QObject *>("slideExportBanner");
+        startLibraryExport(window, folder.path());
+        QTRY_VERIFY(libraryDialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);   // the same as Hide
+        QTRY_VERIFY(libraryBanner->property("visible").toBool());
+        QVERIFY(!slidesBanner->property("visible").toBool());
+
+        QVERIFY(slides->exportItem(ExportItem::Kind::Song, m_songs->selectedId(), "Amazing Grace",
+                                   QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(slidesDialog, "open"));
+        QTRY_VERIFY(slidesDialog->property("opened").toBool());
+        QVERIFY(libraryBanner->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(slidesDialog->findChild<QObject *>("hideExport"), "clicked"));
+        QTRY_VERIFY(slidesBanner->property("visible").toBool());
+        QVERIFY(libraryBanner->property("visible").toBool());
+
+        library->cancel();   // the end of one leaves the other's banner alone
+        QTRY_COMPARE(libraryBanner->property("text").toString(), QStringLiteral("Export cancelled."));
+        QCOMPARE(slidesBanner->property("text").toString(), QStringLiteral("Exporting the song's slides: 0 of 3"));
     }
 
     // #432. File > Print… prints what the mode shows. In Show it prints the open service. In Edit and Reflow
@@ -872,17 +1018,49 @@ private slots:
 
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
         QTRY_VERIFY(dialog->property("opened").toBool());
-        printer->setBeforePrint([](const std::atomic_bool &stop) {
-            QDeadlineTimer deadline(10'000);
-            while (!stop && !deadline.hasExpired())
-                QThread::msleep(5);
-        });
+        printer->setBeforePrint(waitFor());
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printCancel"), "clicked"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_VERIFY(!printer->running());
         QCOMPARE(opened, QStringList());
         QCOMPARE(printer->report(), QString());   // forgotten for the next time the dialog opens
+    }
+
+    // #613. The live keys work while the PDF is made, even if the operator was typing. Esc closes the dialog and
+    // stops the print, as Cancel does. It doesn't clear any output.
+    void theLiveKeysWorkDuringAPrintAndEscStopsIt()
+    {
+        QTemporaryDir out;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        auto *printer = m_engine->singletonInstance<SheetPrinter *>("Visualis.Ui", "SheetPrinter");
+        printer->setFolder(out.path());
+        printer->setOpener([](const QString &) { return false; });
+        printer->setBeforePrint(waitFor());
+        QVERIFY(services->createService("Sunday"));
+        QObject *dialog = window->findChild<QObject *>("printDialog");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(window->property("editingText").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 0);   // while it asks, the keys are the dialog's
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printOpenPdf"), "clicked"));
+        QVERIFY(printer->running());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(dialog->property("visible").toBool());
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!printer->running());
+        QCOMPARE(printer->status(), SheetPrinter::Status::Idle);
+        QTest::keyClick(window, Qt::Key_PageDown);   // the search field doesn't get the focus back
+        QCOMPARE(m_live->slideIndex(), 2);
+        QVERIFY(!m_live->textCleared());
     }
 
     // #430. File > Export Template… exports Theme mode's template. It is disabled for a built-in template,
@@ -949,11 +1127,7 @@ private slots:
         QQuickWindow *window = loadOperatorWindow();
         auto *importer = m_engine->singletonInstance<LibraryImporter *>("Visualis.Ui", "LibraryImporter");
         auto release = std::make_shared<std::atomic_bool>(false);
-        importer->setBeforeRead([release](const std::atomic_bool &stop) {
-            QDeadlineTimer deadline(10'000);
-            while (!*release && !stop && !deadline.hasExpired())
-                QThread::msleep(5);
-        });
+        importer->setBeforeRead(waitFor(release));
         auto unhook = qScopeGuard([importer] { importer->setBeforeRead({}); });
         QObject *action = window->findChild<QObject *>("importLibraryAction");
         QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
@@ -991,6 +1165,39 @@ private slots:
         QTRY_VERIFY(dialog->property("visible").toBool());
         QVERIFY(!banner->property("visible").toBool());
         QCOMPARE(window->findChild<QObject *>("importLibraryReport")->property("text").toString(), importer->report());
+    }
+
+    // #613. The live keys work while an import runs. Esc hides the import's dialog, as Hide does. If the operator
+    // cancels the import in the dialog, it doesn't come back in the banner.
+    void theLiveKeysWorkDuringALibraryImportAndEscHidesIt()
+    {
+        QTemporaryDir out;
+        const QString exported = exportOneSong(out.path());
+        QVERIFY(!exported.isEmpty());
+        QQuickWindow *window = liveOperatorWindow();
+        auto *importer = m_engine->singletonInstance<LibraryImporter *>("Visualis.Ui", "LibraryImporter");
+        importer->setBeforeRead(waitFor());
+        const auto unhook = qScopeGuard([importer] { importer->cancel(); });
+        pickFolder(window, "importLibraryAction", "importLibraryFolderDialog", exported);
+        QObject *dialog = window->findChild<QObject *>("importLibraryDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(importer->running());
+        QObject *banner = window->findChild<QObject *>("libraryImportBanner");
+        QVERIFY(banner->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(banner->findChild<QObject *>("libraryImportDetails"), "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog->findChild<QObject *>("jobCancel"), "clicked"));
+        QTRY_COMPARE(dialog->property("title").toString(), QStringLiteral("Import cancelled"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!banner->property("visible").toBool());
     }
 
     // #353. On a computer that never chose a library folder, the first-run setup creates the library
@@ -6194,6 +6401,22 @@ private slots:
     }
 
 private:
+    // Triggers the menu item `action`, which opens `folderDialog`, and picks `folder` there.
+    static void pickFolder(QQuickWindow *window, const QByteArray &action, const QByteArray &folderDialog, const QString &folder)
+    {
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(action), "trigger"));
+        QObject *dialog = window->findChild<QObject *>(folderDialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder)));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        // Offscreen, the folder dialog is a window that can keep the focus after it's hidden.
+        window->requestActivate();
+    }
+    static void startLibraryExport(QQuickWindow *window, const QString &folder)
+    {
+        pickFolder(window, "exportLibraryAction", "exportLibraryFolderDialog", folder);
+    }
+
     // Backs up the open library to `folder` and returns the backup's path.
     QString backUpTo(const QString &folder)
     {

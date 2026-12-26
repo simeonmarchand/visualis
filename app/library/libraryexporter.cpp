@@ -4,7 +4,6 @@
 #include "library/songlibrary.h"
 
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QQmlEngine>
@@ -50,19 +49,13 @@ QString itemCounts(const visualis::LibraryExportResult &r)
                             : LibraryExporter::tr("Exported %1 and %2.").arg(counts.join(QStringLiteral(", ")), last);
 }
 
-QString exportReport(const visualis::LibraryExportResult &r, const QHash<QUuid, QString> &unsaved)
+// The report of an export that succeeded. `problems` lists what the export left out, one line each.
+QString exportReport(const visualis::LibraryExportResult &r, const QStringList &problems)
 {
-    if (r.cancelled)
-        return LibraryExporter::tr("The export was cancelled.");
-    if (!r.ok())
-        return LibraryExporter::tr("The export failed: %1").arg(r.error);
     QString report = r.needs ? itemCounts(r) : libraryCounts(r);
     if (r.needs)
         report += u'\n' + LibraryExporter::tr("To add it to another library, choose File > Import Library… there and pick the "
                                               "folder \"%1\".").arg(QFileInfo(r.folder).fileName());
-    const QStringList problems = r.problems + SongLibrary::unsavedLines(unsaved, [&r](const QUuid &id) {
-        return !r.needs || r.needs->songs.contains(id) || r.needs->templates.contains(id);
-    });
     if (!problems.isEmpty())
         report += u'\n' + LibraryExporter::tr("Some things weren't exported:") + u'\n' + problems.join(u'\n');
     return report;
@@ -74,19 +67,9 @@ QString exported(const std::optional<visualis::ExportItem::Kind> &kind)
     return kind ? visualis::kindName(*kind) : QStringLiteral("library");
 }
 
-QString exportTitle(const visualis::LibraryExportResult &r, const std::optional<visualis::ExportItem::Kind> &kind)
-{
-    if (r.cancelled)
-        return LibraryExporter::tr("Export cancelled");
-    if (!r.ok())
-        return LibraryExporter::tr("Export failed");
-    const QString what = exported(kind);
-    return LibraryExporter::tr("%1 exported").arg(what.first(1).toUpper() + what.sliced(1));
-}
-
 } // namespace
 
-LibraryExporter::LibraryExporter(SongLibrary *songs, QObject *parent) : QObject(parent), m_songs(songs) {}
+LibraryExporter::LibraryExporter(SongLibrary *songs, QObject *parent) : ExportJob(parent), m_songs(songs) {}
 
 LibraryExporter::~LibraryExporter() = default;
 
@@ -121,12 +104,10 @@ bool LibraryExporter::start(const QUrl &folder, const std::optional<visualis::Ex
         m_beforeExport);
     connect(m_worker.get(), &LibraryWorker::finished, this, &LibraryExporter::finish);
     m_kind = only ? std::optional(only->kind) : std::nullopt;
-    m_title = tr("Exporting the %1").arg(exported(m_kind));
-    m_report = only ? tr("Writing the %1 and what it uses. You can keep working meanwhile.").arg(exported(m_kind))
-                    : tr("Writing songs, services, templates, presentations and media. You can keep working meanwhile.");
-    m_status = Status::Running;
-    emit reportChanged();
-    emit statusChanged();
+    set({.status = Status::Running,
+         .title = tr("Exporting the %1").arg(exported(m_kind)),
+         .report = only ? tr("Writing the %1 and what it uses.").arg(exported(m_kind))
+                        : tr("Writing songs, services, templates, presentations and media.")});
     return true;
 }
 
@@ -136,20 +117,25 @@ void LibraryExporter::cancel()
         m_worker->stop();
 }
 
-void LibraryExporter::showFolder() const
-{
-    if (!m_folder.isEmpty())
-        QDesktopServices::openUrl(QUrl::fromLocalFile(m_folder));
-}
-
 void LibraryExporter::finish()
 {
     m_worker.reset();   // the job has returned: no wait
     const visualis::LibraryExportResult result = *std::exchange(m_result, {});
-    m_title = exportTitle(result, m_kind);
-    m_report = exportReport(result, m_unsaved);
-    m_folder = result.folder;
-    m_status = result.cancelled ? Status::Cancelled : result.ok() ? Status::Done : Status::Failed;
-    emit reportChanged();
-    emit statusChanged();
+    if (result.cancelled) {
+        setCancelled();
+        return;
+    }
+    if (!result.ok()) {
+        setFailed(tr("The export failed: %1").arg(result.error));
+        return;
+    }
+    const QStringList problems = result.problems + SongLibrary::unsavedLines(m_unsaved, [&result](const QUuid &id) {
+        return !result.needs || result.needs->songs.contains(id) || result.needs->templates.contains(id);
+    });
+    const QString what = exported(m_kind);
+    set({.status = Status::Done,
+         .title = tr("%1 exported").arg(what.first(1).toUpper() + what.sliced(1)),
+         .report = exportReport(result, problems),
+         .folder = result.folder,
+         .leftOut = problems.isEmpty() ? QString() : tr("some things weren't exported")});
 }

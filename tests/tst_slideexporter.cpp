@@ -182,6 +182,7 @@ private slots:
         QCOMPARE(entries().size(), 1);   // the partial folder
         m_exporter->cancel();
         QTRY_COMPARE(m_exporter->status(), SlideExporter::Status::Cancelled);
+        QVERIFY(!m_exporter->needsLook());
         QCOMPARE(m_exporter->report(), QString("The export was cancelled."));
         QVERIFY(m_exporter->folder().isEmpty());
         QCOMPARE(entries(), QStringList());
@@ -238,7 +239,8 @@ private slots:
         QVERIFY(exportSong(save(textSong("Joy", {"One"}))));
         QTRY_COMPARE(entries().size(), 1);
         m_songs->closeLibrary();
-        QTRY_COMPARE(m_exporter->status(), SlideExporter::Status::Cancelled);
+        QTRY_COMPARE(m_exporter->status(), SlideExporter::Status::Failed);   // the operator didn't cancel it
+        QVERIFY(m_exporter->needsLook());
         QCOMPARE(m_exporter->report(), QString("The export stopped because its library was closed."));
         QCOMPARE(entries(), QStringList());
     }

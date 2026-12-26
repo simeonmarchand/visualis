@@ -368,6 +368,8 @@ You can print a service's order for the team, or a song's words for a singer.
 2. For a service, turn on **Include the words** to print the words of its songs, readings and text items after the order.
 3. Click **Open PDF**. The PDF opens in Preview. Print it there with ⌘P, or save a copy.
 
+The arrow keys, Space and the clicker still control your slides while Visualis makes the PDF. To stop making the PDF, choose **Cancel** or press Esc.
+
 While Preview is in front, the keys and the clicker control Preview, not your slides. Click the main Visualis window before you go on with the service.
 
 - A song in a service prints in the order it plays that day. The order is listed first, then each group's words print once below it.
@@ -388,7 +390,8 @@ You can export a single service, song, presentation or template, along with the 
 
 1. In the sidebar, right-click the service, song or presentation and choose **Export…**. To export a template, open it in Theme mode and choose **File > Export Template…**. You can't export the built-in templates, because every Mac already has them.
 2. Pick a folder, such as one on a USB drive. Visualis makes a new folder inside it, named after the item. The new folder for a service holds its songs, presentations, media, backgrounds and templates.
-3. On the other Mac, choose **File > Import Library…** and pick the new folder.
+3. To keep working during the export, choose **Hide**. A banner shows that the export is running and tells you when it's done. While the dialog is open, the arrow keys, Space and the clicker still control your slides. Return and ⌘1 to ⌘4 work again after you hide it. You can also hide the export when you use **File > Export Library…**.
+4. On the other Mac, choose **File > Import Library…** and pick the new folder.
 
 Before you export, check what the other Mac will and won't get:
 

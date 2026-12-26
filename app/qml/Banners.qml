@@ -14,10 +14,9 @@ Rectangle {
     property string libraryImportOutcome: ""   // empty for no banner
     // The import failed or left things out, so its report has to be seen: only Details clears it.
     property bool libraryImportNeedsLook: false
-    signal slideExportDetailsRequested()   // the slide export banner's Show or Details
-    signal slideExportDismissed()          // its OK
-    // Whether the dialog of a slide export (#606) was hidden while the export ran. Main sets this.
-    property bool slideExportHidden: false
+    // The exports' dialogs. ExportBanner shows an export whose dialog is hidden.
+    required property ExportDialog libraryExport
+    required property ExportDialog slideExport
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert || BackgroundSequence.alert || BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
                                       || liveRefusal.reason !== ""
@@ -31,7 +30,7 @@ Rectangle {
                                       || OutputController.missingOutputs.length > 0
                                       || OutputController.settling
                                       || libraryImportRunning || libraryImportOutcome !== ""
-                                      || slideExportHidden
+                                      || libraryExport.hidden || slideExport.hidden
     Layout.fillWidth: true
     visible: anyBanner
     implicitHeight: bannersCol.implicitHeight + Theme.sm * 2
@@ -172,40 +171,14 @@ Rectangle {
             }
         }
 
-        VCallout {
-            id: slideExportBanner
-            objectName: "slideExportBanner"
-            Layout.fillWidth: true
-            visible: bannersStrip.slideExportHidden
-            compact: true
-            // If the export stopped or left something out, the operator has to see its report, so only Details
-            // clears the banner. Otherwise nothing went wrong.
-            readonly property bool needsLook: !SlideExporter.running
-                                              && (SlideExporter.status !== SlideExporter.Done || SlideExporter.hasProblems)
-            tone: needsLook ? "warning" : "neutral"
-            icon: needsLook ? "alert-triangle" : "folder"
-            text: SlideExporter.running ? SlideExporter.title + ": " + SlideExporter.report
-                  : SlideExporter.status === SlideExporter.Done && needsLook
-                    ? "Slides exported, but some things aren't in the pictures. See Details."
-                  : needsLook ? SlideExporter.title + ". See Details." : SlideExporter.title + "."
+        ExportBanner {
+            objectName: "libraryExportBanner"
+            dialog: bannersStrip.libraryExport
+        }
 
-            VButton {
-                objectName: "slideExportDetails"
-                text: SlideExporter.running ? "Show" : "Details"
-                variant: "ghost"
-                compact: true
-                focusPolicy: Qt.NoFocus
-                onClicked: bannersStrip.slideExportDetailsRequested()
-            }
-            VButton {
-                objectName: "slideExportOk"
-                text: "OK"
-                variant: "secondary"
-                compact: true
-                visible: !SlideExporter.running && !slideExportBanner.needsLook
-                focusPolicy: Qt.NoFocus
-                onClicked: bannersStrip.slideExportDismissed()
-            }
+        ExportBanner {
+            objectName: "slideExportBanner"
+            dialog: bannersStrip.slideExport
         }
 
         // Background failure or missing-file alert: always visible even when the right rail is collapsed.

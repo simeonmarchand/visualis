@@ -210,6 +210,40 @@ private slots:
         QCOMPARE(m_exporter->title(), QStringLiteral("Song exported"));
     }
 
+    // #613. While the dialog is hidden, the banner has one line for the export. If the export failed or left
+    // something out, the line asks the operator to look at the report. If the operator cancelled the export, it
+    // doesn't ask.
+    void theSummaryAsksForALookIfSomethingWentWrong()
+    {
+        QVERIFY(!m_exporter->needsLook());   // no export yet
+        m_exporter->setBeforeExport(waitUntilStopped);
+        QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
+        QCOMPARE(m_exporter->summary(),
+                 QStringLiteral("Exporting the library: Writing songs, services, templates, presentations and media."));
+        QVERIFY(!m_exporter->needsLook());
+        m_exporter->cancel();
+        QTRY_VERIFY(!m_exporter->running());
+        QCOMPARE(m_exporter->summary(), QStringLiteral("Export cancelled."));
+        QVERIFY(!m_exporter->needsLook());
+        m_exporter->setBeforeExport({});
+
+        QVERIFY(exportSong(addSong("Amazing Grace")));
+        QCOMPARE(m_exporter->summary(), QStringLiteral("Exporting the song: Writing the song and what it uses."));
+        QTRY_VERIFY(!m_exporter->running());
+        QCOMPARE(m_exporter->summary(), QStringLiteral("Song exported."));
+        QVERIFY(!m_exporter->needsLook());
+
+        QVERIFY(exportSong(addSong("Holy, Holy, Holy", QUuid::createUuid())));   // its template is gone
+        QTRY_VERIFY(!m_exporter->running());
+        QCOMPARE(m_exporter->summary(), QStringLiteral("Song exported, but some things weren't exported. See Details."));
+        QVERIFY(m_exporter->needsLook());
+
+        QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_dir.filePath("Unplugged Drive"))));
+        QTRY_VERIFY(!m_exporter->running());
+        QCOMPARE(m_exporter->summary(), QStringLiteral("Export failed. See Details."));
+        QVERIFY(m_exporter->needsLook());
+    }
+
     // The editors keep an edit that a busy library didn't save. The report names its song and template.
     void editsABusyLibraryDidntTakeAreReported()
     {

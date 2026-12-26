@@ -9,9 +9,10 @@ import QtQuick
 // cancels dialogs left open in another window (#442).
 QtObject {
     readonly property int count: _open.length
-    // Whether an open dialog stops the live keys. The questions that can come up during a service don't (#580).
+    // Whether an open dialog stops the live keys. A dialog with duringService doesn't stop them (#580, #613).
     readonly property bool stopsLiveKeys: _open.some(d => d.liveQuestion === null)
-    // The last such question opened, or null. Esc and Return cancel it, and the other live keys work.
+    // The dialog with duringService that opened last, or null. Esc closes it. Return closes it too if it has
+    // returnCancels. The other live keys work.
     readonly property var question: _open.filter(d => d.liveQuestion !== null).pop()?.liveQuestion ?? null
 
     // It's a set rather than a counter, so a repeated call can't push `count` below the number of

@@ -139,6 +139,21 @@ ApplicationWindow {
         viewFor(mode).forceActiveFocus()
     }
 
+    // For when a job's dialog closes (#613). Qt gives the focus back to the text field that had it before, where the
+    // live keys would type. The typed text stays. The Print dialog can close itself under a question, such as Quit.
+    // The question then keeps the focus, and the field is left once the question closes.
+    function leaveFieldAfterJob() {
+        leavesFieldAfterQuestion = mode === "show" && OpenDialogs.question !== null
+        if (mode === "show" && !leavesFieldAfterQuestion)
+            leaveTextFields()
+    }
+    property bool leavesFieldAfterQuestion: false
+    Connections {
+        target: OpenDialogs
+        enabled: root.leavesFieldAfterQuestion
+        function onQuestionChanged() { Qt.callLater(root.leaveFieldAfterJob) }   // once the focus is back in the field
+    }
+
     // Opens reading `itemId` of the open service in Edit or Reflow (`m`).
     function editReading(itemId: string, m: string) {
         ServiceList.clearEditPick()
@@ -230,7 +245,8 @@ ApplicationWindow {
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
                                               || livestreamOutput.active || outputsInWindows.front !== null
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
-    // These keep working during a question that can come up in a service (#580). Esc and Return cancel it.
+    // These keep working while a dialog with duringService is open (#580, #613). Esc closes it. Return closes it
+    // only if it has returnCancels.
     readonly property bool liveKeysEnabled: mode === "show" && keysWindowActive && !editingText && !OpenDialogs.stopsLiveKeys
     // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so these
     // keys don't work from an output. The live keys do.
@@ -274,10 +290,15 @@ ApplicationWindow {
             onActivated: Commands.run(modelData.command, modelData.argument)
         }
     }
-    // The question's own keys work only while its window has the focus, not while an output's window does.
+    // The dialog's own keys work only while its window has the focus, not while an output's window has it.
     PressShortcut {
-        sequences: ["Esc", "Return", "Enter"]
+        sequence: "Esc"
         enabled: root.keysWindowActive && !root.active && OpenDialogs.question !== null
+        onActivated: OpenDialogs.question.reject()
+    }
+    PressShortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.keysWindowActive && !root.active && (OpenDialogs.question?.returnCancels ?? false)
         onActivated: OpenDialogs.question.reject()
     }
     // While typing, Esc only leaves the field: a stray Esc mid-word mustn't blank the screen.
@@ -445,7 +466,8 @@ ApplicationWindow {
         }
         onExportLibraryRequested: {
             root.bringForward()
-            exportLibraryFolderDialog.open()
+            if (!exportLibraryDialog.showUnread())
+                exportLibraryFolderDialog.open()
         }
         // Every library has the built-in templates, so they can't be exported.
         canExportTemplate: root.mode === "theme" && themeView.templateEditor.templateId !== ""
@@ -453,7 +475,7 @@ ApplicationWindow {
         onExportTemplateRequested: {
             root.bringForward()
             const editor = themeView.templateEditor
-            exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
+            exportItemFolderDialog.ask(exportLibraryDialog, ExportItem.Template, editor.templateId, editor.name)
         }
         canPrint: root.printTarget !== null
         onPrintRequested: {
@@ -546,19 +568,14 @@ ApplicationWindow {
     FolderDialog {
         id: exportItemFolderDialog
         objectName: "exportItemFolderDialog"
+        property ExportDialog exportDialog   // its job does the export
         property int kind: ExportItem.Service
         property string itemId: ""
         property string itemTitle: ""
-        property bool asPictures: false
-        function ask(kind: int, itemId: string, itemTitle: string) {
-            asPictures = false
-            openFor(kind, itemId, itemTitle)
-        }
-        function askForSlides(kind: int, itemId: string, itemTitle: string) {
-            asPictures = true
-            openFor(kind, itemId, itemTitle)
-        }
-        function openFor(kind: int, itemId: string, itemTitle: string) {
+        function ask(exportDialog: ExportDialog, kind: int, itemId: string, itemTitle: string) {
+            if (exportDialog.showUnread())
+                return
+            exportItemFolderDialog.exportDialog = exportDialog
             exportItemFolderDialog.kind = kind
             exportItemFolderDialog.itemId = itemId
             exportItemFolderDialog.itemTitle = itemTitle
@@ -566,12 +583,8 @@ ApplicationWindow {
         }
         title: "Choose where to export \"" + itemTitle + "\""
         onAccepted: {
-            if (asPictures) {
-                if (SlideExporter.exportItem(kind, itemId, itemTitle, selectedFolder))
-                    slideExportDialog.open()
-            } else if (LibraryExporter.exportItem(kind, itemId, itemTitle, selectedFolder)) {
-                exportLibraryDialog.open()
-            }
+            if (exportDialog.job.exportItem(kind, itemId, itemTitle, selectedFolder))
+                exportDialog.open()
         }
     }
     SongUsageDialog {
@@ -581,16 +594,19 @@ ApplicationWindow {
     PrintDialog {
         id: printDialog
         objectName: "printDialog"
+        onClosed: root.leaveFieldAfterJob()
     }
-    ExportLibraryDialog {
+    ExportDialog {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
+        job: LibraryExporter
+        onClosed: root.leaveFieldAfterJob()
     }
-    SlideExportDialog {
+    ExportDialog {
         id: slideExportDialog
         objectName: "slideExportDialog"
-        onOpened: banners.slideExportHidden = false
-        onClosed: banners.slideExportHidden = SlideExporter.running
+        job: SlideExporter
+        onClosed: root.leaveFieldAfterJob()
     }
     // This is below everything else in the window, and it's there only while an export runs.
     Loader {
@@ -610,27 +626,32 @@ ApplicationWindow {
     ImportLibraryDialog {
         id: importLibraryDialog
         objectName: "importLibraryDialog"
+        onClosed: {
+            root.leaveFieldAfterJob()
+            if (LibraryImporter.needsLook && !reportRead)
+                root.showImportOutcome()
+        }
     }
-    // An import whose dialog was hidden ends in a banner, not a dialog that would take the keys
-    // mid-service.
+    // An import whose dialog was hidden ends in a banner, not a dialog that would come up mid-service.
     Connections {
         target: LibraryImporter
         function onStatusChanged() {
-            if (LibraryImporter.running) {
+            if (LibraryImporter.running)
                 banners.libraryImportOutcome = ""
-                return
-            }
-            if (importLibraryDialog.visible)
-                return
-            const status = LibraryImporter.status
-            banners.libraryImportNeedsLook = status !== LibraryImporter.Done || LibraryImporter.hasProblems
-            banners.libraryImportOutcome =
-                status === LibraryImporter.Failed ? "The library import failed. See Details."
-                : status === LibraryImporter.Cancelled ? "The library import stopped. See Details."
-                : LibraryImporter.hasProblems ? "The library import finished, but some things weren't imported. See Details."
-                : LibraryImporter.hasWarnings ? "The library import finished, with some things worth a look. See Details."
-                : "The library import finished."
+            else if (!importLibraryDialog.visible)
+                root.showImportOutcome()
         }
+    }
+    function showImportOutcome() {
+        const status = LibraryImporter.status
+        banners.libraryImportNeedsLook = LibraryImporter.needsLook
+        banners.libraryImportOutcome =
+            status === LibraryImporter.Failed ? "The library import failed. See Details."
+            : status === LibraryImporter.Cancelled
+              ? (LibraryImporter.needsLook ? "The library import stopped. See Details." : "The library import was cancelled.")
+            : LibraryImporter.hasProblems ? "The library import finished, but some things weren't imported. See Details."
+            : LibraryImporter.hasWarnings ? "The library import finished, with some things worth a look. See Details."
+            : "The library import finished."
     }
     PreserviceDialog {
         id: preserviceDialog
@@ -739,8 +760,8 @@ ApplicationWindow {
             id: banners
             onDisplaySettingsRequested: settings.bringToFront("Displays")
             libraryImportRunning: LibraryImporter.running && !importLibraryDialog.visible
-            onSlideExportDetailsRequested: slideExportDialog.open()
-            onSlideExportDismissed: slideExportHidden = false
+            libraryExport: exportLibraryDialog
+            slideExport: slideExportDialog
             onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 
@@ -773,8 +794,8 @@ ApplicationWindow {
                 }
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
-                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
-                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.askForSlides(kind, itemId, title)
+                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(exportLibraryDialog, kind, itemId, title)
+                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(slideExportDialog, kind, itemId, title)
                 onPrintRequested: (kind, itemId, title) => printDialog.ask(kind, itemId, title)
             }
 
