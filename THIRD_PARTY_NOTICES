@@ -5,8 +5,9 @@ Listed per component as it is added. Plan section 7.1 explains the license polic
 
 App
 ---
-- Qt 6 (Qt Core, Qt Gui, Qt Quick, Qt SQL, Qt Test), LGPLv3. https://www.qt.io/licensing
+- Qt 6 (Qt Core, Qt Gui, Qt Quick, Qt SQL, Qt PDF, Qt Test), LGPLv3. https://www.qt.io/licensing
   Dynamically linked from the system or bundled Qt frameworks.
+  Qt PDF includes PDFium, BSD 3-Clause and Apache 2.0. https://pdfium.googlesource.com/pdfium/
 - ProPresenter 7 file field numbers (core/import/propresenter.cpp), from
   github.com/greyshirtguy/ProPresenter7-Proto, MIT License, Copyright (c) 2023 greyshirtguy.
 

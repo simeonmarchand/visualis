@@ -33,6 +33,8 @@ void writeFile(const QString &path, const QByteArray &bytes)
     file.write(bytes);
 }
 
+const ImageOptions kImageOptions{QSize(1920, 1080), 3};
+
 } // namespace
 
 // How a retry test protects its source deck.
@@ -40,7 +42,7 @@ enum class Lock { None, ReadOnly, Locked };
 Q_DECLARE_METATYPE(Lock)
 Q_DECLARE_METATYPE(visualis::DeckFailure)
 
-// Tests the first step of turning a deck into slides (#343): LibreOffice converts it to PDF.
+// Tests the first step of turning a deck into slides (#343): LibreOffice draws them.
 class DeckConvertTest : public QObject
 {
     Q_OBJECT
@@ -101,7 +103,13 @@ class DeckConvertTest : public QObject
 #endif
     }
 
-    // The --convert-to format of each fake LibreOffice run, once kRuns is set.
+    // The deck the last fake LibreOffice run was told to draw.
+    QString drawnDeck() const
+    {
+        return fakesoffice::inputFile(logged().first(logged().size() - 1));   // the last line is FONTCONFIG_FILE
+    }
+
+    // The --convert-to format, or "macro", of each fake LibreOffice run, once kRuns is set.
     QStringList runs() const
     {
         QFile file(m_dir.filePath("runs.log"));
@@ -133,6 +141,7 @@ private slots:
         m_log = m_dir.filePath("soffice.log");
         qputenv(fakesoffice::kLog, QFile::encodeName(m_log));
         fake("convert");
+        fakeSlides(1);
     }
 
     void cleanup()
@@ -286,22 +295,19 @@ private slots:
         QVERIFY2(config.contains("<dir>" + fonts + "</dir>"), qPrintable(config));
     }
 
-    void theDeckIsConvertedToPdfInTheWorkFolder()
+    void theSlidesAreDrawnInTheWorkFolder()
     {
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QVERIFY(pdf.pdf.startsWith(m_work + '/'));
-        QVERIFY(QFile::exists(pdf.pdf));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.images.size(), 1);
+        QVERIFY(drawn.images[0].startsWith(m_work + '/'));
+        QVERIFY(QFile::exists(drawn.images[0]));
 
         const QStringList args = logged();
         QVERIFY(args.contains("--headless"));
-        const qsizetype to = args.indexOf("--convert-to");
-        QVERIFY(to >= 0);
-        QCOMPARE(args.value(to + 1), QString("pdf"));
         // LibreOffice reads a copy. It never leaves a lock file beside the pastor's deck, and
         // it can't read a half-written deck when the pastor saves again mid-conversion.
-        const QString input = args.value(args.size() - 2);   // the last line is FONTCONFIG_FILE
-        QVERIFY2(input.startsWith(m_work + '/') && input.endsWith(".pptx"), qPrintable(input));
+        QCOMPARE(drawnDeck(), QFileInfo(m_work + "/deck.pptx").canonicalFilePath());
         QCOMPARE(QDir(m_dir.filePath("source")).entryList(QDir::Files | QDir::Hidden), QStringList{"My Sermon (final).pptx"});
     }
 
@@ -309,7 +315,7 @@ private slots:
     // has open or with a profile that a killed conversion left locked (#342 review).
     void libreOfficeRunsWithItsOwnProfileInTheWorkFolder()
     {
-        QVERIFY(convertToPdf(self(), m_deck, m_work, {}).ok());
+        QVERIFY(convertToImages(self(), m_deck, m_work, {}, kImageOptions).ok());
         const QStringList profile = logged().filter("-env:UserInstallation=");
         QCOMPARE(profile.size(), 1);
         const QUrl url(profile.first().section('=', 1));
@@ -321,7 +327,7 @@ private slots:
 #ifndef Q_OS_MACOS
         QSKIP("fontconfig finds the system's fonts by itself on Linux, and isn't used on Windows");
 #else
-        QVERIFY(convertToPdf(self(), m_deck, m_work, {.fontCacheFolder = m_dir.filePath("cache")}).ok());
+        QVERIFY(convertToImages(self(), m_deck, m_work, {.fontCacheFolder = m_dir.filePath("cache")}, kImageOptions).ok());
         const QString config = logged().constLast().section('=', 1);
         QVERIFY2(config.startsWith(m_work + '/'), qPrintable(config));
         QFile file(config);
@@ -334,17 +340,17 @@ private slots:
     {
         const QString notes = m_dir.filePath("source/notes.txt");
         writeFile(notes, "text");
-        const PdfConversion pdf = convertToPdf(self(), notes, m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::NotADeck);
-        QVERIFY2(pdf.error.contains("notes.txt"), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), notes, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::NotADeck);
+        QVERIFY2(drawn.error.contains("notes.txt"), qPrintable(drawn.error));
         QVERIFY(!QFile::exists(m_log));
     }
 
     void aDeckThatCantBeReadIsReported()
     {
-        const PdfConversion pdf = convertToPdf(self(), m_dir.filePath("source/gone.pptx"), m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::Unreadable);
-        QVERIFY2(pdf.error.contains("gone.pptx"), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), m_dir.filePath("source/gone.pptx"), m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::Unreadable);
+        QVERIFY2(drawn.error.contains("gone.pptx"), qPrintable(drawn.error));
         QVERIFY(!QFile::exists(m_log));
     }
 
@@ -356,42 +362,42 @@ private slots:
 #else
         const QString fifo = m_dir.filePath("source/pipe.pptx");
         QCOMPARE(::mkfifo(QFile::encodeName(fifo).constData(), 0600), 0);
-        const PdfConversion pdf = convertToPdf(self(), fifo, m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::Unreadable);
-        QVERIFY2(pdf.error.contains("pipe.pptx"), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), fifo, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::Unreadable);
+        QVERIFY2(drawn.error.contains("pipe.pptx"), qPrintable(drawn.error));
         QVERIFY(!QFile::exists(m_log));
 #endif
     }
 
-    // LibreOffice exits with 0 when it can't load the file, so the missing PDF is the only sign.
+    // LibreOffice exits with 0 when it can't load the file, so the macro's report is the only sign.
     void aDeckLibreOfficeCantOpenIsReportedAsUnreadable()
     {
-        fake("no-output");
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::Unreadable);
-        QVERIFY2(pdf.error.contains("My Sermon (final).pptx"), qPrintable(pdf.error));
+        qunsetenv(fakesoffice::kImages);   // so the fake reports that it couldn't open the deck
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::Unreadable);
+        QVERIFY2(drawn.error.contains("My Sermon (final).pptx"), qPrintable(drawn.error));
     }
 
     void anErrorFromLibreOfficeIsReported()
     {
         fake("fail");
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::ConverterFailed);
-        QVERIFY2(pdf.error.contains("could not be loaded"), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::ConverterFailed);
+        QVERIFY2(drawn.error.contains("could not be loaded"), qPrintable(drawn.error));
     }
 
     void aCrashIsReported()
     {
         fake("crash");
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::ConverterFailed);
-        QVERIFY2(pdf.error.contains("crashed"), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::ConverterFailed);
+        QVERIFY2(drawn.error.contains("crashed"), qPrintable(drawn.error));
     }
 
     void aConverterThatWontStartIsReported()
     {
-        const PdfConversion pdf = convertToPdf("/nonexistent/soffice", m_deck, m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::ConverterFailed);
+        const ImageConversion drawn = convertToImages("/nonexistent/soffice", m_deck, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::ConverterFailed);
     }
 
     void aHungConverterIsStoppedAfterTheTimeout()
@@ -399,8 +405,8 @@ private slots:
         fake("hang");
         QElapsedTimer t;
         t.start();
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.timeoutMs = 500});
-        QCOMPARE(pdf.failure, DeckFailure::TimedOut);
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {.timeoutMs = 500}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::TimedOut);
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
     }
 
@@ -408,8 +414,8 @@ private slots:
     void aLargeDeckIsCopiedWhole()
     {
         QVERIFY(syntheticdeck::write(m_deck, {{"ppt/media/video.mp4", noise(3 * 1024 * 1024)}}, false));
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
         QFile deck(m_deck);
         QFile copy(m_work + "/deck.pptx");
         QVERIFY(deck.open(QIODevice::ReadOnly) && copy.open(QIODevice::ReadOnly));
@@ -421,8 +427,8 @@ private slots:
     {
         QVERIFY(syntheticdeck::write(m_deck, {{"ppt/media/video.mp4", noise(3 * 1024 * 1024)}}, false));
         const std::atomic_bool cancel = true;
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {}, &cancel);
-        QCOMPARE(pdf.failure, DeckFailure::Cancelled);
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions, &cancel);
+        QCOMPARE(drawn.failure, DeckFailure::Cancelled);
         QVERIFY(QFileInfo(m_work + "/deck.pptx").size() < QFileInfo(m_deck).size());
     }
 
@@ -436,9 +442,9 @@ private slots:
         });
         QElapsedTimer t;
         t.start();
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {}, &cancel);
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions, &cancel);
         canceller.join();
-        QCOMPARE(pdf.failure, DeckFailure::Cancelled);
+        QCOMPARE(drawn.failure, DeckFailure::Cancelled);
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
     }
 
@@ -446,13 +452,13 @@ private slots:
     void theFontsADeckUsesThatArentInstalledAreReported()
     {
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Arial", "Open Sans Semibold", "No Such Font"})));
-        const PdfOptions options{.fontCacheFolder = m_dir.filePath("cache"),
+        const ConvertOptions options{.fontCacheFolder = m_dir.filePath("cache"),
                                  .installedFonts = {{"Arial", "Regular", 400, false}, {"Open Sans", "SemiBold", 600, false}}};
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, options);
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, options, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
         // The synthetic theme's fonts aren't installed either, but no slide names them.
-        QCOMPARE(pdf.fonts.missing, QStringList{"No Such Font"});
-        QVERIFY2(pdf.fonts.error.isEmpty(), qPrintable(pdf.fonts.error));
+        QCOMPARE(drawn.fonts.missing, QStringList{"No Such Font"});
+        QVERIFY2(drawn.fonts.error.isEmpty(), qPrintable(drawn.fonts.error));
 #ifdef Q_OS_MACOS
         // LibreOffice draws "Open Sans Semibold" with the face the check found.
         QFile config(logged().constLast().section('=', 1));
@@ -469,11 +475,11 @@ private slots:
         const QString pptx = m_dir.filePath("converted.pptx");
         QVERIFY(syntheticdeck::write(pptx, syntheticdeck::oneSlide({"League Gothic"})));
         qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
-        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.fonts.missing, QStringList{"League Gothic"});
-        // LibreOffice still makes the PDF from the .ppt itself, as in the spike.
-        QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
+        const ImageConversion drawn = convertToImages(self(), ppt, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.fonts.missing, QStringList{"League Gothic"});
+        // LibreOffice still draws the slides from the .ppt itself, as in the spike.
+        QCOMPARE(drawnDeck(), QFileInfo(m_work + "/deck.ppt").canonicalFilePath());
     }
 
     // #518: only LibreOffice 26.8.3 was tested drawing embedded fonts (spike #516), so 26.8 is
@@ -516,13 +522,13 @@ private slots:
         QFETCH(QStringList, missing);
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster", "No Such Font"}),
                                                                               {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}})));
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.libreOfficeVersion = version});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.fonts.missing, missing);
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {.libreOfficeVersion = version}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.fonts.missing, missing);
     }
 
-    // LibreOffice makes the PDF of a .ppt from the .ppt, not from the .pptx it makes of it, so
-    // the .pptx's embedded fonts say nothing about what the PDF shows.
+    // LibreOffice draws the slides of a .ppt from the .ppt, not from the .pptx it makes of it, so
+    // the .pptx's embedded fonts say nothing about what the slides show.
     void anOldPptsEmbeddedFontsStillCountAsMissing()
     {
         const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
@@ -531,9 +537,9 @@ private slots:
         QVERIFY(syntheticdeck::write(pptx, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}),
                                                                             {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}})));
         qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
-        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.libreOfficeVersion = "26.8.3.1"});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.fonts.missing, QStringList{"Lobster"});
+        const ImageConversion drawn = convertToImages(self(), ppt, m_work, {.libreOfficeVersion = "26.8.3.1"}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.fonts.missing, QStringList{"Lobster"});
     }
 
     // #518: a broken embedded font makes LibreOffice abort (spike #516), which would lose the
@@ -585,13 +591,13 @@ private slots:
         QVERIFY(original.open(QIODevice::ReadOnly));
         const QByteArray deckBytes = original.readAll();
 
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.libreOfficeVersion = version});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QVERIFY(QFile::exists(pdf.pdf));
-        QCOMPARE(pdf.fonts.warning, QString("LibreOffice couldn't convert the deck with its embedded fonts, so Visualis "
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {.libreOfficeVersion = version}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.images.size(), 1);
+        QCOMPARE(drawn.fonts.warning, QString("LibreOffice couldn't convert the deck with its embedded fonts, so Visualis "
                                             "converted it without them."));
-        QCOMPARE(pdf.fonts.missing, (QStringList{"Lobster", "Pacifico"}));
-        QCOMPARE(runs(), (QStringList{"pdf", "pdf"}));
+        QCOMPARE(drawn.fonts.missing, (QStringList{"Lobster", "Pacifico"}));
+        QCOMPARE(runs(), (QStringList{"macro", "macro"}));
         QVERIFY(original.seek(0));
         QCOMPARE(original.readAll(), deckBytes);   // the user's file is never changed
         QCOMPARE(QFile::permissions(m_deck), permissions);
@@ -609,7 +615,7 @@ private slots:
     void aCrashIsReportedWhenTheEmbeddedFontsArentWhyItCrashed_data()
     {
         QTest::addColumn<QString>("flag");
-        QTest::addColumn<int>("pdfRuns");
+        QTest::addColumn<int>("macroRuns");
         QTest::newRow("no embedTrueTypeFonts") << "" << 1;
         QTest::newRow("the retry crashes too") << "embedTrueTypeFonts=\"1\"" << 2;
     }
@@ -617,15 +623,15 @@ private slots:
     void aCrashIsReportedWhenTheEmbeddedFontsArentWhyItCrashed()
     {
         QFETCH(QString, flag);
-        QFETCH(int, pdfRuns);
+        QFETCH(int, macroRuns);
         fake("crash");
         qputenv(fakesoffice::kRuns, QFile::encodeName(m_dir.filePath("runs.log")));
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}),
                                                                               {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}}, flag)));
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QCOMPARE(pdf.failure, DeckFailure::ConverterFailed);
-        QVERIFY2(pdf.error.contains("crashed"), qPrintable(pdf.error));
-        QCOMPARE(runs(), QStringList(pdfRuns, "pdf"));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::ConverterFailed);
+        QVERIFY2(drawn.error.contains("crashed"), qPrintable(drawn.error));
+        QCOMPARE(runs(), QStringList(macroRuns, "macro"));
     }
 
     // --- convertToImages (#618) ---
@@ -673,6 +679,8 @@ private slots:
         fake(mode);
         if (slides > 0)
             fakeSlides(slides);
+        else
+            qunsetenv(fakesoffice::kImages);
         const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, {QSize(1920, 1080), 3});
         QCOMPARE(drawn.failure, failure);
         QVERIFY(!drawn.error.isEmpty());
@@ -713,10 +721,10 @@ private slots:
     {
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{syntheticdeck::notesPage({"Welcome"})},
                                                                             {}})));
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.notes.error, QString());
-        QCOMPARE(pdf.notes.notes, (QStringList{"Welcome", ""}));
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.notes.error, QString());
+        QCOMPARE(drawn.notes.notes, (QStringList{"Welcome", ""}));
     }
 
     // Slides whose notes were cut, or couldn't be read, are named as PowerPoint numbers them, since
@@ -725,9 +733,9 @@ private slots:
     {
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes(
                                                  {{syntheticdeck::notesPage({QString(2500, QLatin1Char('m'))})}})));
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.notes.warning, QStringLiteral("PowerPoint slide 1 has notes over 2000 characters. The stage display "
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.notes.warning, QStringLiteral("PowerPoint slide 1 has notes over 2000 characters. The stage display "
                                                    "shows the first 2000."));
     }
 
@@ -741,9 +749,9 @@ private slots:
         parts["ppt/notesSlides/notesSlide2.xml"].truncate(40);   // the 4th slide's, numbered in reverse
         parts["ppt/notesSlides/notesSlide1.xml"].truncate(40);   // the 5th
         QVERIFY(syntheticdeck::write(m_deck, parts));
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.notes.warning, QStringLiteral("PowerPoint slides 1 and 3 have notes over 2000 characters. The stage "
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.notes.warning, QStringLiteral("PowerPoint slides 1 and 3 have notes over 2000 characters. The stage "
                                                    "display shows the first 2000 of each. The notes of PowerPoint slides "
                                                    "4 and 5 couldn't be read, so they have none."));
     }
@@ -755,20 +763,20 @@ private slots:
         const QString pptx = m_dir.filePath("converted.pptx");
         QVERIFY(syntheticdeck::write(pptx, syntheticdeck::deckWithNotes({{syntheticdeck::notesPage({"From the ppt"})}})));
         qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
-        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.notes.notes, QStringList{"From the ppt"});
+        const ImageConversion drawn = convertToImages(self(), ppt, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.notes.notes, QStringList{"From the ppt"});
     }
 
     // The slides matter more than the warning. A failed font check reports the failure and the
     // import continues.
     void aDeckWhoseFontsCantBeReadIsStillConverted()
     {
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});   // init's deck isn't a real zip
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QVERIFY(QFile::exists(pdf.pdf));
-        QVERIFY(pdf.fonts.missing.isEmpty());
-        QVERIFY(!pdf.fonts.error.isEmpty());
+        const ImageConversion drawn = convertToImages(self(), m_deck, m_work, {}, kImageOptions);   // init's deck isn't a real zip
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.images.size(), 1);
+        QVERIFY(drawn.fonts.missing.isEmpty());
+        QVERIFY(!drawn.fonts.error.isEmpty());
     }
 
     // The two runs share one timeout, so a failing deck never takes twice the timeout.
@@ -779,24 +787,24 @@ private slots:
         writeFile(ppt, "binary PowerPoint");
         QElapsedTimer t;
         t.start();
-        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 2000});
-        QCOMPARE(pdf.failure, DeckFailure::TimedOut);
+        const ImageConversion drawn = convertToImages(self(), ppt, m_work, {.timeoutMs = 2000}, kImageOptions);
+        QCOMPARE(drawn.failure, DeckFailure::TimedOut);
         // With a separate timeout per run, this would take 4 seconds.
         QVERIFY2(t.elapsed() < 3500, QByteArray::number(t.elapsed()));
-        // The operator is told the whole conversion's limit, not what was left of it for the PDF.
-        QVERIFY2(pdf.error.contains("took more than 2 seconds"), qPrintable(pdf.error));
+        // The operator is told the whole conversion's limit, not what was left of it for the slides.
+        QVERIFY2(drawn.error.contains("took more than 2 seconds"), qPrintable(drawn.error));
     }
 
     // The font check only warns. If LibreOffice hangs on the .pptx, the import still produces the slides.
-    void aHangMakingThePptxIsAFontCheckErrorAndThePdfIsStillMade()
+    void aHangMakingThePptxIsAFontCheckErrorAndTheSlidesAreStillDrawn()
     {
         fake("hang-pptx");
         const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
         writeFile(ppt, "binary PowerPoint");
-        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 8000});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QVERIFY(QFile::exists(pdf.pdf));
-        QVERIFY2(pdf.fonts.error.contains("took more than 4 seconds"), qPrintable(pdf.fonts.error));
+        const ImageConversion drawn = convertToImages(self(), ppt, m_work, {.timeoutMs = 8000}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
+        QCOMPARE(drawn.images.size(), 1);
+        QVERIFY2(drawn.fonts.error.contains("took more than 4 seconds"), qPrintable(drawn.fonts.error));
     }
 
     void cancellingWhileMakingThePptxStopsTheConversion()
@@ -814,10 +822,10 @@ private slots:
             started = logged().contains("pptx");
             cancel = true;
         });
-        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {}, &cancel);
+        const ImageConversion drawn = convertToImages(self(), ppt, m_work, {}, kImageOptions, &cancel);
         canceller.join();
         QVERIFY(started);
-        QCOMPARE(pdf.failure, DeckFailure::Cancelled);
+        QCOMPARE(drawn.failure, DeckFailure::Cancelled);
     }
 
     // #484 covers PowerPoint decks. A Keynote deck converts without a font check, and the result
@@ -826,14 +834,14 @@ private slots:
     {
         const QString key = m_dir.filePath("source/Sermon.key");
         writeFile(key, "Keynote");
-        const PdfConversion pdf = convertToPdf(self(), key, m_work, {});
-        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        const ImageConversion drawn = convertToImages(self(), key, m_work, {}, kImageOptions);
+        QVERIFY2(drawn.ok(), qPrintable(drawn.error));
         QVERIFY(!QDir(m_work + "/pptx").exists());
-        QVERIFY(pdf.fonts.missing.isEmpty());
-        QCOMPARE(pdf.fonts.error, QString("Couldn't check the deck's fonts: Visualis reads the fonts and notes of PowerPoint decks only."));
+        QVERIFY(drawn.fonts.missing.isEmpty());
+        QCOMPARE(drawn.fonts.error, QString("Couldn't check the deck's fonts: Visualis reads the fonts and notes of PowerPoint decks only."));
         // Its notes aren't read either.
-        QVERIFY(pdf.notes.notes.isEmpty());
-        QVERIFY(!pdf.notes.error.isEmpty());
+        QVERIFY(drawn.notes.notes.isEmpty());
+        QVERIFY(!drawn.notes.error.isEmpty());
     }
 };
 

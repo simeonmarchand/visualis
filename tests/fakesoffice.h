@@ -33,12 +33,12 @@ namespace fakesoffice {
 //   print      prints a LibreOffice version line
 //   flood      prints without end
 //   fail       prints an error to standard error and exits with 1
-//   no-output  prints an error and exits with 0 without writing a PDF, as LibreOffice does
+//   no-output  prints an error and exits with 0 without writing anything, as LibreOffice does
 //   crash      dies by a signal
 //   spawn-crash  starts a copy of itself that hangs, writes its process id to kPidFile, and dies
 //              by a signal
-//   convert    writes <--outdir>/<input's base name>.<--convert-to format>: for pdf, a copy of
-//              kPdf or a stub without it; for pptx, a copy of kPptx or a stub without it
+//   convert    asked for a .pptx, writes <--outdir>/<input's base name>.pptx: a copy of kPptx, or a
+//              stub without it.
 //              Asked to run the slide macro (#618), it copies kImages's slide1.png, slide2.png and
 //              so on into the macro's folder and reports them, or reports not-opened without it.
 //   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs,
@@ -52,7 +52,6 @@ namespace fakesoffice {
 constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
 // Optional. The fake writes its arguments to this file, one per line, then "FONTCONFIG_FILE=<value>".
 constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
-constexpr char kPdf[] = "VISUALIS_FAKE_PDF";
 constexpr char kImages[] = "VISUALIS_FAKE_SLIDE_IMAGES";
 constexpr char kPptx[] = "VISUALIS_FAKE_PPTX";
 constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
@@ -114,11 +113,10 @@ inline bool convert(const QStringList &args)
     const QString output = outdir + '/' + QFileInfo(input).completeBaseName() + '.' + format;
     if (!QDir().mkpath(outdir))
         return false;
-    const char *source = format == "pptx" ? kPptx : kPdf;
-    if (qEnvironmentVariableIsSet(source))
-        return QFile::copy(qEnvironmentVariable(source), output);
+    if (qEnvironmentVariableIsSet(kPptx))
+        return QFile::copy(qEnvironmentVariable(kPptx), output);
     QFile file(output);
-    return file.open(QIODevice::WriteOnly) && file.write(format == "pptx" ? "PK fake pptx\n" : "%PDF-1.4 fake\n") > 0;
+    return file.open(QIODevice::WriteOnly) && file.write("PK fake pptx\n") > 0;
 }
 
 inline bool spawnHangingCopy()

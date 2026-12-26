@@ -91,16 +91,6 @@ bool DeckImporter::canImport(const QUrl &file) const
 
 bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at)
 {
-    return addDeck(serviceId, file, at, DeckRoute::Direct);
-}
-
-bool DeckImporter::importDeckThroughPdf(const QString &serviceId, const QUrl &file)
-{
-    return addDeck(serviceId, file, -1, DeckRoute::ThroughPdf);
-}
-
-bool DeckImporter::addDeck(const QString &serviceId, const QUrl &file, int at, DeckRoute route)
-{
     Library *library = m_songs ? m_songs->library() : nullptr;
     const DeckKind kind = kindOfLocal(file);
     if (m_job || !m_services || !library || kind == DeckKind::None)
@@ -110,10 +100,8 @@ bool DeckImporter::addDeck(const QString &serviceId, const QUrl &file, int at, D
     if (!where)
         return false;
     const QFileInfo info(QDir::cleanPath(file.toLocalFile()));
-    QString title = kind == DeckKind::SlideImages ? info.fileName() : info.completeBaseName();
-    if (route == DeckRoute::ThroughPdf)
-        title += tr(" (PDF)");
-    m_job = Job{serviceId, *where, info.filePath(), kind, title, library->mediaPath(), route};
+    const QString title = kind == DeckKind::SlideImages ? info.fileName() : info.completeBaseName();
+    m_job = Job{serviceId, *where, info.filePath(), kind, title, library->mediaPath()};
     start();
     return true;
 }
@@ -164,7 +152,7 @@ void DeckImporter::convert(const Converters &converters)
     if (!m_job || endIfStopped())
         return;
     m_job->stage = Job::Stage::Converting;
-    m_deck.start(m_job->deck, m_job->kind, converters, m_job->mediaFolder, m_outputSize, m_job->route);
+    m_deck.start(m_job->deck, m_job->kind, converters, m_job->mediaFolder, m_outputSize);
 }
 
 void DeckImporter::deckStatusChanged()

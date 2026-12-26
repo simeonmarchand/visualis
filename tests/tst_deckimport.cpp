@@ -31,7 +31,6 @@
 
 using namespace visualis;
 using fakesoffice::self;
-Q_DECLARE_METATYPE(visualis::DeckRoute)
 
 namespace {
 
@@ -58,7 +57,7 @@ void writeFixturePdf(const QString &path, int blank = 1)
     }
 }
 
-// The same slides as LibreOffice draws them itself (#618): slide1.png and so on in `folder`, each in
+// The same slides as LibreOffice draws them (#618): slide1.png and so on in `folder`, each in
 // its page's own shape.
 void writeFixtureImages(const QString &folder, int blank = 1)
 {
@@ -216,28 +215,24 @@ class DeckImportTest : public QObject
     // fake that stalls under load fails one test instead of aborting the binary (#497).
     DeckRequest request() const
     {
-        return {m_deck, DeckKind::Deck, DeckRoute::Direct, self(), m_media, kOutput, {.timeoutMs = 120 * 1000}};
+        return {m_deck, DeckKind::Deck, self(), m_media, kOutput, {.timeoutMs = 120 * 1000}};
     }
 
     QString images() const { return m_dir.filePath("images"); }
 
-    // Rows for a test that runs on a deck by both routes (#618), where the fake soffice makes
-    // images() or m_pdf, and on m_pdf given directly (#344).
+    // Rows for a test that runs on a deck, which the fake soffice turns into images(), and on
+    // m_pdf (#344). Both have the same slides.
     static void addSourceRows()
     {
         QTest::addColumn<bool>("pdf");
-        QTest::addColumn<DeckRoute>("route");
-        QTest::newRow("deck") << false << DeckRoute::Direct;
-        QTest::newRow("deck through a PDF") << false << DeckRoute::ThroughPdf;
-        QTest::newRow("pdf") << true << DeckRoute::Direct;
+        QTest::newRow("deck") << false;
+        QTest::newRow("pdf") << true;
     }
 
     DeckRequest sourceRequest() const
     {
         QFETCH(bool, pdf);
-        QFETCH(DeckRoute, route);
         DeckRequest r = request();
-        r.route = route;
         if (pdf) {
             r.deck = m_pdf;
             r.kind = DeckKind::Pdf;
@@ -268,7 +263,6 @@ private slots:
         writeFixtureImages(images());
         m_media = m_dir.filePath("media");
         qputenv(fakesoffice::kMode, "convert");
-        qputenv(fakesoffice::kPdf, QFile::encodeName(m_pdf));
         qputenv(fakesoffice::kImages, QFile::encodeName(images()));
     }
 
@@ -450,17 +444,6 @@ private slots:
         QVERIFY(partials(m_media).isEmpty());
     }
 
-    void aPdfThatCantBeReadIsReported()
-    {
-        qputenv(fakesoffice::kPdf, QFile::encodeName(m_deck));   // not a PDF
-        const std::atomic_bool cancel = false;
-        DeckRequest r = request();
-        r.route = DeckRoute::ThroughPdf;
-        const DeckResult result = convertDeck(r, cancel);
-        QCOMPARE(result.failure, DeckFailure::RenderFailed);
-        QVERIFY(!result.error.isEmpty());
-    }
-
     void aDeckWithTooManySlidesIsRefusedBeforeAnyIsDrawn_data() { addSourceRows(); }
     void aDeckWithTooManySlidesIsRefusedBeforeAnyIsDrawn()
     {
@@ -537,7 +520,7 @@ private slots:
 #endif
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Helvetica", "No Such Font"})));
         DeckRequest r = request();
-        r.pdf.installedFonts = {{"Helvetica", "Regular", 400, false}};
+        r.options.installedFonts = {{"Helvetica", "Regular", 400, false}};
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(r, cancel);
         QVERIFY2(result.ok(), qPrintable(result.error));
@@ -545,7 +528,7 @@ private slots:
         QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
     }
 
-    // Each slide has its speaker notes for the stage display (#346). The fixture PDF has 3 pages.
+    // Each slide has its speaker notes for the stage display (#346). The fixture has 3 slides.
     void aConvertedDecksSlidesCarryTheirNotes()
     {
 #ifndef Q_OS_MACOS
@@ -891,17 +874,10 @@ private slots:
     // With LibreOffice installed, a synthetic deck goes through DeckImport as the app runs it: the
     // real font scan, then the real converter. Set VISUALIS_DECK_SLIDES=40 to time the plan's
     // 40-slide target (docs/benchmarks/2026-12-12-deck-conversion.md). The deck also has a hidden
-    // slide, which neither route shows (#618).
-    void aRealLibreOfficeConvertsASyntheticDeck_data()
-    {
-        QTest::addColumn<DeckRoute>("route");
-        QTest::newRow("direct") << DeckRoute::Direct;
-        QTest::newRow("through a PDF") << DeckRoute::ThroughPdf;
-    }
-
+    // slide, which is left out.
     void aRealLibreOfficeConvertsASyntheticDeck()
     {
-        QFETCH(DeckRoute, route);
+
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
@@ -982,7 +958,7 @@ private slots:
                 pdfMs = t.elapsed();
         });
         t.start();
-        import.start(pptx, DeckKind::Deck, converters, m_media, QSize(1920, 1080), route);
+        import.start(pptx, DeckKind::Deck, converters, m_media, QSize(1920, 1080));
         if (!QTest::qWaitFor([&] { return !import.isRunning(); }, deadline)) {
             import.cancel();
             QTRY_VERIFY_WITH_TIMEOUT(!import.isRunning(), kStopMs);

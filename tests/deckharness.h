@@ -73,10 +73,9 @@ protected:
         return pdf;
     }
 
-    // Makes the fake soffice turn any deck into `slides` slides, by either route (#618).
+    // Makes the fake soffice turn any deck into `slides` slides.
     void convertDecksTo(int slides)
     {
-        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf(QStringLiteral("deck%1.pdf").arg(slides), slides)));
         qputenv(fakesoffice::kImages, QFile::encodeName(imageFolder(QStringLiteral("deck%1").arg(slides), slides, QStringLiteral("slide")).toLocalFile()));
     }
 
