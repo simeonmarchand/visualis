@@ -84,7 +84,7 @@ struct Content {
 public:
     QHash<QString, ContentRegion> regions;
     // The shape of the slide's template (#603). The regions are drawn in the middle of the output at this shape.
-    // Null when they fill the output, as a lower third's always do.
+    // It is null when the regions fill the output. A lower third's regions always do.
     TemplateShape shape;
     // A presentation slide's image (#345), as an absolute path in the media folder. Empty when
     // there is none.

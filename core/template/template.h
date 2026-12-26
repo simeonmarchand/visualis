@@ -382,7 +382,8 @@ struct TemplateShape {
     bool isNull() const { return width == 0; }
     // The width divided by the height, or 0 when the shape is null.
     double aspect() const { return isNull() ? 0 : double(width) / height; }
-    // The aspect that a template of this shape is drawn at on an output of `outputAspect`, which a null shape fills.
+    // The aspect that a template of this shape is drawn at on an output of `outputAspect`. A null shape fills the
+    // output.
     double aspectOn(double outputAspect) const { return isNull() ? outputAspect : aspect(); }
     QString name() const;   // "4:3"; "" when null
 };

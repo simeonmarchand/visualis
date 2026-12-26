@@ -2676,8 +2676,8 @@ private slots:
         QCOMPARE(previewStyle(2), upright);
     }
 
-    // Slides can have templates of different shapes (#603). A turned box is aligned for its own template's shape, or
-    // the output's if the template has none.
+    // Slides can have templates of different shapes (#603). A turned box is aligned for the shape of its own
+    // template, or for the output's shape if the template has none.
     void eachSelectedSlideIsAlignedForItsTemplatesShape()
     {
         Template four = saveTemplate("Four");
@@ -2696,7 +2696,8 @@ private slots:
         QVERIFY(qAbs(previewStyle(2).frame.center().x() - 0.15 / 2 - m_editor->safeAreaX()) < 1e-4);
     }
 
-    // A template with its own shape places a turned box without the output's, so nothing is logged (review of #603).
+    // A template with its own shape places a turned box without the output's shape, so nothing is logged (review of
+    // #603).
     void aTurnedBoxInAShapedTemplateNeedsNoOutput()
     {
         QTest::failOnWarning(QRegularExpression("can't be placed"));

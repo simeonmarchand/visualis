@@ -14,7 +14,7 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Edit mode's canvas takes the shape of the active slide's template (#603). Slides of one document can have
+// Edit mode's canvas has the shape of the active slide's template (#603). Slides in one document can have
 // templates of different shapes.
 class EditShapeTest : public QObject
 {
@@ -56,8 +56,8 @@ private slots:
         m_session.reset();
     }
 
-    // The canvas and the size fields follow the active slide. The strip's thumbnails keep the output's shape, and
-    // the zoom and the selected box stay.
+    // The canvas and the size fields change with the active slide. The strip's thumbnails keep the output's shape.
+    // The zoom and the selected box don't change.
     void theCanvasFollowsTheActiveSlide()
     {
         QQuickItem *canvas = findItem(m_shell, "editStagePreview");
@@ -95,7 +95,7 @@ private slots:
                  qPrintable(QDebug::toString(handles) + QDebug::toString(text)));
     }
 
-    // The pixels dragged so far would be another share of a canvas of another shape.
+    // The pixels dragged so far would be a different share of a canvas that has another shape.
     void aDragStopsWhenTheCanvasChangesShape()
     {
         m_session->selectSlide(key(0), false);
@@ -124,7 +124,7 @@ private:
         return artboard->width() / artboard->height();
     }
 
-    // The shape that the strip's thumbnails and then the canvas draw their slide for.
+    // The shape that the strip's thumbnails draw their slide for, then the shape that the canvas draws its slide for.
     QList<double> shapesDrawn() const { return outputAspects(m_shell); }
 
     // Where the canvas draws the item named `name`.

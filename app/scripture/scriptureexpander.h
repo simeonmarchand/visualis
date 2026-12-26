@@ -39,8 +39,8 @@ public:
     // `library` gives the credit for each translation's slides. The item's passage gives the layout and the
     // translations to show (readingTranslations). `church` gives what the passage doesn't set. Side by side
     // measures each slide against both columns. `outputSize` is the audience output's size (#509).
-    // Text sizes are fractions of the output's height, so only its shape changes the split. A template with its own
-    // shape (#603) is measured at that shape instead.
+    // Text sizes are fractions of the output's height, so the split depends on the output's shape and not on its
+    // size. A template with its own shape (#603) is measured at that shape instead.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
                               QSize outputSize, const TranslationChoice &church);
     // Whether an expansion since the last call shows something else because an installed text couldn't be read at

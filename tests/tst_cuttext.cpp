@@ -36,8 +36,8 @@ bool slowMeasure(const ContentRegion &, QSize)
 } // namespace
 
 // These tests check which answers CutText queues, stores and forgets. A stand-in replaces the measuring and
-// reports text that contains "long" as cut, and text that contains "tight" as cut on an output narrower than 16:9. tst_regionlayout checks the real measuring against the audience
-// output.
+// reports text that contains "long" as cut, and text that contains "tight" as cut on an output narrower than 16:9.
+// tst_regionlayout checks the real measuring against the audience output.
 class CutTextTest : public QObject
 {
     Q_OBJECT
@@ -176,8 +176,8 @@ private slots:
         QCOMPARE(m_size, QSize(1440, 1080));
     }
 
-    // An answer belongs to the size it was measured at, also when the output changes while a slide waits to be
-    // measured. The answers for a size are kept for when the output has it again.
+    // An answer belongs to the size it was measured at, even if the output changes while a slide waits to be
+    // measured. The answers for a size are kept in case the output returns to that size.
     void anAnswerBelongsToItsSize()
     {
         QCOMPARE(m_cut->answerFor(slide("tight")), CutText::Answer::Unknown);   // waiting, at 16:9
@@ -204,8 +204,8 @@ private slots:
         QVERIFY(!m_cut->busy());
     }
 
-    // A template with a shape (#603) is measured at that shape, whatever the output's is. The same words in
-    // another shape are another question.
+    // A template with its own shape (#603) is measured at that shape, whatever shape the output has. The same words
+    // in another shape are measured separately.
     void aTemplatesShapeIsMeasuredAtThatShape()
     {
         Content four = slide("long");
@@ -220,7 +220,7 @@ private slots:
         QCOMPARE(m_cut->answerFor(four), CutText::Answer::Cut);
         QCOMPARE(m_cut->cutRegions(four), QStringList{"main"});
         QCOMPARE(m_measured, (QStringList{"long", "long"}));   // each once
-        // Two names for one shape are one question.
+        // Two names for the same shape are measured once.
         four.shape = {8, 6};
         QCOMPARE(m_cut->answerFor(four), CutText::Answer::Cut);
     }

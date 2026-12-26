@@ -295,7 +295,7 @@ A slide in a service can also run a macro when the slide goes live. For example,
 
 By default a template fills the audience output, whatever shape the screen has. A template made for a 4:3 projector therefore gets wider boxes on a 16:9 screen, and its lines and readings can break in other places.
 
-To keep a template's shape, open its **Template** tab in Theme mode and pick the shape under **Size**. The default is **Audience output**. You can't change the size of a built-in template, so duplicate it first. A lower third has no size and always fills the output.
+To keep a template the same shape on every output, open its **Template** tab in Theme mode and pick the shape under **Size**. The default is **Audience output**. You can't change the size of a built-in template, so duplicate it first. A lower third has no size and always fills the output.
 
 - On a screen of another shape, the template's boxes are in the middle, as large as they fit. The background still covers the whole screen, and so does the picture of a presentation slide.
 - When you change the size, each box keeps its place and size relative to the template, so it looks wider or narrower. If the template is on screen, the audience sees the change at once.

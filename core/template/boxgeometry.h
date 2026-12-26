@@ -35,8 +35,8 @@ struct BoxTurn {
     double rotation = 0.0;   // degrees clockwise
     double aspect = 0.0;     // the output's width / height; 0 is not known
 };
-// Returns the turn of a box in a template drawn at `aspect`. Logs a turned box whose aspect isn't known, because
-// it can't be placed.
+// Returns the turn of a box in a template drawn at `aspect`. If the box is turned and the aspect isn't known, the
+// box can't be placed, so this logs it.
 BoxTurn boxTurn(double rotation, double aspect);
 
 // The smallest size a frame can be dragged to, as a fraction of the output's width or height.

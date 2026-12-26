@@ -41,7 +41,7 @@ public:
     static CutText *create(QQmlEngine *qml, QJSEngine *);
 
     int revision() const { return m_revision; }
-    // Sets the size to measure at when a slide's template has no shape of its own (#603). An empty size is ignored.
+    // Sets the size to measure at when a slide's template has no shape (#603). An empty size is ignored.
     void setOutputSize(QSize size);
     // Returns Cut as soon as one region is known to be cut. Returns Fits only when every region is known.
     // Content that goes only to the livestream always fits, because the audience output doesn't draw it.
@@ -54,7 +54,7 @@ public:
 
 signals:
     void revisionChanged();
-    // Emitted when a batch of answers is in, or when the output's size changes. Callers then ask again.
+    // Emitted when a batch of answers is ready or the output's size changes. Callers then ask again.
     void answersChanged();
 
 private:
@@ -77,7 +77,7 @@ private:
         }
     };
 
-    // A region waiting to be measured at `size`.
+    // A region that is waiting to be measured at `size`.
     struct Question {
         visualis::ContentRegion region;
         QSize size;

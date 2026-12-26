@@ -40,8 +40,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY inspectedTemplateChanged)
-    // The output's width / height. The view that owns the canvas sets it. Until then it is 0, and a turned box can't
-    // be dragged or aligned (#401), unless its slide's template has its own shape (#603).
+    // The output's width divided by its height. The view that owns the canvas sets it. Until then it is 0, and a
+    // turned box can't be dragged or aligned (#401) unless its slide's template has its own shape (#603).
     Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
@@ -142,8 +142,8 @@ public:
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
     // Below 0, X snaps at the default distance and Y snaps at X's distance. `keepAspect` works
-    // as it does in canvasDraggedFrame (#400). A turned box needs `outputAspect`, and its rotation
-    // comes from the slide's own style (#401).
+    // as it does in canvasDraggedFrame (#400). A turned box needs `outputAspect` unless its slide's template
+    // has its own shape (#603), and its rotation comes from the slide's own style (#401).
     Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                                    bool snap = true, double snapThresholdX = -1.0,
                                                    double snapThresholdY = -1.0, bool keepAspect = false) = 0;

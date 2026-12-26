@@ -263,8 +263,8 @@ FocusScope {
             commit: canvas.session.dragSlideFrame
             // What a drag edits. A save landing mid-drag refreshes previewSlides and
             // signals selectionChanged with all of it the same, and mustn't cancel it. The canvas's
-            // shape is in it because the pixels dragged so far are a different share of a canvas of
-            // another shape (#603).
+            // shape is in it because the pixels dragged so far are a different share of a canvas
+            // that has another shape (#603).
             dragKey: (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
                      + "|" + canvas.session.selectedKeys.join(",") + "|" + canvas.aspect
             snapEnabled: board.guidesVisible

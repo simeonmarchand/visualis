@@ -5,7 +5,8 @@ import Visualis.Ui
 // Theme mode, where the user edits templates (#94, plan 5.4). It is laid out like Edit mode's slide
 // editor (#554):
 // Left: the templates by kind, and the selected template's boxes (TemplateList).
-// Center: the template at its output's shape, with the selected box's frame (TemplateCanvas).
+// Center: the template at its own shape, or its output's if it has none, with the selected box's frame
+//         (TemplateCanvas).
 // Right: the Template, Box and Text tabs, and the sample text (TemplateInspector).
 // This view connects the panes to the editor and handles the keys. Every change saves automatically.
 Item {
@@ -105,7 +106,7 @@ Item {
         event.accepted = true
     }
 
-    // The editor needs the output's width / height to work out the canvas's (#401, #437).
+    // The editor needs the output's width divided by its height to work out the canvas's shape (#401, #437).
     Binding {
         target: view.templateEditor
         property: "outputAspect"

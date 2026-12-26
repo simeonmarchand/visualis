@@ -61,7 +61,7 @@ void CutText::setOutputSize(QSize size)
 {
     if (size.isEmpty() || size == m_size)
         return;
-    // The answers stay, because each belongs to the size it was measured at.
+    // Keep the answers, because each one belongs to the size it was measured at.
     m_size = size;
     raiseRevision();
     emit answersChanged();

@@ -25,8 +25,9 @@ Item {
     // Optional normalized frame override for zero-churn live resize previews in the editor.
     // Only the main region follows it: it's the one the editor drags.
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
-    // The width / height of the output that this view stands for. Text that grows to fill its box takes the
-    // size it has on that output (#402), even in a preview whose own shape is rounded or fixed at 16:9.
+    // The width / height of the output that this view stands for. A preview whose own shape is rounded or fixed at 16:9
+    // has to set it. It places the area of a template with its own shape (#603), and text that grows to fill its box
+    // takes the size it has on that output (#402).
     property real outputAspect: width / height
     // Prefix for the A/B layers' objectNames, so lower-third layers don't collide with lyrics.
     property string layerPrefix: "lyrics"
@@ -251,7 +252,7 @@ Item {
         property real textOpacity
         property scrollPass pass
         property real scrollTime
-        // The width / height of what this item stands for: the template's shape, else the output's.
+        // The width divided by the height of the template's shape, or of the output if the template has no shape.
         property real fullAspect
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
@@ -385,7 +386,7 @@ Item {
 
         onReadyChanged: root.reveal()
 
-        // Takes everything that can change while the same text stays up.
+        // Updates everything that can change while the same text stays on screen.
         function restyle(region: contentRegion, passes: var, aspect: real) {
             textLayer.aspect = aspect
             textLayer.passes = passes
@@ -416,13 +417,14 @@ Item {
             opacity: textLayer.lyricOpacity
         }
 
-        // The boxes' place. It doesn't clip, so a shadow or a turned box can reach past the template's edge.
+        // The area that holds the boxes. It doesn't clip, so a shadow or a turned box can extend past the template's
+        // edge.
         ShapedArea {
             id: area
             objectName: textLayer.lyricName + "Area"
             aspect: textLayer.aspect
             viewAspect: root.outputAspect
-            // The width / height that the boxes are drawn for.
+            // The width divided by the height that the boxes are drawn for.
             readonly property real drawnAspect: shaped ? aspect : viewAspect
 
             RegionText {
