@@ -9,8 +9,11 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QFontInfo>
+#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
+#include <QRegularExpression>
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -53,9 +56,19 @@ class PrinterTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { allowForLowPriorityThreads(); }
+    void initTestCase()
+    {
+        allowForLowPriorityThreads();
+        // The offscreen platform's default font, "Sans Serif", isn't on the Mac. Qt lists every font's
+        // aliases the first time it looks for a font that isn't there, which took 18 s on a loaded Mac, so
+        // do that before any timed wait (#615). The app's own default font exists, so its first print
+        // doesn't pay for this.
+        QFontInfo(QGuiApplication::font()).family();
+    }
     void init()
     {
+        // initTestCase() has already looked the font up.
+        QTest::failOnWarning(QRegularExpression("Populating font family aliases"));
         QVERIFY(m_dir.isValid());
         const QString n = QString::number(++m_n);
         m_engine = std::make_unique<QQmlApplicationEngine>();
