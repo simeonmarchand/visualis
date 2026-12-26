@@ -34,8 +34,6 @@ class ScriptureExpander
 {
 public:
     explicit ScriptureExpander(const BibleTexts &texts);
-    // With the bundled Bibles only.
-    explicit ScriptureExpander(const QString &biblesPath) : ScriptureExpander(BibleTexts{biblesPath}) {}
     ~ScriptureExpander();
 
     // `library` gives the credit for each translation's slides. The item's passage gives the layout and the

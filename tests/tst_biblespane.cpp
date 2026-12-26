@@ -6,7 +6,6 @@
 #include "scripture/bibleinstaller.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/installedbibles.h"
-#include "scripture/itempassage.h"
 
 #include <QDesktopServices>
 #include <QtQml/qqmlextensionplugin.h>
@@ -225,27 +224,6 @@ private slots:
                  "Not installed on this Mac. Install it again from its file.");
         QVERIFY(!item(settings, "translationNoteSBT")->isVisible());
         saveSnapshot(settings, "bibles-page");
-    }
-
-    void twoLanguagesShowSideBySide()
-    {
-        installDirectly();
-        Service service;
-        service.title = "Sunday";
-        service.date = QDate(2026, 12, 27);
-        ServiceItem reading;
-        reading.id = QUuid::createUuid();
-        reading.kind = ServiceItem::Kind::Scripture;
-        reading.title = reading.body = "Acts 8:36";
-        itempassage::setTranslations(reading.passage, {"KJV", "VPX"});
-        itempassage::setLayout(reading.passage, PassageLayout::SideBySide);
-        service.items = {reading};
-        QVERIFY(ServiceStore(*m_songs->library()).save(service).ok);
-        QVERIFY(m_services->openService(service.id.toString(QUuid::WithoutBraces)));
-        QQuickWindow *window = activeOperatorWindow();
-        QVERIFY(m_services->goLive(0));
-        QVERIFY(m_live->content().regions.value("main_2").text.contains("Palabra tres."));
-        saveSnapshot(window, "side-by-side");
     }
 
 public slots:

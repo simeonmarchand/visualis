@@ -9,6 +9,7 @@ qt_add_library(visualis_core STATIC
     library/libraryfiles.h library/libraryfiles.cpp
     library/rotatinglog.h library/rotatinglog.cpp
     library/searchtext.h library/searchtext.cpp
+    library/fileswap.h library/fileswap.cpp
     library/hexcolor.h library/hexcolor.cpp
     library/edithistory.h
     song/song.h song/song.cpp
@@ -100,6 +101,7 @@ qt_add_library(visualis_core STATIC
     pco/reimport.h pco/reimport.cpp
     pco/reimportproposal.h pco/reimportproposal.cpp
     pco/songlink.h pco/songlink.cpp
+    text/htmltext.h text/htmltext.cpp
     scripture/books.h scripture/books.cpp
     scripture/reference.h scripture/reference.cpp
     scripture/usfx.h scripture/usfx.cpp

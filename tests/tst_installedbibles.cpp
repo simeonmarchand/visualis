@@ -7,6 +7,7 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QScopeGuard>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -308,6 +309,81 @@ private slots:
         QCOMPARE(readInstalledBibles(m_path).state, InstalledBibles::State::Ok);
         QCOMPARE(textOf("RVX"), "New.");
         QCOMPARE(installedFiles(), (QStringList{"installed-bibles.sqlite", "installed-bibles.sqlite.damaged"}));
+    }
+
+    // Another program, such as a backup tool, can hold the file. That says nothing about what's in it, so the
+    // other translations in it must not be dropped for a new file.
+    void aFileThatCantBeReadNowIsLeftAlone_data()
+    {
+        QTest::addColumn<bool>("locked");
+        QTest::newRow("locked by another program") << true;
+        QTest::newRow("not permitted") << false;
+    }
+
+    void aFileThatCantBeReadNowIsLeftAlone()
+    {
+        QFETCH(bool, locked);
+#ifdef Q_OS_WIN
+        if (!locked)
+            QSKIP("A file's permissions don't stop reads on Windows.");
+#endif
+        QVERIFY(install(openLicense("ONE"), "First.").ok);
+        QVERIFY(install(openLicense("TWO"), "Second.").ok);
+        const auto was = QFile::permissions(m_path);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "holds-the-bibles");
+            const auto close = qScopeGuard([&] {
+                db.close();
+                db = {};
+                QSqlDatabase::removeDatabase("holds-the-bibles");
+                QFile::setPermissions(m_path, was);
+            });
+            if (locked) {
+                db.setDatabaseName(m_path);
+                QVERIFY(db.open());
+                QVERIFY(QSqlQuery(db).exec("BEGIN EXCLUSIVE"));
+            } else {
+                QVERIFY(QFile::setPermissions(m_path, {}));
+            }
+            QCOMPARE(readInstalledBibles(m_path).state, InstalledBibles::State::Unreadable);
+            const TranslationStore::Result installed = install(openLicense("TWO"), "New.");
+            QVERIFY(!installed.ok);
+            QVERIFY2(installed.error.contains("can't be read right now"), qPrintable(installed.error));
+            QVERIFY(!remove("ONE").ok);
+        }
+        QVERIFY(row("ONE"));
+        QCOMPARE(textOf("ONE"), "First.");
+        QCOMPARE(textOf("TWO"), "Second.");
+        QCOMPARE(installedFiles(), QStringList{"installed-bibles.sqlite"});
+    }
+
+    // commit() runs on the GUI thread. On a disk without hard links, keeping the old file means copying it.
+    void theOldFileIsKeptBeforeTheCommit()
+    {
+        QVERIFY(install(openLicense("RVX"), "Old.").ok);
+        const QString previous = m_path + ".previous";
+        {
+            const auto staged = StagedBibles::withTranslation(m_path, openLicense("RVX"), verse("New."));
+            QVERIFY(QFileInfo::exists(previous));
+            QVERIFY(staged->commit(*m_library).ok);
+        }
+        QVERIFY(!QFileInfo::exists(previous));
+        QCOMPARE(textOf("RVX"), "New.");
+        StagedBibles::withTranslation(m_path, openLicense("RVX"), verse("Let go."));
+        QVERIFY(!QFileInfo::exists(previous));
+        QCOMPARE(textOf("RVX"), "New.");
+    }
+
+    void eachDamagedFileIsKept()
+    {
+        for (const char *junk : {"first", "second"}) {
+            QFile f(m_path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(QByteArray(junk).repeated(500)) > 0);
+            f.close();
+            QVERIFY(install(openLicense("RVX"), "New.").ok);
+        }
+        QCOMPARE(installedFiles(), (QStringList{"installed-bibles.sqlite", "installed-bibles.sqlite.damaged",
+                                                "installed-bibles.sqlite.damaged-2"}));
     }
 
     void aNewerVisualissFileIsLeftAlone()

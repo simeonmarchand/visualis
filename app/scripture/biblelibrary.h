@@ -30,6 +30,7 @@ class BibleLibrary : public QObject
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
+    Q_PROPERTY(QString standardTranslation READ standardTranslation CONSTANT)
     // Tells the operator what went wrong last, and which default or fallback couldn't be read
     // (#611) or used. It is empty when nothing is wrong.
     Q_PROPERTY(QString status READ status NOTIFY changed)
@@ -42,6 +43,10 @@ public:
     QString biblesPath() const { return m_biblesPath; }
     // Where the text of the open library's translations is. It differs after `changed` when a text did.
     const visualis::BibleTexts &texts() const { return m_texts; }
+    // The open library's translations, bundled first, as this class last read them.
+    QList<visualis::BibleTranslation> registered() const;
+    // The default until the church chooses one, and after it removes the one it chose.
+    static QString standardTranslation() { return QString::fromLatin1(visualis::TranslationStore::kDefaultTranslation); }
     // Reads the installed translations again after one was installed or removed.
     void installedChanged();
 
@@ -64,6 +69,14 @@ signals:
     void changed();
 
 private:
+    struct Entry {
+        visualis::BibleTranslation translation;
+        visualis::TextState text = visualis::TextState::Here;
+        // A bundled one can't be turned off.
+        bool ready() const { return text == visualis::TextState::Here && (translation.bundled() || translation.enabled); }
+    };
+    static QVariantMap forQml(const Entry &entry);
+
     void libraryChanged();
     // A retry read a default or fallback that couldn't be read while another program had the library locked.
     void choiceReadLate();
@@ -73,9 +86,8 @@ private:
     bool apply(const visualis::TranslationStore::Result &result);
     // Whether a choice is still unread because another program has the library locked.
     bool locked() const { return m_chosenDefault.retrying() || m_chosenFallback.retrying(); }
-    // Where `abbrev`'s text isn't, as "in this build", or empty when it's here.
-    QString textMissingFrom(const QString &abbrev) const;
-    bool refuseMissing(const QString &abbrev);
+    // Why `abbrev`'s text can't be shown, or empty when it can.
+    QString missingText(const QString &abbrev) const;
 
     QPointer<SongLibrary> m_songs;
     QString m_biblesPath;
@@ -83,7 +95,8 @@ private:
     visualis::InstalledBibles m_installed;
     visualis::BibleTexts m_texts;
     int m_revision = 0;      // of the installed texts
-    QVariantList m_translations;
+    QList<Entry> m_entries;
+    QVariantList m_translations;   // m_entries for QML
     SavedText m_chosenDefault;
     SavedText m_chosenFallback;
     QString m_default;    // the choices that can be used, or what stands in for them

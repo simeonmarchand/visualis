@@ -3,6 +3,7 @@
 #include "library/libraryworker.h"
 #include "scripture/biblefile.h"
 #include "scripture/bundledsource.h"
+#include "scripture/installedbibles.h"
 
 #include <QObject>
 #include <QPointer>
@@ -18,10 +19,6 @@ class BibleLibrary;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
-
-namespace visualis {
-class StagedBibles;
-}
 
 // Installs a Bible translation from a file the operator downloaded, and removes one (#418), from
 // Settings > Bibles. read() reads the file, and the dialog then asks for the name and why the
@@ -42,6 +39,9 @@ class BibleInstaller : public QObject
     // Tells the operator how the last action ended, and whether it failed.
     Q_PROPERTY(QString report READ report NOTIFY changed)
     Q_PROPERTY(bool failed READ failed NOTIFY changed)
+    Q_PROPERTY(int maxAbbreviationLength READ maxAbbreviationLength CONSTANT)
+    Q_PROPERTY(int maxNameLength READ maxNameLength CONSTANT)
+    Q_PROPERTY(int maxAttributionLength READ maxAttributionLength CONSTANT)
 
 public:
     enum class Status {
@@ -82,6 +82,9 @@ public:
     QString notice() const { return m_file ? m_file->notice : QString(); }
     QString report() const { return m_report; }
     bool failed() const { return m_failed; }
+    static int maxAbbreviationLength() { return visualis::kMaxAbbreviationLength; }
+    static int maxNameLength() { return visualis::kMaxTranslationNameLength; }
+    static int maxAttributionLength() { return visualis::kMaxAttributionLength; }
 
     // Tests set this. It runs on the worker thread before each job.
     void setBeforeJob(LibraryWorker::Job before) { m_before = std::move(before); }
@@ -90,17 +93,24 @@ signals:
     void changed();
 
 private:
-    void start(Status status, LibraryWorker::Job job, std::function<void()> done);
-    void startReading(const QUrl &file);
-    void commit(visualis::StagedBibles &staged, const QString &success, Status afterFailure);
-    void end(Status status, const QString &report, bool failed);
+    // Runs `job` on the worker, then `done` here. If a stopped job hasn't ended yet, this one waits
+    // for it.
+    void start(Status status, LibraryWorker::Job job, std::function<void(bool stopped)> done);
+    void launch(LibraryWorker::Job job, std::function<void(bool stopped)> done);
+    // Stops the job that runs, and forgets the one that waits.
+    void stop();
+    // Runs `stage` on the worker and commits what it made here. Ends at Idle with `success`, or at
+    // `afterFailure` with the reason.
+    using Stage = std::function<std::unique_ptr<visualis::StagedBibles>(const QString &path, const std::atomic_bool &stop)>;
+    void change(Status status, const QString &success, Status afterFailure, const Stage &stage);
+    void setState(Status status, const QString &report = {}, bool failed = false);
     visualis::BundledTranslation translation(const QString &abbrev, const QString &name, const QString &licenseBasis,
                                              const QString &attribution) const;
 
     QPointer<SongLibrary> m_songs;
     QPointer<BibleLibrary> m_bibles;
     std::unique_ptr<LibraryWorker> m_worker;
-    QUrl m_next;   // to read once a cancelled job has ended
+    std::function<void()> m_next;   // launches the job that waits for a stopped one to end
     Status m_status = Status::Idle;
     QString m_fileName;
     std::shared_ptr<const visualis::BibleFile> m_file;

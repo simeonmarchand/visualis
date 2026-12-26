@@ -223,6 +223,12 @@ QString removeBundledTranslation(QSqlDatabase db, const QString &abbrev)
     return inTransaction(db, [&] { return removeAll(db, abbrev); });
 }
 
+bool saysDamaged(const QSqlError &error)
+{
+    const int code = error.nativeErrorCode().toInt() & 0xff;
+    return code == 11 || code == 26;   // SQLITE_CORRUPT, SQLITE_NOTADB
+}
+
 BundledSource::BundledSource(const QString &path)
 {
     static QAtomicInteger<int> next = 0;
@@ -233,19 +239,24 @@ BundledSource::BundledSource(const QString &path)
         return;
     }
     db.setDatabaseName(path);
-    db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
-    if (!db.open()) {
-        m_openError = QStringLiteral("Can't open the bundled Bibles (%1): %2").arg(path, db.lastError().text());
+    db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=0"));
+    QSqlQuery q(db);
+    if (!db.open() || !(q = QSqlQuery(db)).exec(QStringLiteral("PRAGMA user_version")) || !q.next()) {
+        const QSqlError error = db.isOpen() ? q.lastError() : db.lastError();
+        m_damaged = saysDamaged(error);
+        m_openError = QStringLiteral("Can't open the Bibles in %1: %2").arg(path, error.text());
         return;
     }
-    QSqlQuery q(db);
+    m_fileVersion = q.value(0).toInt();
     if (!q.exec(QStringLiteral("SELECT id, abbrev FROM translation LIMIT 0"))
-        || !q.exec(QStringLiteral("SELECT verse_end, markup FROM verse LIMIT 0")))
-        m_openError = QStringLiteral("%1 isn't a bundled Bibles database: %2").arg(path, q.lastError().text());
+        || !q.exec(QStringLiteral("SELECT verse_end, markup FROM verse LIMIT 0"))) {
+        m_damaged = saysDamaged(q.lastError()) || q.lastError().nativeErrorCode() == QLatin1String("1");   // no such table
+        m_openError = QStringLiteral("%1 isn't a Bibles database: %2").arg(path, q.lastError().text());
+    }
     // A bibles.sqlite from before #238 has no index. Not the operator's problem: verses still
     // read, and search just has no verses to offer.
     else if (!q.exec(QStringLiteral("SELECT rowid FROM verse_text LIMIT 0")))
-        qCWarning(lcBibles).noquote() << "can't search the bundled Bibles:" << q.lastError().text();
+        qCWarning(lcBibles).noquote() << "can't search the Bibles in" << path << ":" << q.lastError().text();
     else
         m_canFind = true;
 }
@@ -371,8 +382,8 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
                                       QVariant(endVerse)})
             q.addBindValue(value);
         if (!q.exec())
-            return failed(QStringLiteral("Couldn't read %1 from the bundled Bibles: %2")
-                              .arg(formatReference({r}), q.lastError().text()));
+            return failed(QStringLiteral("Couldn't read %1 in %2: %3")
+                              .arg(formatReference({r}), translation, q.lastError().text()));
         while (q.next())
             result.passage.verses << verseFrom(q);
     }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "library/fileswap.h"
+#include "scripture/biblesource.h"
 #include "scripture/bundledsource.h"
 #include "scripture/translationstore.h"
 #include "scripture/usfx.h"
@@ -8,7 +10,9 @@
 #include <QString>
 
 #include <atomic>
+#include <functional>
 #include <memory>
+#include <utility>
 
 namespace visualis {
 
@@ -27,31 +31,38 @@ QString installedBiblesPath(const QString &libraryFolder);
 
 struct InstalledBibles {
     enum class State {
-        Ok,        // also when nothing was ever installed
+        Ok,           // also when nothing was ever installed
         Damaged,
-        TooNew,    // a newer Visualis wrote it
+        TooNew,       // a newer Visualis wrote it
+        Unreadable,   // another program holds the file, or it isn't permitted: what's in it may be fine
     };
     State state = State::Ok;
     QList<BundledTranslation> translations;   // the ones whose text is there
+
+    TextState textOf(const QString &abbrev) const;
 };
+// Doesn't wait for another program's lock.
 InstalledBibles readInstalledBibles(const QString &path);
 
+// The longest an installed translation's record can be. The attribution shows on every slide.
+constexpr int kMaxAbbreviationLength = 12;
+constexpr int kMaxTranslationNameLength = 100;
+constexpr int kMaxAttributionLength = 300;
 // Why `translation` can't be installed beside the `registered` ones, for the operator; empty when
 // it can. An installed translation with the same abbreviation is replaced.
 QString installProblem(const QList<BibleTranslation> &registered, const BundledTranslation &translation);
 
-// A change to the installed translations, written and ready. Removes its file when destroyed
-// without a commit().
+// A change to the installed translations, written and ready: the new file, and the change to the
+// registry that goes with it. Nothing has changed until commit().
 class StagedBibles
 {
 public:
-    // Writes the new file with `translation` in it, or without `abbrev`. Slow, and safe to call
-    // from any thread. Check ok() after it.
+    // Write the new file with `translation` in it, or without `abbrev`. Slow, and safe to call from
+    // any thread. Check ok() after it.
     static std::unique_ptr<StagedBibles> withTranslation(const QString &path, const BundledTranslation &translation,
                                                          const UsfxImport &text, const std::atomic_bool *stop = nullptr);
     static std::unique_ptr<StagedBibles> without(const QString &path, const QString &abbrev,
                                                  const std::atomic_bool *stop = nullptr);
-    ~StagedBibles();
     StagedBibles(const StagedBibles &) = delete;
     StagedBibles &operator=(const StagedBibles &) = delete;
 
@@ -59,19 +70,19 @@ public:
     QString error() const { return m_error; }   // for the operator
 
     // Swaps the new file in, and adds, replaces or removes the translation's row in `library`. A
-    // removed default is KJV again. On failure, the text and the library are as they were.
+    // removed default is KJV again. On failure, the text and the library are as they were. Works once.
     TranslationStore::Result commit(Library &library);
 
 private:
-    enum class Change { Install, Remove };
-    StagedBibles(const QString &path, Change change, const BundledTranslation &translation);
-    void write(const UsfxImport *text, const std::atomic_bool *stop);
-    TranslationStore::Result changeRow(Library &library) const;
+    using RowChange = std::function<TranslationStore::Result(Library &)>;
+    using TextChange = std::function<QString(QSqlDatabase &)>;   // returns an error, or empty
+    explicit StagedBibles(RowChange changeRow) : m_changeRow(std::move(changeRow)) {}
+    // Makes the new file: `change` made to a copy of the one at `path`. Without one to copy, `change` is made
+    // to an empty file, or there's no new file when `needsOld`.
+    void stage(const QString &path, bool needsOld, const TextChange &change, const std::atomic_bool *stop);
 
-    const QString m_path;
-    const Change m_change;
-    const BundledTranslation m_translation;   // for a removal, only its abbreviation
-    QString m_staged;   // the new file; empty when only the row changes
+    const RowChange m_changeRow;
+    std::unique_ptr<FileSwap> m_swap;   // null when only the row changes
     bool m_oldIsDamaged = false;
     QString m_error;
 };

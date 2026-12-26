@@ -70,14 +70,6 @@ bool isBundledId(Library &library, const QString &id)
     return q.exec() && q.next();
 }
 
-std::optional<BibleTranslation> find(const QList<BibleTranslation> &all, const QString &abbrev)
-{
-    for (const BibleTranslation &t : all)
-        if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
-            return t;
-    return std::nullopt;
-}
-
 TranslationStore::Result setSetting(Library &library, const char *key, const QString &abbrev)
 {
     return fromWrite(library.setSetting(QString::fromLatin1(key), abbrev),
@@ -85,6 +77,14 @@ TranslationStore::Result setSetting(Library &library, const char *key, const QSt
 }
 
 } // namespace
+
+std::optional<BibleTranslation> findTranslation(const QList<BibleTranslation> &all, const QString &abbrev)
+{
+    for (const BibleTranslation &t : all)
+        if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
+            return t;
+    return std::nullopt;
+}
 
 TranslationStore::TranslationStore(Library &library)
     : m_library(library)
@@ -233,7 +233,7 @@ TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTr
 // scripture never asks for a translation the church no longer has.
 QString TranslationStore::usableDefault(const QList<BibleTranslation> &all, const QString &chosen)
 {
-    const std::optional<BibleTranslation> t = find(all, chosen);
+    const std::optional<BibleTranslation> t = findTranslation(all, chosen);
     return t && t->enabled ? t->abbrev : QString::fromLatin1(kDefaultTranslation);
 }
 
@@ -242,7 +242,7 @@ QString TranslationStore::usableDefault(const QList<BibleTranslation> &all, cons
 QString TranslationStore::usableFallback(const QList<BibleTranslation> &all, const QString &chosen)
 {
     for (const QString &abbrev : {chosen, QString::fromLatin1(kFallbackTranslation)})
-        if (const std::optional<BibleTranslation> t = find(all, abbrev); t && t->bundled())
+        if (const std::optional<BibleTranslation> t = findTranslation(all, abbrev); t && t->bundled())
             return t->abbrev;
     for (const BibleTranslation &t : all)   // bundled first
         if (t.bundled())
@@ -252,7 +252,7 @@ QString TranslationStore::usableFallback(const QList<BibleTranslation> &all, con
 
 TranslationStore::Result TranslationStore::setDefaultTranslation(const QString &abbrev)
 {
-    const std::optional<BibleTranslation> t = find(list(), abbrev);
+    const std::optional<BibleTranslation> t = findTranslation(list(), abbrev);
     if (!t)
         return {false, QStringLiteral("%1 isn't one of the church's translations.").arg(abbrev)};
     if (!t->enabled)
@@ -262,7 +262,7 @@ TranslationStore::Result TranslationStore::setDefaultTranslation(const QString &
 
 TranslationStore::Result TranslationStore::setFallbackTranslation(const QString &abbrev)
 {
-    const std::optional<BibleTranslation> t = find(list(), abbrev);
+    const std::optional<BibleTranslation> t = findTranslation(list(), abbrev);
     if (!t || !t->bundled())
         return {false, QStringLiteral("The fallback has to be a bundled translation, so it's there without the "
                                       "network.")};

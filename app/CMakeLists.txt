@@ -21,6 +21,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VIconButton.qml
         qml/components/VSegmentedControl.qml
         qml/components/VSearchField.qml
+        qml/components/VTextField.qml
         qml/components/VScrollBar.qml
         qml/components/VSplitHandle.qml
         qml/components/VSectionHeader.qml

@@ -3,19 +3,38 @@
 #include "scripture/bundledsource.h"
 #include "scripture/versesource.h"
 
+#include <QList>
 #include <QString>
-#include <QStringList>
 
 #include <memory>
 
 namespace visualis {
+
+// Whether a registered translation's text is here, and why not.
+enum class TextState {
+    Here,
+    NotInBuild,   // a bundled one that this build doesn't have
+    NotOnMac,     // an installed one, as after restoring a backup on another Mac
+    Damaged,
+    TooNew,       // a newer Visualis installed it
+    Unreadable,   // another program holds the file, or it isn't permitted
+};
+// Why `abbrev` can't be shown, as a sentence for the operator. Empty when its text is here.
+QString missingText(const QString &abbrev, TextState state);
+
+struct InstalledText {
+    QString abbrev;
+    TextState state = TextState::Here;
+
+    bool operator==(const InstalledText &) const = default;
+};
 
 // Where this library's Bible text is: the bundled translations, and the ones the church installed
 // (#418). With none installed, only `bundledPath` is set.
 struct BibleTexts {
     QString bundledPath;
     QString installedPath;
-    QStringList installed;   // the registered installed translations, whether their text is there or not
+    QList<InstalledText> installed;   // the registered installed translations
     int revision = 0;        // changes when an installed text does, so what was made from the old one is dropped
 
     bool operator==(const BibleTexts &) const = default;
@@ -36,15 +55,14 @@ public:
     VerseMatches findVerses(const QString &translation, const QString &text, int limit);
 
 private:
-    // The installed translation called `translation` in any case, or empty.
-    QString installedName(const QString &translation) const;
-    // The installed database if it has `abbrev`'s text, or null.
-    BundledSource *installedWith(const QString &abbrev);
+    // The installed translation called `translation` in any case, or null.
+    const InstalledText *findInstalled(const QString &translation) const;
+    // The installed database, or null when it can't be opened now.
+    BundledSource *installed();
 
     const BibleTexts m_texts;
     BundledSource m_bundled;
     std::unique_ptr<BundledSource> m_installed;   // opened on first use
-    QStringList m_present;   // the translations in it
 };
 
 } // namespace visualis

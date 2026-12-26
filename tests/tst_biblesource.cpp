@@ -2,6 +2,8 @@
 
 #include "testbibles.h"
 
+#include <QElapsedTimer>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -37,7 +39,7 @@ class BibleSourceTest : public QObject
 private slots:
     void initTestCase()
     {
-        m_texts = {m_dir.filePath("bibles.sqlite"), m_dir.filePath("installed.sqlite"), {"RVX"}, 1};
+        m_texts = {m_dir.filePath("bibles.sqlite"), m_dir.filePath("installed.sqlite"), {{"RVX"}}, 1};
         QCOMPARE(writeTestBibles(m_texts.bundledPath, {{"KJV", verse("Bundled word.")}, {"ASV", verse("Bundled too.")}}), "");
         QCOMPARE(writeTestBibles(m_texts.installedPath, {{"RVX", verse("Palabra instalada.")}, {"OLD", verse("No row.")},
                                                          {"ASV", verse("Installed instead.")}}), "");
@@ -66,7 +68,7 @@ private slots:
     {
         BibleTexts texts = m_texts;
         QCOMPARE(textOf(*std::make_unique<BibleSource>(texts), "ASV"), "Bundled too.");
-        texts.installed << "ASV";
+        texts.installed << InstalledText{"ASV"};
         QCOMPARE(textOf(*std::make_unique<BibleSource>(texts), "ASV"), "Installed instead.");
     }
 
@@ -85,28 +87,44 @@ private slots:
         QCOMPARE(r.error, "RVX doesn't have Genesis.");
     }
 
-    void textThatIsntOnThisMacSaysSo_data()
+    void textThatIsntHereSaysWhy_data()
     {
-        QTest::addColumn<QByteArray>("file");
-        QTest::newRow("missing") << QByteArray();
-        QTest::newRow("damaged") << QByteArray(5000, 'x');
+        QTest::addColumn<TextState>("state");
+        QTest::addColumn<QString>("says");
+        QTest::newRow("not on this Mac") << TextState::NotOnMac << "RVX isn't installed on this Mac.";
+        QTest::newRow("damaged") << TextState::Damaged << "The text of RVX is damaged.";
+        QTest::newRow("too new") << TextState::TooNew << "A newer Visualis installed RVX.";
+        QTest::newRow("unreadable") << TextState::Unreadable << "The text of RVX can't be read right now.";
     }
 
-    void textThatIsntOnThisMacSaysSo()
+    void textThatIsntHereSaysWhy()
     {
-        QFETCH(QByteArray, file);
+        QFETCH(TextState, state);
+        QFETCH(QString, says);
         BibleTexts texts = m_texts;
-        texts.installedPath = m_dir.filePath("other.sqlite");
-        QFile::remove(texts.installedPath);
-        if (!file.isEmpty()) {
-            QFile f(texts.installedPath);
-            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(file) == file.size());
-        }
+        texts.installed = {{"RVX", state}};
         BibleSource source(texts);
-        QCOMPARE(textOf(source, "RVX"), "RVX isn't installed on this Mac.");
+        QCOMPARE(textOf(source, "rvx"), says);
         QCOMPARE(source.findVerses("RVX", "palabra", 10).total, 0);
         QCOMPARE(textOf(source, "KJV"), "Bundled word.");
-        QVERIFY(file.isEmpty() ? !QFileInfo::exists(texts.installedPath) : true);
+    }
+
+    void aFileLockedForAMomentIsReadAgain()
+    {
+        BibleSource source(m_texts);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "holds-the-bibles");
+            db.setDatabaseName(m_texts.installedPath);
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec("BEGIN EXCLUSIVE"));
+            QElapsedTimer timer;
+            timer.start();
+            QCOMPARE(textOf(source, "RVX"), "The text of RVX can't be read right now.");
+            QVERIFY(timer.elapsed() < 2500);   // SQLite would wait 5 s
+            db.close();
+        }
+        QSqlDatabase::removeDatabase("holds-the-bibles");
+        QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
     }
 
     void withNoneInstalledItReadsTheBundledOnes()

@@ -1,11 +1,11 @@
 #include "scripture/biblefile.h"
 
 #include "deck/zipreader.h"
+#include "text/htmltext.h"
 
 #include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
-#include <QHash>
 #include <QSet>
 #include <QXmlStreamReader>
 
@@ -19,79 +19,6 @@ constexpr qsizetype kMaxNoticeLength = 4000;
 QString baseName(const QString &entry)
 {
     return entry.mid(entry.lastIndexOf(QLatin1Char('/')) + 1);
-}
-
-// Where `name` ends in `</name>` after `from`, or the end of `html`.
-qsizetype afterElement(const QString &html, const QString &name, qsizetype from)
-{
-    const qsizetype close = html.indexOf(QStringLiteral("</") + name, from, Qt::CaseInsensitive);
-    const qsizetype end = close < 0 ? -1 : html.indexOf(QLatin1Char('>'), close);
-    return end < 0 ? html.size() : end + 1;
-}
-
-// The character `entity` stands for: "amp", "copy", "#233", "#x2014". Empty when it's unknown.
-QString entityText(const QString &entity)
-{
-    static const QHash<QString, QString> named = {
-        {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "},
-        {"copy", QStringLiteral("©")}, {"reg", QStringLiteral("®")},
-    };
-    if (!entity.startsWith(QLatin1Char('#')))
-        return named.value(entity);
-    const bool hex = entity.size() > 1 && entity[1].toLower() == QLatin1Char('x');
-    bool ok = false;
-    const uint code = entity.mid(hex ? 2 : 1).toUInt(&ok, hex ? 16 : 10);
-    if (!ok || code < 0x20 || code > 0x10ffff || QChar::isSurrogate(code))
-        return {};
-    return QString::fromUcs4(reinterpret_cast<const char32_t *>(&code), 1);
-}
-
-// The words of an HTML page, a line for each paragraph. eBible.org's links to other pages (its
-// lists) are left out. Written by hand so that it takes one pass over any input.
-QString plainTextOf(const QString &html)
-{
-    static const QSet<QString> dropped = {"head", "script", "style", "ul"};
-    static const QSet<QString> inlined = {"a", "b", "i", "em", "strong", "span", "sup", "sub", "u", "small", "font"};
-    QString out;
-    qsizetype at = 0;
-    while (at < html.size()) {
-        const QChar c = html[at];
-        if (c == QLatin1Char('<')) {
-            const qsizetype end = html.indexOf(QLatin1Char('>'), at);
-            if (end < 0)
-                break;
-            qsizetype nameEnd = at + 1;
-            while (nameEnd < end && (html[nameEnd].isLetterOrNumber() || (nameEnd == at + 1 && html[nameEnd] == QLatin1Char('/'))))
-                ++nameEnd;
-            const QString tag = html.mid(at + 1, nameEnd - at - 1).toLower();
-            if (dropped.contains(tag)) {
-                at = afterElement(html, tag, end);
-            } else {
-                if (!inlined.contains(tag.startsWith(QLatin1Char('/')) ? tag.mid(1) : tag))
-                    out += QLatin1Char('\n');
-                at = end + 1;
-            }
-            continue;
-        }
-        if (c == QLatin1Char('&')) {
-            const qsizetype end = html.indexOf(QLatin1Char(';'), at);
-            if (const QString text = end > at && end - at < 12 ? entityText(html.mid(at + 1, end - at - 1)) : QString();
-                !text.isEmpty()) {
-                out += text;
-                at = end + 1;
-                continue;
-            }
-        }
-        out += c.isSpace() ? QLatin1Char(' ') : c;
-        ++at;
-    }
-    QStringList lines;
-    for (const QString &line : out.split(QLatin1Char('\n'))) {
-        if (const QString words = line.simplified(); !words.isEmpty())
-            lines << words;
-    }
-    const QString text = lines.join(QLatin1Char('\n'));
-    return text.size() > kMaxNoticeLength ? text.left(kMaxNoticeLength) + QStringLiteral("…") : text;
 }
 
 // The XML of the one Bible in the zip at `path`, and the zip's notice, into `out`.
@@ -125,8 +52,10 @@ QByteArray fromZip(const QString &path, const std::atomic_bool *stop, const Bibl
                              : QStringLiteral("\"%1\" is damaged. Download it again.").arg(zipName);
         return {};
     }
-    if (!notice.isEmpty())
-        out.notice = plainTextOf(QString::fromUtf8(zip.read(notice, kMaxNoticeBytes, stop)).remove(QChar(0xfeff)));
+    if (!notice.isEmpty()) {
+        const QString text = plainTextOfHtml(QString::fromUtf8(zip.read(notice, kMaxNoticeBytes, stop)), stop);
+        out.notice = text.size() > kMaxNoticeLength ? text.left(kMaxNoticeLength) + QStringLiteral("…") : text;
+    }
     return xml;
 }
 

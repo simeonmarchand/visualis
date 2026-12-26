@@ -10,7 +10,7 @@ DeleteConfirm {
     property var users: []   // undefined when the library couldn't be read
 
     readonly property string alsoDefault: abbrev !== BibleLibrary.defaultTranslation ? ""
-        : " It's the default translation, so KJV becomes the default."
+        : " It's the default translation, so " + BibleLibrary.standardTranslation + " becomes the default."
 
     function ask(translation: string) {
         abbrev = translation

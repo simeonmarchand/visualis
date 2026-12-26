@@ -35,6 +35,9 @@ inline const QStringList kTranslationSources = {"bundled", "installed", "api_esv
 inline const QStringList kLicenseBases = {"public_domain", "open_license", "api_terms", "quotation_limits",
                                           "publisher_license"};
 
+// The translation in `all` called `abbrev`, in any case.
+std::optional<BibleTranslation> findTranslation(const QList<BibleTranslation> &all, const QString &abbrev);
+
 // The library's translation registry (bible_translation, migration 9). Bundled translations
 // are registered from bibles.sqlite and can't be edited or removed; the store refuses any
 // translation without a license basis (plan 4 acceptance). Writes never wait on another

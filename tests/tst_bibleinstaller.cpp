@@ -233,7 +233,7 @@ private slots:
     void openingAnotherLibraryStopsTheInstall()
     {
         App app(buildBibles());
-        const QString first = fresh("library");
+        const QString first = fresh("library"), second = fresh("library");
         QVERIFY(app.songs.openLibrary(first));
         QVERIFY(app.installer.read(writeInstallable(fresh("x_usfx.xml"))));
         QTRY_COMPARE(app.installer.status(), Status::Ready);
@@ -241,13 +241,62 @@ private slots:
         app.installer.setBeforeJob([&](const std::atomic_bool &) { started.release(); go.acquire(); });
         QVERIFY(app.installer.install("RVX", "Name", "public_domain", ""));
         QVERIFY(started.tryAcquire(1, 10000));
-        QVERIFY(app.songs.openLibrary(fresh("library")));
+        QVERIFY(app.songs.openLibrary(second));
         QCOMPARE(app.installer.status(), Status::Idle);
-        go.release();
         QVERIFY(app.installer.failed());
+
+        // The next job starts only once the stopped one has ended, and its result was dropped.
+        app.installer.setBeforeJob({});
+        QVERIFY(app.installer.read(writeInstallable(fresh("x_usfx.xml"))));
+        go.release();
+        QTRY_COMPARE(app.installer.status(), Status::Ready);
+        for (const QString &library : {second, first}) {
+            QVERIFY(app.songs.openLibrary(library));
+            QVERIFY(rowOf(app.bibles, "RVX").isEmpty());
+            QVERIFY(!QFileInfo::exists(installedBiblesPath(library)));
+        }
+    }
+
+    void aRemovalWaitsForACancelledJob()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        QSemaphore started, go;
+        app.installer.setBeforeJob([&](const std::atomic_bool &) { started.release(); go.acquire(); });
+        QVERIFY(app.installer.read(writeInstallable(fresh("x_usfx.xml"))));
+        QVERIFY(started.tryAcquire(1, 10000));
+        app.installer.cancel();
+        app.installer.setBeforeJob({});
+        QVERIFY(app.installer.remove("RVX"));
+        QCOMPARE(app.installer.status(), Status::Removing);
+        go.release();
+        QTRY_COMPARE(app.installer.status(), Status::Idle);
+        QCOMPARE(app.installer.report(), "RVX was removed.");
         QVERIFY(rowOf(app.bibles, "RVX").isEmpty());
-        QVERIFY(app.songs.openLibrary(first));
-        QVERIFY(rowOf(app.bibles, "RVX").isEmpty());
+    }
+
+    // Both use the same names for their files.
+    void aRemovalRightAfterACancelledInstallStillWorks()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        QVERIFY(app.installer.read(writeInstallable(fresh("x_usfx.xml"))));
+        QTRY_COMPARE(app.installer.status(), Status::Ready);
+        QVERIFY(app.installer.install("TWO", "Name", "public_domain", ""));
+        // Its files are ready, and this thread hasn't heard yet.
+        const QString path = installedBiblesPath(app.songs.folder());
+        for (int i = 0; i < 1000 && !QFileInfo::exists(path + ".previous"); ++i)
+            QThread::msleep(10);
+        QVERIFY(QFileInfo::exists(path + ".previous"));
+        app.installer.cancel();
+        QVERIFY(app.installer.remove("RVX"));
+        QTRY_COMPARE(app.installer.status(), Status::Idle);
+        QVERIFY2(!app.installer.failed(), qPrintable(app.installer.report()));
+        QVERIFY(readInstalledBibles(path).translations.isEmpty());
+        QVERIFY(rowOf(app.bibles, "RVX").isEmpty() && rowOf(app.bibles, "TWO").isEmpty());
+        QCOMPARE(QDir(app.songs.folder()).entryList({"installed-bibles*"}), QStringList{"installed-bibles.sqlite"});
     }
 
     void aReadingShowsAnInstalledTranslationWithItsAttribution()
@@ -433,15 +482,22 @@ private slots:
     void aDamagedOrNewerFileLeavesTheBundledOnesWorking_data()
     {
         QTest::addColumn<bool>("newer");
+        QTest::addColumn<QString>("status");
         QTest::addColumn<QString>("note");
-        QTest::newRow("damaged") << false << "Its text is damaged. Install it again from its file.";
-        QTest::newRow("newer") << true << "A newer Visualis installed it. Update Visualis on this Mac to use it.";
+        QTest::addColumn<QString>("warning");
+        QTest::newRow("damaged") << false << "Damaged" << "Its text is damaged. Install it again from its file."
+                                 << "Acts 8:36 shows in BSB: The text of RVX is damaged.";
+        QTest::newRow("newer") << true << "Needs an update"
+                               << "A newer Visualis installed it. Update Visualis on this Mac to use it."
+                               << "Acts 8:36 shows in BSB: A newer Visualis installed RVX.";
     }
 
     void aDamagedOrNewerFileLeavesTheBundledOnesWorking()
     {
         QFETCH(bool, newer);
+        QFETCH(QString, status);
         QFETCH(QString, note);
+        QFETCH(QString, warning);
         App app(buildBibles());
         const QString library = fresh("library");
         QVERIFY(app.songs.openLibrary(library));
@@ -461,10 +517,13 @@ private slots:
             QVERIFY(!writeInstallable(path, QByteArray(5000, 'x')).isEmpty());
         }
         QVERIFY(app.songs.openLibrary(library));
+        QCOMPARE(rowOf(app.bibles, "RVX").value("status").toString(), status);
         QCOMPARE(rowOf(app.bibles, "RVX").value("note").toString(), note);
         QCOMPARE(rowOf(app.bibles, "KJV").value("ready").toBool(), true);
         openService(app, {reading("Acts 8:36", {"KJV"})});
         QCOMPARE(warnings(app), "");
+        openService(app, {reading("Acts 8:36", {"RVX"})});
+        QCOMPARE(warnings(app), warning);
     }
 };
 

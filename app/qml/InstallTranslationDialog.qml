@@ -64,27 +64,9 @@ VDialog {
         color: Theme.textTertiary
     }
 
-    component Field: TextField {
-        id: field
+    component Field: VTextField {
         Layout.fillWidth: true
-        implicitHeight: 30
-        font: Theme.fontBody
-        color: Theme.textPrimary
-        placeholderTextColor: Theme.textTertiary
-        selectionColor: Theme.accentMuted
-        selectedTextColor: Theme.textPrimary
-        selectByMouse: true
-        verticalAlignment: TextInput.AlignVCenter
-        leftPadding: Theme.md - 2
-        rightPadding: Theme.md - 2
         enabled: !dialog.installing
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: Theme.bgPanel
-            border.width: field.activeFocus ? 1.5 : 1
-            border.color: field.activeFocus ? Theme.accent : field.hovered ? Theme.borderStrong : Theme.borderDefault
-        }
     }
 
     contentItem: ColumnLayout {
@@ -165,13 +147,13 @@ VDialog {
                 objectName: "installAbbreviation"
                 Layout.fillWidth: false
                 Layout.preferredWidth: 130
-                maximumLength: 12
+                maximumLength: BibleInstaller.maxAbbreviationLength
                 Accessible.name: "Abbreviation"
             }
             Field {
                 id: name
                 objectName: "installName"
-                maximumLength: 100
+                maximumLength: BibleInstaller.maxNameLength
                 Accessible.name: "Name"
             }
         }
@@ -218,7 +200,7 @@ VDialog {
             Field {
                 id: attribution
                 objectName: "installAttribution"
-                maximumLength: 300
+                maximumLength: BibleInstaller.maxAttributionLength
                 Accessible.name: "Attribution, shown on the slides"
             }
         }
