@@ -208,9 +208,6 @@ private slots:
     // thread and becomes one presentation item named for the file.
     void aDeckIsConvertedAndAddedAsAPresentationItem()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(m_services->createService("Sunday"));
         DeckImporter *importer = this->importer();
         QVERIFY(importer->importDeck(m_services->openId(), deck(3), -1));
@@ -233,9 +230,6 @@ private slots:
     // region while their slide is live (#346).
     void aDecksSpeakerNotesShowOnTheStage()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         Template stage;
         stage.name = "Notes stage";
         stage.kind = TemplateKind::Stage;
@@ -281,9 +275,6 @@ private slots:
     // library is free.
     void aBusyLibraryIsTriedAgain()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(m_services->createService("Sunday"));
         DeckImporter *importer = this->importer();
         importer->setRetry(20, 10'000);
@@ -305,9 +296,6 @@ private slots:
     // slides' copies.
     void aLibraryBusyPastTheLimitDropsTheSlides()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(m_services->createService("Sunday"));
         DeckImporter *importer = this->importer();
         importer->setRetry(20, 200);
@@ -506,9 +494,6 @@ private slots:
     // Smoke test that a deck dropped on the service list reaches DeckImporter::importDeck.
     void aDeckDroppedOnTheServiceIsImported()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(m_services->createService("Sunday"));
         importer();
         QVERIFY(dropOnTheServiceList(deck(2)));
@@ -520,9 +505,6 @@ private slots:
     // chosen there reaches DeckImporter::importDeck.
     void presentationInTheAddMenuImportsTheChosenDeck()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         QVERIFY(m_services->createService("Sunday"));
         importer();
         const QUrl file = deck(2);
@@ -900,9 +882,6 @@ private slots:
     // The importer converts the item's deck again from its file and replaces the slides.
     void aChangedDeckIsReimportedFromItsFile()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
         m_services->setDeckCheckInterval(20);
         QVERIFY(m_services->createService("Sunday"));
         const QString sunday = m_services->openId();

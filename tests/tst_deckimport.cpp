@@ -20,6 +20,7 @@
 #include <QUrl>
 #include <QtTest>
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
@@ -966,7 +967,9 @@ private slots:
         static const QRegularExpression size(R"(<p:sldSz [^>]*>)");
         presentation = QString::fromUtf8(presentation).replace(size, R"(<p:sldSz cx="9144000" cy="6858000"/>)").toUtf8();
         QCOMPARE(replaceZipEntry(pptx, "ppt/presentation.xml", presentation), QString());
-        DeckRequest narrow{pptx, DeckKind::Deck, soffice.path, m_media, QSize(1920, 1080), {.timeoutMs = 60 * 1000}};
+        DeckRequest narrow{pptx, DeckKind::Deck, soffice.path, m_media, QSize(1920, 1080), {}};
+        // An expired deadline fails as TimedOut, which skips.
+        narrow.options.timeoutMs = int(std::min<qint64>(60 * 1000, deadline.remainingTime()));
         const DeckResult bars = convertDeck(narrow, cancel);
         if (bars.failure == DeckFailure::TimedOut)
             QSKIP(qPrintable(outOfTime("The 4:3 import didn't finish in time")));
@@ -979,6 +982,7 @@ private slots:
         // LibreOffice raises an error on a damaged deck, which the macro reports as one it can't open.
         QFile damaged(pptx);
         QVERIFY(damaged.resize(damaged.size() / 2));
+        narrow.options.timeoutMs = int(std::min<qint64>(60 * 1000, deadline.remainingTime()));
         const DeckResult refused = convertDeck(narrow, cancel);
         if (refused.failure == DeckFailure::TimedOut)
             QSKIP(qPrintable(outOfTime("The damaged deck's import didn't finish in time")));
