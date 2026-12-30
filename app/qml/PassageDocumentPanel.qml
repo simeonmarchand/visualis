@@ -24,7 +24,7 @@ ColumnLayout {
     // The reading the field was filled from, so a reset for another reading isn't taken for a
     // change to this one.
     property string _shownItemId: ""
-    // Its service and title, for the message when what was typed for it isn't saved.
+    // The reading's service and title. The message about an unsaved reference uses them.
     property string _shownServiceId: ""
     property string _shownTitle: ""
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
@@ -40,9 +40,9 @@ ColumnLayout {
     }
 
     // Leaving the reading (another mode, item or reading, or quitting): saves the typing as
-    // applyPendingFields does. For a live reading, a message quotes what was typed and the
-    // field shows the stored reference again, so the typing can't be saved later, once the
-    // reading isn't live, unannounced.
+    // applyPendingFields does. If the reading is live or the save fails, a message quotes what was
+    // typed and the field shows the stored reference again, so the typing can't be saved later
+    // unannounced.
     function leaveReference() {
         if (!_referenceTyped)
             return
@@ -50,12 +50,11 @@ ColumnLayout {
             showStoredReference()
             return
         }
-        if (_live) {
+        applyPendingFields()
+        if (_referenceTyped) {
             reportUnsaved()
             showStoredReference()
-            return
         }
-        commitReference()
     }
 
     // Saves the typed reference, live or not (Return). One that can't be read, or that a busy
@@ -113,6 +112,10 @@ ColumnLayout {
                 panel.reportUnsaved()
             }
             panel.showStoredReference()
+        }
+        function onTitleChanged() {
+            if (panel.session.loaded && panel.session.itemId === panel._shownItemId)
+                panel._shownTitle = panel.session.title
         }
         function onLeavingDocument() { panel.leaveReference() }
     }

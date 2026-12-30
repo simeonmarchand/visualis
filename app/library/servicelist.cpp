@@ -815,11 +815,13 @@ UnsavedReferences::Why ServiceList::whyReferenceUnsaved(const QUuid &service, co
 {
     using Why = UnsavedReferences::Why;
     if (m_libraryChanging)
-        return Why::LibraryOpened;
+        return Why::LibraryClosed;
     const std::optional<Service> stored = isOpenService(service) ? m_open : m_store ? m_store->load(service) : std::nullopt;
-    if (!stored || findItem(stored->items, reading) < 0)
+    if (!stored || !UnsavedReferences::hasReading(*stored, reading))
         return Why::ReadingRemoved;
-    return m_live && m_live->itemId() == reading ? Why::Live : Why::ServiceOpened;
+    if (m_live && m_live->itemId() == reading)
+        return Why::Live;
+    return isOpenService(service) ? Why::SaveFailed : Why::ServiceOpened;
 }
 
 bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)
@@ -2611,7 +2613,7 @@ void ServiceList::setReport(const QString &report, const QString &details, bool 
     m_report = report;
     m_reportDetails = details;
     m_reportInProgress = inProgress;
-    // The line belongs to this message now. A check or a search that writes it sets these again.
+    // The report line now shows this message. A check or a search sets these again when it writes the line.
     m_shownCheck = QUuid();
     m_reportIsFromJob = false;
     emit reportChanged();

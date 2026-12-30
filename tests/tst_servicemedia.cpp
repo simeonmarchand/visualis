@@ -247,7 +247,7 @@ private slots:
         QVERIFY2(m_services->report().contains("can't show a file"), qPrintable(m_services->report()));
     }
 
-    // #635. The message says why the import failed, and what the operator typed meanwhile still shows.
+    // #635. The message says why the import failed. What the operator typed during the import still shows.
     void anImportThatFailsKeepsTheTypedReference()
     {
         const QString service = openPlan();

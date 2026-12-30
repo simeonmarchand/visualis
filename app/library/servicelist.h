@@ -108,7 +108,8 @@ class ServiceList : public QObject
     Q_PROPERTY(QString reportDetails READ reportDetails NOTIFY reportChanged)
     // Whether `report` is a check's "Checking…" line, which the check's result replaces.
     Q_PROPERTY(bool reportInProgress READ reportInProgress NOTIFY reportChanged)
-    // The messages that quote references typed and not saved (UnsavedReferences, #635), or "".
+    // The messages that quote the references typed and not saved (UnsavedReferences, #635), or "" if there
+    // are none.
     Q_PROPERTY(QString unsavedReferences READ unsavedReferences NOTIFY unsavedReferencesChanged)
     // The missing-media preflight (#100): whether it's checking, and what it found for the
     // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
@@ -234,10 +235,10 @@ public:
     // When it reads as other verses, moved slide breaks are cleared, as re-import does
     // (itempassage::referenceChanged), and pasted text for the old verses stops showing.
     Q_INVOKABLE bool setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference);
-    // Quotes in `unsavedReferences` what was typed for the reading `itemId`, titled `title`, of service
-    // `serviceId`, when the Reading tab drops it. The message says why it wasn't saved: the reading is live,
-    // where only Return changes what the audience sees, or it was removed, or another service or library was
-    // opened.
+    // Quotes in `unsavedReferences` what was typed for a reading, when the Reading tab drops it. The reading
+    // is `itemId`, titled `title`, in service `serviceId`. The message says why the reference wasn't saved.
+    // Either the reading is live, and only Return changes what the audience sees, or the reading was removed,
+    // another service was opened, the library was closed, or the save failed.
     Q_INVOKABLE void reportUnsavedReference(const QString &serviceId, const QString &itemId, const QString &title,
                                             const QString &typed);
     // Closes the messages in `unsavedReferences`.
@@ -641,8 +642,8 @@ private:
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
     UnsavedReferences::Why whyReferenceUnsaved(const QUuid &service, const QUuid &reading) const;
-    // Logs the report and shows it. Nothing else may write m_report, or a check's result could replace the
-    // new message.
+    // Logs the report and shows it. Nothing else may write m_report. Otherwise a check's result could
+    // replace the new message.
     void setReport(const QString &report, const QString &details = {}, bool inProgress = false);
     // Reports what a Check media or a search for missing files found, and returns whether the report shows. It
     // may replace another such report or a progress line, but not any other message, which may quote an edit that

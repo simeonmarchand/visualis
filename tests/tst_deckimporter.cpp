@@ -195,7 +195,7 @@ private slots:
         QCOMPARE(m_services->reportDetails(), QString());
     }
 
-    // #635. An import that ends reports how it went, and what the operator typed still shows.
+    // #635. When an import ends, it reports the result. What the operator typed still shows.
     void anImportThatEndsKeepsTheTypedReference()
     {
         QVERIFY(m_services->createService("Sunday"));

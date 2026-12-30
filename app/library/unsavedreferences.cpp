@@ -11,6 +11,13 @@ using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcUnsaved, "visualis.services")
 
+bool UnsavedReferences::hasReading(const Service &service, const QUuid &item)
+{
+    return std::ranges::any_of(service.items, [&](const ServiceItem &it) {
+        return it.id == item && it.kind == ServiceItem::Kind::Scripture;
+    });
+}
+
 QString UnsavedReferences::text() const
 {
     QStringList lines;
@@ -34,8 +41,11 @@ void UnsavedReferences::add(const QUuid &service, const QUuid &reading, const QS
     case Why::ServiceOpened:
         message = tr("The reference \"%1\" for the reading \"%2\" wasn't saved: another service was opened.");
         break;
-    case Why::LibraryOpened:
-        message = tr("The reference \"%1\" for the reading \"%2\" wasn't saved: another library was opened.");
+    case Why::LibraryClosed:
+        message = tr("The reference \"%1\" for the reading \"%2\" wasn't saved: the library was closed.");
+        break;
+    case Why::SaveFailed:
+        message = tr("The reference \"%1\" for the reading \"%2\" couldn't be saved.");
         break;
     }
     message = message.arg(typed.trimmed(), title);
@@ -53,8 +63,7 @@ void UnsavedReferences::saved(const QUuid &reading)
 void UnsavedReferences::serviceStored(const Service &service)
 {
     forget([&](const Entry &entry) {
-        return entry.liveIn == service.id
-            && std::ranges::find(service.items, entry.reading, &ServiceItem::id) == service.items.end();
+        return entry.liveIn == service.id && !hasReading(service, entry.reading);
     });
 }
 

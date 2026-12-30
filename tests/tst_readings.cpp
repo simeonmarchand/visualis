@@ -544,6 +544,38 @@ private slots:
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:33"));
         const QString check = item(window, "passageReferenceCheck")->property("text").toString();
         QVERIFY2(check.contains("changed elsewhere"), qPrintable(check));
+
+        // The message about it names the reading as the list does now.
+        QVERIFY(m_services->goLive(0));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_VERIFY2(m_services->unsavedReferences().startsWith("The reference \"Rom 8:33\" for the reading \"Romans 8:38\" "),
+                     qPrintable(m_services->unsavedReferences()));
+    }
+
+    // #635. The library was too busy to take a reference, and then another reading takes the field. The message
+    // quotes what was typed. It goes once a reference is saved for that reading.
+    void aReferenceThatCantBeSavedIsReportedOnLeavingItsReading()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:35"));
+        const QString first = itemField(0, "id"), second = itemField(1, "id");
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        const QString message = "The reference \"Rom 8:31\" for the reading \"Romans 8:28\" couldn't be saved.";
+        retype(window, item(window, "passageReference"), "Rom 8:31");
+        {
+            OtherProgram other(m_libraryFolder);
+            QVERIFY(other.holdWriteLock());
+            QTest::ignoreMessage(QtWarningMsg, qPrintable(message));   // at quit, only the log has it
+            QVERIFY(QMetaObject::invokeMethod(window, "editReading", Q_ARG(QString, second), Q_ARG(QString, "edit")));
+            QVERIFY(other.releaseLock());
+        }
+        QCOMPARE(m_services->unsavedReferences(), message);
+        QCOMPARE(item(window, "passageReference")->property("text").toString(), QStringLiteral("Rom 8:35"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28"));
+        QVERIFY(m_services->setReadingReference(m_services->openId(), first, "Rom 8:31"));
+        QCOMPARE(m_services->unsavedReferences(), QString());
     }
 
     // Review #233: opening another reading mid-typing saves what was typed to the reading it
@@ -692,7 +724,7 @@ private slots:
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:3"));
         QCOMPARE(m_services->unsavedReferences(), QString());
 
-        // Leaving Edit doesn't save it either: a message quotes it and the field shows the
+        // Leaving Edit doesn't save it either. A message quotes it and the field shows the
         // stored reference, so it can't be saved later, once something else is live.
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
         QTRY_COMPARE(m_services->unsavedReferences(), "The reference \"Rom 8:3\" for the reading \"Romans 8:28–30\" wasn't "
@@ -755,7 +787,7 @@ private slots:
                                                       "wasn't saved: its reading was removed.");
     }
 
-    // The same, when the reading is still in its service.
+    // The same case, with the reading still in its service.
     void typingWhenAnotherServiceOpensIsReported()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
@@ -768,8 +800,8 @@ private slots:
                                                       "wasn't saved: another service was opened.");
     }
 
-    // Opening another library keeps what was typed before. What the Reading tab still holds replaces it, as the
-    // later one for the reading.
+    // Opening another library keeps the message for what was typed before. If the Reading tab still holds a
+    // reference for the same reading, that later reference replaces the earlier one.
     void typingWhenAnotherLibraryOpensIsReportedOnce()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
@@ -788,10 +820,11 @@ private slots:
         QCOMPARE(m_services->unsavedReferences(), before);
         QVERIFY(m_songs->openLibrary(m_dir.filePath("another")));
         QTRY_COMPARE(m_services->unsavedReferences(), "The reference \"Rom 8:33\" for the reading \"Romans 8:28\" "
-                                                      "wasn't saved: another library was opened.");
+                                                      "wasn't saved: the library was closed.");
     }
 
-    // Smoke test. The service pane shows the message over the report line, and its × closes only the message.
+    // Smoke test. The service pane shows the message under the report line, so a report that arrives doesn't move
+    // the message's ×. That × closes only the message.
     void theTypedReferencesLineClosesWithItsButton()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28-30"));
@@ -802,10 +835,12 @@ private slots:
         QCOMPARE(item(window, "serviceReportUnsaved")->property("text").toString(), m_services->unsavedReferences());
         QVERIFY(!item(window, "serviceReport")->isVisible());
         snapshot(window, "typed-reference-alone");
+        const QPoint alone = centre(item(window, "serviceReportUnsavedClose"));
 
         m_services->reportPresentationNotSaved(ServiceList::PresentationSave::Add, "Sermon", "LibreOffice stopped.");
         QVERIFY(waitForReportLine(window, "serviceReport"));
-        QTRY_VERIFY(centre(item(window, "serviceReport")).y() > centre(item(window, "serviceReportUnsaved")).y());
+        QTRY_VERIFY(centre(item(window, "serviceReport")).y() < centre(item(window, "serviceReportUnsaved")).y());
+        QTRY_COMPARE(centre(item(window, "serviceReportUnsavedClose")), alone);
         snapshot(window, "typed-reference-and-report");
         click(window, "serviceReportUnsavedClose");
         QCOMPARE(m_services->unsavedReferences(), QString());

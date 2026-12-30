@@ -15,19 +15,19 @@
 using namespace visualis;
 using Why = UnsavedReferences::Why;
 
-// The references typed for readings and not saved (#635), and when ServiceList drops their messages.
+// Tests the references typed for readings and not saved (#635), and when ServiceList drops their messages.
 class UnsavedReferencesTest : public QObject
 {
     Q_OBJECT
 
-    // The message for `typed`, typed for the live reading "Acts 8:36".
+    // The message for `typed`, which was typed for the live reading "Acts 8:36".
     static QString liveMessage(const QString &typed, const QString &title = "Acts 8:36")
     {
         return QString("The reference \"%1\" for the reading \"%2\" wasn't saved: its reading is live. "
                        "Type it again and press Return to show it.").arg(typed, title);
     }
 
-    // Writes the tiny synthetic Bible as the KJV to `path`, and returns it.
+    // Writes the tiny synthetic Bible to `path` as the KJV, and returns the path.
     static QString buildBibles(const QString &path)
     {
         QFile usfx(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
@@ -36,8 +36,8 @@ class UnsavedReferencesTest : public QObject
         return path;
     }
 
-    // The service list on a new library, with the service "Sunday" open and its two readings: "Acts 8:36", which
-    // is live, and "Acts 8:38".
+    // The service list on a new library, with the service "Sunday" open. The service has two readings. "Acts
+    // 8:36" is live, and "Acts 8:38" is not.
     struct Sunday {
         explicit Sunday(const QString &folder) : bibles(&songs, buildBibles(folder + "-bibles.sqlite"))
         {
@@ -51,7 +51,7 @@ class UnsavedReferencesTest : public QObject
             reading = field(0, "id");
         }
         QString field(int index, const char *name) const { return services.items().value(index).toMap().value(name).toString(); }
-        // The Reading tab drops `typed`, for the reading at `index`.
+        // The Reading tab drops `typed`, which was typed for the reading at `index`.
         void drop(int index, const QString &typed)
         {
             services.reportUnsavedReference(services.openId(), field(index, "id"), field(index, "title"), typed);
@@ -75,12 +75,13 @@ private slots:
         QTest::addColumn<int>("why");
         QTest::addColumn<QString>("message");
         const auto row = [](const char *name, Why why, const QString &end) {
-            QTest::newRow(name) << int(why) << "The reference \"Acts 8:3\" for the reading \"Acts 8:36\" wasn't saved: " + end;
+            QTest::newRow(name) << int(why) << "The reference \"Acts 8:3\" for the reading \"Acts 8:36\" " + end;
         };
-        row("live", Why::Live, "its reading is live. Type it again and press Return to show it.");
-        row("removed", Why::ReadingRemoved, "its reading was removed.");
-        row("another service", Why::ServiceOpened, "another service was opened.");
-        row("another library", Why::LibraryOpened, "another library was opened.");
+        row("live", Why::Live, "wasn't saved: its reading is live. Type it again and press Return to show it.");
+        row("removed", Why::ReadingRemoved, "wasn't saved: its reading was removed.");
+        row("another service", Why::ServiceOpened, "wasn't saved: another service was opened.");
+        row("closed library", Why::LibraryClosed, "wasn't saved: the library was closed.");
+        row("failed save", Why::SaveFailed, "couldn't be saved.");
     }
     void eachReasonHasItsMessage()
     {
@@ -97,8 +98,8 @@ private slots:
         QCOMPARE(changed.count(), 2);
     }
 
-    // The last reference typed for a reading replaces the one before. Two readings' messages both show, and
-    // saving a reference for one takes away only its own.
+    // The last reference typed for a reading replaces the one before. The messages for two readings both
+    // show. Saving a reference for one reading removes only that reading's message.
     void eachReadingKeepsItsLastTypedReference()
     {
         const QUuid service = QUuid::createUuid(), first = QUuid::createUuid(), second = QUuid::createUuid();
@@ -111,7 +112,8 @@ private slots:
         QCOMPARE(unsaved.text(), liveMessage("Acts 8:37"));
     }
 
-    // Only a live reading's message goes with the reading. The others already say that it's gone, or where it isn't.
+    // Removing a reading removes its message only if the reading was live, because only that message asks the
+    // operator to type the reference again.
     void onlyALiveReadingsMessageGoesWithIt_data()
     {
         QTest::addColumn<int>("why");
@@ -119,7 +121,8 @@ private slots:
         QTest::newRow("live") << int(Why::Live) << true;
         QTest::newRow("removed") << int(Why::ReadingRemoved) << false;
         QTest::newRow("another service") << int(Why::ServiceOpened) << false;
-        QTest::newRow("another library") << int(Why::LibraryOpened) << false;
+        QTest::newRow("closed library") << int(Why::LibraryClosed) << false;
+        QTest::newRow("failed save") << int(Why::SaveFailed) << false;
     }
     void onlyALiveReadingsMessageGoesWithIt()
     {
@@ -127,6 +130,7 @@ private slots:
         QFETCH(bool, goes);
         ServiceItem reading;
         reading.id = QUuid::createUuid();
+        reading.kind = ServiceItem::Kind::Scripture;
         Service service;
         service.id = QUuid::createUuid();
         service.items = {reading};
@@ -137,7 +141,7 @@ private slots:
         QCOMPARE(unsaved.text(), message);
         unsaved.serviceRemoved(QUuid::createUuid());
         QCOMPARE(unsaved.text(), message);
-        service.items.clear();
+        service.items[0].kind = ServiceItem::Kind::Placeholder;   // a re-import can change the kind and keep the id
         unsaved.serviceStored(service);
         QCOMPARE(unsaved.text(), goes ? QString() : message);
 
@@ -146,7 +150,7 @@ private slots:
         QCOMPARE(unsaved.text(), goes ? QString() : message);
     }
 
-    // No report replaces the message, closing the report leaves it, and it changes nothing on screen.
+    // No report replaces the message, and closing the report leaves it. The message changes nothing on screen.
     void aReportLeavesTheMessage()
     {
         Sunday sunday(newLibrary());
@@ -189,7 +193,7 @@ private slots:
     void theMessageGoesWithItsLiveReading_data()
     {
         QTest::addColumn<QString>("how");
-        for (const char *how : {"removed", "re-imported without it", "service deleted"})
+        for (const char *how : {"removed", "re-imported without it", "re-imported as another kind", "service deleted"})
             QTest::newRow(how) << QString(how);
     }
     void theMessageGoesWithItsLiveReading()
@@ -207,11 +211,29 @@ private slots:
             ServiceStore store(*sunday.songs.library());
             std::optional<Service> service = store.load(QUuid::fromString(sunday.id));
             QVERIFY(service);
-            service->items.removeFirst();
+            if (how == "re-imported without it")
+                service->items.removeFirst();
+            else
+                service->items[0].kind = ServiceItem::Kind::Placeholder;
             QVERIFY(store.save(*service).ok);
             sunday.services.serviceReimported(sunday.id, false);
         }
         QCOMPARE(sunday.services.unsavedReferences(), QString());
+    }
+
+    // What was typed for an item that a re-import made another kind is reported as typed for a removed reading.
+    void anItemThatIsNoLongerAReadingCountsAsRemoved()
+    {
+        Sunday sunday(newLibrary());
+        ServiceStore store(*sunday.songs.library());
+        std::optional<Service> service = store.load(QUuid::fromString(sunday.id));
+        QVERIFY(service);
+        service->items[0].kind = ServiceItem::Kind::Placeholder;
+        QVERIFY(store.save(*service).ok);
+        sunday.services.serviceReimported(sunday.id, true);
+        sunday.drop(0, "Acts 8:3");
+        QVERIFY2(sunday.services.unsavedReferences().endsWith("its reading was removed."),
+                 qPrintable(sunday.services.unsavedReferences()));
     }
 };
 
