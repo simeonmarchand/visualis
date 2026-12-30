@@ -67,8 +67,6 @@ qt_add_library(visualis_core STATIC
     input/mappingprofile.h input/mappingprofile.cpp
     media/backgroundref.cpp
     media/backgroundref.h
-    media/downloadorder.cpp
-    media/downloadorder.h
     media/mediaasset.h
     media/mediafiles.cpp
     media/mediafiles.h

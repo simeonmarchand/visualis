@@ -1,8 +1,7 @@
 #include "library/mediadownload.h"
-#include "media/downloadorder.h"
 #include "operatorharness.h"
 #include "service/servicestore.h"
-#include "template/overrides.h"
+#include "template/templatestore.h"
 #include "testbuild.h"
 
 #include <QFileInfo>
@@ -10,47 +9,12 @@
 #include <QQmlComponent>
 #include <QtTest>
 
-#include <algorithm>
 #include <map>
 
 using namespace std::chrono_literals;
 using namespace visualis;
 
 namespace {
-
-QString hashFor(char c) { return QString(64, QLatin1Char(c)); }
-
-MediaAsset assetFor(char c, const QString &created)
-{
-    MediaAsset a;
-    a.id = QUuid::createUuid();
-    a.contentHash = hashFor(c);
-    a.file = mediaFileFor(a.contentHash, "mov");
-    a.kind = MediaAsset::Kind::Video;
-    a.created = QDateTime::fromString(created, Qt::ISODate);
-    return a;
-}
-
-Presentation deckOf(const QString &hashes, const QString &created)
-{
-    Presentation p;
-    p.id = QUuid::createUuid();
-    p.created = QDateTime::fromString(created, Qt::ISODate);
-    for (const QChar c : hashes) {
-        const QString hash = hashFor(c.toLatin1());
-        p.slides << PresentationSlide{hash, mediaFileFor(hash, "png"), QSize(16, 9), {}};
-    }
-    return p;
-}
-
-// Names the files in an order by the letter their hash is made of, with "t" before a thumbnail's.
-QString letters(const QStringList &files)
-{
-    QStringList out;
-    for (const QString &file : files)
-        out << (file.startsWith("thumbs/") ? "t" : "") + QFileInfo(file).baseName().left(1);
-    return out.join(' ');
-}
 
 // Stands in for iCloud: which files are placeholders, and what reading one does.
 class FakeCloud
@@ -143,6 +107,7 @@ private slots:
     {
         QVERIFY(initHarness());
         m_cloud = std::make_shared<FakeCloud>();
+        m_isLive = false;
     }
     void cleanup()
     {
@@ -150,90 +115,6 @@ private slots:
         QVERIFY(!m_cloud->onGuiThread);
         m_download.reset();
         m_engine.reset();
-    }
-
-    void aServiceIsComingFromTodayToTwoWeeksAhead()
-    {
-        const QDate today(2026, 12, 27);
-        QVERIFY(isComing(today, today));
-        QVERIFY(isComing(QDate(2027, 1, 10), today));
-        QVERIFY(!isComing(QDate(2027, 1, 11), today));
-        QVERIFY(!isComing(QDate(2026, 12, 26), today));
-        QVERIFY(!isComing(QDate(), today));
-    }
-
-    void aServiceNamesItsItemsSongsAndDecksMedia()
-    {
-        QList<QUuid> ids;
-        for (int i = 0; i < 6; ++i)
-            ids << QUuid::createUuid();
-        const QUuid deck = QUuid::createUuid();
-
-        Song song;
-        song.id = QUuid::createUuid();
-        song.defaultBackground = BackgroundRef::media(ids[3]);
-        Group verse;
-        verse.slides = QStringList{"a", "b"};
-        verse.defaultBackground = BackgroundRef::media(ids[4]);
-        verse.slideOverrides = {{}, {}};
-        overrides::setBackground(verse.slideOverrides[1], BackgroundRef::media(ids[5]));
-        song.groups << verse;
-
-        Service service;
-        service.date = QDate(2026, 12, 27);
-        service.defaultBackground = BackgroundRef::media(ids[0]);
-        ServiceItem clip, text, sung, slides, colored;
-        clip.kind = ServiceItem::Kind::Media;
-        clip.ref = ids[1];
-        text.kind = ServiceItem::Kind::Text;
-        overrides::setBackground(text.overrides, BackgroundRef::media(ids[2]));
-        sung.kind = ServiceItem::Kind::Song;
-        sung.ref = song.id;
-        slides.kind = ServiceItem::Kind::Presentation;
-        slides.ref = deck;
-        colored.kind = ServiceItem::Kind::Text;
-        overrides::setBackground(colored.overrides, BackgroundRef::solid("#336699"));
-        service.items = {clip, text, sung, slides, colored};
-
-        const ServiceMedia media = serviceMedia(
-            service, [&](const QUuid &id) { return id == song.id ? std::optional(song) : std::nullopt; });
-        QCOMPARE(media.date, service.date);
-        QCOMPARE(media.assets, ids);
-        QCOMPARE(media.presentations, QList<QUuid>{deck});
-    }
-
-    void theOrderIsThumbnailsThenComingServicesThenTheNewest()
-    {
-        const QDate today(2026, 12, 27);
-        const MediaAsset a = assetFor('a', "2026-01-01T00:00:00Z"), b = assetFor('b', "2026-02-01T00:00:00Z"),
-                         c = assetFor('c', "2026-03-01T00:00:00Z"), d = assetFor('d', "2026-05-01T00:00:00Z"),
-                         e = assetFor('e', "2026-06-01T00:00:00Z");
-        const Presentation used = deckOf("12", "2026-01-15T00:00:00Z"), unused = deckOf("34", "2026-05-15T00:00:00Z");
-        LibraryMedia media;
-        media.snapshot = snapshotOf("/library/media", {a, b, c, d, e});
-        media.presentations = {used, unused};
-        media.templateBackgrounds = {c.id};
-        media.services = {{QDate(2027, 1, 3), {a.id, c.id}, {}},
-                          {QDate(2026, 12, 20), {d.id}, {}},   // over
-                          {QDate(2026, 12, 27), {b.id}, {used.id}}};
-        QCOMPARE(letters(downloadOrder(media, today)), QString("te td tc tb ta c b 1 2 a e 3 4 d"));
-    }
-
-    void aFileInTwoRowsIsListedOnceAndADamagedRowIsLeftOut()
-    {
-        MediaAsset good = assetFor('a', "2026-01-01T00:00:00Z"), bad = assetFor('b', "2026-01-01T00:00:00Z");
-        bad.file = "../../outside.mov";
-        bad.contentHash = "nonsense";
-        Presentation deck = deckOf("11", "2026-01-01T00:00:00Z");
-        deck.slides << PresentationSlide{};
-        LibraryMedia media;
-        media.snapshot = snapshotOf("/library/media", {good, bad});
-        media.presentations = {deck};
-        QStringList order = downloadOrder(media, QDate(2026, 12, 27));
-        QCOMPARE(order.size(), 3);
-        QCOMPARE(order.first(), thumbnailFile(good.contentHash));
-        QVERIFY(order.contains(good.file));
-        QVERIFY(order.contains(deck.slides.first().file));
     }
 
     void aLibraryWithNothingToDownloadSaysNothing()
@@ -245,42 +126,107 @@ private slots:
         QCOMPARE(m_download->text(), QString());
     }
 
-    void aRunDownloadsTheComingServicesMediaFirst()
+    void aRunDownloadsWhatIsNeededSoonFirst()
     {
         const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green),
-                      c = importStill("c.png", Qt::blue);
-        const QString deck = storeDeck("Announcements");
-        Service service;
-        service.title = "Sunday";
-        service.date = QDate::currentDate().addDays(2);
-        ServiceItem clip;
-        clip.kind = ServiceItem::Kind::Media;
-        clip.title = "a";
-        clip.ref = QUuid::fromString(a);
-        service.items << clip;
-        QVERIFY(ServiceStore(*m_songs->library()).save(service).ok);
-        const QString slide = PresentationStore(*m_songs->library()).load(QUuid::fromString(deck))->slides.first().file;
+                      c = importStill("c.png", Qt::blue), d = importStill("d.png", Qt::yellow);
+        const QUuid deck = QUuid::fromString(storeDeck("Announcements"));
+        const QString slide = QFileInfo(PresentationStore(*m_songs->library()).load(deck)->slides.first().file).fileName();
+        setAge({d, c, b, a});
+        saveService(9, ServiceItem::Kind::Media, QUuid::fromString(a));
+        saveService(2, ServiceItem::Kind::Presentation, deck);
+        Template tmpl = builtInLyricsTemplate();
+        tmpl.id = {};
+        tmpl.name = "Ours";
+        tmpl.background = BackgroundRef::media(QUuid::fromString(b));
+        QVERIFY(TemplateStore(*m_songs->library()).save(tmpl).ok);
+        QVERIFY(m_songs->openLibrary(m_songs->folder()));   // reads the templates again
 
         makeDownload();
-        m_cloud->remove({fileOf(a), fileOf(b), fileOf(c), thumbnailOf(b), slide});
+        m_cloud->remove({fileOf(a), fileOf(b), fileOf(c), fileOf(d), thumbnailOf(c), slide});
         m_cloud->hang = true;
         m_download->start();
-        QTRY_COMPARE(m_download->text(), QString("Downloading 4 media files from iCloud…"));
+        QTRY_COMPARE(m_download->text(), QString("Downloading 5 media files from iCloud…"));   // not the thumbnail
         m_cloud->hang = false;
         QTRY_VERIFY(!m_download->running());
-        QCOMPARE(m_cloud->downloaded(), (QStringList{thumbnailOf(b), fileOf(a), QFileInfo(slide).fileName(), fileOf(c), fileOf(b)}));
+        QCOMPARE(m_cloud->downloaded(), (QStringList{thumbnailOf(c), fileOf(b), slide, fileOf(a), fileOf(d), fileOf(c)}));
         QCOMPARE(m_download->text(), QString("All media is on this Mac"));
 
         // Nothing left: the line stays, since this library had something to download.
         runOnce();
-        QCOMPARE(m_cloud->downloaded().size(), 5);
+        QCOMPARE(m_cloud->downloaded().size(), 6);
         QCOMPARE(m_download->text(), QString("All media is on this Mac"));
+    }
+
+    void aServiceIsNeededSoonFromTodayToTwoWeeksAhead()
+    {
+        const QString yesterday = importStill("a.png", Qt::red), today = importStill("b.png", Qt::green),
+                      twoWeeks = importStill("c.png", Qt::blue), later = importStill("d.png", Qt::yellow);
+        setAge({yesterday, later, twoWeeks, today});
+        saveService(-1, ServiceItem::Kind::Media, QUuid::fromString(yesterday));
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(today));
+        saveService(14, ServiceItem::Kind::Media, QUuid::fromString(twoWeeks));
+        saveService(15, ServiceItem::Kind::Media, QUuid::fromString(later));
+        makeDownload();
+        m_cloud->remove({fileOf(yesterday), fileOf(today), fileOf(twoWeeks), fileOf(later)});
+        runOnce();
+        QCOMPARE(m_cloud->downloaded(), (QStringList{fileOf(today), fileOf(twoWeeks), fileOf(yesterday), fileOf(later)}));
+    }
+
+    // Visualis may be opened just before a service, so the run after opening starts even then.
+    void whileSomethingIsLiveOnlyWhatIsNeededSoonIsDownloaded()
+    {
+        const QString soon = importStill("a.png", Qt::red), other = importStill("b.png", Qt::green);
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(soon));
+        m_cloud->remove({fileOf(soon), thumbnailOf(soon), fileOf(other), thumbnailOf(other)});
+        m_isLive = true;
+        makeDownload({.afterOpening = 1ms, .afterRun = 1h, .afterFailure = 1h, .whileLive = 1ms});
+        QTRY_COMPARE(m_download->text(), QString("1 media file will be downloaded when nothing is live."));
+        QTRY_VERIFY(!m_download->running());
+        QCOMPARE(m_cloud->downloaded(), (QStringList{thumbnailOf(soon), fileOf(soon)}));
+        m_isLive = false;
+        QTRY_COMPARE(m_download->text(), QString("All media is on this Mac"));
+        QCOMPARE(m_cloud->downloaded(), (QStringList{thumbnailOf(soon), fileOf(soon), thumbnailOf(other), fileOf(other)}));
+    }
+
+    void goingLiveDuringARunLeavesTheRestForLater()
+    {
+        const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green);
+        setAge({a, b});
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1h, .whileLive = 1h, .liveCheck = 1ms});
+        m_cloud->remove({fileOf(a), fileOf(b)});
+        m_cloud->hang = true;
+        m_download->start();
+        QTRY_COMPARE(m_cloud->hanging.load(), 1);
+        m_isLive = true;
+        const int checks = m_liveChecks;
+        QTRY_VERIFY(m_liveChecks > checks);
+        m_cloud->hang = false;
+        QTRY_VERIFY(!m_download->running());
+        QCOMPARE(m_cloud->downloaded(), QStringList{fileOf(a)});
+        QCOMPARE(m_download->text(), QString("1 media file will be downloaded when nothing is live."));
+    }
+
+    void laterRunsWaitWhileSomethingIsLive()
+    {
+        const QString soon = importStill("a.png");
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(soon));
+        m_isLive = true;
+        makeDownload({.afterOpening = 1h, .afterRun = 1ms, .afterFailure = 1ms, .whileLive = 1ms});
+        runOnce();
+        m_cloud->remove({fileOf(soon)});
+        const int checks = m_liveChecks;
+        QTRY_VERIFY(m_liveChecks > checks + 5);
+        QCOMPARE(m_cloud->downloaded(), QStringList());
+        m_isLive = false;
+        QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(soon)});
     }
 
     void aFileThatFailsDoesntStopTheOthersAndIsTriedAgain()
     {
         const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green),
                       c = importStill("c.png", Qt::blue);
+        setAge({c, b, a});
         makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms});
         m_cloud->remove({fileOf(a), fileOf(b), fileOf(c)});
         m_cloud->breakFile(fileOf(c), false);
@@ -319,7 +265,7 @@ private slots:
         QCOMPARE(m_cloud->downloaded(), QStringList{fileOf(a)});
     }
 
-    void openingALibraryStartsARunAndSoDoesANewFile()
+    void openingALibraryStartsARun()
     {
         const QString a = importStill("a.png", Qt::red);
         const QString first = m_songs->folder();
@@ -329,24 +275,6 @@ private slots:
         m_download->setTiming({.afterOpening = 1ms, .afterRun = 1h, .afterFailure = 1h});
         QVERIFY(m_songs->openLibrary(first));
         QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(a)});
-        QTRY_VERIFY(!m_download->running());
-
-        m_cloud->remove({fileOf(a)});   // found by the run that the import starts
-        importStill("b.png", Qt::green);
-        QTRY_COMPARE(m_cloud->downloaded().size(), 2);
-    }
-
-    void filesAddedDuringARunAreLookedForAfterIt()
-    {
-        const QString a = importStill("a.png", Qt::red);
-        makeDownload({.afterOpening = 1ms, .afterRun = 1h, .afterFailure = 1h});
-        m_cloud->remove({fileOf(a)});
-        m_cloud->hang = true;
-        QTRY_COMPARE(m_cloud->hanging.load(), 1);
-        const QString b = importStill("b.png", Qt::green);
-        m_cloud->remove({fileOf(b)});
-        m_cloud->hang = false;
-        QTRY_COMPARE(m_cloud->downloaded(), (QStringList{fileOf(a), fileOf(b)}));
     }
 
     void aFileRemovedLaterIsFoundByTheNextRun()
@@ -439,7 +367,32 @@ private:
     {
         m_download = std::make_unique<MediaDownload>(m_songs, media());
         m_download->setFileAccess(m_cloud->access(m_cloud));
+        m_download->setLiveCheck([this] { ++m_liveChecks; return m_isLive; });
         m_download->setTiming(timing);
+    }
+    // Saves a service with one item, dated `days` from today.
+    void saveService(int days, ServiceItem::Kind kind, const QUuid &shown)
+    {
+        Service service;
+        service.title = "Service";
+        service.date = QDate::currentDate().addDays(days);
+        ServiceItem item;
+        item.kind = kind;
+        item.title = "item";
+        item.ref = shown;
+        service.items << item;
+        QVERIFY(ServiceStore(*m_songs->library()).save(service).ok);
+    }
+    // Sets the time of the assets' files, newest first.
+    void setAge(const QStringList &ids)
+    {
+        QDateTime time = QDateTime::currentDateTimeUtc();
+        for (const QString &id : ids) {
+            QFile file(media()->snapshot().folder + '/' + media()->snapshot().assets.value(QUuid::fromString(id)).file);
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            time = time.addSecs(-3600);
+            QVERIFY(file.setFileTime(time, QFileDevice::FileModificationTime));
+        }
     }
     void runOnce()
     {
@@ -457,6 +410,8 @@ private:
     }
 
     std::shared_ptr<FakeCloud> m_cloud;
+    bool m_isLive = false;
+    int m_liveChecks = 0;   // how often a download has asked
     std::unique_ptr<MediaDownload> m_download;
 };
 

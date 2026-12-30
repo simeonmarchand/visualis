@@ -316,22 +316,6 @@ private slots:
         QVERIFY(!notDownloaded(in.filePath("missing.mov")));
     }
 
-    void readThroughReadsAFileToItsEnd()
-    {
-        QTemporaryDir in;
-        const std::atomic_bool go = false;
-        QVERIFY(readThrough(writeFile(in.filePath("clip.mov"), QByteArray(3'000'000, 'x')), go));
-        QVERIFY(readThrough(writeFile(in.filePath("empty.mov"), ""), go));
-        QVERIFY(!readThrough(in.filePath("missing.mov"), go));
-    }
-
-    void readThroughStops()
-    {
-        QTemporaryDir in;
-        const std::atomic_bool stop = true;
-        QVERIFY(!readThrough(writeFile(in.filePath("clip.mov"), "video"), stop));
-    }
-
     // #97 review (M6): a partial copy that's still being written may be another Visualis's;
     // only ones a crash left long ago are swept.
     void onlyStalePartialCopiesAreRemoved()

@@ -32,11 +32,6 @@ bool notDownloaded(const QString &path);
 // network. A missing file returns empty: opening it fails at once.
 QString readWouldBlock(const QString &path);
 
-// Reads `path` to its end and drops the bytes, which makes macOS download a placeholder (#620). Returns
-// false when the file can't be read or `stop` was set. `stop` is checked between chunks, so it can't end a
-// read that waits for the network. Call it only on a thread that nothing waits for.
-bool readThrough(const QString &path, const std::atomic_bool &stop);
-
 struct PartialCopy {
     QString hash;        // SHA-256 of what was copied, lower-case hex
     QString extension;   // the source's, lower case, or empty

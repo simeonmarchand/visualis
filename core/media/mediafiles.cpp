@@ -215,20 +215,6 @@ QString readWouldBlock(const QString &path)
     return {};
 }
 
-bool readThrough(const QString &path, const std::atomic_bool &stop)
-{
-    QFile in(path);
-    if (!in.open(QIODevice::ReadOnly | QIODevice::Unbuffered))
-        return false;
-    QByteArray chunk(kChunkBytes, Qt::Uninitialized);
-    while (!stop) {
-        const qint64 n = in.read(chunk.data(), chunk.size());
-        if (n <= 0)
-            return n == 0;
-    }
-    return false;
-}
-
 PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qint64 maxBytes, const std::atomic_bool *stop)
 {
     PartialCopy out;

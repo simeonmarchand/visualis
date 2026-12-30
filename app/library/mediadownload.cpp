@@ -1,15 +1,17 @@
 #include "library/mediadownload.h"
 
 #include "library/diskio.h"
+#include "library/itemexport.h"
+#include "library/librarybackup.h"
 #include "library/libraryfiles.h"
 #include "library/libraryworker.h"
 #include "library/medialibrary.h"
 #include "library/songlibrary.h"
-#include "media/downloadorder.h"
 #include "media/mediafiles.h"
 #include "presentation/presentationstore.h"
 #include "service/servicestore.h"
 
+#include <QDateTime>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QLoggingCategory>
@@ -18,47 +20,99 @@
 #include <QStorageInfo>
 #include <QThread>
 
+#include <algorithm>
+
 Q_LOGGING_CATEGORY(lcMediaDownload, "visualis.media.download")
 
 using namespace visualis;
 
 namespace {
 
-LibraryMedia libraryMedia(const SongLibrary &songs, const MediaSnapshot &snapshot, const QDate &today)
+// The content hashes of what can be needed soon: the templates' backgrounds, because any song can show
+// those, then the coming services' media, soonest first. A hash can be in the list twice.
+QStringList hashesNeededSoon(const SongLibrary &songs, const MediaSnapshot &snapshot)
 {
-    LibraryMedia out{.snapshot = snapshot, .presentations = {}, .templateBackgrounds = {}, .services = {}};
+    QStringList hashes;
+    const auto add = [&](const QUuid &asset) {
+        if (const auto found = snapshot.assets.constFind(asset); found != snapshot.assets.constEnd())
+            hashes << found->contentHash;
+    };
+    for (const Template &tmpl : songs.templates())
+        add(tmpl.background.mediaAsset());
+
     Library &library = *songs.library();
-    const PresentationStore decks(library);
-    for (const PresentationStore::Summary &summary : decks.list()) {
-        if (std::optional<Presentation> deck = decks.load(summary.id))
-            out.presentations << *std::move(deck);
+    const QDate today = QDate::currentDate();
+    QList<ServiceSummary> coming = ServiceStore(library).list();
+    coming.removeIf([&today](const ServiceSummary &s) {
+        return !s.date.isValid() || s.date < today || s.date > today.addDays(MediaDownload::kComingDays);
+    });
+    std::ranges::stable_sort(coming, {}, &ServiceSummary::date);
+    for (const ServiceSummary &service : std::as_const(coming)) {
+        const ItemNeeds needs = itemNeeds(library, {ExportItem::Kind::Service, service.id, service.title});
+        for (const QUuid &asset : needs.media)
+            add(asset);
+        for (const QUuid &id : needs.presentations) {
+            if (const std::optional<Presentation> deck = PresentationStore(library).load(id)) {
+                for (const PresentationSlide &slide : deck->slides)
+                    hashes << slide.contentHash;
+            }
+        }
     }
-    for (const Template &tmpl : songs.templates()) {
-        if (const QUuid asset = tmpl.background.mediaAsset(); !asset.isNull())
-            out.templateBackgrounds << asset;
+    return hashes;
+}
+
+struct Placeholder {
+    QString path;
+    bool thumbnail = false;
+    qsizetype soon = -1;   // its place in hashesNeededSoon, or -1
+    QDateTime modified;
+};
+
+// The library's files that aren't on this Mac, in the order to download them.
+QList<Placeholder> findPlaceholders(const QString &folder, const QStringList &neededSoon,
+                                    const MediaDownload::FileAccess &files, const std::atomic_bool &stop)
+{
+    QList<Placeholder> found;
+    for (const MediaFile &m : mediaFiles(folder)) {
+        if (stop)
+            return {};
+        const QString path = folder + u'/' + m.file;
+        if (files.needsDownload(path))
+            found << Placeholder{path, m.file == thumbnailFile(hashOf(m.file)), neededSoon.indexOf(hashOf(m.file)),
+                                 QFileInfo(path).lastModified()};
     }
-    const ServiceStore services(library);
-    for (const ServiceSummary &summary : services.list()) {
-        if (!isComing(summary.date, today))
-            continue;
-        if (const std::optional<Service> service = services.load(summary.id))
-            out.services << serviceMedia(*service, [&songs](const QUuid &id) { return songs.loadSong(id); });
-    }
-    return out;
+    std::ranges::stable_sort(found, [](const Placeholder &a, const Placeholder &b) {
+        if (a.thumbnail != b.thumbnail)
+            return a.thumbnail;
+        if (a.soon != b.soon)
+            return b.soon < 0 || (a.soon >= 0 && a.soon < b.soon);
+        return a.modified > b.modified;
+    });
+    return found;
 }
 
 } // namespace
+
+// What a run's thread works with. It has its own copy of everything, because it can outlive this object.
+struct MediaDownload::Job {
+    QString folder;
+    QStringList neededSoon;
+    FileAccess files;
+    std::shared_ptr<const std::atomic_bool> stop;
+    std::shared_ptr<const std::atomic_bool> live;
+};
 
 MediaDownload::MediaDownload(SongLibrary *songs, MediaLibrary *media, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
     , m_media(media)
     , m_files{.needsDownload = notDownloaded,
-              .download = readThrough,
+              .download = [](const QString &path, const std::atomic_bool &stop) { return hashFile(path, &stop).ok(); },
               .freeBytes = [](const QString &folder) { return QStorageInfo(folder).bytesAvailable(); }}
 {
     m_next.setSingleShot(true);
-    connect(&m_next, &QTimer::timeout, this, &MediaDownload::start);
+    connect(&m_next, &QTimer::timeout, this, &MediaDownload::startUnlessLive);
+    connect(&m_liveCheck, &QTimer::timeout, this, [this] { *m_live = isLive(); });
     connect(m_media, &MediaLibrary::snapshotChanged, this, &MediaDownload::followLibrary);
     followLibrary();
 }
@@ -70,8 +124,10 @@ MediaDownload::~MediaDownload()
 
 MediaDownload *MediaDownload::create(QQmlEngine *qml, QJSEngine *)
 {
-    return new MediaDownload(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                             qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"));
+    auto *download = new MediaDownload(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
+                                       qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"));
+    download->setLiveCheck(serviceLiveCheck(qml));
+    return download;
 }
 
 void MediaDownload::setTiming(const Timing &timing)
@@ -83,92 +139,88 @@ void MediaDownload::setTiming(const Timing &timing)
 
 void MediaDownload::followLibrary()
 {
-    const MediaSnapshot snapshot = m_media->snapshot();
-    if (snapshot.folder != m_folder) {
-        stop();
-        m_next.stop();
-        m_folder = snapshot.folder;
-        m_known.clear();
-        m_progress = {};
-        m_everNeeded = false;
-        updateText();
-        if (!m_folder.isEmpty())
-            m_next.start(m_timing.afterOpening);
-    }
-    const QSet<QUuid> known(snapshot.assets.keyBegin(), snapshot.assets.keyEnd());
-    if (!m_known.contains(known))
+    const QString folder = m_media->snapshot().folder;
+    if (folder == m_folder)
+        return;
+    stop();
+    m_next.stop();
+    m_folder = folder;
+    m_opened = false;
+    m_progress = {};
+    m_everNeeded = false;
+    updateText();
+    if (!m_folder.isEmpty())
         m_next.start(m_timing.afterOpening);
-    m_known = known;
+}
+
+void MediaDownload::startUnlessLive()
+{
+    // The run after opening starts anyway: Visualis may have been opened just before the service.
+    if (m_opened && isLive())
+        m_next.start(m_timing.whileLive);
+    else
+        start();
 }
 
 void MediaDownload::start()
 {
-    if (m_run) {
-        m_again = true;
-        return;
-    }
-    if (m_folder.isEmpty() || !m_songs->library())
+    if (m_run || m_folder.isEmpty() || !m_songs->library())
         return;
     m_next.stop();
-    m_again = false;
+    m_opened = true;
     m_stop = std::make_shared<std::atomic_bool>(false);
+    m_live = std::make_shared<std::atomic_bool>(isLive());
+    m_liveCheck.start(m_timing.liveCheck);
     auto promise = std::make_shared<QPromise<Progress>>();
     m_run = new QFutureWatcher<Progress>(this);
     connect(m_run, &QFutureWatcherBase::resultReadyAt, this, [this](int i) {
         m_progress = m_run->resultAt(i);
-        m_everNeeded = true;
+        m_everNeeded = m_everNeeded || m_progress.needed > 0;
         updateText();
     });
     connect(m_run, &QFutureWatcherBase::finished, this, &MediaDownload::finish);
     m_run->setFuture(promise->future());
 
-    const QDate today = QDate::currentDate();
-    QThread *thread = QThread::create([promise, media = libraryMedia(*m_songs, m_media->snapshot(), today), today,
-                                       files = m_files, stop = m_stop] {
+    QThread *thread = QThread::create([promise, job = Job{m_folder, hashesNeededSoon(*m_songs, m_media->snapshot()),
+                                                         m_files, m_stop, m_live}] {
         throttleThreadDiskIo();
         promise->start();
-        const QString &folder = media.snapshot.folder;
-        QStringList paths;
-        QHash<QString, int> filesLeft;   // by content hash
-        for (const QString &file : downloadOrder(media, today)) {
-            if (*stop)
-                break;
-            if (const QString path = containedPath(folder, file); !path.isEmpty() && files.needsDownload(path)) {
-                paths << path;
-                ++filesLeft[hashOf(path)];
-            }
-        }
-        Progress progress{.needed = int(filesLeft.size())};
-        if (progress.needed > 0)
-            promise->addResult(progress);
-        QSet<QString> failed;
-        for (const QString &path : std::as_const(paths)) {
-            if (*stop)
-                break;
-            // The preflight or the operator may have downloaded it since.
-            if (files.needsDownload(path)) {
-                const qint64 free = files.freeBytes(folder);
-                if (free >= 0 && free - QFileInfo(path).size() < kKeepFreeBytes) {
-                    progress.diskFull = true;
-                    promise->addResult(progress);
-                    break;
-                }
-                const bool read = files.download(path, *stop);
-                if (*stop)
-                    break;
-                if (!read || files.needsDownload(path))
-                    failed.insert(hashOf(path));
-            }
-            const QString hash = hashOf(path);
-            if (--filesLeft[hash] == 0) {
-                ++(failed.contains(hash) ? progress.failed : progress.done);
-                promise->addResult(progress);
-            }
-        }
+        downloadAll(job, [&promise](const Progress &progress) { promise->addResult(progress); });
         promise->finish();
     });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start(QThread::LowPriority);   // behind the outputs and the operator window
+}
+
+// Runs on the run's thread. Reports once it knows what's needed, then after each file.
+void MediaDownload::downloadAll(const Job &job, const std::function<void(const Progress &)> &report)
+{
+    const QList<Placeholder> placeholders = findPlaceholders(job.folder, job.neededSoon, job.files, *job.stop);
+    Progress progress;
+    progress.needed = int(std::ranges::count(placeholders, false, &Placeholder::thumbnail));
+    report(progress);
+    for (const Placeholder &file : placeholders) {
+        if (*job.stop)
+            return;
+        const int counted = file.thumbnail ? 0 : 1;
+        if (*job.live && file.soon < 0) {
+            progress.waiting += counted;
+        } else if (!job.files.needsDownload(file.path)) {
+            progress.done += counted;   // the preflight or the operator downloaded it since
+        } else {
+            const qint64 free = job.files.freeBytes(job.folder);
+            if (free >= 0 && free - QFileInfo(file.path).size() < kKeepFreeBytes) {
+                progress.diskFull = true;
+                report(progress);
+                return;
+            }
+            const bool read = job.files.download(file.path, *job.stop);
+            if (*job.stop)
+                return;
+            (read && !job.files.needsDownload(file.path) ? progress.done : progress.failed) += counted;
+        }
+        report(progress);
+    }
 }
 
 void MediaDownload::stop()
@@ -176,34 +228,31 @@ void MediaDownload::stop()
     if (!m_run)
         return;
     *m_stop = true;
-    if (m_run->future().resultCount() > 0)
-        qCInfo(lcMediaDownload) << "stopped:" << m_progress.done << "of" << m_progress.needed << "downloaded";
+    m_liveCheck.stop();
     // Its late results go nowhere. The thread ends after the read in hand, whenever that is.
     m_run->disconnect(this);
     m_run->deleteLater();
     m_run = nullptr;
-    m_again = false;
+    qCInfo(lcMediaDownload) << "stopped before it ended";
 }
 
 void MediaDownload::finish()
 {
-    if (m_run->future().resultCount() == 0)
-        m_progress = {};   // nothing needed downloading
+    m_liveCheck.stop();
     m_run->deleteLater();
     m_run = nullptr;
     qCInfo(lcMediaDownload) << m_progress.needed << "to download," << m_progress.done << "downloaded,"
-                            << m_progress.failed << "failed" << (m_progress.diskFull ? "(not enough free space)" : "");
+                            << m_progress.failed << "failed," << m_progress.waiting << "left until nothing is live"
+                            << (m_progress.diskFull ? "(not enough free space)" : "");
     updateText();
-    if (m_next.isActive())
-        return;   // the library gained files during the run
-    m_next.start(m_again                 ? m_timing.afterOpening
+    m_next.start(m_progress.waiting > 0  ? m_timing.whileLive
                  : m_progress.failed > 0 ? m_timing.afterFailure
                                          : m_timing.afterRun);
 }
 
 void MediaDownload::updateText()
 {
-    const int left = m_progress.needed - m_progress.done - m_progress.failed;
+    const int left = m_progress.needed - m_progress.done - m_progress.failed - m_progress.waiting;
     QString text;
     if (m_progress.diskFull)
         text = tr("Not enough free space to keep all media on this Mac.");
@@ -212,6 +261,9 @@ void MediaDownload::updateText()
     else if (m_progress.failed > 0)
         text = countText(m_progress.failed, tr("%1 media file couldn't be downloaded. Check the internet connection."),
                          tr("%1 media files couldn't be downloaded. Check the internet connection."));
+    else if (m_progress.waiting > 0)
+        text = countText(m_progress.waiting, tr("%1 media file will be downloaded when nothing is live."),
+                         tr("%1 media files will be downloaded when nothing is live."));
     else if (m_everNeeded)
         text = tr("All media is on this Mac");
     if (text == m_text)
