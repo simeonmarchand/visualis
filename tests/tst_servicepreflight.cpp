@@ -547,6 +547,32 @@ private slots:
         QCOMPARE(item(1).value("mediaWarnings").toString(), QString());
     }
 
+    // The message is the only place on screen that still shows what was typed (#631). The restored file shows
+    // in the callout and on its item.
+    void aSearchKeepsTheMessageAboutAnUnsavedEdit()
+    {
+        const QString id = importImages({"Sunrise.png"})[0], file = pathOf(id);
+        QTemporaryDir folder;
+        QVERIFY(QFile::copy(file, folder.filePath("Sunrise.png")));
+        auto *search = m_engine->singletonInstance<MissingMediaSearch *>("Visualis.Ui", "MissingMediaSearch");
+        QVERIFY(search->addFolder(QUrl::fromLocalFile(folder.path())));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(m_services->openId(), id, "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QFile::remove(file));
+
+        QSignalSpy searched(search, &MissingMediaSearch::finished);
+        QVERIFY(m_services->runPreflight(m_services->openId()));
+        m_services->reportLiveReferenceNotSaved("John 3:16");
+        const QString message = m_services->report();
+        QTRY_COMPARE(searched.size(), 1);
+        QCOMPARE(m_services->report(), message);
+        QCOMPARE(search->report(), QStringLiteral("Restored 1 missing file from the search folders."));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(m_services->report(), message);
+    }
+
     // A search that restores one file and can't copy another says so once. The check its
     // restore starts again doesn't copy the failed file a second time (a full disk would fill
     // again) or replace the line. Check media does try it again: the operator may have fixed it.

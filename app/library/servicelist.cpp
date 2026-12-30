@@ -190,10 +190,8 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (!m_reportedCheck.isNull()) {
                 if (isOpenService(m_reportedCheck)) {
                     const QUuid checked = std::exchange(m_reportedCheck, QUuid());
-                    if (hasLineForResult()) {
-                        setReport(ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text()));
+                    if (reportFromJob(ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text())))
                         m_shownCheck = checked;
-                    }
                 } else {
                     dropReportedCheck();   // the service closed before the check ended: nothing to say
                 }
@@ -209,14 +207,9 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_otherCheck, &ServiceMediaCheck::started, this,
                 [this](const QString &line) {
                     setReport(line, {}, /*inProgress=*/true);
-                    m_showsChecking = true;
+                    m_reportIsFromJob = true;
                 });
-        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) {
-            if (hasLineForResult())
-                setReport(line);
-            else
-                qCInfo(lcServices).noquote() << line;   // a newer message shows, which may quote an unsaved edit
-        });
+        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { reportFromJob(line); });
         connect(m_otherCheck, &ServiceMediaCheck::cancelled, this, &ServiceList::dropProgressReport);
         // The checks report the files they find in iCloud to the media library, so the tiles show them too. The
         // open service's check also updates when the media download reports a change (#631).
@@ -308,7 +301,7 @@ void ServiceList::followMissingSearch(MissingMediaSearch *search)
         disconnect(m_missingSearch, nullptr, this, nullptr);
     m_missingSearch = search;
     if (search)
-        connect(search, &MissingMediaSearch::finished, this, [this, search] { setReport(search->report(), search->details()); });
+        connect(search, &MissingMediaSearch::finished, this, [this, search] { reportFromJob(search->report(), search->details()); });
 }
 
 void ServiceList::followBibles(BibleLibrary *bibles)
@@ -2467,7 +2460,7 @@ bool ServiceList::runPreflight(const QString &serviceId)
                 m_otherCheck->cancel();   // the newer request has the line
             m_reportedCheck = id;
             setReport(ServiceMediaCheck::checkingLine(m_open->title), {}, /*inProgress=*/true);
-            m_showsChecking = true;
+            m_reportIsFromJob = true;
         }
         startPreflight();
         return true;
@@ -2553,7 +2546,7 @@ void ServiceList::updateCheckLine()
     if (line == m_report)
         return;
     const QUuid service = m_shownCheck;
-    setReport(line);
+    reportFromJob(line);
     m_shownCheck = service;
 }
 
@@ -2601,13 +2594,24 @@ void ServiceList::setReport(const QString &report, const QString &details, bool 
     showReport(report, details, inProgress);
 }
 
+bool ServiceList::reportFromJob(const QString &report, const QString &details)
+{
+    if (!m_report.isEmpty() && !m_reportIsFromJob) {
+        qCInfo(lcServices).noquote() << report;
+        return false;
+    }
+    setReport(report, details);
+    m_reportIsFromJob = true;
+    return true;
+}
+
 void ServiceList::showReport(const QString &report, const QString &details, bool inProgress)
 {
     m_report = report;
     m_reportDetails = details;
     m_reportInProgress = inProgress;
-    // The line belongs to this message now. A check that writes the line sets its own one again.
+    // The line belongs to this message now. A check or a search that writes it sets these again.
     m_shownCheck = QUuid();
-    m_showsChecking = false;
+    m_reportIsFromJob = false;
     emit reportChanged();
 }
