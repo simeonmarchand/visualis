@@ -46,6 +46,12 @@ public:
         QMutexLocker lock(&m_mutex);
         m_broken.clear();
     }
+    // How often a file was read, whether or not that worked.
+    int readsOf(const QString &path) const
+    {
+        QMutexLocker lock(&m_mutex);
+        return m_reads.value(QFileInfo(path).fileName());
+    }
     // The names of the files that were downloaded, in order.
     QStringList downloaded() const
     {
@@ -55,7 +61,6 @@ public:
 
     std::atomic<qint64> freeBytes = 100'000'000'000;
     std::atomic_bool hang = false;      // a read doesn't return while this is set, even when it's stopped
-    std::atomic_int reads = 0;
     std::atomic_int hanging = 0;        // how many reads are waiting because of that
     std::atomic_bool onGuiThread = false;   // something here ran on the GUI thread
 
@@ -74,7 +79,6 @@ private:
     bool read(const QString &path, const std::atomic_bool &stop)
     {
         noteThread();
-        ++reads;
         ++hanging;
         while (hang)
             QThread::msleep(2);
@@ -83,6 +87,7 @@ private:
             return false;
         QMutexLocker lock(&m_mutex);
         const QString name = QFileInfo(path).fileName();
+        ++m_reads[name];
         if (const auto broken = m_broken.find(name); broken != m_broken.end())
             return broken->second;
         m_away.remove(name);
@@ -94,6 +99,7 @@ private:
     QSet<QString> m_away;
     std::map<QString, bool> m_broken;
     QStringList m_downloaded;
+    QHash<QString, int> m_reads;
 };
 
 } // namespace
@@ -232,9 +238,9 @@ private slots:
         makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms, .whileLive = 1h});
         m_cloud->remove({fileOf(soon)});
         m_cloud->breakFile(fileOf(soon), false);
+        m_isLive = true;   // before the first run, so every retry starts while live
         m_download->start();
         QTRY_COMPARE(m_download->text(), QString("1 media file couldn't be downloaded. Check the internet connection."));
-        m_isLive = true;
         m_cloud->repairAll();
         QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(soon)});
     }
@@ -248,9 +254,9 @@ private slots:
         runOnce();
         m_isLive = true;
         QTRY_VERIFY(!m_download->running());
-        const int checks = m_liveChecks, reads = m_cloud->reads;
+        const int checks = m_liveChecks, reads = m_cloud->readsOf(fileOf(other));
         QTRY_VERIFY(m_liveChecks > checks + 5);
-        QCOMPARE(m_cloud->reads.load(), reads);
+        QCOMPARE(m_cloud->readsOf(fileOf(other)), reads);
         m_cloud->repairAll();
         m_isLive = false;
         QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(other)});
@@ -319,8 +325,40 @@ private slots:
         for (int run = 0; run < 2; ++run) {
             runOnce();
             QCOMPARE(m_download->text(), line);
-            QCOMPARE(m_cloud->reads.load(), 1);
+            QCOMPARE(m_cloud->readsOf(fileOf(a)), 1);
         }
+    }
+
+    void aFileNeededSoonThatIsStillInICloudWaitsForTheHourlyRun()
+    {
+        const QString soon = importStill("a.png");
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(soon));
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms});
+        m_cloud->remove({fileOf(soon)});
+        m_cloud->breakFile(fileOf(soon), true);
+        runOnce();
+        QTest::qWait(100);   // an early retry would start after 1 ms
+        QCOMPARE(m_cloud->readsOf(fileOf(soon)), 1);
+        runOnce();
+        QCOMPARE(m_cloud->readsOf(fileOf(soon)), 2);
+    }
+
+    // One file's retries while live must not download another file again and again.
+    void aFileThatWasReadIsNotReadAgainWhileLive()
+    {
+        const QString failing = importStill("a.png", Qt::red), removed = importStill("b.png", Qt::green);
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(failing));
+        saveService(1, ServiceItem::Kind::Media, QUuid::fromString(removed));
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms, .whileLive = 1ms});
+        m_cloud->remove({fileOf(failing), fileOf(removed)});
+        m_cloud->breakFile(fileOf(failing), false);
+        m_cloud->breakFile(fileOf(removed), true);
+        m_isLive = true;
+        m_download->start();
+        QTRY_VERIFY(m_cloud->readsOf(fileOf(failing)) >= 4);
+        QCOMPARE(m_cloud->readsOf(fileOf(removed)), 1);
+        m_isLive = false;
+        QTRY_VERIFY(m_cloud->readsOf(fileOf(removed)) >= 2);
     }
 
     // Finding nothing there doesn't mean that all media is on this Mac.

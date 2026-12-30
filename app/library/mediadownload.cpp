@@ -216,7 +216,7 @@ void MediaDownload::downloadAll(const Job &job, const std::function<void(const P
         const int counted = file.thumbnail ? 0 : 1;
         const bool soon = file.soon >= 0;
         progress.read.clear();
-        if (*job.live && !soon) {
+        if (*job.live && (!soon || job.read.contains(file.path))) {
             progress.waiting += counted;
             progress.next = std::max(progress.next, Next::WhenNotLive);
         } else if (!job.files.needsDownload(file.path)) {
@@ -233,15 +233,14 @@ void MediaDownload::downloadAll(const Job &job, const std::function<void(const P
                 return;
             if (read)
                 progress.read = file.path;
-            if (read && !job.files.needsDownload(file.path)) {
+            if (!read) {
+                progress.failed += counted;
+                progress.next = std::max(progress.next, soon ? Next::RetryEvenLive : Next::Retry);
+            } else if (!job.files.needsDownload(file.path)) {
                 progress.done += counted;
-            } else if (read && !soon) {   // macOS removed it at once
+            } else {   // macOS removed it at once, so an early retry would only download it again
                 progress.needed -= counted;
                 progress.inCloud += counted;
-            } else {
-                progress.failed += counted;
-                // After a good read, trying again downloads all of it again, so that waits while live.
-                progress.next = std::max(progress.next, soon && !read ? Next::RetryEvenLive : Next::Retry);
             }
         }
         report(progress);
@@ -268,8 +267,8 @@ void MediaDownload::finish()
     m_run->deleteLater();
     m_run = nullptr;
     qCInfo(lcMediaDownload) << m_progress.needed << "to download," << m_progress.done << "downloaded,"
-                            << m_progress.failed << "failed," << m_progress.waiting << "left until nothing is live," << m_progress.inCloud
-                            << "left in iCloud"
+                            << m_progress.failed << "failed," << m_progress.waiting << "left until nothing is live,"
+                            << m_progress.inCloud << "left in iCloud"
                             << (m_progress.diskFull ? "(not enough free space)" : "");
     updateText();
     m_next.start(m_progress.next >= Next::Retry         ? m_timing.afterFailure

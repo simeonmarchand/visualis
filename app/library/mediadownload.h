@@ -32,13 +32,14 @@ template <typename T> class QFutureWatcher;
 // retry of a file that is needed soon.
 //
 // A file that macOS removes again after it was downloaded stays in iCloud until it's needed soon. Otherwise
-// the two would download and remove the same files all day.
+// the two would download and remove the same files all day. While something is live, it stays there anyway.
 class MediaDownload : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // One line for the operator. It is empty while the open library has had no media to download.
+    // One line for the operator. It is empty while the open library has had no media to download, and
+    // when its media folder is gone.
     Q_PROPERTY(QString text READ text NOTIFY textChanged)
 
 public:
