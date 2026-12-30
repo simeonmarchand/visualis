@@ -166,6 +166,18 @@ QString whyNotSaved(const MediaStore::Result &r)
     return r.busy ? QStringLiteral("another program is using the library. Try again.") : r.error;
 }
 
+// Why an import brought in no file, for ImportOutcome::why.
+QString whyNoneImported(const SongLibrary::ImportSummary &summary)
+{
+    for (const auto &list : {summary.failed, summary.skipped}) {
+        if (!list.isEmpty())
+            return list.first().second;
+    }
+    if (summary.stopped)
+        return QStringLiteral("the import was stopped");
+    return summary.warnings.isEmpty() ? QStringLiteral("no file was found") : summary.warnings.first();
+}
+
 } // namespace
 
 struct MediaLibrary::ImportState {
@@ -186,8 +198,8 @@ struct MediaLibrary::ImportRun {
     QList<MediaImportFile> pending;   // finished by the worker, not yet saved, in order
     bool waitingForLock = false;
     SongLibrary::ImportSummary summary;
-    QList<QUuid> assets;      // of the files now in the library, for `imported`
-    ImportedInto imported;
+    QList<QUuid> assets;      // of the files now in the library, for `ended`
+    ImportEnded ended;
 
     // Records a file that is in the library as `asset`, whether it was just added or already there.
     void fileImported(const MediaImportFile &file, const QUuid &asset)
@@ -268,7 +280,12 @@ void MediaLibrary::libraryChanged()
         saveFinishedFiles();
 }
 
-bool MediaLibrary::importFiles(const QList<QUrl> &urls, ImportedInto imported)
+bool MediaLibrary::canImport(const QUrl &file) const
+{
+    return file.isLocalFile() && mediaKindFor(file.fileName()).has_value();
+}
+
+bool MediaLibrary::importFiles(const QList<QUrl> &urls, ImportEnded ended)
 {
     if (!m_store || !m_songs || !m_songs->library() || m_import)
         return false;
@@ -310,7 +327,7 @@ bool MediaLibrary::importFiles(const QList<QUrl> &urls, ImportedInto imported)
     m_import->thread = thread;
     m_import->state = state;
     m_import->mediaFolder = mediaFolder;
-    m_import->imported = std::move(imported);
+    m_import->ended = std::move(ended);
     connect(thread, &QThread::finished, this, [this] {
         m_import->threadDone = true;
         saveFinishedFiles();
@@ -501,13 +518,16 @@ void MediaLibrary::finishImport()
         run->thread->wait();   // already finished: returns at once
         delete run->thread;
     }
-    if (!run->discard) {
+    if (run->discard) {
+        if (run->ended)
+            run->ended({{}, QStringLiteral("another library was opened")});
+    } else {
         SongLibrary::ImportSummary &summary = run->summary;
         summary.filesDone = run->state->done;
         summary.filesTotal = run->state->total;   // -1 if stopped before the files were counted
         summary.stopped = run->state->stop && (summary.filesTotal < 0 || summary.filesDone < summary.filesTotal);
-        if (run->imported && !run->assets.isEmpty())
-            summary.addedTo = run->imported(run->assets);
+        if (run->ended)
+            summary.addedTo = run->ended({run->assets, run->assets.isEmpty() ? whyNoneImported(summary) : QString()});
         summary.noun = summary.imported.size() == 1 ? QStringLiteral("file") : QStringLiteral("files");
         setReport(SongLibrary::importReport(summary));
     }

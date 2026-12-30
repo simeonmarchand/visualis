@@ -122,6 +122,7 @@ qt_add_qml_module(visualis_ui
         qml/SongListPane.qml
         qml/SongPicker.qml
         qml/SongRow.qml
+        qml/ServiceDropArea.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
         qml/LengthDialog.qml

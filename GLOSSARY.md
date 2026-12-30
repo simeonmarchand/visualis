@@ -72,7 +72,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Presentation item**: a service item that shows a presentation. Its kind is `ServiceItem::Kind::Presentation`, and its `ref` is the presentation. Like a reading, it expands into a Song before `liveItem` runs. `presentationSong` does the expansion. It makes one blank Song slide for each presentation slide and sets that slide's notes as the Song slide's `notes` override, so the stage display shows them. The item then steps through its slides like a song, and the content layer shows each slide's image. `DeckImporter` in `app/deck/deckimporter.h` converts a deck and adds a presentation item.
 
-**Media item**: a service item showing a media asset (`ServiceItem::Kind::Media`, `ref` = the asset). It goes live as one slide that carries the asset as its background and no content, so the text on screen stays.
+**Media item**: a service item that shows a media asset. Its kind is `ServiceItem::Kind::Media`, and its `ref` is the asset. It goes live as one slide with the asset as its background and no content, so the text already on screen stays. A media item from a Planning Center plan has no file until the operator chooses one. A plain plan item such as "Welcome" becomes a media item when the operator gives it a file (`canTakeMedia`, #622).
 
 **Service default background**: the background a service fills an empty layer with when a slide carries none (`Service::defaultBackground`). It never replaces a background that's up or cleared.
 
