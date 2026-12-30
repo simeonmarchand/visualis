@@ -312,6 +312,8 @@ qt_add_qml_module(visualis_ui
         library/libraryworker.h library/libraryworker.cpp
         library/librarylocation.h library/librarylocation.cpp
         library/libraryrestore.h library/libraryrestore.cpp
+        library/mediadownload.cpp
+        library/mediadownload.h
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediaplaylists.cpp
