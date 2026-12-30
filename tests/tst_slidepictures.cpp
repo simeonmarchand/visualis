@@ -298,7 +298,7 @@ private slots:
     }
 
     // A linked song that shows no words is a problem (#633). One blank slide among others isn't, and neither is a
-    // song that shows a background of its own, such as an instrumental.
+    // song that shows a background set on a slide or its group, such as an instrumental.
     void aSongWithNoLyricsIsAProblem_data()
     {
         QTest::addColumn<Song>("song");
@@ -340,9 +340,7 @@ private slots:
         QTest::newRow("a group's background") << pictured << false;
         pictured = blank;
         pictured.defaultBackground = sky;
-        QTest::newRow("the song's background") << pictured << false;
-        noGroups.defaultBackground = sky;
-        QTest::newRow("a background and no slide to show it") << noGroups << true;
+        QTest::newRow("the song's background") << pictured << true;
 
         // Every song in the template shows its background, fixed text and credit line.
         blank.defaultTemplate = kBoxTemplate;
@@ -366,17 +364,35 @@ private slots:
         box.regions << TextRegion{.id = "box", .source = RegionSource::FixedText, .text = "Grace Church"} << creditRegion(box);
         // The service's default background doesn't make up for the missing words either.
         const SlidePictures p = pictures({songItem(song, templateSet({box}))}, BackgroundRef::media(QUuid::createUuid()));
-        QCOMPARE(p.problems, problem ? QStringList{"1. Joy: it has no lyrics"} : QStringList());
+        QCOMPARE(p.problems, problem ? QStringList{"1. Joy: it has no lyrics to show"} : QStringList());
     }
 
-    // The operator can also pick a background for the song in this service only.
-    void aSongWithNoLyricsButABackgroundInTheServiceIsntAProblem()
+    // A background on the service item hides the slide's own picture, so that picture doesn't count.
+    void aBackgroundOnTheServiceItemDoesntMakeUpForTheLyrics()
     {
-        ServiceItem instrumental = item(ServiceItem::Kind::Song, "Prelude");
-        overrides::setBackground(instrumental.overrides, BackgroundRef::media(QUuid::createUuid()));
         Song song;
         song.groups = {group("Intro", {QString()})};
-        QCOMPARE(pictures({rendered(instrumental, song)}).problems, QStringList());
+        ServiceItem prelude = item(ServiceItem::Kind::Song, "Prelude");
+        overrides::setBackground(prelude.overrides, BackgroundRef::media(QUuid::createUuid()));
+        const QStringList problem{"1. Prelude: it has no lyrics to show"};
+        QCOMPARE(pictures({rendered(prelude, song)}).problems, problem);
+        overrides::setBackground(song.groups[0].slideOverrides.emplaceBack(), BackgroundRef::media(QUuid::createUuid()));
+        QCOMPARE(pictures({rendered(prelude, song)}).problems, problem);
+        prelude.overrides = {};
+        QCOMPARE(pictures({rendered(prelude, song)}).problems, QStringList());
+    }
+
+    // The plan's order for the day can leave out every group with lyrics. The song needs an Intro of its own for
+    // that, because an order with none of the song's groups isn't used.
+    void aPlansOrderWithNoLyricsIsAProblem()
+    {
+        ServiceItem planned = item(ServiceItem::Kind::Song, "Joy");
+        planned.customSequence = {"Intro", "Ending"};
+        Song song = joy();
+        song.groups << group("Intro", {QString()});
+        const SlidePictures p = pictures({rendered(planned, song)});
+        QCOMPARE(texts(p), (QStringList{QString(), QString()}));
+        QCOMPARE(p.problems, QStringList{"1. Joy: it has no lyrics to show"});
     }
 
     // "Leave as a blank slide" turns a planned song into this item.

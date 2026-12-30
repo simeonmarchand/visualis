@@ -460,7 +460,7 @@ private slots:
             }
             return found;
         };
-        const QStringList doxology{"1 song has no lyrics, so it shows nothing: \"Doxology\"."};
+        const QStringList doxology{"1 song has no lyrics to show: \"Doxology\"."};
         visualis::Song blank;
         blank.title = "Doxology";
         blank.groups = {Group{QUuid::createUuid(), "Verse 1", {}, {QString()}}};

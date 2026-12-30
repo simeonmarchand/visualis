@@ -145,6 +145,8 @@ struct SlideBackground {
     // Set on the slide itself or on its service item, not inherited from its group, song or
     // template. Show mode's tiles draw only these backgrounds (#513).
     bool own() const { return source <= Source::Slide; }
+    // Set on the slide or on its group, so somebody chose it for this part of the song (#633).
+    bool fromSlideOrGroup() const { return source == Source::Slide || source == Source::Group; }
 
     bool operator==(const SlideBackground &) const = default;
 };
@@ -219,6 +221,10 @@ struct LiveItem {
 // blank step that the item's custom sequence adds (a Planning Center Intro) isn't, and neither is
 // the blank slide shown for a group with no slides.
 bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s);
+
+// Returns the slide's own text in each box added to its template (#504), in reading order. Such a box often
+// has the song's second language. The template's own text isn't the song's, so it's left out.
+QStringList ownBoxTexts(const LiveItem &live, const LiveSlide &s);
 
 // The fields that an operator's tile needs to act on `s`, one of the slides in `live`. The caller adds
 // them to the tile's slideMaps() entry. They are songId, slideKey, groupId and `label`, the slide label

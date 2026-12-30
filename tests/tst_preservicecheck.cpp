@@ -144,11 +144,11 @@ void TestPreserviceCheck::songsNotInTheLibraryAreNamed()
 
 void TestPreserviceCheck::songsWithNoLyricsAreNamed()
 {
-    const CheckLine one{Area::Songs, Status::Problem, "1 song has no lyrics, so it shows nothing: \"Doxology\"."};
+    const CheckLine one{Area::Songs, Status::Problem, "1 song has no lyrics to show: \"Doxology\"."};
     QCOMPARE(songChecks({}, {"Doxology"}), QList<CheckLine>{one});
     QCOMPARE(songChecks({}, {"Doxology", "Amazing Grace"}),
              (QList<CheckLine>{{Area::Songs, Status::Problem,
-                                "2 songs have no lyrics, so they show nothing: \"Doxology\" and \"Amazing Grace\"."}}));
+                                "2 songs have no lyrics to show: \"Doxology\" and \"Amazing Grace\"."}}));
     // These songs get a line of their own, because the operator fixes them in another way.
     QCOMPARE(songChecks({"Joy"}, {"Doxology"}), (QList<CheckLine>{songChecks({"Joy"}, {}).first(), one}));
 }
@@ -156,7 +156,7 @@ void TestPreserviceCheck::songsWithNoLyricsAreNamed()
 void TestPreserviceCheck::moreThanThreeNamesAreCounted()
 {
     QCOMPARE(songChecks({}, {"A", "B", "C", "D"}).first().text,
-             "4 songs have no lyrics, so they show nothing: \"A\", \"B\", \"C\" and 1 more.");
+             "4 songs have no lyrics to show: \"A\", \"B\", \"C\" and 1 more.");
     QCOMPARE(songChecks({"A", "B", "C", "D"}, {}).first().text,
              "4 songs aren't in the library, so they show nothing: \"A\", \"B\", \"C\" and 1 more.");
     QCOMPARE(mediaChecks(false, "", {"A", "B", "C", "D", "E"}).first().text,

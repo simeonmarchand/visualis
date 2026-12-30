@@ -524,7 +524,7 @@ private slots:
         QCOMPARE(problems.size(), 8);
         QVERIFY2(problems[0].startsWith("\"Long song\": too many slides"), qPrintable(problems[0]));
         QCOMPARE(problems[1], "\"Gone\": it isn't in the library");
-        QCOMPARE(problems[2], "\"Blank\": it has no lyrics");
+        QCOMPARE(problems[2], "\"Blank\": it has no lyrics to show");
         QCOMPARE(problems[3], "\"From the plan\": it isn't in the library");
         QCOMPARE(problems[4], "\"Deleted\": it isn't in the library");
         QCOMPARE(problems[5], "\"Not a chapter\": John 40 can't be shown: John has no such chapter");

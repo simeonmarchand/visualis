@@ -40,7 +40,7 @@ struct CheckLine {
 };
 
 // Returns a problem line that names the songs that aren't in the library, then one that names the songs with no
-// lyrics. Leaves out a line that has no songs to name.
+// lyrics to show. Leaves out a line that has no songs to name.
 QList<CheckLine> songChecks(const QStringList &notInLibrary, const QStringList &withoutLyrics);
 
 // Returns the media preflight's line (#100), then one problem line that names the media items with no file.
