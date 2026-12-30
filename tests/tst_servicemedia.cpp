@@ -448,8 +448,8 @@ private slots:
         QVERIFY(flag(1, "songPlaceholder"));
     }
 
-    // The check names a linked song that shows no words, and follows the edits to the song (#633). It leaves out a
-    // song that was removed in Planning Center.
+    // The check names a linked song that shows no words, and updates when the song is edited (#633). It leaves
+    // out a song that was removed in Planning Center.
     void thePreserviceCheckNamesSongsWithNoLyrics()
     {
         const auto lyricsLines = [check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck")] {

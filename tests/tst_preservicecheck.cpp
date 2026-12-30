@@ -149,7 +149,7 @@ void TestPreserviceCheck::songsWithNoLyricsAreNamed()
     QCOMPARE(songChecks({}, {"Doxology", "Amazing Grace"}),
              (QList<CheckLine>{{Area::Songs, Status::Problem,
                                 "2 songs have no lyrics to show: \"Doxology\" and \"Amazing Grace\"."}}));
-    // These songs get a line of their own, because the operator fixes them in another way.
+    // These songs get their own line, because the operator fixes them in a different way.
     QCOMPARE(songChecks({"Joy"}, {"Doxology"}), (QList<CheckLine>{songChecks({"Joy"}, {}).first(), one}));
 }
 

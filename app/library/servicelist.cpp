@@ -2530,13 +2530,13 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
         // An item removed in Planning Center stays in the service, but nobody needs its song, lyrics or file.
         if (!item.pcoRemoved) {
             const MissingPart missing = missingPart(item);
-            // The media summary already counts an item with `notInLibrary`. The live item's own copy can be such an
-            // item, because it is kept after its song is deleted.
+            // The media summary already counts an item with `notInLibrary`. The live item's own copy can have
+            // `notInLibrary` too, because the copy is kept after its song is deleted.
             if (missing == MissingPart::Song && !live.notInLibrary)
                 check.songsNotInLibrary << item.title;
             else if (missing == MissingPart::File)
                 check.mediaWithoutFile << item.title;
-            // The kept copy is still a song after the stored item stops being one, so this checks the stored item too.
+            // The live item's copy is still a song after the stored item stops being one, so this checks both.
             else if (item.kind == ServiceItem::Kind::Song && hasNoLyrics(live))
                 check.songsWithoutLyrics << item.title;
         }

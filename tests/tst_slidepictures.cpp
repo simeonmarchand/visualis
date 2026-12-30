@@ -297,8 +297,8 @@ private slots:
                                           "2. Special music: it isn't in the library"}));
     }
 
-    // A linked song that shows no words is a problem (#633). One blank slide among others isn't, and neither is a
-    // song that shows a background set on a slide or its group, such as an instrumental.
+    // A linked song that shows no words is a problem (#633). A song with one blank slide among others isn't.
+    // A song that shows a background set on a slide or its group isn't either, because it can be an instrumental.
     void aSongWithNoLyricsIsAProblem_data()
     {
         QTest::addColumn<Song>("song");
@@ -362,7 +362,7 @@ private slots:
         box.id = kBoxTemplate;
         box.background = BackgroundRef::media(QUuid::createUuid());
         box.regions << TextRegion{.id = "box", .source = RegionSource::FixedText, .text = "Grace Church"} << creditRegion(box);
-        // The service's default background doesn't make up for the missing words either.
+        // A song with no words is still a problem when it shows the service's default background.
         const SlidePictures p = pictures({songItem(song, templateSet({box}))}, BackgroundRef::media(QUuid::createUuid()));
         QCOMPARE(p.problems, problem ? QStringList{"1. Joy: it has no lyrics to show"} : QStringList());
     }
@@ -382,8 +382,8 @@ private slots:
         QCOMPARE(pictures({rendered(prelude, song)}).problems, QStringList());
     }
 
-    // The plan's order for the day can leave out every group with lyrics. The song needs an Intro of its own for
-    // that, because an order with none of the song's groups isn't used.
+    // The plan's order for the day can leave out every group with lyrics. To test that, the song needs its own
+    // Intro, because an order with none of the song's groups isn't used.
     void aPlansOrderWithNoLyricsIsAProblem()
     {
         ServiceItem planned = item(ServiceItem::Kind::Song, "Joy");
