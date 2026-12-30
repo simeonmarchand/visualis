@@ -117,6 +117,15 @@ VDialog {
             }
         }
 
+        // The folder just chosen is one that a cloud service syncs (#630). The setup goes on anyway.
+        VCallout {
+            objectName: "firstRunSyncedFolder"
+            Layout.fillWidth: true
+            visible: !dialog.choosingLibrary && text !== ""
+            icon: "alert-triangle"
+            text: SyncedFolderWarning.text
+        }
+
         Label {
             objectName: "firstRunReport"
             Layout.fillWidth: true

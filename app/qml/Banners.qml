@@ -23,6 +23,7 @@ Rectangle {
                                       || LiveState.heldBack !== ""
                                       || SongLibrary.error !== ""
                                       || HeldTyping.deletedMessage !== ""
+                                      || SyncedFolderWarning.bannerVisible
                                       || bannersStrip.backgroundAlertMessage !== ""
                                       || TestPattern.status !== ""
                                       || PerformanceStats.on
@@ -286,6 +287,25 @@ Rectangle {
             compact: true
             icon: "refresh-cw"
             text: "Displays are reconnecting…"
+        }
+
+        // The library is in a folder that a cloud service syncs (#630). It's last because it can wait.
+        VCallout {
+            objectName: "syncedFolderBanner"
+            Layout.fillWidth: true
+            visible: SyncedFolderWarning.bannerVisible
+            compact: true
+            icon: "alert-triangle"
+            text: SyncedFolderWarning.text
+
+            VButton {
+                objectName: "dismissSyncedFolder"
+                text: "Dismiss"
+                variant: "ghost"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: SyncedFolderWarning.dismiss()
+            }
         }
     }
 

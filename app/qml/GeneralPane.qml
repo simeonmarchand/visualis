@@ -57,6 +57,17 @@ ScrollView {
             wrapMode: Text.WordWrap
         }
 
+        // Stays for as long as the library is there, even after its banner is dismissed (#630).
+        Label {
+            objectName: "syncedFolderWarning"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: SyncedFolderWarning.text
+            font: Theme.fontCaption
+            color: Theme.warning
+            wrapMode: Text.WordWrap
+        }
+
         Label {
             objectName: "mediaDownloadStatus"
             Layout.fillWidth: true

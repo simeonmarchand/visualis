@@ -4,6 +4,7 @@
 #include "library/mediadownload.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "library/syncedfolderwarning.h"
 #include "live/applog.h"
 #include "live/commandsqml.h"
 #include "live/livestate.h"
@@ -185,6 +186,9 @@ int main(int argc, char *argv[])
     engine.singletonInstance<SlideTimer *>("Visualis.Ui", "SlideTimer");
     // Downloads the library's media that iCloud removed from this Mac (#620), the same way.
     engine.singletonInstance<MediaDownload *>("Visualis.Ui", "MediaDownload");
+    // Warns when the library is in a folder that iCloud or another cloud service syncs (#630).
+    if (auto *synced = engine.singletonInstance<SyncedFolderWarning *>("Visualis.Ui", "SyncedFolderWarning"))
+        synced->setCheck([](const QString &folder) { return syncServiceOf(folder); });
     // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;
     auto *pattern = engine.singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");

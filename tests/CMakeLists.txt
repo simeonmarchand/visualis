@@ -375,6 +375,8 @@ visualis_add_test(tst_libraryimporter Qt6::Quick visualis_ui visualis_uiplugin v
 target_include_directories(tst_libraryimporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_librarylocation Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_librarylocation PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_syncedfolder Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_syncedfolder PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_convertercheck Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_convertercheck PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_deckimport Qt6::Gui Qt6::CorePrivate visualis_ui visualis_core)

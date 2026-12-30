@@ -1,0 +1,296 @@
+#include "library/syncedfolder.h"
+#include "library/syncedfolderwarning.h"
+#include "operatorharness.h"
+
+#include <QFile>
+#include <QMutex>
+#include <QQmlComponent>
+#include <QSettings>
+#include <QtTest>
+
+#include <chrono>
+#include <memory>
+
+using namespace std::chrono_literals;
+
+namespace {
+
+// Answers which folders a cloud service syncs, in place of macOS.
+class FakeSync
+{
+public:
+    static SyncedFolderWarning::Check check(const std::shared_ptr<FakeSync> &self)
+    {
+        return [self](const QString &folder) { return self->answer(folder); };
+    }
+    void sync(const QString &folder, SyncService service)
+    {
+        QMutexLocker lock(&m_mutex);
+        m_synced[folder] = service;
+    }
+
+    QString hangOn;                         // a check of this folder waits; set it before the check starts
+    std::atomic_bool release = false;       // ends that wait
+    std::atomic_int hanging = 0;
+    std::atomic_int answered = 0;
+    std::atomic_bool onGuiThread = false;   // a check ran on the GUI thread
+
+private:
+    SyncService answer(const QString &folder)
+    {
+        if (QThread::isMainThread())
+            onGuiThread = true;
+        if (folder == hangOn) {
+            ++hanging;
+            while (!release)
+                QThread::msleep(2);
+            --hanging;
+        }
+        ++answered;
+        QMutexLocker lock(&m_mutex);
+        return m_synced.value(folder, SyncService::None);
+    }
+
+    QMutex m_mutex;
+    QHash<QString, SyncService> m_synced;
+};
+
+} // namespace
+
+// Visualis warns when the library is in a folder that iCloud or another cloud service syncs (#630).
+class SyncedFolderTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        QSettings().clear();
+        QVERIFY(initHarness());
+        m_sync = std::make_shared<FakeSync>();
+        m_isLive = false;
+    }
+    void cleanup()
+    {
+        m_sync->release = true;
+        QTRY_COMPARE(m_sync->hanging.load(), 0);
+        QVERIFY(!m_sync->onGuiThread);
+        m_warning.reset();
+        m_engine.reset();
+    }
+
+    // The folders are in a temporary home folder, so iCloud syncs none of them. Only their place counts.
+    void whichServiceSyncsAFolder_data()
+    {
+        QTest::addColumn<QString>("folder");
+        QTest::addColumn<QString>("linkTo");   // when set, `folder` is a link to this folder
+        QTest::addColumn<SyncService>("service");
+        QTest::newRow("home folder") << "Visualis" << "" << SyncService::None;
+        QTest::newRow("Documents that iCloud doesn't sync") << "Documents/Visualis" << "" << SyncService::None;
+        QTest::newRow("iCloud Drive") << "Library/Mobile Documents/com~apple~CloudDocs/Visualis" << "" << SyncService::ICloud;
+        QTest::newRow("Dropbox") << "Library/CloudStorage/Dropbox/Visualis" << "" << SyncService::Other;
+        QTest::newRow("a name that only starts the same") << "Library/CloudStorage Old/Visualis" << "" << SyncService::None;
+        QTest::newRow("link into iCloud Drive")
+            << "Visualis" << "Library/Mobile Documents/com~apple~CloudDocs/Visualis" << SyncService::ICloud;
+        QTest::newRow("link into Dropbox") << "Visualis" << "Library/CloudStorage/Dropbox/Visualis" << SyncService::Other;
+        QTest::newRow("link out of Dropbox") << "Library/CloudStorage/Dropbox/Visualis" << "Elsewhere" << SyncService::None;
+    }
+    void whichServiceSyncsAFolder()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("Only macOS has these folders.");
+#endif
+        QFETCH(QString, folder);
+        QFETCH(QString, linkTo);
+        QFETCH(SyncService, service);
+        QTemporaryDir home;
+        const QDir dir(home.path());
+        QVERIFY(dir.mkpath(linkTo.isEmpty() ? folder : linkTo));
+        if (!linkTo.isEmpty()) {
+            QVERIFY(dir.mkpath(QFileInfo(folder).path()));
+            QVERIFY(QFile::link(dir.filePath(linkTo), dir.filePath(folder)));
+        }
+        QCOMPARE(syncServiceOf(dir.filePath(folder), home.path()), service);
+    }
+
+    void aLibraryThatIsntSyncedGetsNoWarning()
+    {
+        watch();
+        QTRY_COMPARE(m_sync->answered.load(), 1);
+        QTest::qWait(50);
+        QCOMPARE(m_warning->text(), QString());
+        QVERIFY(!m_warning->bannerVisible());
+    }
+
+    void aSyncedLibraryGetsAWarning_data()
+    {
+        QTest::addColumn<SyncService>("service");
+        QTest::addColumn<QString>("named");
+        QTest::newRow("iCloud") << SyncService::ICloud << "iCloud";
+        QTest::newRow("another service") << SyncService::Other << "a cloud service";
+    }
+    void aSyncedLibraryGetsAWarning()
+    {
+        QFETCH(SyncService, service);
+        QFETCH(QString, named);
+        m_sync->sync(m_songs->folder(), service);
+        watch();
+        QTRY_VERIFY(m_warning->bannerVisible());
+        for (const QString &part : {named, m_songs->folder(), QString("disappear"), QString("damaged"), QString("Finder")})
+            QVERIFY2(m_warning->text().contains(part), qPrintable(m_warning->text()));
+    }
+
+    // Dismissing holds for that folder after a restart too, and only for that folder.
+    void aDismissedBannerStaysAwayForThatFolder()
+    {
+        const QString first = m_songs->folder(), second = m_dir.filePath("second" + QString::number(m_libraries));
+        m_sync->sync(first, SyncService::ICloud);
+        m_sync->sync(second, SyncService::ICloud);
+        watch();
+        QTRY_VERIFY(m_warning->bannerVisible());
+        m_warning->dismiss();
+        QVERIFY(!m_warning->bannerVisible());
+        QVERIFY(!m_warning->text().isEmpty());
+
+        watch();   // as after a restart
+        QTRY_VERIFY(!m_warning->text().isEmpty());
+        QVERIFY(!m_warning->bannerVisible());
+
+        QVERIFY(m_songs->openLibrary(second));
+        QTRY_VERIFY(m_warning->bannerVisible());
+    }
+
+    // The banner moves the panes, so it waits for the service to end. A moment with nothing on screen in the
+    // middle of a service doesn't bring it up.
+    void theBannerWaitsUntilNothingIsLiveForAWhile()
+    {
+        m_sync->sync(m_songs->folder(), SyncService::ICloud);
+        m_isLive = true;
+        watch({.quiet = 1h, .liveCheck = 5ms});
+        QTRY_VERIFY(!m_warning->text().isEmpty());   // Settings says it at once
+        QVERIFY(!m_warning->bannerVisible());
+        m_isLive = false;
+        QTest::qWait(100);
+        QVERIFY(!m_warning->bannerVisible());
+
+        m_isLive = true;
+        watch({.quiet = 50ms, .liveCheck = 5ms});
+        QTRY_VERIFY(!m_warning->text().isEmpty());
+        QTest::qWait(150);
+        QVERIFY(!m_warning->bannerVisible());
+        m_isLive = false;
+        QTRY_VERIFY(m_warning->bannerVisible());
+    }
+
+    // Hiding it would move the panes just as showing it does.
+    void aBannerThatIsUpStaysWhenAServiceGoesLive()
+    {
+        m_sync->sync(m_songs->folder(), SyncService::ICloud);
+        watch({.quiet = 50ms, .liveCheck = 5ms});
+        QTRY_VERIFY(m_warning->bannerVisible());
+        m_isLive = true;
+        QTest::qWait(50);
+        QVERIFY(m_warning->bannerVisible());
+    }
+
+    // With a bad network the check can hang for minutes. Opening another library doesn't wait for it, and
+    // its late answer isn't taken for the new library.
+    void aLateAnswerAboutAnotherLibraryIsDropped()
+    {
+        const QString first = m_songs->folder();
+        m_sync->sync(first, SyncService::ICloud);
+        m_sync->hangOn = first;
+        watch();
+        QTRY_COMPARE(m_sync->hanging.load(), 1);
+
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("another" + QString::number(m_libraries))));
+        QTRY_COMPARE(m_sync->answered.load(), 1);   // about the new library, while the first check hangs
+        m_sync->release = true;
+        QTRY_COMPARE(m_sync->answered.load(), 2);
+        QTest::qWait(50);
+        QCOMPARE(m_warning->text(), QString());
+        QVERIFY(!m_warning->bannerVisible());
+    }
+
+    void quittingDoesntWaitForTheCheck()
+    {
+        m_sync->hangOn = m_songs->folder();
+        watch();
+        QTRY_COMPARE(m_sync->hanging.load(), 1);
+        m_warning.reset();
+        QCOMPARE(m_sync->hanging.load(), 1);
+    }
+
+    void closingTheLibraryEndsTheWarning()
+    {
+        m_sync->sync(m_songs->folder(), SyncService::ICloud);
+        watch();
+        QTRY_VERIFY(m_warning->bannerVisible());
+        m_songs->closeLibrary();
+        QCOMPARE(m_warning->text(), QString());
+        QVERIFY(!m_warning->bannerVisible());
+    }
+
+    // The operator window shows the banner. It leaves the keyboard where it is, and Dismiss hides it.
+    void theBannerShowsAndIsDismissed()
+    {
+        m_sync->sync(m_songs->folder(), SyncService::ICloud);
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QQuickItem *banner = item(window, "syncedFolderBanner");
+        QVERIFY(!banner->isVisible());
+        const QQuickItem *focused = window->activeFocusItem();
+
+        appWarning()->setCheck(FakeSync::check(m_sync));
+        QTRY_VERIFY(banner->isVisible());
+        QCOMPARE(window->activeFocusItem(), focused);
+        QTest::qWait(100);   // the layout settles
+        snapshot(window, "synced-folder-banner");
+
+        QQuickItem *dismiss = item(window, "dismissSyncedFolder");
+        QTest::mouseClick(window, Qt::LeftButton, {}, centre(dismiss));
+        QTRY_VERIFY(!banner->isVisible());
+        QCOMPARE(window->activeFocusItem(), focused);
+    }
+
+    // Settings > General shows the line under the library's folder, with the banner dismissed too.
+    void generalSettingsKeepsTheLine()
+    {
+        m_sync->sync(m_songs->folder(), SyncService::ICloud);
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "General")));
+        QTRY_VERIFY(findItem(settings->contentItem(), "syncedFolderWarning"));
+        QQuickItem *line = findItem(settings->contentItem(), "syncedFolderWarning");
+        QVERIFY(!line->isVisible());
+
+        appWarning()->setCheck(FakeSync::check(m_sync));
+        QTRY_VERIFY(appWarning()->bannerVisible());
+        appWarning()->dismiss();
+        QVERIFY(line->isVisible());
+        QCOMPARE(line->property("text").toString(), appWarning()->text());
+        QTest::qWait(100);   // the layout settles
+        snapshot(settings, "synced-folder-settings");
+    }
+
+private:
+    void watch(const SyncedFolderWarning::Timing &timing = {})
+    {
+        m_warning = std::make_unique<SyncedFolderWarning>(m_songs);
+        m_warning->setLiveCheck([this] { return m_isLive; });
+        m_warning->setTiming(timing);
+        m_warning->setCheck(FakeSync::check(m_sync));
+    }
+    SyncedFolderWarning *appWarning() const
+    {
+        return m_engine->singletonInstance<SyncedFolderWarning *>("Visualis.Ui", "SyncedFolderWarning");
+    }
+
+    std::shared_ptr<FakeSync> m_sync;
+    bool m_isLive = false;
+    std::unique_ptr<SyncedFolderWarning> m_warning;
+};
+
+QTEST_MAIN(SyncedFolderTest)
+#include "tst_syncedfolder.moc"
