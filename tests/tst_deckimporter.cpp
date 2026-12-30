@@ -229,6 +229,7 @@ private slots:
         QVERIFY(importer->importDeck(m_services->openId(), deck(1), -1));
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
         QTRY_VERIFY(item(window, "serviceReportDetails")->isVisible());
+        QVERIFY(waitForReportLine(window, "serviceReport"));
         click(window, "serviceReportDetails");
         QObject *dialog = window->findChild<QObject *>("serviceReportDialog");
         QVERIFY(dialog);
