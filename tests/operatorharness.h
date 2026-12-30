@@ -372,6 +372,18 @@ protected:
         }, 2000);
     }
 
+    // Waits until a layout has placed the report line whose label is named `name` (ReportLine.qml). Until the
+    // layout runs, Details… covers the × if the line has both, so a click meant for the × opens the details (#634).
+    [[nodiscard]] static bool waitForReportLine(QQuickWindow *window, const QString &name)
+    {
+        return QTest::qWaitFor([&] {
+            const QQuickItem *label = findItem(window->contentItem(), name);
+            const QQuickItem *close = findItem(window->contentItem(), name + "Close");
+            return label && close && close->isVisible() && label->width() > 0
+                   && close->x() >= label->x() + label->width();
+        });
+    }
+
     // Opens Settings on its Displays page.
     static QQuickWindow *openDisplaysPage(QQuickWindow *window)
     {

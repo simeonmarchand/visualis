@@ -595,7 +595,7 @@ private slots:
         }
         QTRY_VERIFY(shown(window, "mediaPlaylistReport"));
         QTRY_VERIFY(shown(window, "mediaReport"));
-        QTRY_VERIFY(item(window, "mediaPlaylistReportClose")->x() > 0);   // laid out
+        QVERIFY(waitForReportLine(window, "mediaPlaylistReport"));
         snapshot(window, "media-pane-messages");
 
         click(window, "mediaPlaylistReportClose");
@@ -627,7 +627,7 @@ private slots:
         settings()->setView(MediaPaneSettings::List);   // full-width rows, so one is under the ×
         click(window, "mediaTab");
         QTRY_VERIFY(shown(window, "mediaReport"));
-        QTRY_VERIFY(item(window, "mediaReportClose")->x() > 0);   // laid out
+        QVERIFY(waitForReportLine(window, "mediaReport"));
         waitForPictures();
         const QString before = m_live->backgroundId();
 

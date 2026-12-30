@@ -266,6 +266,7 @@ private slots:
         click(window, "mediaTab");
         click(window, "mediaKindPresentations");
         QTRY_VERIFY(shown(window, "presentationReport"));
+        QVERIFY(waitForReportLine(window, "presentationReport"));
         click(window, "presentationReportClose");
         QCOMPARE(presentations()->report(), QString());
         QTRY_VERIFY(!shown(window, "presentationReport"));

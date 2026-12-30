@@ -259,6 +259,7 @@ private slots:
         QVERIFY(!refused.isEmpty());
         QQuickWindow *window = loadOperatorWindow();
         QTRY_VERIFY(item(window, "libraryReport")->isVisible());
+        QVERIFY(waitForReportLine(window, "libraryReport"));
         click(window, "libraryReportClose");
         QCOMPARE(m_songs->report(), QString());
         QTRY_VERIFY(!item(window, "libraryReport")->isVisible());
