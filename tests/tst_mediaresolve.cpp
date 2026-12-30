@@ -250,6 +250,65 @@ private slots:
         QCOMPARE(*decode.calls, 0);
     }
 
+    // Reading a placeholder can hang until the network is back (#631).
+    void verificationNeverReadsAFileThatIsStillInICloud()
+    {
+        const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
+        QVERIFY(flipAByte(QDir(m_media).filePath(a.file)));   // reading it would find a mismatch
+        FakeDecode decode;
+        QStringList asked;
+        const NeedsDownload inCloud = [&asked](const QString &path) { asked << path; return true; };
+        MediaSnapshot files = snapshot();
+        const MediaCheck late = verifyMedia(files, a.id, decode.fn(), nullptr, std::nullopt, inCloud);
+        QCOMPARE(late.status, MediaStatus::NotDownloaded);
+        QCOMPARE(late.message, QStringLiteral("\"Sunrise.jpg\" is still in iCloud. Visualis will download it."));
+        QCOMPARE(late.name, QStringLiteral("Sunrise.jpg"));
+        QVERIFY(!late.ok());
+        QVERIFY(!late.verified);
+        QCOMPARE(asked, QStringList{late.path});
+        QCOMPARE(*decode.calls, 0);
+
+        // The download already failed.
+        files.inCloud.insert(a.contentHash, MediaStatus::DownloadFailed);
+        const MediaCheck failed = verifyMedia(files, a.id, decode.fn(), nullptr, std::nullopt, inCloud);
+        QCOMPARE(failed.status, MediaStatus::DownloadFailed);
+        QCOMPARE(failed.message, QStringLiteral("\"Sunrise.jpg\" couldn't be downloaded from iCloud. "
+                                                "Check the internet connection."));
+        QCOMPARE(*decode.calls, 0);
+    }
+
+    // A pick waits for the download, so the quick check counts a file in iCloud as there.
+    void theQuickCheckCountsAFileInICloudAsThere()
+    {
+        const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
+        MediaSnapshot files = snapshot();
+        files.inCloud.insert(a.contentHash, MediaStatus::DownloadFailed);
+        QCOMPARE(checkMedia(files, a.id).status, MediaStatus::Ok);
+    }
+
+    // The media download's newest state is laid over a check that ended earlier.
+    void aCheckTakesTheDownloadsState()
+    {
+        const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
+        MediaSnapshot files = snapshot();
+        MediaCheck check = checkMedia(files, a.id);
+        QCOMPARE(withDownloadState(check, files, a.id).status, MediaStatus::Ok);
+
+        files.inCloud.insert(a.contentHash, MediaStatus::NoSpaceToDownload);
+        const MediaCheck noSpace = withDownloadState(check, files, a.id);
+        QCOMPARE(noSpace.status, MediaStatus::NoSpaceToDownload);
+        QCOMPARE(noSpace.message, QStringLiteral("\"Sunrise.jpg\" couldn't be downloaded from iCloud. "
+                                                 "There isn't enough free space on this Mac."));
+        files.inCloud.insert(a.contentHash, MediaStatus::NotDownloaded);
+        QCOMPARE(withDownloadState(noSpace, files, a.id).status, MediaStatus::NotDownloaded);
+
+        // A download doesn't repair these.
+        for (const MediaStatus status : {MediaStatus::Missing, MediaStatus::HashMismatch, MediaStatus::Undecodable}) {
+            check.status = status;
+            QCOMPARE(withDownloadState(check, files, a.id).status, status);
+        }
+    }
+
     void aSnapshotIsKeyedById()
     {
         const MediaAsset a = add("A.jpg", "a");

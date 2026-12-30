@@ -63,17 +63,24 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 
 // The mark a tile shows for `asset` after a finished check (#407). It is "Missing" when the asset
 // has no file, and "Damaged" when the file doesn't match what was imported or doesn't decode.
-// Otherwise it is "", for an asset that is fine or not checked yet.
+// Otherwise it is "", for an asset that is fine, not checked yet, or in iCloud.
 QString mediaTrouble(const MediaChecks &checks, const QUuid &asset);
 
-// What's wrong with the service's default background, for the operator; empty when nothing is.
+// What's wrong with the service's default background, for the operator; empty when nothing is. It leaves
+// out a file in iCloud, which preflightSummary and preflightWaiting name.
 QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const MediaChecks &checks);
 
 // One line for the whole service. It counts the items that show nothing because their song or
 // presentation isn't in the library, and the items with broken media or a missing template. It
 // also names the default background's problem. #93 shows an item with a missing template using
-// the built-in template. The line is empty when nothing is wrong.
+// the built-in template. It names the files that couldn't be downloaded from iCloud (#631). The line is
+// empty when nothing is wrong.
 QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
+                         const MediaChecks &checks);
+
+// A warning that names the service's files that are still in iCloud (#631). They are late, not a problem, so
+// preflightSummary leaves them out. It is empty when there are none.
+QString preflightWaiting(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
                          const MediaChecks &checks);
 
 } // namespace visualis

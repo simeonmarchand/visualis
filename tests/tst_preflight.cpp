@@ -267,6 +267,66 @@ private slots:
         QCOMPARE(preflightSummary({items[4]}, BackgroundRef::media(fine.id), checks), QString());
     }
 
+    // #631: a file that is only late isn't a problem, and one that couldn't be downloaded isn't missing.
+    void aFileInICloudIsNeverCalledMissing()
+    {
+        const MediaAsset late = add("Late.mp4", "late bytes"), failed = add("Failed.mp4", "failed bytes"),
+                         gone = add("Gone.jpg", "gone bytes"), fallback = add("Default.jpg", "default bytes");
+        QVERIFY(QFile::remove(pathOf(gone)));
+        MediaChecks checks = verifyAll({late.id, failed.id, gone.id, fallback.id});
+        const auto setState = [&checks](const MediaAsset &a, MediaStatus status) {
+            checks[a.id].status = status;
+            checks[a.id].message = inCloudMessage(status, a.originalName);
+        };
+        setState(late, MediaStatus::NotDownloaded);
+        setState(failed, MediaStatus::DownloadFailed);
+        setState(fallback, MediaStatus::NotDownloaded);
+        const BackgroundRef serviceDefault = BackgroundRef::media(fallback.id);
+        const LiveItem lateItem = live(mediaItem(late.id, "Late")), failedItem = live(mediaItem(failed.id, "Failed")),
+                       goneItem = live(mediaItem(gone.id, "Gone"));
+
+        QCOMPARE(itemPreflight(lateItem, checks), ItemPreflight{});
+        const ItemPreflight p = itemPreflight(failedItem, checks);
+        QCOMPARE(p.problems, QStringList{"\"Failed.mp4\" couldn't be downloaded from iCloud. Check the internet connection."});
+        QVERIFY(!p.canRelink);
+        // The tiles have their own mark for these.
+        QCOMPARE(mediaTrouble(checks, late.id), QString());
+        QCOMPARE(mediaTrouble(checks, failed.id), QString());
+
+        QCOMPARE(preflightSummary({lateItem}, serviceDefault, checks), QString());
+        QCOMPARE(preflightWaiting({lateItem}, {}, checks),
+                 QStringLiteral("\"Late.mp4\" is still in iCloud. Visualis will download it."));
+        QCOMPARE(preflightWaiting({lateItem, failedItem, goneItem}, serviceDefault, checks),
+                 QStringLiteral("2 files are still in iCloud: \"Default.jpg\" and \"Late.mp4\". Visualis will download them."));
+        QCOMPARE(preflightWaiting({failedItem, goneItem}, {}, checks), QString());
+
+        // The missing file is counted, and the failed one is named.
+        QCOMPARE(preflightSummary({lateItem, failedItem, goneItem}, serviceDefault, checks),
+                 QStringLiteral("1 item has missing or damaged media. "
+                                "\"Failed.mp4\" couldn't be downloaded from iCloud. Check the internet connection."));
+        setState(late, MediaStatus::DownloadFailed);
+        setState(fallback, MediaStatus::NoSpaceToDownload);
+        QCOMPARE(preflightSummary({lateItem, failedItem}, serviceDefault, checks),
+                 QStringLiteral("2 files couldn't be downloaded from iCloud: \"Late.mp4\" and \"Failed.mp4\". "
+                                "Check the internet connection. "
+                                "\"Default.jpg\" couldn't be downloaded from iCloud. "
+                                "There isn't enough free space on this Mac."));
+    }
+
+    // The song editor can't fix a download.
+    void aSongsBackgroundThatFailedToDownloadIsntAnEdit()
+    {
+        const MediaAsset failed = add("Failed.mp4", "failed bytes");
+        Song song = twoGroupSong();
+        song.defaultBackground = BackgroundRef::media(failed.id);
+        MediaChecks checks = verifyAll({failed.id});
+        checks[failed.id].status = MediaStatus::DownloadFailed;
+        checks[failed.id].message = inCloudMessage(MediaStatus::DownloadFailed, "Failed.mp4");
+        QCOMPARE(itemPreflight(live(songItem(song), song), checks).problems,
+                 QStringList{"The song's background: \"Failed.mp4\" couldn't be downloaded from iCloud. "
+                             "Check the internet connection."});
+    }
+
     // #528: an item whose song or presentation was deleted shows nothing on Sunday, so the
     // preflight reports it separately from media problems. A placeholder from Planning Center,
     // such as a plan note or a song not linked yet, isn't a lost item.

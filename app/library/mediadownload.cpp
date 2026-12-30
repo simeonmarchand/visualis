@@ -115,6 +115,14 @@ MediaDownload::MediaDownload(SongLibrary *songs, MediaLibrary *media, QObject *p
     m_next.setSingleShot(true);
     connect(&m_next, &QTimer::timeout, this, &MediaDownload::startUnlessLive);
     connect(&m_liveCheck, &QTimer::timeout, this, [this] { *m_live = isLive(); });
+    m_look.setSingleShot(true);
+    connect(&m_look, &QTimer::timeout, this, &MediaDownload::look);
+    connect(m_media, &MediaLibrary::inCloudChanged, this, [this] {
+        if (m_media->snapshot().inCloud.isEmpty())
+            m_look.stop();
+        else if (!m_look.isActive() && !m_looking)
+            m_look.start(m_timing.look);
+    });
     connect(m_media, &MediaLibrary::snapshotChanged, this, &MediaDownload::followLibrary);
     followLibrary();
 }
@@ -181,6 +189,7 @@ void MediaDownload::start()
         m_everNeeded = m_everNeeded || m_progress.needed > 0;
         if (!m_progress.read.isEmpty())
             m_read.insert(m_progress.read);
+        publish(m_progress);
         updateText();
     });
     connect(m_run, &QFutureWatcherBase::finished, this, &MediaDownload::finish);
@@ -203,6 +212,11 @@ void MediaDownload::downloadAll(const Job &job, const std::function<void(const P
     QList<Placeholder> placeholders = findPlaceholders(job.folder, job.neededSoon, job.files, *job.stop);
     Progress progress;
     progress.folderGone = !QFileInfo::exists(job.folder);
+    progress.scanned = true;
+    for (const Placeholder &file : std::as_const(placeholders)) {
+        if (!file.thumbnail)
+            progress.states.insert(hashOf(file.path), MediaStatus::NotDownloaded);
+    }
     placeholders.removeIf([&](const Placeholder &file) {
         const bool leave = file.soon < 0 && job.read.contains(file.path);
         progress.inCloud += leave && !file.thumbnail ? 1 : 0;
@@ -210,21 +224,32 @@ void MediaDownload::downloadAll(const Job &job, const std::function<void(const P
     });
     progress.needed = int(std::ranges::count(placeholders, false, &Placeholder::thumbnail));
     report(progress);
+    progress.scanned = false;
     for (const Placeholder &file : placeholders) {
         if (*job.stop)
             return;
         const int counted = file.thumbnail ? 0 : 1;
         const bool soon = file.soon >= 0;
         progress.read.clear();
+        progress.states.clear();
+        const auto found = [&](MediaStatus state) {
+            if (!file.thumbnail)
+                progress.states.insert(hashOf(file.path), state);
+        };
         if (*job.live && (!soon || job.read.contains(file.path))) {
             progress.waiting += counted;
             progress.next = std::max(progress.next, Next::WhenNotLive);
         } else if (!job.files.needsDownload(file.path)) {
-            progress.done += counted;   // the preflight or the operator downloaded it since
+            progress.done += counted;   // the player or the operator downloaded it since
+            found(MediaStatus::Ok);
         } else {
             const qint64 free = job.files.freeBytes(job.folder);
             if (free >= 0 && free - QFileInfo(file.path).size() < kKeepFreeBytes) {
                 progress.diskFull = true;
+                for (auto left = std::ranges::find(placeholders, file.path, &Placeholder::path); left != placeholders.end(); ++left) {
+                    if (!left->thumbnail)
+                        progress.states.insert(hashOf(left->path), MediaStatus::NoSpaceToDownload);
+                }
                 report(progress);
                 return;
             }
@@ -235,16 +260,67 @@ void MediaDownload::downloadAll(const Job &job, const std::function<void(const P
                 progress.read = file.path;
             if (!read) {
                 progress.failed += counted;
+                found(MediaStatus::DownloadFailed);
                 progress.next = std::max(progress.next, soon ? Next::RetryEvenLive : Next::Retry);
             } else if (!job.files.needsDownload(file.path)) {
                 progress.done += counted;
+                found(MediaStatus::Ok);
             } else {   // macOS removed it at once, so an early retry would only download it again
                 progress.needed -= counted;
                 progress.inCloud += counted;
+                found(MediaStatus::NotDownloaded);
             }
         }
         report(progress);
     }
+}
+
+void MediaDownload::publish(const Progress &progress)
+{
+    const QHash<QString, MediaStatus> before = m_media->snapshot().inCloud;
+    QHash<QString, MediaStatus> files = progress.scanned ? QHash<QString, MediaStatus>() : before;
+    for (const auto &[hash, state] : progress.states.asKeyValueRange()) {
+        if (!isInCloud(state))
+            files.remove(hash);
+        else if (progress.scanned && before.value(hash) == MediaStatus::DownloadFailed)
+            files.insert(hash, MediaStatus::DownloadFailed);   // until a retry works
+        else
+            files.insert(hash, state);
+    }
+    m_media->setInCloud(files);
+}
+
+void MediaDownload::look()
+{
+    const MediaSnapshot snapshot = m_media->snapshot();
+    QHash<QString, QString> paths;   // by content hash
+    for (const MediaAsset &asset : snapshot.assets) {
+        if (snapshot.inCloud.contains(asset.contentHash))
+            paths.insert(asset.contentHash, snapshot.folder + u'/' + asset.file);
+    }
+    if (paths.isEmpty())
+        return;
+    m_looking = true;
+    const auto arrived = std::make_shared<QStringList>();
+    QThread *thread = QThread::create([paths, arrived, needsDownload = m_files.needsDownload] {
+        for (const auto &[hash, path] : paths.asKeyValueRange()) {
+            if (!needsDownload(path))
+                *arrived << hash;
+        }
+    });
+    connect(thread, &QThread::finished, this, [this, arrived, folder = snapshot.folder] {
+        m_looking = false;
+        QHash<QString, MediaStatus> files = m_media->snapshot().inCloud;
+        if (m_media->snapshot().folder == folder) {
+            for (const QString &hash : std::as_const(*arrived))
+                files.remove(hash);
+        }
+        m_media->setInCloud(files);
+        if (!files.isEmpty())
+            m_look.start(m_timing.look);
+    });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start(QThread::LowPriority);
 }
 
 void MediaDownload::stop()

@@ -1,5 +1,8 @@
 #pragma once
 
+#include "media/mediaresolve.h"
+
+#include <QHash>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -30,6 +33,11 @@ template <typename T> class QFutureWatcher;
 // While something is live, a run downloads only what the templates and the coming services use, so a big
 // download doesn't compete with the church's livestream. Later runs wait until nothing is live, except a
 // retry of a file that is needed soon.
+//
+// This is the one place that finds out which files are in iCloud (#631). It keeps MediaLibrary's
+// snapshot().inCloud current, and the tiles, the checks and the background controls read that. While any file
+// is in iCloud, a second worker checks those files every few seconds, because the player or Finder may have
+// downloaded one, or the run may be waiting for another.
 //
 // A file that macOS removes again after it was downloaded stays in iCloud until it's needed soon. Otherwise
 // the two would download and remove the same files all day. While something is live, it stays there anyway.
@@ -64,6 +72,7 @@ public:
         std::chrono::milliseconds afterFailure = std::chrono::minutes(10);
         std::chrono::milliseconds whileLive = std::chrono::minutes(15);   // how often a waiting run looks again
         std::chrono::milliseconds liveCheck = std::chrono::seconds(1);    // during a run
+        std::chrono::milliseconds look = std::chrono::seconds(5);   // for files that arrived, while any is in iCloud
     };
 
     MediaDownload(SongLibrary *songs, MediaLibrary *media, QObject *parent = nullptr);
@@ -99,6 +108,10 @@ private:
         bool diskFull = false;
         bool folderGone = false;   // for example, the library's drive was unplugged
         QString read;   // the file that was just read to its end, if one was
+        // What this report found out about files, by content hash, for MediaSnapshot::inCloud. Ok means the
+        // file is on this Mac. With `scanned`, it lists every file that isn't.
+        QHash<QString, visualis::MediaStatus> states;
+        bool scanned = false;
         Next next = Next::AfterRun;
     };
     struct Job;
@@ -109,6 +122,9 @@ private:
     bool isLive() const { return m_isLive && m_isLive(); }
     void stop();
     void finish();
+    void publish(const Progress &progress);
+    // Checks whether the files in iCloud have arrived, on a thread of its own.
+    void look();
     void updateText();
 
     SongLibrary *m_songs;
@@ -118,6 +134,8 @@ private:
     Timing m_timing;
     QTimer m_next;
     QTimer m_liveCheck;
+    QTimer m_look;
+    bool m_looking = false;
     QFutureWatcher<Progress> *m_run = nullptr;
     std::shared_ptr<std::atomic_bool> m_stop;
     std::shared_ptr<std::atomic_bool> m_live;   // for the run in hand
