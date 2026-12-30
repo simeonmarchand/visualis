@@ -609,6 +609,9 @@ private:
                                              QList<visualis::DeckSource> *decks = nullptr) const;
     // What the preflight found in the open service. Empty when none is open.
     visualis::PreflightReport preflightReport() const;
+    // Whether a Check media that ended may write its result. It may not replace a message that came up
+    // meanwhile, which may quote an edit that wasn't saved. Once that message is closed, it may (#619).
+    bool hasLineForResult() const { return m_showsChecking || m_report.isEmpty(); }
     // Updates the open service's Check media line while it still shows (#631).
     void updateCheckLine();
     void startPreflight();
@@ -635,7 +638,7 @@ private:
     void setSelection(int index);
     // Logs the report and shows it.
     void setReport(const QString &report, const QString &details = {}, bool inProgress = false);
-    // Replaces the report without logging it. Nothing else may write m_report, or updateCheckLine() could
+    // Replaces the report without logging it. Nothing else may write m_report, or a check's result could
     // replace the new message.
     void showReport(const QString &report, const QString &details = {}, bool inProgress = false);
     // Clears `report` if it's a check's "Checking…" line. A line set since stays.
@@ -681,6 +684,7 @@ private:
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
     QUuid m_shownCheck;   // the service whose Check media result `report` shows, while it shows
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
+    bool m_showsChecking = false;   // `report` is the "Checking…" line of a Check media
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;

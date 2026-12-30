@@ -200,6 +200,45 @@ private slots:
         QCOMPARE(m_services->report(), line);
     }
 
+    void aMessageDuringACheckIsKept_data()
+    {
+        QTest::addColumn<bool>("open");
+        QTest::newRow("the open service") << true;
+        QTest::newRow("another service") << false;
+    }
+    // The field has gone back to the stored reference, so only the message still shows what was typed.
+    void aMessageDuringACheckIsKept()
+    {
+        QFETCH(bool, open);
+        const QString id = importImages({"Sunrise.png"})[0];
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, id, "Sunrise", -1));
+        if (!open)
+            QVERIFY(m_services->createService("Christmas"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        const auto gate = std::make_shared<QSemaphore>();
+        const auto decoded = std::make_shared<std::atomic_int>(0);
+        m_services->setMediaDecode([gate, decoded](const QString &, MediaAsset::Kind) {
+            gate->acquire();
+            ++*decoded;
+            return QString();
+        });
+        QVERIFY(m_services->runPreflight(easter));
+        QCOMPARE(m_services->report(), QString("Checking the media in \"Easter Sunday\"…"));
+        m_services->reportLiveReferenceNotSaved("John 3:16");
+        const QString message = m_services->report();
+        gate->release(10);
+        QTRY_COMPARE(decoded->load(), 1);
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QTest::qWait(100);   // the check's result would replace the message now
+        QCOMPARE(m_services->report(), message);
+
+        // The next check has the line again.
+        QVERIFY(m_services->runPreflight(easter));
+        QTRY_COMPARE(m_services->report(), QString("Checked the media in \"Easter Sunday\": nothing is missing or damaged."));
+    }
+
     // The tiles' update and the check's own update arrive together, so the service list computes its problems
     // once.
     void aFileFoundInICloudGivesOneUpdate()
@@ -295,6 +334,35 @@ private slots:
         QVERIFY(!item(0).value("canRelink").toBool());
         const QVariantMap background = m_services->slidesFor(0).first().toMap().value("background").toMap();
         QCOMPARE(background.value("trouble").toString(), QString());   // no red badge beside the cloud mark
+    }
+
+    // The file has left iCloud's list by the time the check ends.
+    void aMissingFileThatArrivesDuringTheCheckIsCheckedAgain()
+    {
+        const auto cloud = std::make_shared<FakeCloud>();
+        MediaDownload *download = useCloud(cloud);
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        const QString path = pathOf(ids[0]);
+        QVERIFY(QFile::rename(path, path + ".away"));
+        const auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) { gate->acquire(); return QString(); });
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(m_services->openId(), ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(m_services->openId(), ids[1], "Cross", -1));
+        QTRY_VERIFY(item(0).value("canRelink").toBool());
+        QVERIFY(m_services->preflightChecking());   // the second file is still being decoded
+
+        QVERIFY(QFile::rename(path + ".away", path));
+        cloud->remove({path});
+        download->start();
+        QTRY_COMPARE(cloud->readsOf(path), 1);
+        QTRY_VERIFY(!download->running());
+        QCOMPARE(m_media->inCloudText(ids[0]), QString());
+        QVERIFY(m_services->preflightChecking());
+        gate->release(10);
+        QTRY_VERIFY(!item(0).value("canRelink").toBool());
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
     }
 
     // Check media gives the same result on a service that isn't open.

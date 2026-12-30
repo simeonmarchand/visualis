@@ -77,6 +77,7 @@ private:
     visualis::NeedsDownload m_needsDownload = visualis::notDownloaded;
     visualis::MediaChecks m_checks;   // as verified
     bool m_downloadsChanged = false;  // during the run in hand
+    QSet<QUuid> m_turnedUp;           // assets that were missing when their files turned up in iCloud
     bool m_taking = false;            // in take(), which emits changed() itself
     QHash<QUuid, visualis::KnownGood> m_knownGood;   // so an unchanged file isn't hashed again
     QList<QUuid> m_waiting;                          // the run in hand's assets with no result yet

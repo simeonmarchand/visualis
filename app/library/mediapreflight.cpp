@@ -46,6 +46,7 @@ void MediaPreflight::forget()
 {
     stop();
     m_checks.clear();
+    m_turnedUp.clear();
     m_knownGood.clear();
     m_waiting.clear();
     emit changed();
@@ -54,6 +55,13 @@ void MediaPreflight::forget()
 void MediaPreflight::downloadsChanged()
 {
     m_downloadsChanged = true;
+    // Such a file may arrive before the current run ends, and then nothing shows that it was in iCloud.
+    if (const MediaSnapshot snapshot = m_snapshot(); !snapshot.inCloud.isEmpty()) {
+        for (const auto &[id, check] : std::as_const(m_checks).asKeyValueRange()) {
+            if (check.status == MediaStatus::Missing && isInCloud(snapshot.downloadState(id)))
+                m_turnedUp.insert(id);
+        }
+    }
     // The current run continues. If it restarted for each file that arrives, it might never finish a long video.
     if (!m_watcher && verifyOutdated())
         return;
@@ -66,11 +74,12 @@ bool MediaPreflight::verifyOutdated()
     if (!std::exchange(m_downloadsChanged, false))
         return false;
     const MediaSnapshot snapshot = m_snapshot();
+    const QSet<QUuid> turnedUp = std::exchange(m_turnedUp, {});
     QList<QUuid> outdated;
     for (const auto &[id, check] : std::as_const(m_checks).asKeyValueRange()) {
-        const bool inCloud = isInCloud(snapshot.downloadState(id));
+        const bool arrived = isInCloud(check.status) && !isInCloud(snapshot.downloadState(id));
         // iCloud may create a placeholder only after the check ran. The file isn't missing then.
-        if (isInCloud(check.status) ? !inCloud : check.status == MediaStatus::Missing && inCloud)
+        if (arrived || (check.status == MediaStatus::Missing && turnedUp.contains(id)))
             outdated << id;
     }
     if (outdated.isEmpty())

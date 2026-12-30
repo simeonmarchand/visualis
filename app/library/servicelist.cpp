@@ -189,8 +189,11 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 return;
             if (!m_reportedCheck.isNull()) {
                 if (isOpenService(m_reportedCheck)) {
-                    setReport(ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text()));
-                    m_shownCheck = std::exchange(m_reportedCheck, QUuid());
+                    const QUuid checked = std::exchange(m_reportedCheck, QUuid());
+                    if (hasLineForResult()) {
+                        setReport(ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text()));
+                        m_shownCheck = checked;
+                    }
                 } else {
                     dropReportedCheck();   // the service closed before the check ended: nothing to say
                 }
@@ -204,8 +207,16 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
         connect(m_otherCheck, &ServiceMediaCheck::started, this,
-                [this](const QString &line) { setReport(line, {}, /*inProgress=*/true); });
-        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
+                [this](const QString &line) {
+                    setReport(line, {}, /*inProgress=*/true);
+                    m_showsChecking = true;
+                });
+        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) {
+            if (hasLineForResult())
+                setReport(line);
+            else
+                qCInfo(lcServices).noquote() << line;   // a newer message shows, which may quote an unsaved edit
+        });
         connect(m_otherCheck, &ServiceMediaCheck::cancelled, this, &ServiceList::dropProgressReport);
         // The checks report the files they find in iCloud to the media library, so the tiles show them too. The
         // open service's check also updates when the media download reports a change (#631).
@@ -2201,6 +2212,8 @@ void ServiceList::takeInStoredCopy(const QUuid &itemId)
         updateItemProblems();
         announceService();
         emit selectionChanged();
+        if (m_preflight)
+            m_preflight->verifyNew(serviceAssets());   // the stored item may have another background
     }
     // Previous mustn't bring the kept copy back.
     m_live->reloadService(serviceId, items, stored->defaultBackground);
@@ -2454,6 +2467,7 @@ bool ServiceList::runPreflight(const QString &serviceId)
                 m_otherCheck->cancel();   // the newer request has the line
             m_reportedCheck = id;
             setReport(ServiceMediaCheck::checkingLine(m_open->title), {}, /*inProgress=*/true);
+            m_showsChecking = true;
         }
         startPreflight();
         return true;
@@ -2592,6 +2606,8 @@ void ServiceList::showReport(const QString &report, const QString &details, bool
     m_report = report;
     m_reportDetails = details;
     m_reportInProgress = inProgress;
-    m_shownCheck = QUuid();   // the caller sets it again for a check's result
+    // The line belongs to this message now. A check that writes the line sets its own one again.
+    m_shownCheck = QUuid();
+    m_showsChecking = false;
     emit reportChanged();
 }
