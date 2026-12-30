@@ -1347,22 +1347,6 @@ private slots:
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("WEB"));
     }
 
-    // Review #233. A reference that was typed but never saved is reported, quoted and trimmed.
-    // For a live reading, the message says how to show it. For a removed reading, it says the
-    // reading is gone.
-    void aReferenceNotSavedIsReported()
-    {
-        SongLibrary songs;
-        LiveState live;
-        ServiceList services(&songs, &live);
-
-        services.reportLiveReferenceNotSaved(QStringLiteral(" Rom 8:3 "));
-        QCOMPARE(services.report(), QStringLiteral("The reference \"Rom 8:3\" wasn't saved: its reading is live. "
-                                                   "Type it again and press Return to show it."));
-        services.reportUnsavedReference(QStringLiteral(" Rom 8:33 "));
-        QCOMPARE(services.report(), QStringLiteral("The reference \"Rom 8:33\" wasn't saved: its reading was removed."));
-    }
-
     // #253: a body-less reading (from a service file) shows its title as its reference, so the
     // editor offers that reference to edit, not an empty field.
     void thePassageEditorEditsABodylessReadingsReference()

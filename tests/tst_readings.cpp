@@ -544,6 +544,57 @@ private slots:
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:33"));
         const QString check = item(window, "passageReferenceCheck")->property("text").toString();
         QVERIFY2(check.contains("changed elsewhere"), qPrintable(check));
+
+        // The message about it names the reading as the list does now.
+        QVERIFY(m_services->goLive(0));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_VERIFY2(m_services->unsavedReferences().startsWith("The reference \"Rom 8:33\" for the reading \"Romans 8:38\" "),
+                     qPrintable(m_services->unsavedReferences()));
+    }
+
+    // #635. The library was too busy to take a reference, and then another reading takes the field. The message
+    // quotes what was typed. It goes once a reference is saved for that reading.
+    void aReferenceThatCantBeSavedIsReportedOnLeavingItsReading()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:35"));
+        const QString first = itemField(0, "id"), second = itemField(1, "id");
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        const QString message = "The reference \"Rom 8:31\" for the reading \"Romans 8:28\" couldn't be saved.";
+        retype(window, item(window, "passageReference"), "Rom 8:31");
+        {
+            OtherProgram other(m_libraryFolder);
+            QVERIFY(other.holdWriteLock());
+            QTest::ignoreMessage(QtWarningMsg, qPrintable(message));   // at quit, only the log has it
+            QVERIFY(QMetaObject::invokeMethod(window, "editReading", Q_ARG(QString, second), Q_ARG(QString, "edit")));
+            QVERIFY(other.releaseLock());
+        }
+        QCOMPARE(m_services->unsavedReferences(), message);
+        QCOMPARE(item(window, "passageReference")->property("text").toString(), QStringLiteral("Rom 8:35"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28"));
+        QVERIFY(m_services->setReadingReference(m_services->openId(), first, "Rom 8:31"));
+        QCOMPARE(m_services->unsavedReferences(), QString());
+    }
+
+    // An emptied field quotes nothing, so leaving it keeps the message that quotes an earlier reference.
+    void anEmptiedReferenceIsNotReported()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->reportUnsavedReference(m_services->openId(), itemField(0, "id"), itemField(0, "title"), "Rom 8:31");
+        const QString before = m_services->unsavedReferences();
+        QVERIFY2(before.contains("Rom 8:31"), qPrintable(before));
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        retype(window, reference, "");
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(reference->property("text").toString(), QString());
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_COMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28"));
+        QCOMPARE(m_services->unsavedReferences(), before);
     }
 
     // Review #233: opening another reading mid-typing saves what was typed to the reading it
@@ -690,13 +741,13 @@ private slots:
         QTRY_VERIFY(!editor->property("selectedKeys").toStringList().isEmpty());   // the click landed
         QTest::qWait(100);
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:3"));
-        QVERIFY2(!m_services->report().contains("Rom 8:3"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->unsavedReferences(), QString());
 
-        // Leaving Edit doesn't save it either: the report quotes it and the field shows the
+        // Leaving Edit doesn't save it either. A message quotes it and the field shows the
         // stored reference, so it can't be saved later, once something else is live.
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
-        QTRY_VERIFY2(m_services->report().contains("\"Rom 8:3\""), qPrintable(m_services->report()));
-        QVERIFY(m_services->report().contains("is live"));
+        QTRY_COMPARE(m_services->unsavedReferences(), "The reference \"Rom 8:3\" for the reading \"Romans 8:28–30\" wasn't "
+                                                      "saved: its reading is live. Type it again and press Return to show it.");
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
         QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
         QCOMPARE(m_live->item(), before);
@@ -738,7 +789,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
-        QVERIFY2(!m_services->report().contains("wasn't saved"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->unsavedReferences(), QString());
     }
 
     // Review #233 round 2: a reference typed for a reading that's then removed is reported.
@@ -751,8 +802,69 @@ private slots:
         QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
         retype(window, item(window, "passageReference"), "Rom 8:33");
         QVERIFY(m_services->removeItem(m_services->openId(), id));   // elsewhere
-        QTRY_VERIFY2(m_services->report().contains("Rom 8:33"), qPrintable(m_services->report()));
-        QVERIFY(m_services->report().contains("removed"));
+        QTRY_COMPARE(m_services->unsavedReferences(), "The reference \"Rom 8:33\" for the reading \"Romans 8:28\" "
+                                                      "wasn't saved: its reading was removed.");
+    }
+
+    // The same case, with the reading still in its service.
+    void typingWhenAnotherServiceOpensIsReported()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        retype(window, item(window, "passageReference"), "Rom 8:33");
+        QVERIFY(m_services->createService("Christmas"));   // elsewhere
+        QTRY_COMPARE(m_services->unsavedReferences(), "The reference \"Rom 8:33\" for the reading \"Romans 8:28\" "
+                                                      "wasn't saved: another service was opened.");
+    }
+
+    // Opening another library keeps the message for what was typed before. If the Reading tab still holds a
+    // reference for the same reading, that later reference replaces the earlier one.
+    void typingWhenAnotherLibraryOpensIsReportedOnce()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        const auto typeInEdit = [&](const QString &typed) {
+            QVERIFY(QMetaObject::invokeMethod(window, "editReading", Q_ARG(QString, itemField(0, "id")), Q_ARG(QString, "edit")));
+            QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+            retype(window, item(window, "passageReference"), typed);
+        };
+        typeInEdit("Rom 8:3");
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        const QString before = m_services->unsavedReferences();
+        QVERIFY2(before.contains("is live"), qPrintable(before));
+        typeInEdit("Rom 8:33");
+        QCOMPARE(m_services->unsavedReferences(), before);
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("another")));
+        QTRY_COMPARE(m_services->unsavedReferences(), "The reference \"Rom 8:33\" for the reading \"Romans 8:28\" "
+                                                      "wasn't saved: the library was closed.");
+    }
+
+    // Smoke test. The service pane shows the message under the report line, so a report that arrives doesn't move
+    // the message's ×. That × closes only the message.
+    void theTypedReferencesLineClosesWithItsButton()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28-30"));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        m_services->reportUnsavedReference(m_services->openId(), itemField(0, "id"), itemField(0, "title"), "Rom 8:3");
+        QVERIFY(waitForReportLine(window, "serviceReportUnsaved"));
+        QCOMPARE(item(window, "serviceReportUnsaved")->property("text").toString(), m_services->unsavedReferences());
+        QVERIFY(!item(window, "serviceReport")->isVisible());
+        snapshot(window, "typed-reference-alone");
+        const QPoint alone = centre(item(window, "serviceReportUnsavedClose"));
+
+        m_services->reportPresentationNotSaved(ServiceList::PresentationSave::Add, "Sermon", "LibreOffice stopped.");
+        QVERIFY(waitForReportLine(window, "serviceReport"));
+        QTRY_VERIFY(centre(item(window, "serviceReport")).y() < centre(item(window, "serviceReportUnsaved")).y());
+        QTRY_COMPARE(centre(item(window, "serviceReportUnsavedClose")), alone);
+        snapshot(window, "typed-reference-and-report");
+        click(window, "serviceReportUnsavedClose");
+        QCOMPARE(m_services->unsavedReferences(), QString());
+        QTRY_VERIFY(!item(window, "serviceReportUnsaved")->isVisible());
+        QVERIFY(item(window, "serviceReport")->isVisible());
     }
 
     // Review #233 round 2: the passage editor works only while Edit or Reflow shows a reading.

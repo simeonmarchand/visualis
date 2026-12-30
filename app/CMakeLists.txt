@@ -345,6 +345,7 @@ qt_add_qml_module(visualis_ui
         library/reflowtyping.h library/reflowtyping.cpp
         library/songusagereportqml.h library/songusagereportqml.cpp
         library/servicelist.h library/servicelist.cpp
+        library/unsavedreferences.h library/unsavedreferences.cpp
         library/templateeditor.cpp
         library/templateeditor.h
         library/templatelibrary.cpp

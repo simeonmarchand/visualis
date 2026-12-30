@@ -507,9 +507,12 @@ private slots:
     // #606. "Export Slides as Images…" in each menu exports the item the menu was opened for.
     void aServicesMenuExportsItsSlides()
     {
-        QQuickWindow *window = serviceOperatorWindow();   // Sunday, open
+        // Uses one slide, because each slide takes seconds to draw on a busy Mac (#636).
+        QVERIFY(m_services->createService("Sunday"));
         const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
         QVERIFY(m_services->createService("Christmas"));
+        QQuickWindow *window = activeOperatorWindow();
         click(window, item(window, "servicesTab"));
         click(window, item(window, "drillBack"));
         rightClick(window, serviceRow(window, sunday));

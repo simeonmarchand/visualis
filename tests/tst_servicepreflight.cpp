@@ -35,6 +35,12 @@ class ServicePreflightTest : public OperatorHarness
 {
     Q_OBJECT
 
+    // Shows a message that no check or search may replace.
+    void reportFailedDeck()
+    {
+        m_services->reportPresentationNotSaved(ServiceList::PresentationSave::Add, "Sermon", "LibreOffice stopped.");
+    }
+
 private slots:
     void initTestCase() { allowForLowPriorityThreads(); }
     void init()
@@ -175,7 +181,7 @@ private slots:
     void aCheckLineThatWasClosedOrReplacedIsLeftAlone_data()
     {
         QTest::addColumn<QString>("how");
-        for (const char *how : {"closed", "replaced", "an edit wasn't saved", "another service opened"})
+        for (const char *how : {"closed", "replaced", "a deck import failed", "another service opened"})
             QTest::newRow(how) << QString(how);
     }
     void aCheckLineThatWasClosedOrReplacedIsLeftAlone()
@@ -188,8 +194,8 @@ private slots:
             m_services->clearReport();
         else if (how == "replaced")
             QVERIFY(!m_services->runPreflight(QUuid::createUuid().toString()));   // says that the service is gone
-        else if (how == "an edit wasn't saved")
-            m_services->reportLiveReferenceNotSaved("John 3:16");   // the only place that still shows what was typed
+        else if (how == "a deck import failed")
+            reportFailedDeck();   // shows nowhere else
         else
             QVERIFY(m_services->createService("Christmas"));
         const QString line = m_services->report();
@@ -206,7 +212,7 @@ private slots:
         QTest::newRow("the open service") << true;
         QTest::newRow("another service") << false;
     }
-    // The field has gone back to the stored reference, so only the message still shows what was typed.
+    // The failed import's message shows nowhere else.
     void aMessageDuringACheckIsKept()
     {
         QFETCH(bool, open);
@@ -226,7 +232,7 @@ private slots:
         });
         QVERIFY(m_services->runPreflight(easter));
         QCOMPARE(m_services->report(), QString("Checking the media in \"Easter Sunday\"…"));
-        m_services->reportLiveReferenceNotSaved("John 3:16");
+        reportFailedDeck();
         const QString message = m_services->report();
         gate->release(10);
         QTRY_COMPARE(decoded->load(), 1);
@@ -563,7 +569,7 @@ private slots:
 
         QSignalSpy searched(search, &MissingMediaSearch::finished);
         QVERIFY(m_services->runPreflight(m_services->openId()));
-        m_services->reportLiveReferenceNotSaved("John 3:16");
+        reportFailedDeck();
         const QString message = m_services->report();
         QTRY_COMPARE(searched.size(), 1);
         QCOMPARE(m_services->report(), message);
@@ -743,7 +749,7 @@ private slots:
             return QString();
         });
         QVERIFY(m_services->runPreflight(easter));
-        m_services->reportLiveReferenceNotSaved("John 3:16");
+        reportFailedDeck();
         QVERIFY(!m_services->reportInProgress());
         m_services->clearReport();
         QCOMPARE(m_services->report(), QString());
@@ -1533,7 +1539,7 @@ private slots:
             return QString();
         });
         QVERIFY(m_services->runPreflight(easter));
-        m_services->reportUnsavedReference("John 3:16");
+        reportFailedDeck();
         const QString newer = m_services->report();
         QVERIFY(m_services->removeService(easter));
         QCOMPARE(m_services->report(), newer);

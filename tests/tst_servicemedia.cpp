@@ -247,6 +247,24 @@ private slots:
         QVERIFY2(m_services->report().contains("can't show a file"), qPrintable(m_services->report()));
     }
 
+    // #635. The message says why the import failed. What the operator typed during the import still shows.
+    void anImportThatFailsKeepsTheTypedReference()
+    {
+        const QString service = openPlan();
+        const QString path = m_outside.filePath("Broken.png");
+        QFile broken(path);
+        QVERIFY(broken.open(QIODevice::WriteOnly) && broken.write("not an image") > 0);
+        broken.close();
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(m_services->importIntoItem(service, itemId(Welcome), QUrl::fromLocalFile(path)));
+        m_services->reportUnsavedReference(m_services->openId(), "", "Romans 8:28", "John 3:16");
+        const QString typed = m_services->unsavedReferences();
+        QVERIFY2(typed.contains("\"John 3:16\""), qPrintable(typed));
+        QVERIFY(finished.wait(10'000));
+        QVERIFY2(m_services->report().startsWith("\"Welcome\" wasn't given \"Broken.png\": "), qPrintable(m_services->report()));
+        QCOMPARE(m_services->unsavedReferences(), typed);
+    }
+
     // The import ends after the operator chose another file for the item, or took it live. Their choice stays,
     // and the message says where the new file is.
     void aSlowImportDoesntReplaceANewerChoice()

@@ -174,6 +174,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     , m_live(live)
     , m_mediaLibrary(media)
 {
+    connect(&m_unsavedReferences, &UnsavedReferences::changed, this, &ServiceList::unsavedReferencesChanged);
     m_decks = new DeckWatch(this);
     connect(m_decks, &DeckWatch::changed, this, &ServiceList::serviceChanged);
     if (media) {
@@ -393,6 +394,7 @@ void ServiceList::closePreflight()
 
 void ServiceList::closeStore()
 {
+    m_libraryChanging = true;
     closeOpenService();
     m_store.reset();
 }
@@ -425,6 +427,7 @@ void ServiceList::libraryChanged()
         announceService();
         emit selectionChanged();
     }
+    m_libraryChanging = false;
 }
 
 bool ServiceList::wentElsewhere() const
@@ -488,6 +491,7 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
     if (!m_open || m_open->id != s->id)
         clearEditPick();
     m_open = std::move(s);
+    m_unsavedReferences.serviceStored(*m_open);
     m_selected = -1;
     m_shows = ShowSource::Service;
     if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
@@ -547,6 +551,10 @@ void ServiceList::serviceReimported(const QString &id, bool openAfter)
         openAdded(id);
         return;
     }
+    if (m_store && m_unsavedReferences.hasLiveReadingOf(uuid)) {
+        if (const std::optional<Service> stored = m_store->load(uuid))
+            m_unsavedReferences.serviceStored(*stored);
+    }
     emit servicesChanged();
     if (m_live && runningServiceId() == uuid) {
         dropKeptLive();   // a re-import takes in the stored copy, as openAdded does
@@ -582,6 +590,7 @@ bool ServiceList::removeService(const QString &serviceId)
     }
     if (m_otherCheck)
         m_otherCheck->cancel(uuid);
+    m_unsavedReferences.serviceRemoved(uuid);
     if (isOpenService(uuid)) {
         closeOpenService();
         announceService();
@@ -783,27 +792,36 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
             setReport(tr("The reference wasn't changed: %1").arg(read.error));
         return false;
     }
-    return applyToReading(
-        serviceId, itemId,
-        [&](ServiceItem &item) {
-            visualis::setReadingReference(item, read);
-            return QString();
-        },
-        tr("The reference wasn't changed: the library is in use by another program. Try again."));
+    if (!applyToReading(
+            serviceId, itemId,
+            [&](ServiceItem &item) {
+                visualis::setReadingReference(item, read);
+                return QString();
+            },
+            tr("The reference wasn't changed: the library is in use by another program. Try again.")))
+        return false;
+    m_unsavedReferences.saved(QUuid::fromString(itemId));
+    return true;
 }
 
-void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
+void ServiceList::reportUnsavedReference(const QString &serviceId, const QString &itemId, const QString &title,
+                                         const QString &typed)
 {
-    // Logged as a warning, not setReport's info line: at quit, the log is all that's left of it.
-    const QString report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
-                               .arg(typed.trimmed());
-    qCWarning(lcServices).noquote() << report;
-    showReport(report);
+    const QUuid service = QUuid::fromString(serviceId), reading = QUuid::fromString(itemId);
+    m_unsavedReferences.add(service, reading, title, typed, whyReferenceUnsaved(service, reading));
 }
 
-void ServiceList::reportUnsavedReference(const QString &typed)
+UnsavedReferences::Why ServiceList::whyReferenceUnsaved(const QUuid &service, const QUuid &reading) const
 {
-    setReport(tr("The reference \"%1\" wasn't saved: its reading was removed.").arg(typed.trimmed()));
+    using Why = UnsavedReferences::Why;
+    if (m_libraryChanging)
+        return Why::LibraryClosed;
+    const std::optional<Service> stored = isOpenService(service) ? m_open : m_store ? m_store->load(service) : std::nullopt;
+    if (!stored || !UnsavedReferences::hasReading(*stored, reading))
+        return Why::ReadingRemoved;
+    if (m_live && m_live->itemId() == reading)
+        return Why::Live;
+    return isOpenService(service) ? Why::SaveFailed : Why::ServiceOpened;
 }
 
 bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)
@@ -1602,6 +1620,7 @@ ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceSt
         else
             dropKeptLive();   // also so the next Bibles change freezes the edited reading again
     }
+    m_unsavedReferences.serviceStored(saved);
     if (!isOpenService(id)) {
         // The live service need not be open. LiveState follows its stored copy and keeps the
         // current screen.
@@ -2591,7 +2610,13 @@ void ServiceList::setReport(const QString &report, const QString &details, bool 
 {
     if (!report.isEmpty())
         qCInfo(lcServices).noquote() << report;
-    showReport(report, details, inProgress);
+    m_report = report;
+    m_reportDetails = details;
+    m_reportInProgress = inProgress;
+    // The report line now shows this message. A check or a search sets these again when it writes the line.
+    m_shownCheck = QUuid();
+    m_reportIsFromJob = false;
+    emit reportChanged();
 }
 
 bool ServiceList::reportFromJob(const QString &report, const QString &details)
@@ -2603,15 +2628,4 @@ bool ServiceList::reportFromJob(const QString &report, const QString &details)
     setReport(report, details);
     m_reportIsFromJob = true;
     return true;
-}
-
-void ServiceList::showReport(const QString &report, const QString &details, bool inProgress)
-{
-    m_report = report;
-    m_reportDetails = details;
-    m_reportInProgress = inProgress;
-    // The line belongs to this message now. A check or a search that writes it sets these again.
-    m_shownCheck = QUuid();
-    m_reportIsFromJob = false;
-    emit reportChanged();
 }
