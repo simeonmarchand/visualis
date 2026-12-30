@@ -76,6 +76,7 @@ struct MediaCheck {
     std::optional<KnownGood> verified;   // verifyMedia, when Ok
 
     bool ok() const { return status == MediaStatus::Ok; }
+    bool operator==(const MediaCheck &) const = default;
 };
 
 // Whether a file decodes: empty when it does, else why not, for the operator. probeMedia in

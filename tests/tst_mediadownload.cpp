@@ -1,108 +1,16 @@
 #include "library/mediadownload.h"
+#include "fakecloud.h"
 #include "operatorharness.h"
 #include "service/servicestore.h"
 #include "template/templatestore.h"
 #include "testbuild.h"
 
 #include <QFileInfo>
-#include <QMutex>
 #include <QQmlComponent>
 #include <QtTest>
 
-#include <map>
-
 using namespace std::chrono_literals;
 using namespace visualis;
-
-namespace {
-
-// A fake iCloud. It sets which files are placeholders and what reading one does.
-class FakeCloud
-{
-public:
-    MediaDownload::FileAccess access(const std::shared_ptr<FakeCloud> &self) const
-    {
-        return {
-            .needsDownload = [self](const QString &path) { return self->isAway(path); },
-            .download = [self](const QString &path, const std::atomic_bool &stop) { return self->read(path, stop); },
-            .freeBytes = [self](const QString &) { self->noteThread(); return self->freeBytes.load(); },
-        };
-    }
-
-    void remove(const QStringList &paths)
-    {
-        QMutexLocker lock(&m_mutex);
-        for (const QString &path : paths)
-            m_away.insert(QFileInfo(path).fileName());
-    }
-    // Reading this file fails, or ends without downloading it.
-    void breakFile(const QString &path, bool readSucceeds)
-    {
-        QMutexLocker lock(&m_mutex);
-        m_broken[QFileInfo(path).fileName()] = readSucceeds;
-    }
-    void repairAll()
-    {
-        QMutexLocker lock(&m_mutex);
-        m_broken.clear();
-    }
-    // How often a file was read, whether or not that worked.
-    int readsOf(const QString &path) const
-    {
-        QMutexLocker lock(&m_mutex);
-        return m_reads.value(QFileInfo(path).fileName());
-    }
-    // The names of the files that were downloaded, in order.
-    QStringList downloaded() const
-    {
-        QMutexLocker lock(&m_mutex);
-        return m_downloaded;
-    }
-
-    std::atomic<qint64> freeBytes = 100'000'000'000;
-    std::atomic_bool hang = false;      // a read doesn't return while this is set, even when it's stopped
-    std::atomic_int hanging = 0;        // how many reads are waiting because of that
-    std::atomic_bool onGuiThread = false;   // something here ran on the GUI thread
-
-private:
-    void noteThread()
-    {
-        if (QThread::isMainThread())
-            onGuiThread = true;
-    }
-    bool isAway(const QString &path)
-    {
-        noteThread();
-        QMutexLocker lock(&m_mutex);
-        return m_away.contains(QFileInfo(path).fileName());
-    }
-    bool read(const QString &path, const std::atomic_bool &stop)
-    {
-        noteThread();
-        ++hanging;
-        while (hang)
-            QThread::msleep(2);
-        --hanging;
-        if (stop)
-            return false;
-        QMutexLocker lock(&m_mutex);
-        const QString name = QFileInfo(path).fileName();
-        ++m_reads[name];
-        if (const auto broken = m_broken.find(name); broken != m_broken.end())
-            return broken->second;
-        m_away.remove(name);
-        m_downloaded << name;
-        return true;
-    }
-
-    mutable QMutex m_mutex;
-    QSet<QString> m_away;
-    std::map<QString, bool> m_broken;
-    QStringList m_downloaded;
-    QHash<QString, int> m_reads;
-};
-
-} // namespace
 
 // Visualis downloads the media that iCloud removed from this Mac before a service needs it (#620).
 class MediaDownloadTest : public LibraryHarness
@@ -476,6 +384,98 @@ private slots:
         m_cloud->hang = false;
         QTRY_COMPARE(m_cloud->hanging.load(), 0);
         QCOMPARE(m_cloud->downloaded(), QStringList());
+    }
+
+    // #631: the media library says which files are in iCloud. The tiles, the checks and the background controls
+    // read that. The state is in words here, as a tile's tooltip shows it.
+    void theMediaLibrarySaysWhichFilesAreStillInICloud()
+    {
+        const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green);
+        makeDownload();
+        runOnce();
+        QCOMPARE(media()->inCloudText(a), QString());
+        QCOMPARE(media()->inCloudRevision(), 0);
+
+        m_cloud->remove({fileOf(a), thumbnailOf(b)});   // a thumbnail doesn't count
+        m_cloud->hang = true;
+        m_download->start();
+        QTRY_COMPARE(media()->inCloudText(a), QString("\"a.png\" is still in iCloud. Visualis will download it."));
+        QCOMPARE(media()->inCloudText(b), QString());
+        m_cloud->hang = false;
+        QTRY_COMPARE(media()->inCloudText(a), QString());
+        QTRY_VERIFY(!m_download->running());
+        QCOMPARE(media()->inCloudText(b), QString());
+    }
+
+    void aFailedDownloadSaysSoUntilTheFileArrives()
+    {
+        const QString a = importStill("a.png");
+        makeDownload();
+        m_cloud->remove({fileOf(a)});
+        m_cloud->breakFile(fileOf(a), false);
+        runOnce();
+        const QString failed = "\"a.png\" couldn't be downloaded from iCloud. Check the internet connection.";
+        QCOMPARE(media()->inCloudText(a), failed);
+        // A retry doesn't turn it back into a file that is on its way.
+        QStringList seen;
+        connect(media(), &MediaLibrary::inCloudChanged, this, [&] { seen << media()->inCloudText(a); });
+        runOnce();
+        QCOMPARE(media()->inCloudText(a), failed);
+        m_cloud->repairAll();
+        runOnce();
+        QCOMPARE(seen, QStringList{QString()});
+        disconnect(media(), nullptr, this, nullptr);
+    }
+
+    void aFullDiskIsNotCalledAConnectionProblem()
+    {
+        const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green);
+        makeDownload();
+        m_cloud->remove({fileOf(a), fileOf(b)});
+        m_cloud->freeBytes = MediaDownload::kKeepFreeBytes;
+        runOnce();
+        QCOMPARE(media()->inCloudText(a),
+                 QString("\"a.png\" couldn't be downloaded from iCloud. There isn't enough free space on this Mac."));
+        QVERIFY(media()->inCloudText(b).contains("free space"));
+    }
+
+    // The player or Finder may download a file while the run waits for another one.
+    void aFileThatArrivesByItselfIsNoticedWhileARunHangs()
+    {
+        const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green);
+        setAge({a, b});
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1h, .look = 1ms});
+        m_cloud->remove({fileOf(a), fileOf(b)});
+        m_cloud->hang = true;
+        m_download->start();
+        QTRY_COMPARE(m_cloud->hanging.load(), 1);
+        QTRY_VERIFY(!media()->inCloudText(b).isEmpty());
+        m_cloud->arrive(fileOf(b));
+        QTRY_COMPARE(media()->inCloudText(b), QString());
+        QVERIFY(!media()->inCloudText(a).isEmpty());
+        QCOMPARE(m_cloud->hanging.load(), 1);
+    }
+
+    void aLibraryThatIsNotInICloudIsLookedAtOnlyByTheRuns()
+    {
+        const QString a = importStill("a.png");
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1h, .look = 1ms});
+        runOnce();
+        const int checks = m_cloud->checks;
+        QTest::qWait(50);
+        QCOMPARE(m_cloud->checks.load(), checks);
+    }
+
+    void anotherLibraryStartsWithNothingInICloud()
+    {
+        const QString a = importStill("a.png");
+        makeDownload();
+        m_cloud->remove({fileOf(a)});
+        m_cloud->breakFile(fileOf(a), false);
+        runOnce();
+        QVERIFY(!media()->inCloudText(a).isEmpty());
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
+        QVERIFY(media()->snapshot().inCloud.isEmpty());
     }
 
     // Settings > General shows the line under the library's folder.

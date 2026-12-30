@@ -144,6 +144,10 @@ Rectangle {
                 filled: false
                 macro: row.macro
             }
+            InCloudMark {
+                objectName: "inCloudMark"
+                mediaId: row.background.id ?? ""
+            }
             CutTextBadge {
                 objectName: "cutTextBadge"
                 visible: active

@@ -26,15 +26,17 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Media snapshot**: the library's assets and media folder as a value, safe to read on any thread. `MediaSnapshot` in `core/media/mediaresolve.h`.
 
-**Media check**: the quick, show-time check that an asset's file is there (`checkMedia`).
+**Media check**: the quick, show-time check that an asset's file is there (`checkMedia`). A file that is still in iCloud counts as there, because showing it waits for the download.
 
-**Media verification**: the full preflight check: the media check plus hash and decode (`verifyMedia`).
+**Media verification**: the full preflight check: the media check plus hash and decode (`verifyMedia`). It never reads a file that is still in iCloud. It reports that file's download state instead.
 
 **Preflight**: every asset a service will show, verified on a worker before the service so a missing or damaged file shows as a warning on its item, not on Sunday (#100). `core/live/preflight.h`.
 
 **Synced folder**: a folder that iCloud Drive or another cloud service, such as Dropbox, keeps in sync (#630). A library in a synced folder still works, but the cloud service can remove its media from this Mac and damage its database. Visualis shows a warning banner until the operator dismisses it for that folder. Settings > General always shows the warning. `syncServiceOf` in `app/library/syncedfolder.h` checks for a synced folder, and `SyncedFolderWarning` is the warning.
 
 **Media download**: A worker reads the library's media files that iCloud removed from this Mac. Reading a file makes macOS download it before a service needs it (#620). The media download runs after a library opens, every hour, and 10 minutes after a run in which a file couldn't be read. While something is live, it downloads only the files that the coming services and the templates use, and later runs wait, except a retry of one of those files. The code is `MediaDownload` in `app/library/mediadownload.h`.
+
+**Download state**: whether a media file that iCloud removed from this Mac is still to be downloaded (`NotDownloaded`), couldn't be downloaded (`DownloadFailed`), or doesn't fit on the disk (`NoSpaceToDownload`) (#631). The first is a warning, and the other two are problems. A file in any of these states isn't missing: it's safe in iCloud. The media download finds the states and keeps them in `MediaSnapshot::inCloud`. The marks on the tiles, the preflight and the background controls all read them there.
 
 **Pre-service check**: The pre-service check lists what could go wrong when the open service goes live. It checks the preflight's media. It checks that every song from the plan is in the library and that every media item has a file (#623). It checks that the audience, stage and livestream outputs are on their displays, and that the MIDI inputs the mapping profile needs are connected. It also flags readings that have no text or use a fallback translation, slides whose text is cut off on the audience output (#583), and decks that changed since import. When the check runs, it reads the service's Planning Center plan in the background and reports whether the plan changed since import (#546). If the check can't run for an item, that item's line gives the reason. To open the list, choose Pre-service check… in the service menu. The service list shows a message when the check finds a problem (#354). The code is in `core/live/preservicecheck.h`.
 

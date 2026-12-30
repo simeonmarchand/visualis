@@ -785,6 +785,36 @@ private slots:
         QCOMPARE(m_player->opacity(), 1.0);
     }
 
+    // #631: a pick still waits for its file, and the text beside the background controls says why.
+    void aBackgroundThatIsStillInICloudSaysSo()
+    {
+        MediaStatus state = MediaStatus::NotDownloaded;
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_player->setDownloadState([&](const QUuid &asset) { return asset == b ? state : MediaStatus::Ok; });
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QCOMPARE(m_player->status(), QStringLiteral("Downloading from iCloud"));
+        QCOMPARE(m_player->showing().mediaAsset(), a);   // it stays up, as for any load
+        state = MediaStatus::Ok;   // it arrived
+        QCOMPARE(m_player->status(), QStringLiteral("Loading"));
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+
+        // One that takes too long is given up, as before.
+        m_player->setLoadTimeout(1);
+        const QUuid c = add(true, "/media/c");
+        m_player->setDownloadState([&](const QUuid &asset) { return asset == c ? state : MediaStatus::Ok; });
+        state = MediaStatus::NotDownloaded;
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QTRY_COMPARE(m_live->backgroundAlert(), QStringLiteral("The background can't be shown: it's still downloading "
+                                                               "from iCloud. Try again in a moment."));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        state = MediaStatus::DownloadFailed;
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QTRY_VERIFY(m_live->backgroundAlert().endsWith("couldn't be downloaded from iCloud. Check the internet connection."));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+    }
+
     // #126 review: a background that never gets a first picture (a video that won't play)
     // gives up, so the layer, the status, and the decoders don't wait on it forever.
     void aBackgroundThatNeverLoadsGivesUp()

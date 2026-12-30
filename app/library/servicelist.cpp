@@ -183,13 +183,13 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_preflight, &MediaPreflight::changed, this, [this] {
             if (updateItemProblems())
                 emit serviceChanged();
-            m_summary = preflightSummary();
+            m_found = foundByPreflight();
             emit preflightChanged();
             if (m_preflight->checking())
                 return;
             if (!m_reportedCheck.isNull()) {
                 if (isOpenService(m_reportedCheck)) {
-                    setReport(ServiceMediaCheck::resultLine(m_open->title, m_summary));
+                    setReport(ServiceMediaCheck::resultLine(m_open->title, m_found));
                     m_reportedCheck = QUuid();
                 } else {
                     dropReportedCheck();   // the service closed before the check ended: nothing to say
@@ -206,6 +206,11 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 [this](const QString &line) { setReport(line, {}, /*inProgress=*/true); });
         connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
         connect(m_otherCheck, &ServiceMediaCheck::cancelled, this, &ServiceList::dropProgressReport);
+        // The checks tell the media library what they find in iCloud, so the tiles show it too, and follow
+        // what the media download finds (#631).
+        connect(m_preflight, &MediaPreflight::foundInCloud, media, &MediaLibrary::noteInCloud);
+        connect(m_otherCheck, &ServiceMediaCheck::foundInCloud, media, &MediaLibrary::noteInCloud);
+        connect(media, &MediaLibrary::inCloudChanged, m_preflight, &MediaPreflight::downloadsChanged);
         // An asset imported or deleted may be one the service shows. An import says so about
         // every 100 ms, so wait for it to go quiet rather than start over each time.
         m_recheck = new QTimer(this);
@@ -2113,8 +2118,8 @@ void ServiceList::rebuild(const LiveItem *keep)
     emit selectionChanged();
     // A repair may leave nothing new to verify, so the preflight says nothing; the summary
     // still changed.
-    if (const QString summary = preflightSummary(); summary != m_summary) {
-        m_summary = summary;
+    if (const QString found = foundByPreflight(); found != m_found) {
+        m_found = found;
         emit preflightChanged();
     }
 }
@@ -2503,6 +2508,14 @@ void ServiceList::setMediaDecode(MediaDecode decode)
         m_preflight->setDecode(std::move(decode));
 }
 
+void ServiceList::setNeedsDownload(const NeedsDownload &needsDownload)
+{
+    if (m_otherCheck)
+        m_otherCheck->setNeedsDownload(needsDownload);
+    if (m_preflight)
+        m_preflight->setNeedsDownload(needsDownload);
+}
+
 bool ServiceList::preflightChecking() const
 {
     return (m_preflight && m_preflight->checking()) || (m_recheck && m_recheck->isActive());
@@ -2512,6 +2525,20 @@ QString ServiceList::preflightSummary() const
 {
     return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground,
                                                m_preflight ? m_preflight->checks() : MediaChecks{})
+                  : QString();
+}
+
+QString ServiceList::preflightWaiting() const
+{
+    return m_open && m_preflight
+               ? visualis::preflightWaiting(m_liveItems, m_open->defaultBackground, m_preflight->checks())
+               : QString();
+}
+
+QString ServiceList::foundByPreflight() const
+{
+    return m_open ? ServiceMediaCheck::foundText(m_liveItems, m_open->defaultBackground,
+                                                 m_preflight ? m_preflight->checks() : MediaChecks{})
                   : QString();
 }
 

@@ -10,11 +10,17 @@ ServiceMediaCheck::ServiceMediaCheck(std::function<MediaSnapshot()> snapshot, QO
     , m_preflight(new MediaPreflight(std::move(snapshot), this))
 {
     connect(m_preflight, &MediaPreflight::changed, this, &ServiceMediaCheck::finish);
+    connect(m_preflight, &MediaPreflight::foundInCloud, this, &ServiceMediaCheck::foundInCloud);
 }
 
 void ServiceMediaCheck::setDecode(MediaDecode decode)
 {
     m_preflight->setDecode(std::move(decode));
+}
+
+void ServiceMediaCheck::setNeedsDownload(NeedsDownload needsDownload)
+{
+    m_preflight->setNeedsDownload(std::move(needsDownload));
 }
 
 void ServiceMediaCheck::check(const Service &service, const QList<LiveItem> &items)
@@ -42,7 +48,15 @@ void ServiceMediaCheck::finish()
     if (!m_checking || m_preflight->checking())
         return;
     m_checking = false;
-    emit reported(resultLine(m_title, preflightSummary(m_items, m_defaultBackground, m_preflight->checks())));
+    emit reported(resultLine(m_title, foundText(m_items, m_defaultBackground, m_preflight->checks())));
+}
+
+QString ServiceMediaCheck::foundText(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
+                                     const MediaChecks &checks)
+{
+    QStringList lines{preflightSummary(items, serviceDefault, checks), preflightWaiting(items, serviceDefault, checks)};
+    lines.removeAll(QString());
+    return lines.join(u' ');
 }
 
 QString ServiceMediaCheck::checkingLine(const QString &title)

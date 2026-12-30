@@ -111,6 +111,8 @@ class ServiceList : public QObject
     // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
     Q_PROPERTY(bool preflightChecking READ preflightChecking NOTIFY preflightChanged)
     Q_PROPERTY(QString preflightSummary READ preflightSummary NOTIFY preflightChanged)
+    // The service's files that are still in iCloud (#631), or "". They are late, not a problem.
+    Q_PROPERTY(QString preflightWaiting READ preflightWaiting NOTIFY preflightChanged)
     // The ids of the open service's items whose slides Show mode hides under their header
     // (#155). Kept for the session only and never saved, so collapsing can't wait on the lock.
     Q_PROPERTY(QStringList collapsed READ collapsed NOTIFY collapsedChanged)
@@ -446,6 +448,8 @@ public:
 
     // For tests: how the preflight decodes a file (probeMedia otherwise).
     void setMediaDecode(visualis::MediaDecode decode);
+    // For tests: how the preflight recognizes a file in iCloud (notDownloaded otherwise).
+    void setNeedsDownload(const visualis::NeedsDownload &needsDownload);
     // How often to scan the open service's decks for a change (#347). For tests.
     void setDeckCheckInterval(int ms);
 
@@ -470,6 +474,7 @@ public:
     bool reportInProgress() const { return m_reportInProgress; }
     bool preflightChecking() const;
     QString preflightSummary() const;
+    QString preflightWaiting() const;
     // What the pre-service check (#354) needs from the open service. None when no service is open.
     std::optional<visualis::ServiceCheck> serviceCheck() const;
     // These are the open service's items as they go live, in service order.
@@ -664,7 +669,8 @@ private:
     // most slides share a background. It's cleared when the media changes.
     mutable QHash<QUuid, QVariantMap> m_drawnAssets;
     MediaPreflight *m_preflight = nullptr;
-    QString m_summary;   // preflightSummary() as last announced by preflightChanged
+    QString foundByPreflight() const;   // preflightSummary() and preflightWaiting()
+    QString m_found;   // foundByPreflight() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet

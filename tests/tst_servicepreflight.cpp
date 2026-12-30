@@ -21,6 +21,7 @@
 #include <memory>
 
 #include "contrast.h"
+#include "fakecloud.h"
 #include "operatorharness.h"
 #include "testbuild.h"
 
@@ -62,6 +63,86 @@ private slots:
         QVERIFY2(warning.contains("Cross.png") && warning.contains("missing"), qPrintable(warning));
         QVERIFY(item(1).value("canRelink").toBool());
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+    }
+
+    // #631: a file that is still in iCloud is late, not missing. The check never reads it, because that would
+    // download it and could hang.
+    void aFileStillInICloudIsAWarningUntilItArrives()
+    {
+        const auto cloud = std::make_shared<FakeCloud>();
+        MediaDownload *download = useCloud(cloud);
+        const auto decoded = std::make_shared<std::atomic_int>(0);
+        m_services->setMediaDecode([decoded](const QString &, MediaAsset::Kind) { ++*decoded; return QString(); });
+        const QString id = importImages({"Sunrise.png"})[0];
+        cloud->remove({pathOf(id)});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(m_services->openId(), id, "Sunrise", -1));
+        const QString waiting = "\"Sunrise.png\" is still in iCloud. Visualis will download it.";
+        QTRY_COMPARE(m_services->preflightWaiting(), waiting);
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
+        QCOMPARE(m_media->inCloudText(id), waiting);   // the tiles know before the first download run
+        QCOMPARE(decoded->load(), 0);
+        QCOMPARE(cloud->readsOf(pathOf(id)), 0);
+        QVERIFY(!download->running());
+
+        // Something else downloads it while the check's result shows.
+        cloud->arrive(pathOf(id));
+        QTRY_COMPARE(m_services->preflightWaiting(), QString());
+        QTRY_COMPARE(decoded->load(), 1);   // and now it's verified
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(m_media->inCloudText(id), QString());
+        QVERIFY(!cloud->onGuiThread);
+    }
+
+    void aFileThatCouldntBeDownloadedIsAProblemThatNamesIt()
+    {
+        const auto cloud = std::make_shared<FakeCloud>();
+        MediaDownload *download = useCloud(cloud);
+        const QString id = importImages({"Sunrise.png"})[0];
+        cloud->remove({pathOf(id)});
+        cloud->breakFile(pathOf(id), false);
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(m_services->openId(), id, "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightWaiting().isEmpty());
+        download->start();
+        const QString failed = "\"Sunrise.png\" couldn't be downloaded from iCloud. Check the internet connection.";
+        QTRY_COMPARE(m_services->preflightSummary(), failed);
+        QCOMPARE(m_services->preflightWaiting(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), failed);
+        QVERIFY(!item(0).value("canRelink").toBool());
+        QCOMPARE(m_media->inCloudText(id), failed);
+
+        // Checking again doesn't change that.
+        QTRY_VERIFY(!download->running());
+        QVERIFY(m_services->runPreflight(m_services->openId()));
+        QTRY_COMPARE(m_services->report(), "Checked the media in \"Easter Sunday\": " + failed);
+
+        cloud->repairAll();
+        download->start();
+        QTRY_COMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
+    }
+
+    // Check media on a service that isn't open says the same.
+    void checkMediaOnAnotherServiceNamesTheFilesInICloud()
+    {
+        const auto cloud = std::make_shared<FakeCloud>();
+        useCloud(cloud);
+        const QString id = importImages({"Sunrise.png"})[0];
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, id, "Sunrise", -1));
+        QVERIFY(m_services->createService("Christmas"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        cloud->remove({pathOf(id)});
+        QVERIFY(m_services->runPreflight(easter));
+        QTRY_COMPARE(m_services->report(), QString("Checked the media in \"Easter Sunday\": \"Sunrise.png\" is still in "
+                                                   "iCloud. Visualis will download it."));
+        QVERIFY(!m_media->inCloudText(id).isEmpty());
+        QCOMPARE(m_services->preflightWaiting(), QString());   // the open service doesn't use it
     }
 
     // #354. The pre-service check lists the open service's media and readings with the displays
@@ -1292,6 +1373,20 @@ private slots:
     }
 
 private:
+    // Puts a fake iCloud behind the media download and the checks. No run starts by itself.
+    MediaDownload *useCloud(const std::shared_ptr<FakeCloud> &cloud)
+    {
+        auto *download = m_engine->singletonInstance<MediaDownload *>("Visualis.Ui", "MediaDownload");
+        if (!download)
+            qFatal("no media download");
+        const MediaDownload::FileAccess access = cloud->access(cloud);
+        download->setFileAccess(access);
+        download->setTiming({.afterOpening = std::chrono::hours(1), .afterRun = std::chrono::hours(1),
+                             .afterFailure = std::chrono::hours(1), .look = std::chrono::milliseconds(20)});
+        m_services->setNeedsDownload(access.needsDownload);
+        return download;
+    }
+
     // Returns true if the repair was refused with exactly one report that contains `text`.
     // Otherwise, logs what happened.
     bool refused(const std::function<bool()> &repair, const QString &text)

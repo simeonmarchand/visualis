@@ -174,6 +174,10 @@ public:
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
     // the operator; empty when it may be.
     QString whyInUse(const QUuid &asset) const;
+    // Sets where status() and a load that fails look up whether an asset's file is in iCloud (#631). The
+    // app passes the media library's snapshot, so this never touches the disk. Picking such a file still
+    // waits for it, up to the load timeout.
+    void setDownloadState(std::function<visualis::MediaStatus(const QUuid &asset)> state) { m_downloadState = std::move(state); }
     // How long a background may take to get its first picture before it's given up. For tests.
     void setLoadTimeout(int ms);
 
@@ -308,6 +312,7 @@ private:
     };
     const Output *outputIn(const QQuickItem *picture) const;
     std::vector<Output> m_outputs;
+    std::function<visualis::MediaStatus(const QUuid &asset)> m_downloadState;
     int m_front = 0;
     visualis::BackgroundRef m_wanted;   // the layer's background last seen
     bool m_cleared = false;

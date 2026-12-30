@@ -38,6 +38,8 @@ public:
 
     // How a file is decoded: probeMedia unless a test says otherwise.
     void setDecode(visualis::MediaDecode decode) { m_decode = std::move(decode); }
+    // How a file in iCloud is recognized: notDownloaded unless a test says otherwise.
+    void setNeedsDownload(visualis::NeedsDownload needsDownload) { m_needsDownload = std::move(needsDownload); }
 
     // Verifies `assets` again, stopping the run in hand. An asset's last result stays until
     // its new one comes in, so a badge doesn't flicker off and on; results for assets not in
@@ -49,21 +51,34 @@ public:
     // Stops, and forgets every result and file it knew was good: another library.
     void forget();
 
+    // The snapshot's inCloud changed (#631). Updates the results, and verifies the files that arrived.
+    void downloadsChanged();
+
     bool checking() const { return m_watcher != nullptr; }
-    const visualis::MediaChecks &checks() const { return m_checks; }
+    // The results, with the media download's newest state for the files in iCloud.
+    const visualis::MediaChecks &checks() const { return m_shown; }
 
 signals:
     // A result came in, or a run started or ended.
     void changed();
+    // The check found this asset's file in iCloud. It didn't read the file, so nothing was downloaded.
+    void foundInCloud(const QUuid &asset);
 
 private:
     void start(const QList<QUuid> &assets);
     void stop();
     void take(const Verified &v);
+    // Updates m_shown and returns whether it changed.
+    bool show();
+    // Verifies the files that were in iCloud and arrived since. Returns whether there were any.
+    bool verifyArrived();
 
     std::function<visualis::MediaSnapshot()> m_snapshot;
     visualis::MediaDecode m_decode;
-    visualis::MediaChecks m_checks;
+    visualis::NeedsDownload m_needsDownload = visualis::notDownloaded;
+    visualis::MediaChecks m_checks;   // as verified
+    visualis::MediaChecks m_shown;    // checks()
+    bool m_downloadsChanged = false;  // during the run in hand
     QHash<QUuid, visualis::KnownGood> m_knownGood;   // so an unchanged file isn't hashed again
     QList<QUuid> m_waiting;                          // the run in hand's assets with no result yet
     QFutureWatcher<Verified> *m_watcher = nullptr;

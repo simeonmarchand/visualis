@@ -7,6 +7,8 @@
 #include <QPromise>
 #include <QThread>
 
+#include <utility>
+
 using namespace visualis;
 
 MediaPreflight::MediaPreflight(std::function<MediaSnapshot()> snapshot, QObject *parent)
@@ -25,6 +27,7 @@ void MediaPreflight::verify(const QList<QUuid> &assets)
 {
     const QSet<QUuid> wanted(assets.cbegin(), assets.cend());
     m_checks.removeIf([&](const auto &entry) { return !wanted.contains(entry.key()); });
+    show();
     start(assets);
 }
 
@@ -44,9 +47,52 @@ void MediaPreflight::forget()
 {
     stop();
     m_checks.clear();
+    m_shown.clear();
     m_knownGood.clear();
     m_waiting.clear();
     emit changed();
+}
+
+void MediaPreflight::downloadsChanged()
+{
+    m_downloadsChanged = true;
+    // A run in hand goes on. Starting over for each file that arrives might never finish a long video.
+    if (!m_watcher && verifyArrived())
+        return;
+    if (show())
+        emit changed();
+}
+
+bool MediaPreflight::verifyArrived()
+{
+    if (!std::exchange(m_downloadsChanged, false))
+        return false;
+    const MediaSnapshot snapshot = m_snapshot();
+    QList<QUuid> arrived;
+    for (const auto &[id, check] : std::as_const(m_checks).asKeyValueRange()) {
+        if (isInCloud(check.status) && !isInCloud(snapshot.downloadState(id)))
+            arrived << id;
+    }
+    if (arrived.isEmpty())
+        return false;
+    for (const QUuid &id : std::as_const(arrived))
+        m_checks.remove(id);
+    show();
+    start(arrived);
+    return true;
+}
+
+bool MediaPreflight::show()
+{
+    MediaChecks shown = m_checks;
+    if (const MediaSnapshot snapshot = m_snapshot(); !snapshot.inCloud.isEmpty()) {
+        for (auto it = shown.begin(); it != shown.end(); ++it)
+            *it = withDownloadState(*it, snapshot, it.key());
+    }
+    if (shown == m_shown)
+        return false;
+    m_shown = std::move(shown);
+    return true;
 }
 
 void MediaPreflight::start(const QList<QUuid> &assets)
@@ -68,6 +114,9 @@ void MediaPreflight::start(const QList<QUuid> &assets)
             return;
         m_watcher = nullptr;
         m_waiting.clear();
+        if (verifyArrived())
+            return;
+        show();
         emit changed();
     });
     watcher->setFuture(promise->future());
@@ -78,7 +127,7 @@ void MediaPreflight::start(const QList<QUuid> &assets)
             known.insert(id, *k);
     }
     QThread *thread = QThread::create([promise, snapshot = m_snapshot(), assets, decode = m_decode, known,
-                                       stop = m_stop] {
+                                       needsDownload = m_needsDownload, stop = m_stop] {
         throttleThreadDiskIo();
         promise->start();
         for (const QUuid &id : assets) {
@@ -86,7 +135,8 @@ void MediaPreflight::start(const QList<QUuid> &assets)
                 break;
             const auto k = known.constFind(id);
             MediaCheck check = verifyMedia(snapshot, id, decode, stop.get(),
-                                           k == known.constEnd() ? std::nullopt : std::optional<KnownGood>(*k));
+                                           k == known.constEnd() ? std::nullopt : std::optional<KnownGood>(*k),
+                                           needsDownload);
             promise->addResult(Verified{id, std::move(check)});
         }
         promise->finish();
@@ -117,5 +167,8 @@ void MediaPreflight::take(const Verified &v)
         m_knownGood.insert(v.asset, *v.check.verified);
     else
         m_knownGood.remove(v.asset);
+    if (isInCloud(v.check.status))
+        emit foundInCloud(v.asset);
+    show();
     emit changed();
 }
