@@ -144,7 +144,7 @@ private slots:
         saveService(9, ServiceItem::Kind::Media, QUuid::fromString(a));
         saveService(2, ServiceItem::Kind::Presentation, deck);
         Template tmpl = builtInLyricsTemplate();
-        tmpl.id = {};
+        tmpl.id = QUuid();
         tmpl.name = "Ours";
         tmpl.background = BackgroundRef::media(QUuid::fromString(b));
         QVERIFY(TemplateStore(*m_songs->library()).save(tmpl).ok);
