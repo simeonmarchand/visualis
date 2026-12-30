@@ -9,7 +9,7 @@ import Visualis.Ui
 // song's, or group's default (#99). With imagesOnly, it picks a song's artwork instead (#403).
 // Open it with pick(), or bind `currentId` and handle `chosen`. "None" chooses "", and "Color…"
 // chooses a solid color as "#RRGGBB" (#399). Without either, it picks a media item's file (#622). The picker
-// shares the media pane's search.
+// and the media pane share one search.
 VDialog {
     id: picker
     title: "Choose Background"

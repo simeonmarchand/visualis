@@ -9,7 +9,7 @@ namespace visualis {
 
 namespace {
 
-// Whether the plan says that the item is a song, even one that Planning Center has no song details for.
+// Whether the plan says that the item is a song, even if Planning Center has no song details for it.
 bool plannedAsSong(const ServiceItem &item)
 {
     return snapshotSong(item.importSnapshot)

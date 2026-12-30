@@ -339,7 +339,7 @@ bool sameLink(const ServiceItem &a, const ServiceItem &b)
     return a.kind == b.kind && a.ref == b.ref && a.arrangement == b.arrangement;
 }
 
-// Two media items differ at most in the file, which a plan never has, so there's no kept choice to list (#622).
+// Two media items differ at most in the file. A plan never has a file, so there's no kept choice to list (#622).
 bool onlyFileDiffers(const ServiceItem &a, const ServiceItem &b) { return a.kind == Kind::Media && b.kind == Kind::Media; }
 
 QString songOf(const ServiceItem &it) { return it.importSnapshot.value("song").toObject().value("id").toString(); }

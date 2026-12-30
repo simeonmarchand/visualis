@@ -9,6 +9,7 @@
 #include "library/missingmediasearch.h"
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
+#include "live/airguard.h"
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
 #include "live/livemark.h"
@@ -16,6 +17,7 @@
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "output/regionlayout.h"
+#include "pco/itemlink.h"
 #include "pco/itemmedia.h"
 #include "pco/songlink.h"
 #include "presentation/presentationsong.h"
@@ -1370,6 +1372,12 @@ bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, co
 
 bool ServiceList::fillWithMedia(const QString &serviceId, const QString &itemId, const QString &assetId)
 {
+    return giveFile(serviceId, itemId, assetId, [](const ServiceItem &) { return QString(); });
+}
+
+bool ServiceList::giveFile(const QString &serviceId, const QString &itemId, const QString &assetId,
+                           const std::function<QString(const ServiceItem &)> &refusal)
+{
     Library *library = m_songs ? m_songs->library() : nullptr;
     const QUuid asset = QUuid::fromString(assetId);
     // Asks the library itself, because an import can add files that MediaLibrary hasn't read yet.
@@ -1382,6 +1390,8 @@ bool ServiceList::fillWithMedia(const QString &serviceId, const QString &itemId,
         [&](Service &s, qsizetype i) {
             if (!canTakeMedia(s.items[i]))
                 return cantTakeMedia(s.items[i]);
+            if (const QString why = refusal(s.items[i]); !why.isEmpty())
+                return why;
             setItemMedia(s.items[i], asset);
             return QString();
         },
@@ -1406,14 +1416,16 @@ bool ServiceList::importIntoItem(const QString &serviceId, const QString &itemId
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
-    const ServiceItem &item = m_open->items[findItem(m_open->items, itemUuid)];
+    const ServiceItem item = m_open->items[findItem(m_open->items, itemUuid)];   // as it is at the drop
     if (!canTakeMedia(item)) {
         setReport(cantTakeMedia(item));
         return false;
     }
     const QString title = item.title, name = file.fileName();
     const QString notGiven = tr("\"%1\" wasn't given \"%2\": ").arg(title, name);
-    const auto fill = [self = QPointer(this), serviceId, itemId, title, notGiven](const MediaLibrary::ImportOutcome &outcome) {
+    const bool wasOnAir = m_live && mediaItemOnAir(*m_live) == itemId;   // then the operator was asked
+    const auto fill = [self = QPointer(this), serviceId, itemId, item, title, notGiven,
+                       wasOnAir](const MediaLibrary::ImportOutcome &outcome) {
         if (!self)
             return QString();
         self->dropProgressReport();
@@ -1421,7 +1433,15 @@ bool ServiceList::importIntoItem(const QString &serviceId, const QString &itemId
             self->setReport(notGiven + outcome.why);
             return QString();
         }
-        return (self->fillWithMedia(serviceId, itemId, braceless(outcome.assets.first()))
+        // The operator may have changed the item or taken it live during the import. That choice is newer.
+        const auto refusal = [&](const ServiceItem &now) {
+            if (!sameLink(now, item))
+                return notGiven + tr("the item was changed during the import. The file is in the library.");
+            if (!wasOnAir && self->m_live && mediaItemOnAir(*self->m_live) == itemId)
+                return notGiven + tr("the item went live during the import. The file is in the library.");
+            return QString();
+        };
+        return (self->giveFile(serviceId, itemId, braceless(outcome.assets.first()), refusal)
                     ? tr("\"%1\" in the service shows it now.")
                     : tr("\"%1\" in the service wasn't given it."))
             .arg(title);
@@ -1452,7 +1472,10 @@ bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &it
             if (!matchesBrokenOwnMedia(s.items[i], problem))
                 return tr("Nothing was changed: that item no longer has that missing media.");
             if (problem.brokenTarget == ItemPreflight::OwnMedia::Media) {
-                s.items.removeAt(i);
+                if (canClearMedia(s.items[i]))
+                    visualis::clearItemMedia(s.items[i]);   // removing it would lose its link to the plan (#622)
+                else
+                    s.items.removeAt(i);
                 return QString();
             }
             overrides::setBackground(s.items[i].overrides, {});

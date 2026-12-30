@@ -191,7 +191,7 @@ ColumnLayout {
                 liveColor: LiveMark.onScreen ? Theme.live : Theme.offScreen
                 restColor: row.isHeader ? Theme.bgSurface : "transparent"
             }
-            // The item gets the file that's dragged over it.
+            // This item would get the file that's dragged over it.
             Rectangle {
                 visible: dropArea.fileRow === row.index
                 anchors.fill: rowBg
@@ -538,7 +538,7 @@ ColumnLayout {
             ServiceList.removeItem(serviceId, itemId)
     }
 
-    // Used by the menu's Choose media… and by a file dropped on the item (#622). `edit` makes the change.
+    // The menu's Choose media… and a file dropped on the item both use this (#622). `edit` makes the change.
     function changeItemFile(item: var, edit: var) {
         itemMediaDialog.run("Change the file of \"" + item.title + "\"?", "Change",
                             () => AirGuard.mediaItem === item.id, edit)
@@ -994,7 +994,9 @@ ColumnLayout {
         }
         VMenuItem {
             objectName: "removeMissingMedia"
-            text: itemMenu.item?.kind === "media" ? "Remove missing media" : "Remove missing background"
+            // A plan's item stays in the service without its file (#622).
+            text: itemMenu.item?.canClearMedia ? "Clear missing media"
+                  : itemMenu.item?.kind === "media" ? "Remove missing media" : "Remove missing background"
             enabled: itemMenu.item?.canRelink ?? false
             onTriggered: ServiceList.removeMissingMedia(itemMenu.serviceId, itemMenu.itemId)
         }
@@ -1130,7 +1132,7 @@ ColumnLayout {
         onAccepted: ServiceList.removeItem(serviceId, itemId)
     }
 
-    // Asks before the file of the item on screen changes (#622).
+    // Asks the operator before the file of the item on screen changes (#622).
     AirEditDialog {
         id: itemMediaDialog
         objectName: "itemMediaDialog"

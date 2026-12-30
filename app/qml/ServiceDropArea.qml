@@ -1,10 +1,10 @@
 import QtQuick
 import Visualis.Ui
 
-// Takes what's dragged onto the open service's list. A song or media item from the library goes in at the drop
-// position (#99, #263). So does a deck, PDF or folder of slide images from Finder, as a presentation item (#345,
-// #344, #515). An image or a video, from either place, dropped on an item that can show it becomes that item's
-// file (#622).
+// Accepts what the operator drags onto the open service's list. A song or media item from the library goes in
+// at the drop position (#99, #263). A deck, PDF or folder of slide images from Finder also goes in there, as a
+// presentation item (#345, #344, #515). An image or video can come from the library or from Finder. Dropped on
+// an item that can show it, it becomes that item's file (#622).
 DropArea {
     id: area
 
@@ -12,11 +12,11 @@ DropArea {
     required property var rows
     required property real rowHeight
     required property real scrollY
-    // ServicePane.itemIndexAt, which gives the item index for a list row.
+    // ServicePane.itemIndexAt, which returns the item index for a list row.
     required property var itemIndexAt
 
-    // What a drop would do now, for the marks in the list. The dragged thing goes in before row `insertRow`, or
-    // the item in row `fileRow` gets the file. -1 means neither.
+    // What a drop would do now, for the marks in the list. Either the drop inserts what's dragged before row
+    // `insertRow`, or it gives the file to the item in row `fileRow`. -1 means that the drop wouldn't do that.
     readonly property int insertRow: target.insertRow
     readonly property int fileRow: target.fileRow
 
@@ -44,7 +44,7 @@ DropArea {
         const place = (drag.y + scrollY) / rowHeight
         if (isTile || isMediaFile) {
             const row = Math.floor(place)
-            // A tile can also go in between two items, so near a row's edges it does that.
+            // Near a row's edges, a tile goes in between two items instead.
             const edge = isTile ? 0.25 : 0
             const onItem = place - row >= edge && place - row < 1 - edge
             if (onItem && (rows[row]?.canTakeMedia ?? false))

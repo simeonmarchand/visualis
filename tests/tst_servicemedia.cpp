@@ -62,6 +62,16 @@ class ServiceMediaTest : public OperatorHarness
         return dropFile(window, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint(), file);
     }
 
+    // Holds the next import before it finishes, until `release` is true.
+    void holdImport(const std::atomic_bool &release)
+    {
+        media()->setWorkerPause([&release] {
+            QDeadlineTimer deadline(20'000);
+            while (!release && !deadline.hasExpired())
+                QThread::msleep(5);
+        });
+    }
+
     QTemporaryDir m_outside;
 
 private slots:
@@ -69,8 +79,8 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // The item shows the file and keeps its title, place, planned length and Planning Center link. Nothing
-    // goes live by itself.
+    // The item shows the file and keeps its title, position, planned length and Planning Center link. Nothing
+    // goes live unless the operator takes it live.
     void anItemIsGivenAFile()
     {
         const QString file = importStill("Loop.png"), other = importStill("Other.png", Qt::red);
@@ -124,7 +134,7 @@ private slots:
         }
     }
 
-    // Every refusal leaves the item as it was and says why.
+    // Every refusal leaves the item unchanged and gives the reason.
     void anItemThatCantTakeTheFileStaysAsItWas()
     {
         const QString file = importStill("Loop.png");
@@ -164,7 +174,7 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // Changing or clearing the file of the item on screen leaves the screen alone. The new file shows when
+    // Changing or clearing the file of the item on screen doesn't change the screen. The new file shows when
     // the operator takes the item live again.
     void theScreenStaysWhenTheLiveItemsFileChanges()
     {
@@ -218,7 +228,7 @@ private slots:
         QSignalSpy finished(media(), &MediaLibrary::importFinished);
         QVERIFY(m_services->importIntoItem(service, itemId(Welcome), QUrl::fromLocalFile(path)));
 
-        // One import at a time.
+        // Only one import runs at a time.
         QVERIFY(!m_services->importIntoItem(service, itemId(Countdown), outsideImage("Slide.png")));
         QVERIFY2(m_services->report().contains("another import"), qPrintable(m_services->report()));
 
@@ -227,22 +237,58 @@ private slots:
         QVERIFY(!m_services->reportInProgress());
         QCOMPARE(stored(service, Welcome), before);
 
-        // An item that can't take a file starts no import.
+        // Dropping a file on an item that can't take one starts no import.
         QVERIFY(!m_services->importIntoItem(service, itemId(Song), outsideImage("Slide.png")));
         QVERIFY(!media()->importing());
         QVERIFY2(m_services->report().contains("can't show a file"), qPrintable(m_services->report()));
     }
 
-    // Opening another library ends the import. The progress line goes too, and the message can be closed.
+    // The import ends after the operator chose another file for the item, or took it live. Their choice stays,
+    // and the message says where the new file is.
+    void aSlowImportDoesntReplaceANewerChoice()
+    {
+        const QString chosen = importStill("Loop.png"), old = importStill("Other.png", Qt::red);
+        const QString service = openPlan();
+        QVERIFY(m_services->fillWithMedia(service, itemId(Welcome), old));
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        const auto importDuring = [&](int index, const QString &fileName, const QColor &colour, const std::function<void()> &meanwhile) {
+            std::atomic_bool release = false;
+            holdImport(release);
+            const QString path = m_outside.filePath(fileName);
+            writeImage(path, colour);
+            const bool started = m_services->importIntoItem(service, itemId(index), QUrl::fromLocalFile(path));
+            meanwhile();
+            release = true;
+            return started && finished.wait(10'000);
+        };
+        const auto shows = [&](int index) { return stored(service, index).ref.toString(QUuid::WithoutBraces); };
+
+        QVERIFY(importDuring(Countdown, "Slow.png", Qt::green, [&] { m_services->fillWithMedia(service, itemId(Countdown), chosen); }));
+        QCOMPARE(shows(Countdown), chosen);
+        QVERIFY2(m_services->report().contains("changed during the import")
+                     && m_services->report().contains("is in the library"),
+                 qPrintable(m_services->report()));
+
+        QVERIFY(importDuring(Welcome, "Slower.png", Qt::yellow, [&] { m_services->goLive(Welcome); }));
+        QCOMPARE(shows(Welcome), old);
+        QVERIFY2(m_services->report().contains("went live during the import")
+                     && m_services->report().contains("is in the library"),
+                 qPrintable(m_services->report()));
+        QCOMPARE(media()->assets().size(), 4);
+
+        // An item that was already live at the drop gets the file, because the operator was asked then.
+        QVERIFY(importDuring(Welcome, "Slowest.png", Qt::magenta, [] {}));
+        QVERIFY(shows(Welcome) != old);
+        QCOMPARE(m_live->backgroundId(), old);
+    }
+
+    // Opening another library ends the import. The progress line disappears, and the operator can close the
+    // message.
     void openingAnotherLibraryDuringTheImportEndsIt()
     {
         const QString service = openPlan();
         std::atomic_bool release = false;
-        media()->setWorkerPause([&release] {
-            QDeadlineTimer deadline(20'000);
-            while (!release && !deadline.hasExpired())
-                QThread::msleep(5);
-        });
+        holdImport(release);
         QSignalSpy finished(media(), &MediaLibrary::importFinished);
         QVERIFY(m_services->importIntoItem(service, itemId(Welcome), outsideImage("Slide.png")));
         QVERIFY(m_services->reportInProgress());
@@ -257,7 +303,7 @@ private slots:
         QCOMPARE(media()->assets().size(), 0);
     }
 
-    // The menu's two items, on the item it opened for.
+    // The menu's two media entries act on the item that the menu opened for.
     void theMenuGivesAndClearsAFile()
     {
         const QString file = importStill("Loop.png");
@@ -288,7 +334,7 @@ private slots:
         QCOMPARE(itemField(Welcome, "kind"), QStringLiteral("placeholder"));
     }
 
-    // An empty media item says that it needs a file, in the sidebar and in Show, until it has one.
+    // Until an empty media item has a file, the sidebar and Show both say that it needs one.
     void anEmptyMediaItemSaysItNeedsAFile()
     {
         const QString file = importStill("Loop.png");
@@ -305,7 +351,7 @@ private slots:
         QTRY_VERIFY(!badge(Countdown));
     }
 
-    // The question comes first while the item's file is on screen, and Cancel changes nothing.
+    // While the item's file is on screen, the app asks before changing it. Cancel changes nothing.
     void theLiveItemsFileChangesOnlyAfterAsking()
     {
         const QString file = importStill("Loop.png");
@@ -348,8 +394,8 @@ private slots:
         QVERIFY(!stored(service, Welcome).ref.isNull());
     }
 
-    // A media tile dropped on the middle of an item gives it the file. Near the row's edge it still goes in
-    // as an item of its own, and so it does on an item that can't take a file.
+    // A media tile dropped on the middle of an item gives the item its file. Near the row's edge, the tile still
+    // goes in as a separate item. It also does that when dropped on an item that can't take a file.
     void aMediaTileIsDroppedOnAnItem()
     {
         const QString file = importStill("Loop.png");

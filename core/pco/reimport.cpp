@@ -161,7 +161,8 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
     const bool losesOrder = dropsOrder && local.customSequence != fresh.customSequence;
     if (dropsOrder)
         out.customSequence = fresh.customSequence;
-    // The file of a media item is always the operator's (#622). A plan never has one, so that's no difference to list.
+    // The file of a media item always comes from the operator (#622). A plan never has one, so the file isn't a
+    // difference to list.
     const bool onlyFileDiffers = local.kind == ServiceItem::Kind::Media && fresh.kind == ServiceItem::Kind::Media;
     bool relinked = false;
     if (base && sameLink(local, *base)) {

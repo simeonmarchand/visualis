@@ -60,19 +60,20 @@ public:
     // Imports the files, and the images and videos directly inside any folders. One import
     // at a time: false, with nothing started, while one runs or when no library is open.
     Q_INVOKABLE bool importFiles(const QList<QUrl> &urls) { return importFiles(urls, {}); }
-    // How an import ended. `assets` has the imported files that are now in the library, in the order they were
-    // read. That includes files the library already had. When it's empty, `why` gives the reason the first file
-    // didn't come in.
+    // How an import ended. `assets` lists the imported files that are now in the library, in the order they
+    // were read. It includes files that the library already had. When `assets` is empty, `why` gives the
+    // reason the first file wasn't imported.
     struct ImportOutcome {
         QList<QUuid> assets;
         QString why;
     };
-    // Called exactly once when an import ends, before its report is made, unless the app quits first. Returns
-    // the report's line on what it did with the files, or "". If another library was opened during the import,
-    // there are no files for it, whatever was imported before.
+    // Called exactly once when an import ends, before MediaLibrary makes the import's report. If the app quits
+    // first, it's never called. It returns the report's line on what it did with the files, or "". If another
+    // library was opened during the import, it gets no files, even if some were already imported.
     using ImportEnded = std::function<QString(const ImportOutcome &outcome)>;
     bool importFiles(const QList<QUrl> &urls, ImportEnded ended);
-    // Whether `file` is a local image or video, by its name. Drop targets use it. The import reads the file.
+    // Whether `file` is a local image or video, judged by its name. Drop targets use this. The import reads the
+    // file itself.
     Q_INVOKABLE bool canImport(const QUrl &file) const;
     // Stops after the file in hand; a file being copied is abandoned and its copy removed.
     Q_INVOKABLE void stopImport();

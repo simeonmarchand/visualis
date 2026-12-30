@@ -33,7 +33,7 @@ private slots:
             item.kind = kind;
             QVERIFY2(!canTakeMedia(item), qPrintable(kindName(kind)));
         }
-        // What's left of a song or a deck that was added by hand and then deleted from the library.
+        // This item's song or deck was added by hand and then deleted from the library.
         item.kind = Kind::Placeholder;
         item.ref = QUuid();
         QVERIFY(!canTakeMedia(item));

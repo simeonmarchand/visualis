@@ -78,7 +78,7 @@ class ServiceList : public QObject
     // `advanceText` describes the slide timer, or is "" when the item has none. It says when some slides have
     // their own time (#602).
     // `canTakeMedia` and `canClearMedia` say whether fillWithMedia and clearItemMedia work on the item (#622).
-    // `mediaId` is a media item's file, or "", and `needsFile` is true for a media item with no file yet.
+    // `mediaId` is a media item's file, or "". `needsFile` is true for a media item that has no file yet.
     // `canReimport` is true for a presentation item whose deck file is known (#347). `deckWarning`
     // tells the operator that this file changed since it was imported, or is "".
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
@@ -328,7 +328,8 @@ public:
     Q_INVOKABLE QStringList arrangementUsedBy(const QString &songId, const QString &arrangementId, bool isDefault) const;
     // For media the preflight found broken (#100): points the item's own media (a media
     // item's asset, or its background in this service) at another asset, or removes it (a
-    // media item leaves the service; a background goes, so the song's own show). A song's or
+    // media item leaves the service, or stays without a file if canClearMedia says so (#622); a
+    // background goes, so the song's own show). A song's or
     // group's own background is the song editor's to change. Neither waits on another
     // program's lock, as setItemTemplate.
     // These take the service and the item by id, as the picker saw them: the choice may land
@@ -337,19 +338,20 @@ public:
     // item that isn't there. Like setServiceBackground, they change the service they name,
     // whether or not it is open (#466).
     Q_INVOKABLE bool relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId);
-    // Has item `itemId` show file `assetId` of the media library (#622). canTakeMedia says which items can:
-    // a plan's empty media item, a plain plan item such as "Welcome", or a media item whose file is to
-    // change. Everything else about the item stays. When this refuses, `report` gives the reason. If the
-    // item is live, the screen stays as it is until the operator takes the item live again. Whoever calls
-    // this asks the operator first when AirGuard says that the item's file is on screen.
-    // It changes the service it names, whether or not it is open, and never waits on another program's lock.
-    // clearItemMedia works the same way.
+    // Makes item `itemId` show file `assetId` from the media library (#622). canTakeMedia says which items
+    // can: a plan's empty media item, a plain plan item such as "Welcome", or a media item that already has a
+    // file. Everything else about the item stays the same. If this refuses, `report` gives the reason. If the
+    // item is live, the screen doesn't change until the operator takes the item live again. When AirGuard says
+    // that the item's file is on screen, the caller must ask the operator before calling this.
+    // This changes the service it names, whether or not that service is open. It never waits for a lock that
+    // another program holds. clearItemMedia works the same way.
     Q_INVOKABLE bool fillWithMedia(const QString &serviceId, const QString &itemId, const QString &assetId);
-    // Takes the file back, so the item is what the plan made it (canClearMedia).
+    // Clears the item's file, so the item is again what the plan made it. canClearMedia says which items can.
     Q_INVOKABLE bool clearItemMedia(const QString &serviceId, const QString &itemId);
-    // Imports `file` into the media library and then calls fillWithMedia. The service must be open when
-    // this starts, but not when the import ends. Returns whether the import started. If the import fails,
-    // the item stays as it was and `report` gives the reason.
+    // Imports `file` into the media library and then gives it to the item, as fillWithMedia does. The service
+    // must be open when this starts, but not when the import ends. Returns whether the import started. The item
+    // doesn't change if the import fails, or if the operator changed the item or took it live meanwhile.
+    // `report` then gives the reason.
     Q_INVOKABLE bool importIntoItem(const QString &serviceId, const QString &itemId, const QUrl &file);
     Q_INVOKABLE bool removeMissingMedia(const QString &serviceId, const QString &itemId);
     Q_INVOKABLE bool relinkServiceBackground(const QString &serviceId, const QString &assetId);
@@ -513,10 +515,14 @@ private:
     // The id of item `itemId` in the open service `serviceId`; null and a report when either
     // is gone.
     QUuid requireItem(const QString &serviceId, const QString &itemId);
-    // Applies `edit` to `itemId` in service `serviceId` as stored; reports and saves nothing if the item
-    // isn't in it any more. `edit` returns a non-empty refusal report to save nothing, or empty to save.
+    // Applies `edit` to item `itemId` in the stored copy of service `serviceId`. If the item is no longer in
+    // the service, this reports that and saves nothing. `edit` returns a report to refuse the save, or an empty
+    // one to allow it.
     bool applyToItem(const QUuid &serviceId, const QUuid &itemId,
                      const std::function<QString(visualis::Service &, qsizetype)> &edit, const QString &busy);
+    // Does what fillWithMedia says. `refusal` can refuse the stored item with a report, or returns "" to allow it.
+    bool giveFile(const QString &serviceId, const QString &itemId, const QString &assetId,
+                  const std::function<QString(const visualis::ServiceItem &)> &refusal);
     // Calls applyToItem for an item of the open service.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);

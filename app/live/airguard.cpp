@@ -138,6 +138,8 @@ bool anotherSlideTakesPlace(const QList<SlideIdentity> &before, const QList<Slid
     return before.size() != after.size() || after.count(was) >= before.count(was) || before.count(now) >= after.count(now);
 }
 
+} // namespace
+
 QString mediaItemOnAir(const LiveState &live)
 {
     const std::optional<ServiceItem> &source = live.item().source;
@@ -145,8 +147,6 @@ QString mediaItemOnAir(const LiveState &live)
         return {};
     return source->id.toString(QUuid::WithoutBraces);
 }
-
-} // namespace
 
 QUuid arrangementPlayed(const Song &song, const QUuid &id)
 {
