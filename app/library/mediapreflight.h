@@ -56,7 +56,7 @@ public:
 
     bool checking() const { return m_watcher != nullptr; }
     // The results, with the media download's newest state for the files in iCloud.
-    const visualis::MediaChecks &checks() const { return m_shown; }
+    visualis::MediaChecks checks() const;
 
 signals:
     // A result came in, or a run started or ended.
@@ -68,8 +68,6 @@ private:
     void start(const QList<QUuid> &assets);
     void stop();
     void take(const Verified &v);
-    // Updates m_shown and returns whether it changed.
-    bool show();
     // Verifies the files that were in iCloud and arrived since. Returns whether there were any.
     bool verifyArrived();
 
@@ -77,8 +75,8 @@ private:
     visualis::MediaDecode m_decode;
     visualis::NeedsDownload m_needsDownload = visualis::notDownloaded;
     visualis::MediaChecks m_checks;   // as verified
-    visualis::MediaChecks m_shown;    // checks()
     bool m_downloadsChanged = false;  // during the run in hand
+    bool m_taking = false;            // in take(), which emits changed() itself
     QHash<QUuid, visualis::KnownGood> m_knownGood;   // so an unchanged file isn't hashed again
     QList<QUuid> m_waiting;                          // the run in hand's assets with no result yet
     QFutureWatcher<Verified> *m_watcher = nullptr;

@@ -4,7 +4,6 @@
 #include "media/mediaresolve.h"
 #include "service/service.h"
 
-#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -36,12 +35,9 @@ public:
     void cancel(const QUuid &id = {});
 
     // The report's lines for a check of the service titled `title`, also for the open service:
-    // while it runs, and once it found `found` (foundText, "" when nothing's wrong).
+    // while it runs, and once it found `found` (PreflightReport::text, "" when nothing's wrong).
     static QString checkingLine(const QString &title);
     static QString resultLine(const QString &title, const QString &found);
-    // preflightSummary and preflightWaiting as one text.
-    static QString foundText(const QList<visualis::LiveItem> &items, const visualis::BackgroundRef &serviceDefault,
-                             const QHash<QUuid, visualis::MediaCheck> &checks);
 
 signals:
     // A check started. `line` is its "Checking…" line. Then reported or cancelled follows, unless

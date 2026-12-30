@@ -473,8 +473,8 @@ public:
     QString reportDetails() const { return m_reportDetails; }
     bool reportInProgress() const { return m_reportInProgress; }
     bool preflightChecking() const;
-    QString preflightSummary() const;
-    QString preflightWaiting() const;
+    QString preflightSummary() const { return preflightReport().problems; }
+    QString preflightWaiting() const { return preflightReport().waiting; }
     // What the pre-service check (#354) needs from the open service. None when no service is open.
     std::optional<visualis::ServiceCheck> serviceCheck() const;
     // These are the open service's items as they go live, in service order.
@@ -607,6 +607,10 @@ private:
                                               QList<visualis::DeckSource> *decks = nullptr) const;
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service,
                                              QList<visualis::DeckSource> *decks = nullptr) const;
+    // What the preflight found in the open service. Empty when none is open.
+    visualis::PreflightReport preflightReport() const;
+    // Brings the open service's Check media line up to date while it still shows (#631).
+    void updateCheckLine();
     void startPreflight();
     // The open service's Check media won't report: takes down its "Checking…" line.
     void dropReportedCheck();
@@ -669,9 +673,9 @@ private:
     // most slides share a background. It's cleared when the media changes.
     mutable QHash<QUuid, QVariantMap> m_drawnAssets;
     MediaPreflight *m_preflight = nullptr;
-    QString foundByPreflight() const;   // preflightSummary() and preflightWaiting()
-    QString m_found;   // foundByPreflight() as last announced by preflightChanged
+    visualis::PreflightReport m_announcedPreflight;   // preflightReport() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
+    QUuid m_shownCheck;   // the service whose Check media result `report` shows, while it shows
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)

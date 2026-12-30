@@ -1083,7 +1083,7 @@ private slots:
         // The text view's layout moves the mark into place after it appears.
         QTRY_VERIFY((QTest::mouseMove(window, centre(mark)), tooltip->property("visible").toBool()));
         QCOMPARE(tooltip->property("text").toString(),
-                 QStringLiteral("\"Countdown.png\" is still in iCloud. Visualis will download it."));
+                 QStringLiteral("\"Countdown.png\" is still in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."));
         snapshot(window, QStringLiteral("show-in-icloud-") + QTest::currentDataTag());
         media()->setInCloud({});
         QTRY_VERIFY(!mark->isVisible());

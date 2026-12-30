@@ -1,7 +1,5 @@
 #include "live/preflight.h"
 
-#include "live/wordlist.h"
-
 #include <QSet>
 
 #include <algorithm>
@@ -17,24 +15,11 @@ bool broken(const MediaChecks &checks, const QUuid &asset)
     return c != checks.constEnd() && !c->ok() && c->status != MediaStatus::Stopped && !isInCloud(c->status);
 }
 
-bool notDownloading(const MediaChecks &checks, const QUuid &asset)
+bool downloadFailed(const MediaChecks &checks, const QUuid &asset)
 {
     const auto c = checks.constFind(asset);
     return c != checks.constEnd() && isInCloud(c->status) && c->status != MediaStatus::NotDownloaded;
 }
-
-// The names of the service's files in iCloud that are in this state, quoted.
-QStringList namesInCloud(const QList<QUuid> &assets, const MediaChecks &checks, MediaStatus state)
-{
-    QStringList names;
-    for (const QUuid &asset : assets) {
-        if (const auto c = checks.constFind(asset); c != checks.constEnd() && c->status == state)
-            names << QStringLiteral("\"%1\"").arg(c->name);
-    }
-    return names;
-}
-
-constexpr qsizetype kNamed = 3;   // a line names this many files and counts the rest
 
 } // namespace
 
@@ -97,38 +82,37 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
                                      "Add it again, or remove this item.");
     for (const MediaUse &use : mediaUses(item)) {
         const bool isBroken = broken(checks, use.asset);
-        if (!isBroken && !notDownloading(checks, use.asset))
+        if (!isBroken && !downloadFailed(checks, use.asset))
             continue;
-        const QString &why = checks[use.asset].message;
-        // Another file wouldn't repair a download that failed, so those lines don't suggest one.
-        const auto line = [&](const QString &where, const char *fix) {
-            return isBroken ? where + why + QLatin1Char(' ') + QLatin1String(fix) : where + why;
-        };
+        QString where, fix;
         switch (use.owner) {
         case MediaUse::Owner::Item:
-            out.problems << why;
-            if (!isBroken)
-                break;
+            break;
+        case MediaUse::Owner::Slide:
+            where = QStringLiteral("A slide's background in \"%1\": ").arg(use.name);
+            fix = QStringLiteral(" Change it in the song editor.");
+            break;
+        case MediaUse::Owner::Group:
+            where = QStringLiteral("The song's background for \"%1\": ").arg(use.name);
+            fix = QStringLiteral(" Change it in the song editor.");
+            break;
+        case MediaUse::Owner::Song:
+            where = QStringLiteral("The song's background: ");
+            fix = QStringLiteral(" Change it in the song editor.");
+            break;
+        case MediaUse::Owner::Template:
+            where = QStringLiteral("The background of the template \"%1\": ").arg(use.name);
+            fix = QStringLiteral(" Change it in Theme mode.");
+            break;
+        }
+        // Another file wouldn't repair a download that failed, so only a broken file gets a fix.
+        out.problems << where + checks[use.asset].message + (isBroken ? fix : QString());
+        if (isBroken && use.owner == MediaUse::Owner::Item) {
             out.canRelink = true;
             out.brokenAsset = use.asset;
             out.brokenTarget = item.source && item.source->kind == ServiceItem::Kind::Media
                                    ? ItemPreflight::OwnMedia::Media
                                    : ItemPreflight::OwnMedia::Background;
-            break;
-        case MediaUse::Owner::Slide:
-            out.problems << line(QStringLiteral("A slide's background in \"%1\": ").arg(use.name), "Change it in the song editor.");
-            break;
-        case MediaUse::Owner::Group:
-            out.problems << line(QStringLiteral("The song's background for \"%1\": ").arg(use.name),
-                                 "Change it in the song editor.");
-            break;
-        case MediaUse::Owner::Song:
-            out.problems << line(QStringLiteral("The song's background: "), "Change it in the song editor.");
-            break;
-        case MediaUse::Owner::Template:
-            out.problems << line(QStringLiteral("The background of the template \"%1\": ").arg(use.name),
-                                 "Change it in Theme mode.");
-            break;
         }
     }
     return out;
@@ -164,11 +148,18 @@ QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const Medi
     return QStringLiteral("The service's default background: %1").arg(checks[asset].message);
 }
 
-QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault, const MediaChecks &checks)
+QString PreflightReport::text() const
+{
+    QStringList parts{problems, waiting};
+    parts.removeAll(QString());
+    return parts.join(u' ');
+}
+
+PreflightReport preflightReport(const QList<LiveItem> &items, const BackgroundRef &serviceDefault, const MediaChecks &checks)
 {
     int missing = 0, media = 0, templates = 0;
     for (const LiveItem &item : items) {
-        if (!itemPreflight(item, checks).missing.isEmpty())
+        if (item.notInLibrary)
             ++missing;
         if (std::ranges::any_of(mediaUses(item), [&](const MediaUse &use) { return broken(checks, use.asset); }))
             ++media;
@@ -190,29 +181,16 @@ QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serv
         lines << QStringLiteral("%1 items' templates are missing.").arg(templates);
     if (const QString d = defaultBackgroundProblem(serviceDefault, checks); !d.isEmpty())
         lines << d;
-    const QList<QUuid> assets = preflightAssets(items, serviceDefault);
-    const auto nameFailed = [&](MediaStatus state, const char *why) {
-        const QStringList names = namesInCloud(assets, checks, state);
-        if (names.size() == 1)
-            lines << QStringLiteral("%1 couldn't be downloaded from iCloud. ").arg(names[0]) + QLatin1String(why);
-        else if (names.size() > 1)
-            lines << QStringLiteral("%1 files couldn't be downloaded from iCloud: %2. ")
-                             .arg(names.size()).arg(firstInWords(names, kNamed)) + QLatin1String(why);
-    };
-    nameFailed(MediaStatus::DownloadFailed, "Check the internet connection.");
-    nameFailed(MediaStatus::NoSpaceToDownload, "There isn't enough free space on this Mac.");
-    return lines.join(' ');
-}
-
-QString preflightWaiting(const QList<LiveItem> &items, const BackgroundRef &serviceDefault, const MediaChecks &checks)
-{
-    const QStringList names = namesInCloud(preflightAssets(items, serviceDefault), checks, MediaStatus::NotDownloaded);
-    if (names.isEmpty())
-        return {};
-    if (names.size() == 1)
-        return QStringLiteral("%1 is still in iCloud. Visualis will download it.").arg(names[0]);
-    return QStringLiteral("%1 files are still in iCloud: %2. Visualis will download them.")
-        .arg(names.size()).arg(firstInWords(names, kNamed));
+    QHash<MediaStatus, QStringList> inCloud;   // the files' names
+    for (const QUuid &asset : preflightAssets(items, serviceDefault)) {
+        if (const auto c = checks.constFind(asset); c != checks.constEnd() && isInCloud(c->status))
+            inCloud[c->status] << c->name;
+    }
+    for (const MediaStatus failed : {MediaStatus::DownloadFailed, MediaStatus::NoSpaceToDownload}) {
+        if (const QString line = inCloudMessage(failed, inCloud.value(failed)); !line.isEmpty())
+            lines << line;
+    }
+    return {lines.join(' '), inCloudMessage(MediaStatus::NotDownloaded, inCloud.value(MediaStatus::NotDownloaded))};
 }
 
 } // namespace visualis

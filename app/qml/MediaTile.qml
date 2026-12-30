@@ -33,24 +33,13 @@ LibraryTile {
     highlight: isLive ? (LiveMark.covered ? Theme.offScreen : Theme.live) : isSelected ? Theme.accent : "transparent"
     note: inCloud.message
     overlays: [
-        Rectangle {
+        IconChip {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: tile.asRow ? 2 : Theme.xs
             visible: tile.modelData.kind === "video"
-            width: 20
-            height: 16
-            radius: Theme.radiusSm
-            color: Theme.scrim
-            border.width: 1
-            border.color: Theme.borderDefault
-
-            VIcon {
-                anchors.centerIn: parent
-                name: "video"
-                size: 10
-                color: Theme.textPrimary
-            }
+            iconName: "video"
+            iconSize: 10
         },
         InCloudMark {
             id: inCloud

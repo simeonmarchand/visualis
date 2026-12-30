@@ -34,8 +34,9 @@ template <typename T> class QFutureWatcher;
 // download doesn't compete with the church's livestream. Later runs wait until nothing is live, except a
 // retry of a file that is needed soon.
 //
-// This is the one place that finds out which files are in iCloud (#631). It keeps MediaLibrary's
-// snapshot().inCloud current, and the tiles, the checks and the background controls read that. While any file
+// It also says which files are in iCloud (#631). It keeps MediaLibrary's snapshot().inCloud current, and the
+// tiles, the checks and the background controls read that. The media check adds a file that it finds in iCloud
+// before a run does (MediaLibrary::noteInCloud). While any file
 // is in iCloud, a second worker checks those files every few seconds, because the player or Finder may have
 // downloaded one, or the run may be waiting for another.
 //

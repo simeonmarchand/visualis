@@ -16,22 +16,12 @@ Loader {
     active: message !== ""
     visible: active
 
-    sourceComponent: Rectangle {
-        implicitWidth: 20
-        implicitHeight: 16
-        radius: Theme.radiusSm
-        color: Theme.scrim
-        border.width: 1
-        border.color: Theme.borderDefault
+    sourceComponent: IconChip {
+        iconName: "cloud"
+        iconSize: 11
         Accessible.role: Accessible.StaticText
         Accessible.name: mark.message
 
-        VIcon {
-            anchors.centerIn: parent
-            name: "cloud"
-            size: 11
-            color: Theme.textPrimary
-        }
         HoverHandler { id: hover }
         VTooltip {
             objectName: "inCloudToolTip"

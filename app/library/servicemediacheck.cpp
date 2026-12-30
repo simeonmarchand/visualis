@@ -48,15 +48,7 @@ void ServiceMediaCheck::finish()
     if (!m_checking || m_preflight->checking())
         return;
     m_checking = false;
-    emit reported(resultLine(m_title, foundText(m_items, m_defaultBackground, m_preflight->checks())));
-}
-
-QString ServiceMediaCheck::foundText(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
-                                     const MediaChecks &checks)
-{
-    QStringList lines{preflightSummary(items, serviceDefault, checks), preflightWaiting(items, serviceDefault, checks)};
-    lines.removeAll(QString());
-    return lines.join(u' ');
+    emit reported(resultLine(m_title, preflightReport(m_items, m_defaultBackground, m_preflight->checks()).text()));
 }
 
 QString ServiceMediaCheck::checkingLine(const QString &title)

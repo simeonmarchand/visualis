@@ -183,18 +183,19 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_preflight, &MediaPreflight::changed, this, [this] {
             if (updateItemProblems())
                 emit serviceChanged();
-            m_found = foundByPreflight();
+            m_announcedPreflight = preflightReport();
             emit preflightChanged();
             if (m_preflight->checking())
                 return;
             if (!m_reportedCheck.isNull()) {
                 if (isOpenService(m_reportedCheck)) {
-                    setReport(ServiceMediaCheck::resultLine(m_open->title, m_found));
-                    m_reportedCheck = QUuid();
+                    setReport(ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text()));
+                    m_shownCheck = std::exchange(m_reportedCheck, QUuid());
                 } else {
                     dropReportedCheck();   // the service closed before the check ended: nothing to say
                 }
             }
+            updateCheckLine();
             // When the search ends, its report line replaces the check's line. The search's
             // line says what happened to the missing files. The banner still counts the files
             // that remain missing after the check reruns.
@@ -2061,15 +2062,14 @@ QList<QUuid> ServiceList::serviceAssets() const
 
 bool ServiceList::updateItemProblems()
 {
+    const MediaChecks checks = m_preflight ? m_preflight->checks() : MediaChecks{};
     QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
-        problems[item.id()] = itemPreflight(item, m_preflight ? m_preflight->checks() : MediaChecks{});
+        problems[item.id()] = itemPreflight(item, checks);
     QHash<QUuid, QString> troubles;
-    if (m_preflight) {
-        for (const QUuid &asset : serviceAssets()) {
-            if (const QString trouble = mediaTrouble(m_preflight->checks(), asset); !trouble.isEmpty())
-                troubles.insert(asset, trouble);
-        }
+    for (const QUuid &asset : serviceAssets()) {
+        if (const QString trouble = mediaTrouble(checks, asset); !trouble.isEmpty())
+            troubles.insert(asset, trouble);
     }
     const bool changed = problems != m_problems || troubles != m_troubles;
     m_problems = std::move(problems);
@@ -2118,9 +2118,10 @@ void ServiceList::rebuild(const LiveItem *keep)
     emit selectionChanged();
     // A repair may leave nothing new to verify, so the preflight says nothing; the summary
     // still changed.
-    if (const QString found = foundByPreflight(); found != m_found) {
-        m_found = found;
+    if (const PreflightReport report = preflightReport(); report != m_announcedPreflight) {
+        m_announcedPreflight = report;
         emit preflightChanged();
+        updateCheckLine();
     }
 }
 
@@ -2521,25 +2522,23 @@ bool ServiceList::preflightChecking() const
     return (m_preflight && m_preflight->checking()) || (m_recheck && m_recheck->isActive());
 }
 
-QString ServiceList::preflightSummary() const
+PreflightReport ServiceList::preflightReport() const
 {
-    return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground,
-                                               m_preflight ? m_preflight->checks() : MediaChecks{})
-                  : QString();
+    return m_open ? visualis::preflightReport(m_liveItems, m_open->defaultBackground,
+                                              m_preflight ? m_preflight->checks() : MediaChecks{})
+                  : PreflightReport{};
 }
 
-QString ServiceList::preflightWaiting() const
+void ServiceList::updateCheckLine()
 {
-    return m_open && m_preflight
-               ? visualis::preflightWaiting(m_liveItems, m_open->defaultBackground, m_preflight->checks())
-               : QString();
-}
-
-QString ServiceList::foundByPreflight() const
-{
-    return m_open ? ServiceMediaCheck::foundText(m_liveItems, m_open->defaultBackground,
-                                                 m_preflight ? m_preflight->checks() : MediaChecks{})
-                  : QString();
+    if (m_shownCheck.isNull() || !isOpenService(m_shownCheck) || preflightChecking())
+        return;
+    const QString line = ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text());
+    if (line == m_report)
+        return;
+    const QUuid service = m_shownCheck;
+    setReport(line);
+    m_shownCheck = service;
 }
 
 std::optional<ServiceCheck> ServiceList::serviceCheck() const
@@ -2547,8 +2546,7 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
     if (!m_open)
         return std::nullopt;
     ServiceCheck check{.mediaChecking = preflightChecking(),
-                       .mediaSummary = preflightSummary(),
-                       .mediaWaiting = preflightWaiting(),
+                       .media = preflightReport(),
                        .decksStalled = m_decks->stalled(),
                        .decksLastLooked = m_decks->lastLooked(),
                        .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};
@@ -2585,6 +2583,7 @@ void ServiceList::setReport(const QString &report, const QString &details, bool 
     m_report = report;
     m_reportDetails = details;
     m_reportInProgress = inProgress;
+    m_shownCheck = QUuid();   // the caller sets it again for a check's result
     if (!report.isEmpty())
         qCInfo(lcServices).noquote() << report;
     emit reportChanged();

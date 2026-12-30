@@ -718,7 +718,7 @@ void MediaLibrary::noteInCloud(const QUuid &asset)
 QString MediaLibrary::inCloudText(const QString &id) const
 {
     const QUuid asset = QUuid::fromString(id);
-    return inCloudMessage(m_snapshot.downloadState(asset), m_snapshot.assets.value(asset).originalName);
+    return inCloudMessage(m_snapshot.downloadState(asset), {m_snapshot.assets.value(asset).originalName});
 }
 
 void MediaLibrary::setSearch(const QString &search)

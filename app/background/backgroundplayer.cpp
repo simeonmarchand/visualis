@@ -500,14 +500,20 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
     emit loadFailed(asset, why);
 }
 
+MediaStatus BackgroundPlayer::pendingDownloadState() const
+{
+    return m_downloadState(m_pending->background.mediaAsset());
+}
+
 void BackgroundPlayer::giveUp(const QString &why)
 {
     const QUuid asset = m_pending->background.mediaAsset();
-    const MediaStatus state = m_downloadState ? m_downloadState(asset) : MediaStatus::Ok;
-    const QString reason = state == MediaStatus::NotDownloaded
-                               ? QStringLiteral("it's still downloading from iCloud. Try again in a moment.")
-                           : isInCloud(state) ? inCloudMessage(state, m_pending->check.name)
-                                              : why;
+    const MediaStatus state = pendingDownloadState();
+    QString reason = why;
+    if (state == MediaStatus::NotDownloaded)
+        reason = QStringLiteral("it's still downloading from iCloud. Try again in a moment.");
+    else if (isInCloud(state))
+        reason = inCloudMessage(state, {m_pending->check.name});
     cancelPending();
     emit statusChanged();
     refuse(asset, QStringLiteral("The background can't be shown: %1").arg(reason));
@@ -692,8 +698,7 @@ QString BackgroundPlayer::status() const
 {
     if (m_pending) {
         // Loading reads the file, so macOS downloads it even after MediaDownload's try failed.
-        const bool inCloud = m_downloadState && isInCloud(m_downloadState(m_pending->background.mediaAsset()));
-        return inCloud ? QStringLiteral("Downloading (iCloud)") : QStringLiteral("Loading");
+        return isInCloud(pendingDownloadState()) ? QStringLiteral("Downloading (iCloud)") : QStringLiteral("Loading");
     }
     const Slot &front = *m_slots[m_front];
     if (front.layer.background.isColor())

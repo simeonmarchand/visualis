@@ -1,5 +1,7 @@
 #include "media/mediaresolve.h"
 
+#include "live/wordlist.h"
+
 #include <QFileInfo>
 #include <QTimeZone>
 
@@ -20,19 +22,28 @@ bool isInCloud(MediaStatus status)
         || status == MediaStatus::NoSpaceToDownload;
 }
 
-QString inCloudMessage(MediaStatus status, const QString &name)
+QString inCloudMessage(MediaStatus status, const QStringList &names)
 {
-    switch (status) {
-    case MediaStatus::NotDownloaded:
-        return QStringLiteral("\"%1\" is still in iCloud. Visualis will download it.").arg(name);
-    case MediaStatus::DownloadFailed:
-        return QStringLiteral("\"%1\" couldn't be downloaded from iCloud. Check the internet connection.").arg(name);
-    case MediaStatus::NoSpaceToDownload:
-        return QStringLiteral("\"%1\" couldn't be downloaded from iCloud. There isn't enough free space on this Mac.")
-            .arg(name);
-    default:
+    if (names.isEmpty() || !isInCloud(status))
         return {};
+    constexpr qsizetype kNamed = 3;
+    QStringList quoted;   // a name can have commas in it
+    for (const QString &name : names)
+        quoted << QStringLiteral("\"%1\"").arg(name);
+    const bool one = names.size() == 1;
+    const QString who = firstInWords(quoted, kNamed);
+    if (status == MediaStatus::NotDownloaded) {
+        return one ? who + QStringLiteral(" is still in iCloud. Visualis downloads it before the date of a service that "
+                                          "uses it, or when you pick it.")
+                   : QStringLiteral("%1 files are still in iCloud: ").arg(names.size()) + who
+                         + QStringLiteral(". Visualis downloads them before the date of a service that uses them, or when "
+                                          "you pick them.");
     }
+    const QString failed = one ? who + QStringLiteral(" couldn't be downloaded from iCloud. ")
+                               : QStringLiteral("%1 files couldn't be downloaded from iCloud: ").arg(names.size()) + who
+                                     + QStringLiteral(". ");
+    return failed + (status == MediaStatus::DownloadFailed ? QStringLiteral("Check the internet connection.")
+                                                           : QStringLiteral("There isn't enough free space on this Mac."));
 }
 
 MediaStatus MediaSnapshot::downloadState(const QUuid &id) const
@@ -91,7 +102,7 @@ MediaCheck withDownloadState(MediaCheck check, const MediaSnapshot &snapshot, co
     const MediaStatus state = snapshot.downloadState(id);
     if (isInCloud(state) && (check.ok() || isInCloud(check.status))) {
         check.status = state;
-        check.message = inCloudMessage(state, check.name);
+        check.message = inCloudMessage(state, {check.name});
     }
     return check;
 }
@@ -105,8 +116,8 @@ MediaCheck verifyMedia(const MediaSnapshot &snapshot, const QUuid &id, const Med
         return out;
     const auto inCloud = [&] {
         out.status = MediaStatus::NotDownloaded;
-        out.message = inCloudMessage(out.status, out.name);
-        return withDownloadState(out, snapshot, id);
+        out.message = inCloudMessage(out.status, {out.name});
+        return out;
     };
     if (needsDownload(out.path))
         return inCloud();

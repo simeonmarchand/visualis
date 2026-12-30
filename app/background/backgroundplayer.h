@@ -249,6 +249,7 @@ private:
     // Hands `asset` back to LiveState as one that can't show.
     void refuse(const QUuid &asset, const QString &why);
     // The loading background failed: drop it and refuse it.
+    visualis::MediaStatus pendingDownloadState() const;   // of the background that is loading
     void giveUp(const QString &why);
     // Loads m_pending into the back slot, or swaps it in when there's nothing to load.
     void loadPending();
@@ -312,7 +313,8 @@ private:
     };
     const Output *outputIn(const QQuickItem *picture) const;
     std::vector<Output> m_outputs;
-    std::function<visualis::MediaStatus(const QUuid &asset)> m_downloadState;
+    std::function<visualis::MediaStatus(const QUuid &asset)> m_downloadState =
+        [](const QUuid &) { return visualis::MediaStatus::Ok; };
     int m_front = 0;
     visualis::BackgroundRef m_wanted;   // the layer's background last seen
     bool m_cleared = false;

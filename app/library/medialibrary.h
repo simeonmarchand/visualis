@@ -142,11 +142,10 @@ public:
     void setWorkerPause(std::function<void()> pause);
 
     // Every asset, whatever the search, and the media folder, as a value for the resolver
-    // (mediaresolve.h). Changes with snapshotChanged.
+    // (mediaresolve.h). Changes with snapshotChanged, and its inCloud also with inCloudChanged.
     visualis::MediaSnapshot snapshot() const { return m_snapshot; }
 
-    // Sets snapshot().inCloud, which says which files are in iCloud. MediaDownload calls this, and nothing else
-    // finds out about a whole library's files.
+    // Sets snapshot().inCloud, which says which files are in iCloud. MediaDownload calls this.
     void setInCloud(const QHash<QString, visualis::MediaStatus> &files);
     // The media check found this asset's file in iCloud, perhaps before the first download run looked.
     void noteInCloud(const QUuid &asset);

@@ -8,6 +8,7 @@
 #include <QList>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 #include <QUuid>
 
 #include <atomic>
@@ -37,8 +38,9 @@ enum class MediaStatus {
 // Whether the file is in iCloud and not on this Mac: one of the last three states.
 bool isInCloud(MediaStatus status);
 
-// What to tell the operator about the file `name` in one of those states. Empty for any other state.
-QString inCloudMessage(MediaStatus status, const QString &name);
+// What to tell the operator about the files in one of those states, by name. It names three and counts the
+// rest. Empty for any other state, and for no files.
+QString inCloudMessage(MediaStatus status, const QStringList &names);
 
 // The library's assets and media folder as a value, safe to read on any thread. It never
 // touches the library's database.
@@ -76,7 +78,6 @@ struct MediaCheck {
     QString name;   // the file's name when it was imported, whenever the asset is known
 
     bool ok() const { return status == MediaStatus::Ok; }
-    bool operator==(const MediaCheck &) const = default;
 };
 
 // Whether a file decodes: empty when it does, else why not, for the operator. probeMedia in
@@ -105,7 +106,7 @@ using NeedsDownload = std::function<bool(const QString &path)>;
 // record a previous verification returned for this asset (`knownGood`), a file of the same
 // size and modification time isn't hashed again; it's still checked for and decoded. `stop`
 // is checked between chunks of the hash. A file that `needsDownload` is never read, because that
-// would wait for the network. Safe on any thread.
+// would wait for the network. It gets NotDownloaded, and withDownloadState says more. Safe on any thread.
 MediaCheck verifyMedia(const MediaSnapshot &snapshot, const QUuid &id, const MediaDecode &decode,
                        const std::atomic_bool *stop = nullptr, const std::optional<KnownGood> &knownGood = std::nullopt,
                        const NeedsDownload &needsDownload = notDownloaded);

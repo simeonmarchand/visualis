@@ -211,7 +211,7 @@ private slots:
         m_cloud->remove(both);
         runOnce();
         QCOMPARE(m_cloud->downloaded(), both + QStringList{fileOf(soon)});
-        const QString line = "1 media file is only in iCloud. Visualis will download it when a service needs it.";
+        const QString line = "1 media file is only in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it.";
         QCOMPARE(m_download->text(), line);
 
         // Opening a library starts over.
@@ -229,7 +229,7 @@ private slots:
         makeDownload();
         m_cloud->remove({fileOf(a)});
         m_cloud->breakFile(fileOf(a), true);
-        const QString line = "1 media file is only in iCloud. Visualis will download it when a service needs it.";
+        const QString line = "1 media file is only in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it.";
         for (int run = 0; run < 2; ++run) {
             runOnce();
             QCOMPARE(m_download->text(), line);
@@ -399,7 +399,7 @@ private slots:
         m_cloud->remove({fileOf(a), thumbnailOf(b)});   // a thumbnail doesn't count
         m_cloud->hang = true;
         m_download->start();
-        QTRY_COMPARE(media()->inCloudText(a), QString("\"a.png\" is still in iCloud. Visualis will download it."));
+        QTRY_COMPARE(media()->inCloudText(a), QString("\"a.png\" is still in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."));
         QCOMPARE(media()->inCloudText(b), QString());
         m_cloud->hang = false;
         QTRY_COMPARE(media()->inCloudText(a), QString());
@@ -437,6 +437,17 @@ private slots:
         QCOMPARE(media()->inCloudText(a),
                  QString("\"a.png\" couldn't be downloaded from iCloud. There isn't enough free space on this Mac."));
         QVERIFY(media()->inCloudText(b).contains("free space"));
+
+        // The hourly run finds the disk still full. That is no news, so the checks don't switch back and forth.
+        int changes = 0;
+        connect(media(), &MediaLibrary::inCloudChanged, this, [&changes] { ++changes; });
+        runOnce();
+        QCOMPARE(changes, 0);
+        disconnect(media(), nullptr, this, nullptr);
+        m_cloud->freeBytes = 100'000'000'000;
+        runOnce();
+        QCOMPARE(media()->inCloudText(a), QString());
+        QCOMPARE(media()->inCloudText(b), QString());
     }
 
     // The player or Finder may download a file while the run waits for another one.

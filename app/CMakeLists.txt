@@ -191,6 +191,7 @@ qt_add_qml_module(visualis_ui
         qml/LiveBadge.qml
         qml/CutTextBadge.qml
         qml/InCloudMark.qml
+        qml/IconChip.qml
         qml/OnScreenBar.qml
         qml/SlideLabelChip.qml
         qml/SlideLabelMenu.qml

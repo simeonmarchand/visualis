@@ -282,8 +282,8 @@ void MediaDownload::publish(const Progress &progress)
     for (const auto &[hash, state] : progress.states.asKeyValueRange()) {
         if (!isInCloud(state))
             files.remove(hash);
-        else if (progress.scanned && before.value(hash) == MediaStatus::DownloadFailed)
-            files.insert(hash, MediaStatus::DownloadFailed);   // until a retry works
+        else if (progress.scanned && before.contains(hash))
+            files.insert(hash, before.value(hash));   // a failure stays until the run learns something new
         else
             files.insert(hash, state);
     }
@@ -293,19 +293,19 @@ void MediaDownload::publish(const Progress &progress)
 void MediaDownload::look()
 {
     const MediaSnapshot snapshot = m_media->snapshot();
-    QHash<QString, QString> paths;   // by content hash
+    QList<QUuid> assets;
     for (const MediaAsset &asset : snapshot.assets) {
         if (snapshot.inCloud.contains(asset.contentHash))
-            paths.insert(asset.contentHash, snapshot.folder + u'/' + asset.file);
+            assets << asset.id;
     }
-    if (paths.isEmpty())
+    if (assets.isEmpty())
         return;
     m_looking = true;
     const auto arrived = std::make_shared<QStringList>();
-    QThread *thread = QThread::create([paths, arrived, needsDownload = m_files.needsDownload] {
-        for (const auto &[hash, path] : paths.asKeyValueRange()) {
-            if (!needsDownload(path))
-                *arrived << hash;
+    QThread *thread = QThread::create([snapshot, assets, arrived, needsDownload = m_files.needsDownload] {
+        for (const QUuid &asset : assets) {
+            if (!needsDownload(checkMedia(snapshot, asset).path))
+                *arrived << snapshot.assets[asset].contentHash;
         }
     });
     connect(thread, &QThread::finished, this, [this, arrived, folder = snapshot.folder] {
@@ -370,8 +370,8 @@ void MediaDownload::updateText()
                          tr("%1 media files will be downloaded when nothing is live."));
     else if (m_progress.inCloud > 0)
         text = countText(m_progress.inCloud,
-                         tr("%1 media file is only in iCloud. Visualis will download it when a service needs it."),
-                         tr("%1 media files are only in iCloud. Visualis will download them when a service needs them."));
+                         tr("%1 media file is only in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."),
+                         tr("%1 media files are only in iCloud. Visualis downloads them before the date of a service that uses them, or when you pick them."));
     else if (m_everNeeded)
         text = tr("All media is on this Mac");
     if (text == m_text)

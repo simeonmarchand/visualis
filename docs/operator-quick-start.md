@@ -488,11 +488,11 @@ If Reflow was holding your typing, it reappears in Reflow on the same song. Visu
 
 ### A tile has a cloud mark
 
-The file is safe in iCloud, but it isn't on this Mac yet. macOS removes files from the Mac to save space when the library is in a folder that iCloud syncs. Visualis downloads them again by itself, and the mark goes away when the file arrives. You don't need to import or relink the file.
+The file is safe in iCloud, but it isn't on this Mac yet. macOS removes files from the Mac to save space when the library is in a folder that iCloud syncs. The mark goes away by itself when the file arrives. You don't need to import or relink the file.
 
 Hover over the mark to see what is happening:
 
-- **"… is still in iCloud. Visualis will download it."** Wait for the download. While something is live, Visualis downloads only the files that the templates and the services of the next two weeks use.
+- **"… is still in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."** Give each service a date, so its files are downloaded in time. Visualis downloads the files that the templates and the services of the next two weeks use first, even while something is live. If macOS removes a file again after that, the file stays in iCloud until one of them needs it.
 - **"… couldn't be downloaded from iCloud. Check the internet connection."** Connect this Mac to the internet. Visualis tries again every 10 minutes.
 - **"… There isn't enough free space on this Mac."** Delete files you don't need from this Mac. Visualis keeps 10 GB free.
 
