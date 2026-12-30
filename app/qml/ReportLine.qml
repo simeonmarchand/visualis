@@ -23,6 +23,14 @@ ColumnLayout {
     spacing: Theme.xs
     visible: text !== ""
 
+    // Closing the line moves the page into its place. The second click of a double-click on × must not
+    // take the file or service that's under the pointer then.
+    SecondClickFilter {
+        item: line
+        within: line
+        open: line.text !== ""
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.xs + 2
