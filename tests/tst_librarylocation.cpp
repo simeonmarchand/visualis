@@ -50,14 +50,15 @@ private slots:
 
     void aFirstLaunchOpensNothingAndAsks()
     {
-        const QString fallback = path("Documents/Visualis");
-        m_location->openAtLaunch(fallback);
+        launch();
         QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
-        QCOMPARE(m_location->defaultFolder(), fallback);
+        QCOMPARE(m_location->offeredFolder(), path("Visualis"));   // not in Documents, which iCloud can sync (#630)
+        QVERIFY(!m_location->offeredHoldsLibrary());
         QCOMPARE(m_location->missingFolder(), QString());
         QVERIFY(!m_songs->library());
         QCOMPARE(m_songs->error(), QString());   // no "couldn't be opened" banner behind the setup
-        QVERIFY(!QFileInfo::exists(fallback));
+        QVERIFY(!QFileInfo::exists(path("Visualis")));
+        QVERIFY(!QFileInfo::exists(path("Documents/Visualis")));
     }
 
     void theRememberedFolderOpens()
@@ -66,22 +67,50 @@ private slots:
         QVERIFY(visualis::Library::open(chosen).library);
         QSettings().setValue("library/folder", chosen);
 
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
         QCOMPARE(m_location->step(), LibraryLocation::Step::None);
         QVERIFY(m_songs->library());
         QCOMPARE(m_songs->folder(), chosen);
     }
 
-    // A computer that ran Visualis before #353 has its library in the default folder.
-    void aLibraryInTheDefaultFolderOpensAndIsRemembered()
+    // A computer that ran Visualis before #353 has its library in Documents and remembers no folder.
+    void aLibraryNobodyRememberedOpensAndIsRemembered_data()
     {
-        const QString fallback = path("Documents/Visualis");
-        QVERIFY(visualis::Library::open(fallback).library);
+        QTest::addColumn<QStringList>("libraries");
+        QTest::addColumn<QString>("opened");
+        QTest::newRow("in Documents") << QStringList{"Documents/Visualis"} << "Documents/Visualis";
+        QTest::newRow("in the home folder") << QStringList{"Visualis"} << "Visualis";
+        QTest::newRow("in both") << QStringList{"Documents/Visualis", "Visualis"} << "Visualis";
+    }
+    void aLibraryNobodyRememberedOpensAndIsRemembered()
+    {
+        QFETCH(QStringList, libraries);
+        QFETCH(QString, opened);
+        for (const QString &folder : std::as_const(libraries))
+            QVERIFY(visualis::Library::open(path(folder)).library);
 
-        m_location->openAtLaunch(fallback);
+        launch();
         QCOMPARE(m_location->step(), LibraryLocation::Step::None);
-        QCOMPARE(m_songs->folder(), fallback);
-        QCOMPARE(QSettings().value("library/folder").toString(), fallback);
+        QCOMPARE(m_songs->folder(), path(opened));
+        QCOMPARE(QSettings().value("library/folder").toString(), path(opened));
+        for (const QString &folder : {path("Visualis"), path("Documents/Visualis")})
+            QCOMPARE(QFileInfo::exists(folder), libraries.contains(QDir(m_base).relativeFilePath(folder)));
+    }
+
+    // The library in Documents may be an old one, so it doesn't open in place of the one that failed.
+    void aLibraryNobodyRememberedThatCantBeOpenedIsntRemembered()
+    {
+        QVERIFY(visualis::Library::open(path("Documents/Visualis")).library);
+        QVERIFY(QDir().mkpath(path("Visualis")));
+        QFile damaged(visualis::Library::databasePath(path("Visualis")));
+        QVERIFY(damaged.open(QIODevice::WriteOnly));
+        damaged.write(QByteArray(8192, 'x'));
+        damaged.close();
+
+        launch();
+        QVERIFY(!m_songs->library());
+        QVERIFY(!m_songs->error().isEmpty());
+        QCOMPARE(QSettings().value("library/folder").toString(), QString());
     }
 
     void aRememberedFolderThatsGoneIsAskedForNotCreated()
@@ -89,7 +118,7 @@ private slots:
         const QString gone = path("Unplugged Drive/Visualis");
         QSettings().setValue("library/folder", gone);
 
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
         QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
         QCOMPARE(m_location->missingFolder(), gone);
         QVERIFY(!m_songs->library());
@@ -98,9 +127,40 @@ private slots:
         QCOMPARE(QSettings().value("library/folder").toString(), gone);
     }
 
+    // The setup never offers to start an empty library while one of the default folders holds a library.
+    void aMissingLibraryGetsAnOffer_data()
+    {
+        QTest::addColumn<QString>("missing");
+        QTest::addColumn<QString>("library");
+        QTest::addColumn<QString>("offered");
+        QTest::newRow("gone from Documents") << "Documents/Visualis" << "" << "Visualis";
+        QTest::newRow("moved from Documents to the home folder") << "Documents/Visualis" << "Visualis" << "Visualis";
+        QTest::newRow("gone from the home folder") << "Visualis" << "" << "Visualis";
+        QTest::newRow("moved from the home folder to Documents") << "Visualis" << "Documents/Visualis" << "Documents/Visualis";
+        QTest::newRow("gone from a drive, with an old one in Documents") << "Drive/Visualis" << "Documents/Visualis" << "Documents/Visualis";
+    }
+    void aMissingLibraryGetsAnOffer()
+    {
+        QFETCH(QString, missing);
+        QFETCH(QString, library);
+        QFETCH(QString, offered);
+        QSettings().setValue("library/folder", path(missing));
+        if (!library.isEmpty())
+            QVERIFY(visualis::Library::open(path(library)).library);
+
+        launch();
+        QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
+        QCOMPARE(m_location->missingFolder(), path(missing));
+        QCOMPARE(m_location->offeredFolder(), path(offered));
+        QCOMPARE(m_location->offeredHoldsLibrary(), !library.isEmpty());
+        QVERIFY(!m_songs->library());
+        QVERIFY(!QFileInfo::exists(path(missing)));
+        QCOMPARE(QSettings().value("library/folder").toString(), path(missing));
+    }
+
     void aChosenFolderOpensAndIsRemembered()
     {
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
         const QString chosen = path("Church Library");
 
         QVERIFY(m_location->use(chosen));
@@ -148,7 +208,7 @@ private slots:
         const QString moved = path("Moved");
         QVERIFY(visualis::Library::open(moved).library);
         QSettings().setValue("library/folder", path("Unplugged Drive/Visualis"));
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
         m_location->setLiveCheck([] { return true; });
 
         QVERIFY2(m_location->useChosen(QUrl::fromLocalFile(moved)), qPrintable(m_location->report()));
@@ -212,7 +272,7 @@ private slots:
         QFile manifest(QDir(backup).filePath("manifest.json"));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         manifest.close();
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
 
         QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(backup)));
         QVERIFY(!m_songs->library());
@@ -278,8 +338,8 @@ private slots:
 
     void finishingTheSetupEndsIt()
     {
-        m_location->openAtLaunch(path("Documents/Visualis"));
-        QVERIFY(m_location->use(m_location->defaultFolder()));
+        launch();
+        QVERIFY(m_location->use(m_location->offeredFolder()));
         QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseDisplays);
         QSignalSpy changed(m_location.get(), &LibraryLocation::stepChanged);
         m_location->finishSetup();
@@ -290,14 +350,14 @@ private slots:
     // Start shows only on the displays step. Before a library is open, the setup can't end.
     void theSetupDoesntEndBeforeALibraryIsOpen()
     {
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
         m_location->finishSetup();
         QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
     }
 
     void aFailedFirstChoiceAsksAgain()
     {
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
         const QString file = path("not a folder");
         QFile f(file);
         QVERIFY(f.open(QIODevice::WriteOnly));
@@ -314,7 +374,7 @@ private slots:
         const QString moved = path("Moved");
         QVERIFY(visualis::Library::open(moved).library);
         QSettings().setValue("library/folder", path("Gone"));
-        m_location->openAtLaunch(path("Documents/Visualis"));
+        launch();
         QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
 
         QVERIFY(m_location->useChosen(QUrl::fromLocalFile(moved)));
@@ -324,6 +384,8 @@ private slots:
     }
 
 private:
+    // Launches the way main.cpp does, with this test's folder as the home folder.
+    void launch() { m_location->openAtLaunch(path("Visualis"), path("Documents/Visualis")); }
     QString path(const QString &relative) const { return QDir(m_base).filePath(relative); }
 
     QTemporaryDir m_dir;

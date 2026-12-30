@@ -1241,13 +1241,13 @@ private slots:
         m_songs->closeLibrary();
         QQuickWindow *window = loadOperatorWindow();
         auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
-        location->openAtLaunch(offered);
+        location->openAtLaunch(offered, QDir(documents.path()).filePath("Old/Visualis"));
         QObject *dialog = window->findChild<QObject *>("firstRunDialog");
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("visible").toBool());
         QVERIFY(window->property("dialogOpen").toBool());
 
-        QVERIFY(QMetaObject::invokeMethod(item(window, "firstRunUseDefault"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(item(window, "firstRunUseOffered"), "clicked"));
         QCOMPARE(m_songs->folder(), offered);
         QQuickItem *start = item(window, "firstRunStart");
         QTRY_VERIFY(start->isVisible());
@@ -1265,7 +1265,7 @@ private slots:
         m_songs->closeLibrary();
         QQuickWindow *window = loadOperatorWindow();
         auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
-        location->openAtLaunch(QDir(documents.path()).filePath("Visualis"));
+        location->openAtLaunch(QDir(documents.path()).filePath("Visualis"), QDir(documents.path()).filePath("Old/Visualis"));
         QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(item(window, "firstRunChooseFolder"), "clicked"));
@@ -1278,22 +1278,37 @@ private slots:
         QCOMPARE(QSettings().value("library/folder").toString(), m_songs->folder());
     }
 
-    // #353. When the missing library was in the offered folder, as on computers from before #353,
-    // the button says it starts an empty library rather than "Use This Folder".
-    void aMissingLibraryInTheOfferedFolderSaysItStartsAnEmptyOne()
+    // #353, #630. When a library is missing, the setup's button says whether it opens a library or starts an
+    // empty one in the offered folder. The offered folder is hidden when the text above already names it.
+    void aMissingLibrarysSetupSaysWhatTheOfferedFolderHolds_data()
     {
+        QTest::addColumn<QString>("missing");
+        QTest::addColumn<bool>("moved");   // the library is in the offered folder now
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<bool>("folderShown");
+        QTest::newRow("gone from the offered folder") << "Visualis" << false << "Start an Empty Library Here" << false;
+        QTest::newRow("gone from Documents") << "Old/Visualis" << false << "Start an Empty Library Here" << true;
+        QTest::newRow("moved from Documents") << "Old/Visualis" << true << "Use This Folder" << true;
+    }
+    void aMissingLibrarysSetupSaysWhatTheOfferedFolderHolds()
+    {
+        QFETCH(QString, missing);
+        QFETCH(bool, moved);
+        QFETCH(QString, button);
+        QFETCH(bool, folderShown);
         QTemporaryDir documents;
         const QString offered = QDir(documents.path()).filePath("Visualis");
-        QSettings().setValue("library/folder", offered);
+        if (moved)
+            QVERIFY(visualis::Library::open(offered).library);
+        QSettings().setValue("library/folder", QDir(documents.path()).filePath(missing));
         m_songs->closeLibrary();
         QQuickWindow *window = loadOperatorWindow();
         auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
-        location->openAtLaunch(offered);
+        location->openAtLaunch(offered, QDir(documents.path()).filePath("Old/Visualis"));
         QCOMPARE(location->step(), LibraryLocation::Step::LibraryMissing);
         QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
-        QCOMPARE(item(window, "firstRunUseDefault")->property("text").toString(),
-                 QStringLiteral("Start an Empty Library Here"));
-        QVERIFY(!item(window, "firstRunDefaultFolder")->isVisible());
+        QCOMPARE(item(window, "firstRunUseOffered")->property("text").toString(), button);
+        QCOMPARE(item(window, "firstRunOfferedFolder")->isVisible(), folderShown);
     }
 
     // #353. The General pane in Settings shows the library's folder, and Change… opens another.

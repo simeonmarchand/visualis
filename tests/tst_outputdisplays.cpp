@@ -608,7 +608,7 @@ private slots:
         auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
         // No folder is chosen yet and the harness's library is already open, so the setup is at its displays step.
         QVERIFY(m_songs->library());
-        location->openAtLaunch(m_dir.filePath("no library here"));
+        location->openAtLaunch(m_dir.filePath("no library here"), m_dir.filePath("nor here"));
         QCOMPARE(location->step(), LibraryLocation::Step::ChooseDisplays);
         QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
 

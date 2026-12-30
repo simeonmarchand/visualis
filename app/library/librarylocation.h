@@ -24,8 +24,10 @@ class LibraryLocation : public QObject
     QML_SINGLETON
     // What the setup asks for now. It's None once the setup is done, and when it never ran.
     Q_PROPERTY(Step step READ step NOTIFY stepChanged)
-    // Where the setup offers to create the library.
-    Q_PROPERTY(QString defaultFolder READ defaultFolder NOTIFY stepChanged)
+    // The folder the setup offers. It's a default folder that held a library at launch, if one did.
+    // Otherwise the setup offers to create a library there.
+    Q_PROPERTY(QString offeredFolder READ offeredFolder NOTIFY stepChanged)
+    Q_PROPERTY(bool offeredHoldsLibrary READ offeredHoldsLibrary NOTIFY stepChanged)
     // The remembered folder that holds no library, while `step` is LibraryMissing.
     Q_PROPERTY(QString missingFolder READ missingFolder NOTIFY stepChanged)
     // Why the last choice of folder wasn't used, or "".
@@ -50,10 +52,10 @@ public:
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
     void setRestoreCheck(std::function<bool()> isRestoring) { m_isRestoring = std::move(isRestoring); }
 
-    // At launch without --library, opens the remembered folder. With none remembered, opens
-    // `defaultFolder` if it holds a library and remembers it. That's a computer from before #353.
-    // Otherwise opens nothing, and the setup asks.
-    void openAtLaunch(const QString &defaultFolder);
+    // At launch without --library, opens the remembered folder. With none remembered, opens the library
+    // in `defaultFolder`, or else the one in `oldDefaultFolder`, and remembers it. A computer from before
+    // #353 has its library in the old folder. Otherwise opens nothing, and the setup asks.
+    void openAtLaunch(const QString &defaultFolder, const QString &oldDefaultFolder);
 
     // Opens the library in `folder`, creating it if there's none, and remembers it. On failure
     // the library that was open stays open, nothing is remembered, and `report` says why.
@@ -70,7 +72,8 @@ public:
     static QString folderFor(const QString &chosen);
 
     Step step() const { return m_step; }
-    QString defaultFolder() const { return m_defaultFolder; }
+    QString offeredFolder() const { return m_offeredFolder; }
+    bool offeredHoldsLibrary() const { return m_offeredHoldsLibrary; }
     QString missingFolder() const { return m_missingFolder; }
     QString report() const { return m_report; }
 
@@ -87,7 +90,8 @@ private:
     SongLibrary *m_songs;
     std::function<bool()> m_isLive = [] { return false; };
     std::function<bool()> m_isRestoring = [] { return false; };
-    QString m_defaultFolder;
+    QString m_offeredFolder;
+    bool m_offeredHoldsLibrary = false;
     bool m_firstRun = false;   // from a first-run launch until finishSetup
     QString m_missingFolder;
     Step m_step = Step::None;

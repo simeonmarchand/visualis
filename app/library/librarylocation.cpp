@@ -51,18 +51,19 @@ LibraryLocation *LibraryLocation::create(QQmlEngine *qml, QJSEngine *)
     return location;
 }
 
-void LibraryLocation::openAtLaunch(const QString &defaultFolder)
+void LibraryLocation::openAtLaunch(const QString &defaultFolder, const QString &oldDefaultFolder)
 {
     if (!m_songs)
         return;
-    m_defaultFolder = defaultFolder;
-    QString folder = QSettings().value(kFolderKey).toString();
-    if (folder.isEmpty() && holdsLibrary(defaultFolder)) {
-        folder = defaultFolder;   // a library from before #353
-        QSettings().setValue(kFolderKey, folder);
-        qCInfo(lcLocation).noquote() << "library folder:" << folder;
-    }
-    if (folder.isEmpty()) {
+    m_offeredFolder = !holdsLibrary(defaultFolder) && holdsLibrary(oldDefaultFolder) ? oldDefaultFolder : defaultFolder;
+    m_offeredHoldsLibrary = holdsLibrary(m_offeredFolder);
+    const QString folder = QSettings().value(kFolderKey).toString();
+    if (folder.isEmpty() && m_offeredHoldsLibrary) {
+        if (m_songs->openLibrary(m_offeredFolder)) {
+            QSettings().setValue(kFolderKey, m_offeredFolder);
+            qCInfo(lcLocation).noquote() << "library folder:" << m_offeredFolder;
+        }
+    } else if (folder.isEmpty()) {
         m_firstRun = true;
         qCInfo(lcLocation) << "no library folder chosen yet: first-run setup";
     } else if (!holdsLibrary(folder)) {
@@ -72,7 +73,7 @@ void LibraryLocation::openAtLaunch(const QString &defaultFolder)
         m_songs->openLibrary(folder);
     }
     updateStep();
-    emit stepChanged();   // the default folder, even when the step stays None
+    emit stepChanged();   // the offered folder, even when the step stays None
 }
 
 bool LibraryLocation::use(const QString &folder)
