@@ -81,8 +81,10 @@ ColumnLayout {
         pasteDialog.open()
     }
 
+    // An emptied field has nothing to quote, and its message would replace one that does.
     function reportUnsaved() {
-        ServiceList.reportUnsavedReference(_shownServiceId, _shownItemId, _shownTitle, referenceField.text)
+        if (referenceField.text.trim() !== "")
+            ServiceList.reportUnsavedReference(_shownServiceId, _shownItemId, _shownTitle, referenceField.text)
     }
 
     function showStoredReference() {

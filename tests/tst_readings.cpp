@@ -578,6 +578,25 @@ private slots:
         QCOMPARE(m_services->unsavedReferences(), QString());
     }
 
+    // An emptied field quotes nothing, so leaving it keeps the message that quotes an earlier reference.
+    void anEmptiedReferenceIsNotReported()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), "Rom 8:28"));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->reportUnsavedReference(m_services->openId(), itemField(0, "id"), itemField(0, "title"), "Rom 8:31");
+        const QString before = m_services->unsavedReferences();
+        QVERIFY2(before.contains("Rom 8:31"), qPrintable(before));
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        retype(window, reference, "");
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(reference->property("text").toString(), QString());
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_COMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28"));
+        QCOMPARE(m_services->unsavedReferences(), before);
+    }
+
     // Review #233: opening another reading mid-typing saves what was typed to the reading it
     // was typed for.
     void typingGoesToItsReadingWhenAnotherOpens()
