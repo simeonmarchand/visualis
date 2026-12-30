@@ -1,4 +1,5 @@
 #include "contrast.h"
+#include "fakecloud.h"
 #include "operatorharness.h"
 #include "testbuild.h"
 #include "input/inputmappings.h"
@@ -1058,6 +1059,36 @@ private slots:
         QTRY_COMPARE(picture->property("status").toInt(), 1);   // Image.Ready
         QVERIFY(picture->isVisible());
         QVERIFY(!findItem(tile, "blankCaption")->isVisible());
+    }
+
+    void aTileMarksAFileInICloud_data() { allViews(); }
+    // #631: the mark disappears by itself when the file arrives.
+    void aTileMarksAFileInICloud()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Countdown.png", Qt::blue);
+        QVERIFY(m_services->addMedia(m_services->openId(), still, "Countdown", 5));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QQuickItem *tile = serviceTile(window, 5, 0, row);
+        QQuickItem *mark = findItem(tile, "inCloudMark");
+        QVERIFY(mark);
+        QVERIFY(!mark->isVisible());
+        QVERIFY(quietMediaDownload(*m_engine));
+        media()->noteInCloud(QUuid::fromString(still));
+        QTRY_VERIFY(mark->isVisible());
+        QObject *tooltip = mark->findChild<QObject *>("inCloudToolTip");
+        QVERIFY(tooltip);
+        // The text view's layout moves the mark into place after it appears.
+        QTRY_VERIFY((QTest::mouseMove(window, centre(mark)), tooltip->property("visible").toBool()));
+        QCOMPARE(tooltip->property("text").toString(),
+                 QStringLiteral("\"Countdown.png\" is still in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."));
+        snapshot(window, QStringLiteral("show-in-icloud-") + QTest::currentDataTag());
+        media()->setInCloud({});
+        QTRY_VERIFY(!mark->isVisible());
     }
 
     void aTileScalesItsPictureAsTheFileSays_data() { tileViews(); }

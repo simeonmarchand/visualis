@@ -63,17 +63,29 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 
 // The mark a tile shows for `asset` after a finished check (#407). It is "Missing" when the asset
 // has no file, and "Damaged" when the file doesn't match what was imported or doesn't decode.
-// Otherwise it is "", for an asset that is fine or not checked yet.
+// Otherwise it is "", for an asset that is fine, not checked yet, or in iCloud.
 QString mediaTrouble(const MediaChecks &checks, const QUuid &asset);
 
-// What's wrong with the service's default background, for the operator; empty when nothing is.
+// What's wrong with the service's default background, for the operator; empty when nothing is. It leaves
+// out a file in iCloud, which preflightReport names.
 QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const MediaChecks &checks);
 
-// One line for the whole service. It counts the items that show nothing because their song or
-// presentation isn't in the library, and the items with broken media or a missing template. It
-// also names the default background's problem. #93 shows an item with a missing template using
-// the built-in template. The line is empty when nothing is wrong.
-QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
-                         const MediaChecks &checks);
+// What the preflight says about the whole service.
+struct PreflightReport {
+    // It counts the items that show nothing because their song or presentation isn't in the library, and the
+    // items with broken media or a missing template. It also names the default background's problem, and the
+    // files that couldn't be downloaded from iCloud (#631). An item with a missing template shows with the
+    // built-in template (#93). It is empty when nothing is wrong.
+    QString problems;
+    // This warning names the files that are still in iCloud (#631). A late file isn't a problem. It is empty
+    // when there are none.
+    QString waiting;
+
+    QString text() const;   // both, as one text
+    bool operator==(const PreflightReport &) const = default;
+};
+
+PreflightReport preflightReport(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
+                                const MediaChecks &checks);
 
 } // namespace visualis

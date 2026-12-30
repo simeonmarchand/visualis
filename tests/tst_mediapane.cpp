@@ -1,3 +1,4 @@
+#include "fakecloud.h"
 #include "operatorharness.h"
 
 #include "input/inputmappings.h"
@@ -39,6 +40,35 @@ private slots:
         QVERIFY(initHarness());
     }
     void cleanup() { m_engine.reset(); }
+
+    // #631: a file that iCloud removed from this Mac has a mark until it arrives.
+    void aFileInICloudHasAMark()
+    {
+        const QString id = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        const auto mark = [&] { return findItem(item(window, "mediaTile0"), "inCloudMark"); };
+        QVERIFY(!mark()->isVisible());
+        QVERIFY(quietMediaDownload(*m_engine));
+        media()->noteInCloud(QUuid::fromString(id));
+        QTRY_VERIFY(mark()->isVisible());
+        QVERIFY(item(window, "mediaTile0")->property("tooltip").toString().contains("\"Cross.png\" is still in iCloud."));
+        snapshot(window, "media-pane-in-icloud");
+        media()->setInCloud({});
+        QTRY_VERIFY(!mark()->isVisible());
+        QVERIFY(!item(window, "mediaTile0")->property("tooltip").toString().contains("iCloud"));
+    }
+
+    // #631: the longest text beside the background controls fits.
+    void theBackgroundStatusHasRoomForADownload()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *status = item(window, "backgroundStatus");
+        status->setProperty("text", "Downloading (iCloud)");
+        QTRY_VERIFY(status->width() > 0 && status->property("contentWidth").toReal() > 100);
+        snapshot(window, "background-downloading");
+        QVERIFY(!status->property("truncated").toBool());
+    }
 
     // #419: the button above the media grid creates, opens, renames and deletes playlists.
     // tst_mediaplaylists covers the edits.

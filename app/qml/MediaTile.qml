@@ -31,25 +31,26 @@ LibraryTile {
     details: modelData.details
     // Grey while black or the logo is on, like the live slide's border (#577).
     highlight: isLive ? (LiveMark.covered ? Theme.offScreen : Theme.live) : isSelected ? Theme.accent : "transparent"
-    overlays: Rectangle {
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: tile.asRow ? 2 : Theme.xs
-        visible: tile.modelData.kind === "video"
-        width: 20
-        height: 16
-        radius: Theme.radiusSm
-        color: Theme.scrim
-        border.width: 1
-        border.color: Theme.borderDefault
-
-        VIcon {
-            anchors.centerIn: parent
-            name: "video"
-            size: 10
-            color: Theme.textPrimary
+    note: inCloud.message
+    overlays: [
+        IconChip {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: tile.asRow ? 2 : Theme.xs
+            visible: tile.modelData.kind === "video"
+            iconName: "video"
+            iconSize: 10
+        },
+        InCloudMark {
+            id: inCloud
+            objectName: "inCloudMark"
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: tile.asRow ? 2 : Theme.xs
+            mediaId: tile.modelData.id
+            hasTooltip: false
         }
-    }
+    ]
 
     // Drags the tile into the service (#99). A drag that has started doesn't count as a
     // click, so dropping media on the service never takes it live.

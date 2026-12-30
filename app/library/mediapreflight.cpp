@@ -7,6 +7,8 @@
 #include <QPromise>
 #include <QThread>
 
+#include <utility>
+
 using namespace visualis;
 
 MediaPreflight::MediaPreflight(std::function<MediaSnapshot()> snapshot, QObject *parent)
@@ -44,9 +46,58 @@ void MediaPreflight::forget()
 {
     stop();
     m_checks.clear();
+    m_turnedUp.clear();
     m_knownGood.clear();
     m_waiting.clear();
     emit changed();
+}
+
+void MediaPreflight::downloadsChanged()
+{
+    m_downloadsChanged = true;
+    // Such a file may arrive before the current run ends, and then nothing shows that it was in iCloud.
+    if (const MediaSnapshot snapshot = m_snapshot(); !snapshot.inCloud.isEmpty()) {
+        for (const auto &[id, check] : std::as_const(m_checks).asKeyValueRange()) {
+            if (check.status == MediaStatus::Missing && isInCloud(snapshot.downloadState(id)))
+                m_turnedUp.insert(id);
+        }
+    }
+    // The current run continues. If it restarted for each file that arrives, it might never finish a long video.
+    if (!m_watcher && verifyOutdated())
+        return;
+    if (!m_taking)
+        emit changed();
+}
+
+bool MediaPreflight::verifyOutdated()
+{
+    if (!std::exchange(m_downloadsChanged, false))
+        return false;
+    const MediaSnapshot snapshot = m_snapshot();
+    const QSet<QUuid> turnedUp = std::exchange(m_turnedUp, {});
+    QList<QUuid> outdated;
+    for (const auto &[id, check] : std::as_const(m_checks).asKeyValueRange()) {
+        const bool arrived = isInCloud(check.status) && !isInCloud(snapshot.downloadState(id));
+        // iCloud may create a placeholder only after the check ran. The file isn't missing then.
+        if (arrived || (check.status == MediaStatus::Missing && turnedUp.contains(id)))
+            outdated << id;
+    }
+    if (outdated.isEmpty())
+        return false;
+    for (const QUuid &id : std::as_const(outdated))
+        m_checks.remove(id);
+    start(outdated);
+    return true;
+}
+
+MediaChecks MediaPreflight::checks() const
+{
+    MediaChecks out = m_checks;
+    if (const MediaSnapshot snapshot = m_snapshot(); !snapshot.inCloud.isEmpty()) {
+        for (auto it = out.begin(); it != out.end(); ++it)
+            *it = withDownloadState(*it, snapshot, it.key());
+    }
+    return out;
 }
 
 void MediaPreflight::start(const QList<QUuid> &assets)
@@ -68,6 +119,8 @@ void MediaPreflight::start(const QList<QUuid> &assets)
             return;
         m_watcher = nullptr;
         m_waiting.clear();
+        if (verifyOutdated())
+            return;
         emit changed();
     });
     watcher->setFuture(promise->future());
@@ -78,7 +131,7 @@ void MediaPreflight::start(const QList<QUuid> &assets)
             known.insert(id, *k);
     }
     QThread *thread = QThread::create([promise, snapshot = m_snapshot(), assets, decode = m_decode, known,
-                                       stop = m_stop] {
+                                       needsDownload = m_needsDownload, stop = m_stop] {
         throttleThreadDiskIo();
         promise->start();
         for (const QUuid &id : assets) {
@@ -86,7 +139,8 @@ void MediaPreflight::start(const QList<QUuid> &assets)
                 break;
             const auto k = known.constFind(id);
             MediaCheck check = verifyMedia(snapshot, id, decode, stop.get(),
-                                           k == known.constEnd() ? std::nullopt : std::optional<KnownGood>(*k));
+                                           k == known.constEnd() ? std::nullopt : std::optional<KnownGood>(*k),
+                                           needsDownload);
             promise->addResult(Verified{id, std::move(check)});
         }
         promise->finish();
@@ -117,5 +171,11 @@ void MediaPreflight::take(const Verified &v)
         m_knownGood.insert(v.asset, *v.check.verified);
     else
         m_knownGood.remove(v.asset);
+    if (isInCloud(v.check.status)) {
+        // The media library may respond with downloadsChanged(). One changed() covers both.
+        m_taking = true;
+        emit foundInCloud(v.asset);
+        m_taking = false;
+    }
     emit changed();
 }

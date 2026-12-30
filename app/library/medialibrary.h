@@ -47,6 +47,9 @@ class MediaLibrary : public QObject
     // Counts changes to the library's assets. Search changes don't count. A binding that
     // calls asset(id) reads this so it re-evaluates when the assets change.
     Q_PROPERTY(int revision READ revision NOTIFY snapshotChanged)
+    // Counts changes to which files are in iCloud and not on this Mac (#631). A binding that calls
+    // inCloudText(id) reads this.
+    Q_PROPERTY(int inCloudRevision READ inCloudRevision NOTIFY inCloudChanged)
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     Q_PROPERTY(QString reportSummary READ reportSummary NOTIFY reportChanged)
     Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
@@ -104,6 +107,10 @@ public:
     // outside the limits in medialimits.h, the library is busy, or an asset was deleted or is a video.
     // The report then gives the reason.
     Q_INVOKABLE bool setStillMs(const QStringList &ids, qint64 ms);
+    // Returns what to tell the operator when the asset's file is in iCloud and not on this Mac, or "" when it is
+    // on this Mac (#631). It looks the asset up in snapshot().inCloud and never accesses the disk.
+    Q_INVOKABLE QString inCloudText(const QString &id) const;
+
     // Closes the message (#619).
     Q_INVOKABLE void clearReport() { setReport({}); }
 
@@ -135,8 +142,14 @@ public:
     void setWorkerPause(std::function<void()> pause);
 
     // Every asset, whatever the search, and the media folder, as a value for the resolver
-    // (mediaresolve.h). Changes with snapshotChanged.
+    // (mediaresolve.h). It changes with snapshotChanged, and its inCloud also changes with inCloudChanged.
     visualis::MediaSnapshot snapshot() const { return m_snapshot; }
+
+    // Sets snapshot().inCloud, which lists the files that are in iCloud. MediaDownload calls this. It leaves out
+    // files that no asset uses.
+    void setInCloud(const QHash<QString, visualis::MediaStatus> &files);
+    // The media check found this asset's file in iCloud. The first download run may not have looked yet.
+    void noteInCloud(const QUuid &asset);
 
     // Every asset, whatever the search, in the order `assets` lists them; and one asset as
     // `assets` shows it. For global search (#160).
@@ -150,12 +163,15 @@ public:
     QString reportSummary() const;
     bool importing() const { return m_import != nullptr; }
     int revision() const { return m_revision; }
+    int inCloudRevision() const { return m_inCloudRevision; }
     QString importProgress() const;
 
 signals:
     void assetsChanged();
     // The library's assets changed (an import, a delete, another library), not just the search.
     void snapshotChanged();
+    // Only snapshot().inCloud changed (#631).
+    void inCloudChanged();
     void reportChanged();
     void importingChanged();
     void importProgressChanged();
@@ -188,6 +204,7 @@ private:
     QList<visualis::MediaAsset> m_assets;
     visualis::MediaSnapshot m_snapshot;
     int m_revision = 0;
+    int m_inCloudRevision = 0;
     QString m_search;
     QString m_report;
     std::unique_ptr<ImportRun> m_import;

@@ -233,7 +233,7 @@ private slots:
         for (const LiveItem &i : items)
             QCOMPARE(itemPreflight(i, checks), ItemPreflight{});
         QCOMPARE(defaultBackgroundProblem(serviceDefault, checks), QString());
-        QCOMPARE(preflightSummary(items, serviceDefault, checks), QString());
+        QCOMPARE(preflightReport(items, serviceDefault, checks).problems, QString());
     }
 
     void theSummaryCountsTheItemsAndNamesTheDefault()
@@ -251,10 +251,10 @@ private slots:
                                     live(mediaItem(fine.id, "Fine"))};
 
         // Before the checks are in, only the template is known.
-        QCOMPARE(preflightSummary(items, BackgroundRef::media(defaultGone.id), {}), QStringLiteral("1 item's template is missing."));
+        QCOMPARE(preflightReport(items, BackgroundRef::media(defaultGone.id), {}).problems, QStringLiteral("1 item's template is missing."));
 
         const MediaChecks checks = verifyAll(preflightAssets(items, BackgroundRef::media(defaultGone.id)));
-        const QString summary = preflightSummary(items, BackgroundRef::media(defaultGone.id), checks);
+        const QString summary = preflightReport(items, BackgroundRef::media(defaultGone.id), checks).problems;
         QVERIFY2(summary.startsWith("3 items have missing or damaged media. 1 item's template is missing."),
                  qPrintable(summary));
         QVERIFY2(summary.contains("Default.jpg"), qPrintable(summary));
@@ -262,9 +262,69 @@ private slots:
                  qPrintable(defaultBackgroundProblem(BackgroundRef::media(defaultGone.id), checks)));
         QCOMPARE(defaultBackgroundProblem(BackgroundRef::media(fine.id), checks), QString());
 
-        const QString one = preflightSummary({items[0], items[4]}, BackgroundRef::media(fine.id), checks);
+        const QString one = preflightReport({items[0], items[4]}, BackgroundRef::media(fine.id), checks).problems;
         QCOMPARE(one, QStringLiteral("1 item has missing or damaged media."));
-        QCOMPARE(preflightSummary({items[4]}, BackgroundRef::media(fine.id), checks), QString());
+        QCOMPARE(preflightReport({items[4]}, BackgroundRef::media(fine.id), checks).problems, QString());
+    }
+
+    // #631: a file that is only late isn't a problem, and one that couldn't be downloaded isn't missing.
+    void aFileInICloudIsNeverCalledMissing()
+    {
+        const MediaAsset late = add("Late.mp4", "late bytes"), failed = add("Failed.mp4", "failed bytes"),
+                         gone = add("Gone.jpg", "gone bytes"), fallback = add("Default.jpg", "default bytes");
+        QVERIFY(QFile::remove(pathOf(gone)));
+        MediaChecks checks = verifyAll({late.id, failed.id, gone.id, fallback.id});
+        const auto setState = [&checks](const MediaAsset &a, MediaStatus status) {
+            checks[a.id].status = status;
+            checks[a.id].message = inCloudMessage(status, {a.originalName});
+        };
+        setState(late, MediaStatus::NotDownloaded);
+        setState(failed, MediaStatus::DownloadFailed);
+        setState(fallback, MediaStatus::NotDownloaded);
+        const BackgroundRef serviceDefault = BackgroundRef::media(fallback.id);
+        const LiveItem lateItem = live(mediaItem(late.id, "Late")), failedItem = live(mediaItem(failed.id, "Failed")),
+                       goneItem = live(mediaItem(gone.id, "Gone"));
+
+        QCOMPARE(itemPreflight(lateItem, checks), ItemPreflight{});
+        const ItemPreflight p = itemPreflight(failedItem, checks);
+        QCOMPARE(p.problems, QStringList{"\"Failed.mp4\" couldn't be downloaded from iCloud. Check the internet connection."});
+        QVERIFY(!p.canRelink);
+        // The tiles have their own mark for these files.
+        QCOMPARE(mediaTrouble(checks, late.id), QString());
+        QCOMPARE(mediaTrouble(checks, failed.id), QString());
+
+        QCOMPARE(preflightReport({lateItem}, serviceDefault, checks).problems, QString());
+        QCOMPARE(preflightReport({lateItem}, {}, checks).waiting,
+                 QStringLiteral("\"Late.mp4\" is still in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."));
+        QCOMPARE(preflightReport({lateItem, failedItem, goneItem}, serviceDefault, checks).waiting,
+                 QStringLiteral("2 files are still in iCloud: \"Default.jpg\" and \"Late.mp4\". Visualis downloads them before the date of a service that uses them, or when you pick them."));
+        QCOMPARE(preflightReport({failedItem, goneItem}, {}, checks).waiting, QString());
+
+        // The report counts the missing file and names the failed one.
+        QCOMPARE(preflightReport({lateItem, failedItem, goneItem}, serviceDefault, checks).problems,
+                 QStringLiteral("1 item has missing or damaged media. "
+                                "\"Failed.mp4\" couldn't be downloaded from iCloud. Check the internet connection."));
+        setState(late, MediaStatus::DownloadFailed);
+        setState(fallback, MediaStatus::NoSpaceToDownload);
+        QCOMPARE(preflightReport({lateItem, failedItem}, serviceDefault, checks).problems,
+                 QStringLiteral("2 files couldn't be downloaded from iCloud: \"Late.mp4\" and \"Failed.mp4\". "
+                                "Check the internet connection. "
+                                "\"Default.jpg\" couldn't be downloaded from iCloud. "
+                                "There isn't enough free space on this Mac."));
+    }
+
+    // The song editor can't fix a download.
+    void aSongsBackgroundThatFailedToDownloadIsntAnEdit()
+    {
+        const MediaAsset failed = add("Failed.mp4", "failed bytes");
+        Song song = twoGroupSong();
+        song.defaultBackground = BackgroundRef::media(failed.id);
+        MediaChecks checks = verifyAll({failed.id});
+        checks[failed.id].status = MediaStatus::DownloadFailed;
+        checks[failed.id].message = inCloudMessage(MediaStatus::DownloadFailed, {"Failed.mp4"});
+        QCOMPARE(itemPreflight(live(songItem(song), song), checks).problems,
+                 QStringList{"The song's background: \"Failed.mp4\" couldn't be downloaded from iCloud. "
+                             "Check the internet connection."});
     }
 
     // #528: an item whose song or presentation was deleted shows nothing on Sunday, so the
@@ -295,9 +355,9 @@ private slots:
         const ServiceItem reading{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = "John 3:16"};
         QCOMPARE(itemPreflight(live(reading), {}), ItemPreflight{});
 
-        QCOMPARE(preflightSummary({live(lost), live(fromPco)}, {}, {}),
+        QCOMPARE(preflightReport({live(lost), live(fromPco)}, {}, {}).problems,
                  QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
-        QCOMPARE(preflightSummary({live(lost), live(lost)}, {}, {}),
+        QCOMPARE(preflightReport({live(lost), live(lost)}, {}, {}).problems,
                  QStringLiteral("2 items show nothing: their songs or presentations aren't in the library."));
     }
 

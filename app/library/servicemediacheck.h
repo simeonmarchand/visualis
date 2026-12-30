@@ -26,6 +26,8 @@ public:
 
     // Sets how a file is decoded. It is probeMedia unless a test replaces it.
     void setDecode(visualis::MediaDecode decode);
+    // Sets how a file in iCloud is recognized. It is notDownloaded unless a test replaces it.
+    void setNeedsDownload(visualis::NeedsDownload needsDownload);
     // Checks `service`, whose slides are `items`. It first stops any check in progress
     // without reporting it.
     void check(const visualis::Service &service, const QList<visualis::LiveItem> &items);
@@ -33,7 +35,7 @@ public:
     void cancel(const QUuid &id = {});
 
     // The report's lines for a check of the service titled `title`, also for the open service:
-    // while it runs, and once it found `found` (preflightSummary, "" when nothing's wrong).
+    // while it runs, and once it found `found` (PreflightReport::text, "" when nothing's wrong).
     static QString checkingLine(const QString &title);
     static QString resultLine(const QString &title, const QString &found);
 
@@ -43,6 +45,7 @@ signals:
     void started(const QString &line);
     void reported(const QString &line);
     void cancelled();
+    void foundInCloud(const QUuid &asset);   // as MediaPreflight's
 
 private:
     void finish();

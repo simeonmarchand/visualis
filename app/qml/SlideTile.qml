@@ -326,4 +326,11 @@ Item {
         y: tile.headerHeight + Theme.xs + 2
         macro: tile.macro
     }
+    InCloudMark {
+        objectName: "inCloudMark"
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.xs + 2
+        y: tile.headerHeight + Theme.xs + 2
+        mediaId: tile.background.id ?? ""
+    }
 }

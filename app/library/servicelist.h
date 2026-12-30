@@ -111,6 +111,8 @@ class ServiceList : public QObject
     // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
     Q_PROPERTY(bool preflightChecking READ preflightChecking NOTIFY preflightChanged)
     Q_PROPERTY(QString preflightSummary READ preflightSummary NOTIFY preflightChanged)
+    // Names the service's files that are still in iCloud (#631), or is "". A late file isn't a problem.
+    Q_PROPERTY(QString preflightWaiting READ preflightWaiting NOTIFY preflightChanged)
     // The ids of the open service's items whose slides Show mode hides under their header
     // (#155). Kept for the session only and never saved, so collapsing can't wait on the lock.
     Q_PROPERTY(QStringList collapsed READ collapsed NOTIFY collapsedChanged)
@@ -446,6 +448,8 @@ public:
 
     // For tests: how the preflight decodes a file (probeMedia otherwise).
     void setMediaDecode(visualis::MediaDecode decode);
+    // Tests use this to set how the preflight recognizes a file in iCloud. The default is notDownloaded.
+    void setNeedsDownload(const visualis::NeedsDownload &needsDownload);
     // How often to scan the open service's decks for a change (#347). For tests.
     void setDeckCheckInterval(int ms);
 
@@ -469,7 +473,8 @@ public:
     QString reportDetails() const { return m_reportDetails; }
     bool reportInProgress() const { return m_reportInProgress; }
     bool preflightChecking() const;
-    QString preflightSummary() const;
+    QString preflightSummary() const { return preflightReport().problems; }
+    QString preflightWaiting() const { return preflightReport().waiting; }
     // What the pre-service check (#354) needs from the open service. None when no service is open.
     std::optional<visualis::ServiceCheck> serviceCheck() const;
     // These are the open service's items as they go live, in service order.
@@ -602,6 +607,10 @@ private:
                                               QList<visualis::DeckSource> *decks = nullptr) const;
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service,
                                              QList<visualis::DeckSource> *decks = nullptr) const;
+    // What the preflight found in the open service. Empty when none is open.
+    visualis::PreflightReport preflightReport() const;
+    // Updates the open service's Check media line while it still shows (#631).
+    void updateCheckLine();
     void startPreflight();
     // The open service's Check media won't report: takes down its "Checking…" line.
     void dropReportedCheck();
@@ -624,7 +633,16 @@ private:
     QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
+    // Logs the report and shows it.
     void setReport(const QString &report, const QString &details = {}, bool inProgress = false);
+    // Reports what a Check media or a search for missing files found, and returns whether the report shows. It
+    // may replace another such report or a progress line, but not any other message, which may quote an edit that
+    // wasn't saved. Then it is only logged, and closing that message doesn't bring it back. A result that comes
+    // after the message was closed shows (#619).
+    bool reportFromJob(const QString &report, const QString &details = {});
+    // Replaces the report without logging it. Nothing else may write m_report, or a check's result could
+    // replace the new message.
+    void showReport(const QString &report, const QString &details = {}, bool inProgress = false);
     // Clears `report` if it's a check's "Checking…" line. A line set since stays.
     void dropProgressReport();
     void show(ShowSource source);
@@ -664,9 +682,11 @@ private:
     // most slides share a background. It's cleared when the media changes.
     mutable QHash<QUuid, QVariantMap> m_drawnAssets;
     MediaPreflight *m_preflight = nullptr;
-    QString m_summary;   // preflightSummary() as last announced by preflightChanged
+    visualis::PreflightReport m_announcedPreflight;   // preflightReport() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
+    QUuid m_shownCheck;   // the service whose Check media result `report` shows, while it shows
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
+    bool m_reportIsFromJob = false;   // `report` is from a Check media or a search for missing files
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;

@@ -30,7 +30,7 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    To see what an output shows without looking at its display, click **Show in a Window** under that output on the Displays page. This works with no display connected, so you can rehearse or check a stage layout anywhere. If the output is black, off, or showing the logo or a test pattern, the window shows what people would see. The keys and the clicker work while the window is in front, so Esc clears the outputs. To close the window, press ⌘W. The output doesn't change when you open or close the window.
 2. **Open the service.** In the sidebar, click **Services**, then click the service. Its items appear in the sidebar, and the center shows the whole service as slide tiles. If you aren't in Show mode, press ⌘1, or click the first mode button in the toolbar (its tooltip says Show).
-3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file. Click it to open the item's menu, and choose **Relink media…** to pick the file again. If **Relink media…** is greyed out, the missing file is the song's own background: the tooltip says so, and you fix it in the song editor. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. To check again, open the service's **…** menu and choose **Check media**.
+3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file. Click it to open the item's menu, and choose **Relink media…** to pick the file again. If **Relink media…** is greyed out, the missing file is the song's own background: the tooltip says so, and you fix it in the song editor. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. A cloud mark on a tile means the file is still in iCloud. See [A tile has a cloud mark](#a-tile-has-a-cloud-mark). To check again, open the service's **…** menu and choose **Check media**.
 
    Some items in the list also carry a text label. "(song not in library)" or "(confirm: …?)" marks a song that you still need to link to a library song. "(needs a file)" marks a media item with no file. To list both kinds as problems, choose **Pre-service check…** in the same **…** menu. It also lists songs with no lyrics to show. To fix one of those songs, write the lyrics, enable the slides that have them, or choose an arrangement that plays them. If the song is an instrumental, set a background on one of its slides or groups, and the check leaves it out.
 4. **Check that the text fits.** When a slide has too much text for its box, Visualis shrinks the text. If the text still doesn't fit at the smallest size, Visualis cuts off the end and the audience sees "…". Slides with cut text have an amber warning mark in Show, Edit and Reflow. Hover over the mark to see which text is cut. To fix the slide, split it in two, shorten the text, or make the box bigger. To list every slide with cut text in the service, open the service's **…** menu, choose **Pre-service check…**, and look under **Slide text**. Visualis measures the text for the audience display only. It doesn't check the stage display, a livestream that has a different shape, or a lower third that goes only to the livestream.
@@ -485,6 +485,20 @@ If the banner says the live slide "wasn't restored", the slide stays off. Only t
 If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
 
 If Reflow was holding your typing, it reappears in Reflow on the same song. Visualis doesn't show it on screen until you click **Apply**. It saves it when you click **Apply**, when the song goes live and then stops being live, or when you type more in that song while it isn't live.
+
+### A tile has a cloud mark
+
+The file is safe in iCloud, but it isn't on this Mac yet. When the library is in a folder that iCloud syncs, macOS removes files from the Mac to save space. The mark disappears when the file is back on this Mac. You don't need to import or relink the file.
+
+Hover over the mark to see the status:
+
+- **"… is still in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."** Give each service a date so that Visualis downloads its files in time. Visualis starts with the files that your templates and the services of the next two weeks use. It downloads those even while something is live. If macOS removes a file again after that, the file stays in iCloud until one of those templates or services needs it.
+- **"… couldn't be downloaded from iCloud. Check the internet connection."** Connect this Mac to the internet. Visualis tries again every 10 minutes. While something is live, it tries again only for files that those templates and services use.
+- **"… There isn't enough free space on this Mac."** Delete files you don't need from this Mac. Visualis keeps 10 GB free.
+
+If you pick a background that is still in iCloud, the **Background** section says **Downloading (iCloud)**, and Visualis keeps showing the current background. If the download takes more than 10 seconds, a banner tells you. Pick the background again a little later, or choose another one.
+
+To prevent this, move the library out of the synced folder. The next section explains how.
 
 ### Visualis says the library is in a synced folder
 

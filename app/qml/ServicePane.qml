@@ -105,7 +105,8 @@ ColumnLayout {
         color: Theme.textSecondary
     }
 
-    // The preflight (#100): what's missing or damaged, before the service.
+    // The preflight (#100): what's missing or damaged, before the service. A file that is still in iCloud is
+    // only late (#631), so it is a warning.
     VCallout {
         objectName: "preflightSummary"
         readonly property bool hasProblems: ServiceList.preflightSummary !== ""
@@ -115,8 +116,9 @@ ColumnLayout {
         visible: text !== ""
         compact: true
         tone: hasProblems ? "danger" : "warning"
-        icon: hasProblems ? "alert-circle" : "refresh-cw"
-        text: [ServiceList.preflightChecking ? "Checking media\u2026" : "", ServiceList.preflightSummary]
+        icon: hasProblems ? "alert-circle" : ServiceList.preflightChecking ? "refresh-cw" : "cloud"
+        text: [ServiceList.preflightChecking ? "Checking media\u2026" : "", ServiceList.preflightSummary,
+               ServiceList.preflightWaiting]
               .filter(t => t !== "").join(" ")
         font: Theme.fontCaption
     }

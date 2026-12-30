@@ -2,15 +2,23 @@
 
 #include <QSet>
 
+#include <algorithm>
+
 namespace visualis {
 
 namespace {
 
-// Problems are only what a finished check found.
+// Only a finished check reports problems. A file in iCloud isn't broken.
 bool broken(const MediaChecks &checks, const QUuid &asset)
 {
     const auto c = checks.constFind(asset);
-    return c != checks.constEnd() && !c->ok() && c->status != MediaStatus::Stopped;
+    return c != checks.constEnd() && !c->ok() && c->status != MediaStatus::Stopped && !isInCloud(c->status);
+}
+
+bool downloadFailed(const MediaChecks &checks, const QUuid &asset)
+{
+    const auto c = checks.constFind(asset);
+    return c != checks.constEnd() && isInCloud(c->status) && c->status != MediaStatus::NotDownloaded;
 }
 
 } // namespace
@@ -73,33 +81,38 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
         out.missing = QStringLiteral("Shows nothing: its song or presentation isn't in the library. "
                                      "Add it again, or remove this item.");
     for (const MediaUse &use : mediaUses(item)) {
-        if (!broken(checks, use.asset))
+        const bool isBroken = broken(checks, use.asset);
+        if (!isBroken && !downloadFailed(checks, use.asset))
             continue;
-        const QString &why = checks[use.asset].message;
+        QString where, fix;
         switch (use.owner) {
         case MediaUse::Owner::Item:
-            out.problems << why;
+            break;
+        case MediaUse::Owner::Slide:
+            where = QStringLiteral("A slide's background in \"%1\": ").arg(use.name);
+            fix = QStringLiteral(" Change it in the song editor.");
+            break;
+        case MediaUse::Owner::Group:
+            where = QStringLiteral("The song's background for \"%1\": ").arg(use.name);
+            fix = QStringLiteral(" Change it in the song editor.");
+            break;
+        case MediaUse::Owner::Song:
+            where = QStringLiteral("The song's background: ");
+            fix = QStringLiteral(" Change it in the song editor.");
+            break;
+        case MediaUse::Owner::Template:
+            where = QStringLiteral("The background of the template \"%1\": ").arg(use.name);
+            fix = QStringLiteral(" Change it in Theme mode.");
+            break;
+        }
+        // Another file wouldn't repair a failed download, so only a broken file gets a fix.
+        out.problems << where + checks[use.asset].message + (isBroken ? fix : QString());
+        if (isBroken && use.owner == MediaUse::Owner::Item) {
             out.canRelink = true;
             out.brokenAsset = use.asset;
             out.brokenTarget = item.source && item.source->kind == ServiceItem::Kind::Media
                                    ? ItemPreflight::OwnMedia::Media
                                    : ItemPreflight::OwnMedia::Background;
-            break;
-        case MediaUse::Owner::Slide:
-            out.problems << QStringLiteral("A slide's background in \"%1\": %2 Change it in the song editor.")
-                                .arg(use.name, why);
-            break;
-        case MediaUse::Owner::Group:
-            out.problems << QStringLiteral("The song's background for \"%1\": %2 Change it in the song editor.")
-                                .arg(use.name, why);
-            break;
-        case MediaUse::Owner::Song:
-            out.problems << QStringLiteral("The song's background: %1 Change it in the song editor.").arg(why);
-            break;
-        case MediaUse::Owner::Template:
-            out.problems << QStringLiteral("The background of the template \"%1\": %2 Change it in Theme mode.")
-                                .arg(use.name, why);
-            break;
         }
     }
     return out;
@@ -119,6 +132,9 @@ QString mediaTrouble(const MediaChecks &checks, const QUuid &asset)
         return QStringLiteral("Missing");
     case MediaStatus::Ok:
     case MediaStatus::Stopped:
+    case MediaStatus::NotDownloaded:
+    case MediaStatus::DownloadFailed:
+    case MediaStatus::NoSpaceToDownload:
         break;
     }
     return {};
@@ -132,14 +148,20 @@ QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const Medi
     return QStringLiteral("The service's default background: %1").arg(checks[asset].message);
 }
 
-QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault, const MediaChecks &checks)
+QString PreflightReport::text() const
+{
+    QStringList parts{problems, waiting};
+    parts.removeAll(QString());
+    return parts.join(u' ');
+}
+
+PreflightReport preflightReport(const QList<LiveItem> &items, const BackgroundRef &serviceDefault, const MediaChecks &checks)
 {
     int missing = 0, media = 0, templates = 0;
     for (const LiveItem &item : items) {
-        const ItemPreflight p = itemPreflight(item, checks);
-        if (!p.missing.isEmpty())
+        if (item.notInLibrary)
             ++missing;
-        if (!p.problems.isEmpty())
+        if (std::ranges::any_of(mediaUses(item), [&](const MediaUse &use) { return broken(checks, use.asset); }))
             ++media;
         if (item.templateFellBack)
             ++templates;
@@ -159,7 +181,16 @@ QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serv
         lines << QStringLiteral("%1 items' templates are missing.").arg(templates);
     if (const QString d = defaultBackgroundProblem(serviceDefault, checks); !d.isEmpty())
         lines << d;
-    return lines.join(' ');
+    QHash<MediaStatus, QStringList> inCloud;   // the files' names
+    for (const QUuid &asset : preflightAssets(items, serviceDefault)) {
+        if (const auto c = checks.constFind(asset); c != checks.constEnd() && isInCloud(c->status))
+            inCloud[c->status] << c->name;
+    }
+    for (const MediaStatus failed : {MediaStatus::DownloadFailed, MediaStatus::NoSpaceToDownload}) {
+        if (const QString line = inCloudMessage(failed, inCloud.value(failed)); !line.isEmpty())
+            lines << line;
+    }
+    return {lines.join(' '), inCloudMessage(MediaStatus::NotDownloaded, inCloud.value(MediaStatus::NotDownloaded))};
 }
 
 } // namespace visualis

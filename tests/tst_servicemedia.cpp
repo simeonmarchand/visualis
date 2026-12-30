@@ -7,6 +7,7 @@
 #include "template/overrides.h"
 
 #include <QElapsedTimer>
+#include <QSemaphore>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
@@ -310,6 +311,36 @@ private slots:
         m_services->clearReport();
         QCOMPARE(m_services->report(), QString());
         QCOMPARE(media()->assets().size(), 0);
+    }
+
+    // Only the message line says what Check media found in a service that isn't open (#631). An import's progress
+    // line goes away by itself, so the result may replace it.
+    void aCheckThatEndsDuringAnImportShowsItsResult()
+    {
+        const QString still = importStill("Sunrise.png");
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, still, "Sunrise", -1));
+        const QString service = openPlan();
+        QTRY_VERIFY(!m_services->preflightChecking());
+        const auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) { gate->acquire(); return QString(); });
+        std::atomic_bool release = false;
+        holdImport(release);
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+
+        QVERIFY(m_services->runPreflight(easter));
+        const bool started = m_services->importIntoItem(service, itemId(Welcome), outsideImage("Slide.png"));
+        const QString progress = m_services->report();
+        gate->release(10);
+        const QString found = "Checked the media in \"Easter Sunday\": nothing is missing or damaged.";
+        const bool shown = QTest::qWaitFor([&] { return m_services->report() == found; });
+        release = true;   // before any check that can end the test
+        QVERIFY(started);
+        QVERIFY2(progress.startsWith("Importing"), qPrintable(progress));
+        QVERIFY2(shown, qPrintable(m_services->report()));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10'000);
+        QCOMPARE(m_services->report(), found);
     }
 
     // The menu's two media entries act on the item that the menu opened for.

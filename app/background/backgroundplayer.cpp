@@ -197,6 +197,10 @@ BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
             const QString why = player ? player->whyInUse(asset) : QString();
             return why.isEmpty() ? why : why + QStringLiteral(". Pick another background before deleting it.");
         });
+        player->setDownloadState([media = QPointer(media)](const QUuid &asset) {
+            return media ? media->snapshot().downloadState(asset) : MediaStatus::Ok;
+        });
+        connect(media, &MediaLibrary::inCloudChanged, player, &BackgroundPlayer::statusChanged);
         connect(media, &MediaLibrary::atEndChanged, player, &BackgroundPlayer::setAtEnd);
         connect(media, &MediaLibrary::scalingChanged, player, &BackgroundPlayer::setScaling);
     }
@@ -496,12 +500,23 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
     emit loadFailed(asset, why);
 }
 
+MediaStatus BackgroundPlayer::pendingDownloadState() const
+{
+    return m_downloadState(m_pending->background.mediaAsset());
+}
+
 void BackgroundPlayer::giveUp(const QString &why)
 {
     const QUuid asset = m_pending->background.mediaAsset();
+    const MediaStatus state = pendingDownloadState();
+    QString reason = why;
+    if (state == MediaStatus::NotDownloaded)
+        reason = QStringLiteral("it's still downloading from iCloud. Try again in a moment.");
+    else if (isInCloud(state))
+        reason = inCloudMessage(state, {m_pending->check.name});
     cancelPending();
     emit statusChanged();
-    refuse(asset, QStringLiteral("The background can't be shown: %1").arg(why));
+    refuse(asset, QStringLiteral("The background can't be shown: %1").arg(reason));
 }
 
 QString BackgroundPlayer::whyInUse(const QUuid &asset) const
@@ -681,8 +696,10 @@ void BackgroundPlayer::retire(int n)
 
 QString BackgroundPlayer::status() const
 {
-    if (m_pending)
-        return QStringLiteral("Loading");
+    if (m_pending) {
+        // Loading reads the file, so macOS downloads it even after MediaDownload's attempt failed.
+        return isInCloud(pendingDownloadState()) ? QStringLiteral("Downloading (iCloud)") : QStringLiteral("Loading");
+    }
     const Slot &front = *m_slots[m_front];
     if (front.layer.background.isColor())
         return QStringLiteral("Showing a color");

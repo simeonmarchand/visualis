@@ -183,18 +183,20 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_preflight, &MediaPreflight::changed, this, [this] {
             if (updateItemProblems())
                 emit serviceChanged();
-            m_summary = preflightSummary();
+            m_announcedPreflight = preflightReport();
             emit preflightChanged();
             if (m_preflight->checking())
                 return;
             if (!m_reportedCheck.isNull()) {
                 if (isOpenService(m_reportedCheck)) {
-                    setReport(ServiceMediaCheck::resultLine(m_open->title, m_summary));
-                    m_reportedCheck = QUuid();
+                    const QUuid checked = std::exchange(m_reportedCheck, QUuid());
+                    if (reportFromJob(ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text())))
+                        m_shownCheck = checked;
                 } else {
                     dropReportedCheck();   // the service closed before the check ended: nothing to say
                 }
             }
+            updateCheckLine();
             // When the search ends, its report line replaces the check's line. The search's
             // line says what happened to the missing files. The banner still counts the files
             // that remain missing after the check reruns.
@@ -203,9 +205,17 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
         connect(m_otherCheck, &ServiceMediaCheck::started, this,
-                [this](const QString &line) { setReport(line, {}, /*inProgress=*/true); });
-        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
+                [this](const QString &line) {
+                    setReport(line, {}, /*inProgress=*/true);
+                    m_reportIsFromJob = true;
+                });
+        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { reportFromJob(line); });
         connect(m_otherCheck, &ServiceMediaCheck::cancelled, this, &ServiceList::dropProgressReport);
+        // The checks report the files they find in iCloud to the media library, so the tiles show them too. The
+        // open service's check also updates when the media download reports a change (#631).
+        connect(m_preflight, &MediaPreflight::foundInCloud, media, &MediaLibrary::noteInCloud);
+        connect(m_otherCheck, &ServiceMediaCheck::foundInCloud, media, &MediaLibrary::noteInCloud);
+        connect(media, &MediaLibrary::inCloudChanged, m_preflight, &MediaPreflight::downloadsChanged);
         // An asset imported or deleted may be one the service shows. An import says so about
         // every 100 ms, so wait for it to go quiet rather than start over each time.
         m_recheck = new QTimer(this);
@@ -291,7 +301,7 @@ void ServiceList::followMissingSearch(MissingMediaSearch *search)
         disconnect(m_missingSearch, nullptr, this, nullptr);
     m_missingSearch = search;
     if (search)
-        connect(search, &MissingMediaSearch::finished, this, [this, search] { setReport(search->report(), search->details()); });
+        connect(search, &MissingMediaSearch::finished, this, [this, search] { reportFromJob(search->report(), search->details()); });
 }
 
 void ServiceList::followBibles(BibleLibrary *bibles)
@@ -785,12 +795,10 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
 void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
 {
     // Logged as a warning, not setReport's info line: at quit, the log is all that's left of it.
-    m_report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
-                   .arg(typed.trimmed());
-    m_reportDetails.clear();
-    m_reportInProgress = false;
-    qCWarning(lcServices).noquote() << m_report;
-    emit reportChanged();
+    const QString report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
+                               .arg(typed.trimmed());
+    qCWarning(lcServices).noquote() << report;
+    showReport(report);
 }
 
 void ServiceList::reportUnsavedReference(const QString &typed)
@@ -2056,15 +2064,14 @@ QList<QUuid> ServiceList::serviceAssets() const
 
 bool ServiceList::updateItemProblems()
 {
+    const MediaChecks checks = m_preflight ? m_preflight->checks() : MediaChecks{};
     QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
-        problems[item.id()] = itemPreflight(item, m_preflight ? m_preflight->checks() : MediaChecks{});
+        problems[item.id()] = itemPreflight(item, checks);
     QHash<QUuid, QString> troubles;
-    if (m_preflight) {
-        for (const QUuid &asset : serviceAssets()) {
-            if (const QString trouble = mediaTrouble(m_preflight->checks(), asset); !trouble.isEmpty())
-                troubles.insert(asset, trouble);
-        }
+    for (const QUuid &asset : serviceAssets()) {
+        if (const QString trouble = mediaTrouble(checks, asset); !trouble.isEmpty())
+            troubles.insert(asset, trouble);
     }
     const bool changed = problems != m_problems || troubles != m_troubles;
     m_problems = std::move(problems);
@@ -2113,9 +2120,10 @@ void ServiceList::rebuild(const LiveItem *keep)
     emit selectionChanged();
     // A repair may leave nothing new to verify, so the preflight says nothing; the summary
     // still changed.
-    if (const QString summary = preflightSummary(); summary != m_summary) {
-        m_summary = summary;
+    if (const PreflightReport report = preflightReport(); report != m_announcedPreflight) {
+        m_announcedPreflight = report;
         emit preflightChanged();
+        updateCheckLine();
     }
 }
 
@@ -2197,6 +2205,8 @@ void ServiceList::takeInStoredCopy(const QUuid &itemId)
         updateItemProblems();
         announceService();
         emit selectionChanged();
+        if (m_preflight)
+            m_preflight->verifyNew(serviceAssets());   // the stored item may have another background
     }
     // Previous mustn't bring the kept copy back.
     m_live->reloadService(serviceId, items, stored->defaultBackground);
@@ -2450,6 +2460,7 @@ bool ServiceList::runPreflight(const QString &serviceId)
                 m_otherCheck->cancel();   // the newer request has the line
             m_reportedCheck = id;
             setReport(ServiceMediaCheck::checkingLine(m_open->title), {}, /*inProgress=*/true);
+            m_reportIsFromJob = true;
         }
         startPreflight();
         return true;
@@ -2503,16 +2514,40 @@ void ServiceList::setMediaDecode(MediaDecode decode)
         m_preflight->setDecode(std::move(decode));
 }
 
+void ServiceList::setNeedsDownload(const NeedsDownload &needsDownload)
+{
+    if (m_otherCheck)
+        m_otherCheck->setNeedsDownload(needsDownload);
+    if (m_preflight)
+        m_preflight->setNeedsDownload(needsDownload);
+}
+
 bool ServiceList::preflightChecking() const
 {
     return (m_preflight && m_preflight->checking()) || (m_recheck && m_recheck->isActive());
 }
 
-QString ServiceList::preflightSummary() const
+PreflightReport ServiceList::preflightReport() const
 {
-    return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground,
-                                               m_preflight ? m_preflight->checks() : MediaChecks{})
-                  : QString();
+    return m_open ? visualis::preflightReport(m_liveItems, m_open->defaultBackground,
+                                              m_preflight ? m_preflight->checks() : MediaChecks{})
+                  : PreflightReport{};
+}
+
+void ServiceList::updateCheckLine()
+{
+    if (m_shownCheck.isNull() || !isOpenService(m_shownCheck) || preflightChecking())
+        return;
+    // A file that was just linked has no result yet. The line updates when its check ends.
+    const MediaChecks checks = m_preflight ? m_preflight->checks() : MediaChecks{};
+    if (!std::ranges::all_of(serviceAssets(), [&](const QUuid &asset) { return checks.contains(asset); }))
+        return;
+    const QString line = ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text());
+    if (line == m_report)
+        return;
+    const QUuid service = m_shownCheck;
+    reportFromJob(line);
+    m_shownCheck = service;
 }
 
 std::optional<ServiceCheck> ServiceList::serviceCheck() const
@@ -2520,7 +2555,7 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
     if (!m_open)
         return std::nullopt;
     ServiceCheck check{.mediaChecking = preflightChecking(),
-                       .mediaSummary = preflightSummary(),
+                       .media = preflightReport(),
                        .decksStalled = m_decks->stalled(),
                        .decksLastLooked = m_decks->lastLooked(),
                        .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};
@@ -2554,10 +2589,29 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
 
 void ServiceList::setReport(const QString &report, const QString &details, bool inProgress)
 {
+    if (!report.isEmpty())
+        qCInfo(lcServices).noquote() << report;
+    showReport(report, details, inProgress);
+}
+
+bool ServiceList::reportFromJob(const QString &report, const QString &details)
+{
+    if (!m_report.isEmpty() && !m_reportIsFromJob && !m_reportInProgress) {
+        qCInfo(lcServices).noquote() << report;
+        return false;
+    }
+    setReport(report, details);
+    m_reportIsFromJob = true;
+    return true;
+}
+
+void ServiceList::showReport(const QString &report, const QString &details, bool inProgress)
+{
     m_report = report;
     m_reportDetails = details;
     m_reportInProgress = inProgress;
-    if (!report.isEmpty())
-        qCInfo(lcServices).noquote() << report;
+    // The line belongs to this message now. A check or a search that writes it sets these again.
+    m_shownCheck = QUuid();
+    m_reportIsFromJob = false;
     emit reportChanged();
 }

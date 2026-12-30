@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/preflight.h"
 #include "output/displayplacement.h"
 #include "pco/reimport.h"
 #include "presentation/decksource.h"
@@ -43,9 +44,9 @@ struct CheckLine {
 // songs with no lyrics to show. A line with no songs to name is left out.
 QList<CheckLine> songChecks(const QStringList &notInLibrary, const QStringList &withoutLyrics);
 
-// Returns the media preflight's line (#100), then one problem line that names the media items with no file.
-// `checking` is true while the preflight runs. The preflight's summary is "" when nothing is wrong.
-QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile);
+// Returns the media preflight's line (#100), then a warning for the files that are still in iCloud (#631), then
+// one problem line that names the media items with no file. `checking` is true while the preflight runs.
+QList<CheckLine> mediaChecks(bool checking, const PreflightReport &report, const QStringList &withoutFile);
 
 // The state of one output that the check uses.
 struct OutputCheck {
@@ -152,7 +153,7 @@ struct ServiceCheck {
     QStringList songsWithoutLyrics;  // the titles of the songs that show no words (hasNoLyrics)
     QStringList mediaWithoutFile;    // the titles of the media items that still need a file
     bool mediaChecking = false;
-    QString mediaSummary;
+    PreflightReport media;
     QList<ReadingCheck> readings;
     QList<TextCheck> texts;
     bool textChecking = false;
