@@ -24,8 +24,10 @@ class LibraryLocation : public QObject
     QML_SINGLETON
     // What the setup asks for now. It's None once the setup is done, and when it never ran.
     Q_PROPERTY(Step step READ step NOTIFY stepChanged)
-    // Where the setup offers to create the library.
-    Q_PROPERTY(QString defaultFolder READ defaultFolder NOTIFY stepChanged)
+    // The folder the setup offers. If a default folder holds a library, it's that folder. Otherwise it's the
+    // default folder where the setup offers to create a library.
+    Q_PROPERTY(QString offeredFolder READ offeredFolder NOTIFY offerChanged)
+    Q_PROPERTY(bool offeredHoldsLibrary READ offeredHoldsLibrary NOTIFY offerChanged)
     // The remembered folder that holds no library, while `step` is LibraryMissing.
     Q_PROPERTY(QString missingFolder READ missingFolder NOTIFY stepChanged)
     // Why the last choice of folder wasn't used, or "".
@@ -50,15 +52,21 @@ public:
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
     void setRestoreCheck(std::function<bool()> isRestoring) { m_isRestoring = std::move(isRestoring); }
 
-    // At launch without --library, opens the remembered folder. With none remembered, opens
-    // `defaultFolder` if it holds a library and remembers it. That's a computer from before #353.
-    // Otherwise opens nothing, and the setup asks.
-    void openAtLaunch(const QString &defaultFolder);
+    // At launch without --library, opens the remembered folder. If no folder is remembered, opens the library
+    // in `defaultFolder`, or else the one in `oldDefaultFolder`, and remembers it. A computer that ran
+    // Visualis before #353 has its library in the old folder. If neither folder holds a library, opens
+    // nothing, and the setup asks.
+    void openAtLaunch(const QString &defaultFolder, const QString &oldDefaultFolder);
 
     // Opens the library in `folder`, creating it if there's none, and remembers it. On failure
     // the library that was open stays open, nothing is remembered, and `report` says why.
     Q_INVOKABLE bool use(const QString &folder);
-    // As use(), for a folder the operator picked. folderFor() says where the library goes.
+    // Uses the offered folder. If the offer said that it holds a library and it no longer does, creates
+    // nothing, makes a new offer, and `report` says so.
+    Q_INVOKABLE bool useOffered();
+    // As use(), for a folder the operator picked. folderFor() says where the library goes. While a library is
+    // missing, the operator is looking for it, so a folder without a library is refused (#630). Only
+    // useOffered() starts an empty library then.
     Q_INVOKABLE bool useChosen(const QUrl &folder);
     // Ends the setup once the displays are chosen. Settings changes the rest after that. It acts
     // only from ChooseDisplays, so the setup never ends with no library open.
@@ -70,17 +78,20 @@ public:
     static QString folderFor(const QString &chosen);
 
     Step step() const { return m_step; }
-    QString defaultFolder() const { return m_defaultFolder; }
+    QString offeredFolder() const { return m_offeredFolder; }
+    bool offeredHoldsLibrary() const { return m_offeredHoldsLibrary; }
     QString missingFolder() const { return m_missingFolder; }
     QString report() const { return m_report; }
 
 signals:
     void stepChanged();
+    void offerChanged();
     void reportChanged();
 
 private:
     // Opens `target`, or goes back to the library that was open. Returns why it failed, or "".
     QString open(const QString &target);
+    void makeOffer();
     void updateStep();
     void setReport(const QString &report);
 
@@ -88,6 +99,9 @@ private:
     std::function<bool()> m_isLive = [] { return false; };
     std::function<bool()> m_isRestoring = [] { return false; };
     QString m_defaultFolder;
+    QString m_oldDefaultFolder;
+    QString m_offeredFolder;
+    bool m_offeredHoldsLibrary = false;
     bool m_firstRun = false;   // from a first-run launch until finishSetup
     QString m_missingFolder;
     Step m_step = Step::None;

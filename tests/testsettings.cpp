@@ -30,7 +30,8 @@ void isolateSettings()
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
     // Keeps tests off the real app-data, config and cache folders. Qt's test-mode folders
     // (~/.qttest on macOS) are shared between runs, so this is a guard, not per-run isolation.
-    // Documents isn't covered: a test must never call SongLibrary::defaultFolder().
+    // This doesn't cover Documents or the home folder, so a test must never call
+    // SongLibrary::defaultFolder() or SongLibrary::oldDefaultFolder().
     QStandardPaths::setTestModeEnabled(true);
 }
 

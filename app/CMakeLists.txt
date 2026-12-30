@@ -313,6 +313,8 @@ qt_add_qml_module(visualis_ui
         library/libraryworker.h library/libraryworker.cpp
         library/librarylocation.h library/librarylocation.cpp
         library/libraryrestore.h library/libraryrestore.cpp
+        library/syncedfolder.h
+        library/syncedfolderwarning.h library/syncedfolderwarning.cpp
         library/mediadownload.cpp
         library/mediadownload.h
         library/medialibrary.cpp
@@ -387,6 +389,7 @@ if(APPLE)
         deck/installedfonts_mac.mm
         deck/pdfpages_qtpdf.cpp
         library/diskio_mac.cpp
+        library/syncedfolder_mac.mm
         live/reveallog_mac.mm
         media/mediaprobe_mac.mm
         midi/midibackend_mac.mm
@@ -413,6 +416,7 @@ else()
         deck/installedfonts_other.cpp
         deck/pdfpages_other.cpp
         library/diskio_other.cpp
+        library/syncedfolder_other.cpp
         live/reveallog_other.cpp
         media/mediaprobe_other.cpp
         midi/midibackend_other.cpp

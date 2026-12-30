@@ -142,6 +142,11 @@ SongLibrary::~SongLibrary()
 
 QString SongLibrary::defaultFolder()
 {
+    return QDir::home().filePath("Visualis");
+}
+
+QString SongLibrary::oldDefaultFolder()
+{
     return QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath("Visualis");
 }
 
