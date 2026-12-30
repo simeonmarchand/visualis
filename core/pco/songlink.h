@@ -47,7 +47,7 @@ struct SongLinkReport {
     int linked = 0;          // by Planning Center id or CCLI
     int byTitle = 0;         // linked by title alone: worth a glance
     int toConfirm = 0;       // a suggestion is waiting for the operator
-    int placeholders = 0;    // nothing close in the library
+    int placeholders = 0;    // nothing close in the library, or no song details to match by
     QStringList unmatched;   // "Song title: Bridge 2, Bridge 3", one per song with any
     struct Linked {
         QUuid itemId;

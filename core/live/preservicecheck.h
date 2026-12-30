@@ -14,14 +14,14 @@
 namespace visualis {
 
 // The pre-service check (#354, plan 4 Phase 7) is one list of what could go wrong on Sunday.
-// It runs on demand and before going live. It covers the open service's media, the displays,
+// The check runs on demand and before going live. It covers the open service's songs and media, the displays,
 // MIDI, the service's scripture, slide text and decks, and whether its Planning Center plan changed since
 // import (#546). Each function turns state the app already holds into lines for the operator. No
 // function reads a file or the network, so the check never blocks on a volume that stopped
 // responding. The app compares the plan in the background and passes in the answer.
 
 struct CheckLine {
-    enum class Area { Media, Displays, Midi, Scripture, Text, Decks, PlanningCenter };
+    enum class Area { Songs, Media, Displays, Midi, Scripture, Text, Decks, PlanningCenter };
     enum class Status {
         Ok,
         Warning,    // it will show, but not as planned, e.g. a reading in its fallback translation
@@ -39,9 +39,12 @@ struct CheckLine {
     bool operator==(const CheckLine &) const = default;
 };
 
-// The media preflight (#100). `checking` is true while it runs. Its summary is "" when nothing
-// is wrong.
-CheckLine mediaCheck(bool checking, const QString &summary);
+// Returns one problem line that names the songs, or no lines when there are no songs to name.
+QList<CheckLine> songChecks(const QStringList &notInLibrary);
+
+// Returns the media preflight's line (#100), then one problem line that names the media items with no file.
+// `checking` is true while the preflight runs. The preflight's summary is "" when nothing is wrong.
+QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile);
 
 // The state of one output that the check uses.
 struct OutputCheck {
@@ -144,6 +147,8 @@ CheckLine planCheck(const PlanCheck &plan);
 
 // What the check needs from the open service.
 struct ServiceCheck {
+    QStringList songsNotInLibrary;   // the titles of the plan's songs that still need a library song (missingPart)
+    QStringList mediaWithoutFile;    // the titles of the media items that still need a file
     bool mediaChecking = false;
     QString mediaSummary;
     QList<ReadingCheck> readings;
@@ -155,9 +160,9 @@ struct ServiceCheck {
     PlanCheck plan;
 };
 
-// Returns the whole list. Displays and MIDI come first, then the service's media, scripture, slide text,
-// decks and Planning Center plan. With no service open, each service area has a line that says it wasn't
-// checked.
+// Returns the whole list. Displays and MIDI come first, then the service's songs, media, scripture, slide
+// text, decks and Planning Center plan. Songs get a line only when there is a problem. When no service is
+// open, each of the other service areas has a line that says it wasn't checked.
 QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
                                   const std::optional<ServiceCheck> &service);
 

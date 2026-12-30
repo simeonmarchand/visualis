@@ -12,13 +12,44 @@ namespace visualis {
 using Area = CheckLine::Area;
 using Status = CheckLine::Status;
 
-CheckLine mediaCheck(bool checking, const QString &summary)
+namespace {
+
+// A problem line for items that show nothing. The text is `one` or `many`, where %1 in `many` is the count. The
+// first few names follow.
+CheckLine showsNothingLine(Area area, const QString &one, const QString &many, const QStringList &titles)
 {
+    constexpr qsizetype kNamed = 3;
+    QStringList quoted;   // a title can have commas in it
+    for (const QString &title : titles)
+        quoted << QStringLiteral("\"%1\"").arg(title);
+    const QString what = titles.size() == 1 ? one : many.arg(titles.size());
+    return {area, Status::Problem, QStringLiteral("%1: %2.").arg(what, firstInWords(quoted, kNamed))};
+}
+
+} // namespace
+
+QList<CheckLine> songChecks(const QStringList &notInLibrary)
+{
+    if (notInLibrary.isEmpty())
+        return {};
+    return {showsNothingLine(Area::Songs, QStringLiteral("1 song isn't in the library, so it shows nothing"),
+                             QStringLiteral("%1 songs aren't in the library, so they show nothing"), notInLibrary)};
+}
+
+QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile)
+{
+    QList<CheckLine> lines;
     if (checking)
-        return {Area::Media, Status::Checking, QStringLiteral("Checking media…")};
-    if (!summary.isEmpty())
-        return {Area::Media, Status::Problem, summary};
-    return {Area::Media, Status::Ok, QStringLiteral("All media present and verified.")};
+        lines << CheckLine{Area::Media, Status::Checking, QStringLiteral("Checking media…")};
+    else if (!summary.isEmpty())
+        lines << CheckLine{Area::Media, Status::Problem, summary};
+    else if (withoutFile.isEmpty())
+        lines << CheckLine{Area::Media, Status::Ok, QStringLiteral("All media present and verified.")};
+    if (!withoutFile.isEmpty()) {
+        lines << showsNothingLine(Area::Media, QStringLiteral("1 media item has no file, so it shows nothing"),
+                                  QStringLiteral("%1 media items have no file, so they show nothing"), withoutFile);
+    }
+    return lines;
 }
 
 namespace {
@@ -146,11 +177,9 @@ QString slidesText(const QList<int> &numbers)
 {
     constexpr qsizetype kNamed = 8;
     QStringList parts;
-    for (const int number : numbers.first(qMin(kNamed, numbers.size())))
+    for (const int number : numbers)
         parts << QString::number(number);
-    if (numbers.size() > kNamed)
-        parts << QStringLiteral("%1 more").arg(numbers.size() - kNamed);
-    return (numbers.size() == 1 ? QStringLiteral("slide ") : QStringLiteral("slides ")) + inWords(parts);
+    return (numbers.size() == 1 ? QStringLiteral("slide ") : QStringLiteral("slides ")) + firstInWords(parts, kNamed);
 }
 
 } // namespace
@@ -288,7 +317,8 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
             lines.append({area, Status::Skipped, QStringLiteral("Not checked: no service is open.")});
         return lines;
     }
-    lines << mediaCheck(service->mediaChecking, service->mediaSummary);
+    lines << songChecks(service->songsNotInLibrary)
+          << mediaChecks(service->mediaChecking, service->mediaSummary, service->mediaWithoutFile);
     lines << scriptureChecks(service->readings) << textChecks(service->texts, service->textChecking)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
     lines << planCheck(service->plan);
