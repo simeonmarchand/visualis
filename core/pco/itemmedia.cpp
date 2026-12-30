@@ -1,5 +1,6 @@
 #include "pco/itemmedia.h"
 
+#include "pco/itemlink.h"
 #include "pco/planimport.h"
 #include "service/servicestore.h"
 #include "song/songmatch.h"
@@ -33,16 +34,13 @@ void setItemMedia(ServiceItem &item, const QUuid &asset)
 
 bool canClearMedia(const ServiceItem &item)
 {
-    return item.kind == ServiceItem::Kind::Media && !item.ref.isNull() && knownBase(item);
+    return item.kind == ServiceItem::Kind::Media && !item.ref.isNull() && hasImportBase(item);
 }
 
 void clearItemMedia(ServiceItem &item)
 {
     // Only what the item shows. A re-import keeps the other fields up to date while the item has a file.
-    const ServiceItem planned = importedItem(item.pcoItemId, item.importSnapshot);
-    item.kind = planned.kind;
-    item.ref = planned.ref;
-    item.arrangement = planned.arrangement;
+    takeLink(item, importedItem(item.pcoItemId, item.importSnapshot));
 }
 
 } // namespace visualis

@@ -4,7 +4,6 @@
 #include "template/overrides.h"
 
 #include <QElapsedTimer>
-#include <QMimeData>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
@@ -52,10 +51,7 @@ class ServiceMediaTest : public OperatorHarness
     QUrl outsideImage(const QString &fileName)
     {
         const QString path = m_outside.filePath(fileName);
-        QImage image(16, 9, QImage::Format_RGB32);
-        image.fill(Qt::darkCyan);
-        if (!image.save(path))
-            qFatal("couldn't write %s", qPrintable(fileName));
+        writeImage(path, Qt::darkCyan);
         return QUrl::fromLocalFile(path);
     }
 
@@ -63,23 +59,7 @@ class ServiceMediaTest : public OperatorHarness
     static bool dropOnItem(QQuickWindow *window, int index, const QUrl &file)
     {
         QQuickItem *row = item(window, QStringLiteral("serviceItem%1").arg(index));
-        const QPoint at = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
-        QMimeData mime;
-        mime.setUrls({file});
-        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &enter);
-        if (!enter.isAccepted())
-            return false;
-        QDragMoveEvent move(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &move);
-        if (!move.isAccepted()) {
-            QDragLeaveEvent leave;
-            QCoreApplication::sendEvent(window, &leave);
-            return false;
-        }
-        QDropEvent drop(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &drop);
-        return drop.isAccepted();
+        return dropFile(window, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint(), file);
     }
 
     QTemporaryDir m_outside;
@@ -251,6 +231,30 @@ private slots:
         QVERIFY(!m_services->importIntoItem(service, itemId(Song), outsideImage("Slide.png")));
         QVERIFY(!media()->importing());
         QVERIFY2(m_services->report().contains("can't show a file"), qPrintable(m_services->report()));
+    }
+
+    // Opening another library ends the import. The progress line goes too, and the message can be closed.
+    void openingAnotherLibraryDuringTheImportEndsIt()
+    {
+        const QString service = openPlan();
+        std::atomic_bool release = false;
+        media()->setWorkerPause([&release] {
+            QDeadlineTimer deadline(20'000);
+            while (!release && !deadline.hasExpired())
+                QThread::msleep(5);
+        });
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(m_services->importIntoItem(service, itemId(Welcome), outsideImage("Slide.png")));
+        QVERIFY(m_services->reportInProgress());
+        const bool opened = m_songs->openLibrary(m_dir.filePath("another"));
+        release = true;
+        QVERIFY(opened);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10'000);
+        QVERIFY2(!m_services->reportInProgress(), qPrintable(m_services->report()));
+        QVERIFY2(m_services->report().contains("another library was opened"), qPrintable(m_services->report()));
+        m_services->clearReport();
+        QCOMPARE(m_services->report(), QString());
+        QCOMPARE(media()->assets().size(), 0);
     }
 
     // The menu's two items, on the item it opened for.

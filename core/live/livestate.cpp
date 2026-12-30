@@ -267,16 +267,23 @@ bool LiveState::update(const LiveItem &item)
     return true;
 }
 
+// Why `next`, the live item as it is now, can't replace the copy on screen.
+static QString whyHeldBack(const LiveItem &live, const LiveItem &next)
+{
+    if (!next.error.isEmpty())
+        return next.error;
+    if (live.source && live.source->kind == ServiceItem::Kind::Media)
+        return QStringLiteral("it has no file");   // the operator cleared it (#622)
+    if (next.song.groups.isEmpty())
+        return QStringLiteral("its song is gone");
+    return QStringLiteral("this arrangement has no slides");
+}
+
 void LiveState::replaceLive(const LiveItem &item)
 {
     if (!item.error.isEmpty() || (item.slides.isEmpty() && !m_live.slides.isEmpty())) {
-        const bool media = m_live.source && m_live.source->kind == ServiceItem::Kind::Media;
-        const QString why = !item.error.isEmpty() ? item.error
-                          : media ? QStringLiteral("it has no file")   // cleared by the operator (#622)
-                          : (item.song.groups.isEmpty() ? QStringLiteral("its song is gone")
-                                                        : QStringLiteral("this arrangement has no slides"));
         m_heldBack = QStringLiteral("\"%1\" can't be shown as it is now (%2), so the audience still sees it as it was.")
-                         .arg(m_live.song.title, why);
+                         .arg(m_live.song.title, whyHeldBack(m_live, item));
         if (m_live.source && item.source)   // these change nothing on screen
             takeRunSettings(*item.source);
         return;

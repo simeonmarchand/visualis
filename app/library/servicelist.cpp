@@ -1412,36 +1412,27 @@ bool ServiceList::importIntoItem(const QString &serviceId, const QString &itemId
         return false;
     }
     const QString title = item.title, name = file.fileName();
-    const auto notGiven = [title, name](const QString &why) {
-        return tr("\"%1\" wasn't given \"%2\": %3").arg(title, name, why);
+    const QString notGiven = tr("\"%1\" wasn't given \"%2\": ").arg(title, name);
+    const auto fill = [self = QPointer(this), serviceId, itemId, title, notGiven](const MediaLibrary::ImportOutcome &outcome) {
+        if (!self)
+            return QString();
+        self->dropProgressReport();
+        if (outcome.assets.isEmpty()) {
+            self->setReport(notGiven + outcome.why);
+            return QString();
+        }
+        return (self->fillWithMedia(serviceId, itemId, braceless(outcome.assets.first()))
+                    ? tr("\"%1\" in the service shows it now.")
+                    : tr("\"%1\" in the service wasn't given it."))
+            .arg(title);
     };
-    const QString progress = tr("Importing \"%1\" for \"%2\"…").arg(name, title);
-    // Another message may have replaced the progress line, and it stays.
-    const auto endProgress = [this, progress] {
-        if (m_report == progress)
-            dropProgressReport();
-    };
-    const bool started = m_mediaLibrary && m_mediaLibrary->importFiles(
-        {file},
-        [self = QPointer(this), endProgress, serviceId, itemId, title](const QList<QUuid> &assets) {
-            if (!self)
-                return QString();
-            endProgress();
-            if (self->fillWithMedia(serviceId, itemId, braceless(assets.first())))
-                return tr("\"%1\" in the service shows it now.").arg(title);
-            return tr("\"%1\" in the service wasn't given it.").arg(title);
-        },
-        [self = QPointer(this), notGiven](const QString &why) {
-            if (self)
-                self->setReport(notGiven(why));
-        });
-    if (!started) {
-        setReport(notGiven(m_mediaLibrary && m_mediaLibrary->importing()
-                               ? tr("another import is running. Try again when it's done.")
-                               : tr("it can't be imported.")));
+    if (!m_mediaLibrary || !m_mediaLibrary->importFiles({file}, fill)) {
+        setReport(notGiven + (m_mediaLibrary && m_mediaLibrary->importing()
+                                  ? tr("another import is running. Try again when it's done.")
+                                  : tr("it can't be imported.")));
         return false;
     }
-    setReport(progress, {}, /*inProgress=*/true);
+    setReport(tr("Importing \"%1\" for \"%2\"…").arg(name, title), {}, /*inProgress=*/true);
     return true;
 }
 

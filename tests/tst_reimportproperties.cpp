@@ -1,4 +1,5 @@
 #include "library/library.h"
+#include "pco/itemmedia.h"
 #include "pco/planimport.h"
 #include "pco/reimport.h"
 #include "scripture/expansion.h"
@@ -58,10 +59,11 @@ Run generate(quint32 seed)
     const auto pick = [&](qsizetype n) { return qsizetype(rng.bounded(int(n))); };
     const auto newPcoItem = [&] {
         const QString id = "i" + next();
-        switch (rng.bounded(4)) {
+        switch (rng.bounded(5)) {
         case 0: return plain(id, "Worship " + id, PcoItemType::Header);
         case 1: return plain(id, "Scripture Reading: John 3:" + QString::number(rng.bounded(1, 30)));
         case 2: return plain(id, "Welcome " + id);
+        case 3: return plain(id, "Countdown " + id, PcoItemType::Media);
         default: return song(id, "Hymn " + id);
         }
     };
@@ -100,7 +102,7 @@ Run generate(quint32 seed)
             break;
         const qsizetype at = pick(items.size());
         ServiceItem &it = items[at];
-        switch (rng.bounded(14)) {
+        switch (rng.bounded(15)) {
         case 0:
             it.overrides["slides"] = QJsonArray{"split-" + next()};
             run.log << "split " + it.title;
@@ -226,6 +228,12 @@ Run generate(quint32 seed)
             }
             }
             break;
+        case 13:
+            if (canTakeMedia(it)) {   // the file is chosen, or changed (#622)
+                setItemMedia(it, QUuid::createUuid());
+                run.log << "give a file to " + it.title;
+            }
+            break;
         default: {
             const qsizetype to = pick(items.size());
             run.log << QStringLiteral("move %1 to %2").arg(it.title).arg(to);
@@ -243,7 +251,7 @@ Run generate(quint32 seed)
     run.after = run.before;
     for (int k = rng.bounded(0, 6); k > 0; --k) {
         QList<PcoItem> &plan = run.after;
-        const int op = plan.isEmpty() ? 1 : rng.bounded(7);
+        const int op = plan.isEmpty() ? 1 : rng.bounded(8);
         if (op == 1) {
             const PcoItem p = newPcoItem();
             plan.insert(pick(plan.size() + 1), p);
@@ -286,6 +294,12 @@ Run generate(quint32 seed)
                 run.log << "pco swap song " + p.title;
             }
             break;
+        case 6:
+            if (p.type == PcoItemType::Item || p.type == PcoItemType::Media) {
+                p.type = p.type == PcoItemType::Item ? PcoItemType::Media : PcoItemType::Item;
+                run.log << "pco switch media " + p.title;
+            }
+            break;
         default:
             p.servicePosition = p.servicePosition == PcoServicePosition::Post ? PcoServicePosition::Pre
                                                                               : PcoServicePosition::Post;
@@ -324,6 +338,9 @@ bool sameLink(const ServiceItem &a, const ServiceItem &b)
 {
     return a.kind == b.kind && a.ref == b.ref && a.arrangement == b.arrangement;
 }
+
+// Two media items differ at most in the file, which a plan never has, so there's no kept choice to list (#622).
+bool onlyFileDiffers(const ServiceItem &a, const ServiceItem &b) { return a.kind == Kind::Media && b.kind == Kind::Media; }
 
 QString songOf(const ServiceItem &it) { return it.importSnapshot.value("song").toObject().value("id").toString(); }
 
@@ -454,7 +471,8 @@ QString check(Run run, ServiceStore &store)
             // Nothing to compare with: all of it is the operator's, and differences are listed.
             CHECK(sameLink(m, mine), "what " + mine.title + " shows, with no snapshot");
             CHECK(m.passage == mine.passage, "passage of " + mine.title + ", no snapshot");
-            CHECK(has(mine.id, CK::KeptEdit, "kind") == !sameLink(mine, now), "kind line, no snapshot: " + mine.title);
+            CHECK(has(mine.id, CK::KeptEdit, "kind") == (!sameLink(mine, now) && !onlyFileDiffers(mine, now)),
+                  "kind line, no snapshot: " + mine.title);
             for (const F &f : fields) {
                 CHECK(f.get(m) == f.get(mine), f.name + " of " + mine.title + ", no snapshot");
                 CHECK(has(mine.id, CK::KeptEdit, f.name) == (f.get(mine) != f.get(now)), f.name + " line, no snapshot: " + mine.title);
@@ -533,7 +551,8 @@ QString check(Run run, ServiceStore &store)
         for (const ReimportChange &c : changesOf(mine.id))
             CHECK(c.kind != CK::Relink || c.detail.isEmpty() == !orderLost, "Relink detail for " + mine.title);
         CHECK(has(mine.id, CK::Changed, "kind") == (!chosen && !sameLink(orig, now)), "Changed kind line for " + mine.title);
-        CHECK(has(mine.id, CK::KeptEdit, "kind") == (chosen && !relink && (swapped || !sameLink(orig, now)) && !sameLink(mine, now)),
+        CHECK(has(mine.id, CK::KeptEdit, "kind") == (chosen && !relink && (swapped || !sameLink(orig, now)) && !sameLink(mine, now)
+                                                      && !onlyFileDiffers(mine, now)),
               "kept-choice line for " + mine.title);
     }
 
