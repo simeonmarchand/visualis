@@ -39,6 +39,31 @@ private slots:
         QVERIFY(!canTakeMedia(item));
     }
 
+    // The pre-service check, the printed sheet, the slide export and the service list all use this rule (#623).
+    void aPlannedSongNeedsALibrarySongAndAMediaItemNeedsAFile()
+    {
+        const Service plan = local({plain("1", "Worship", PcoItemType::Header), plain("2", "Countdown", PcoItemType::Media),
+                                    plain("3", "Welcome"), song("4", "Amazing Grace"), plain("5", "John 3:16"),
+                                    plain("6", "Special music", PcoItemType::Song)});
+        QList<MissingPart> needs;
+        for (const ServiceItem &item : plan.items)
+            needs << missingPart(item);
+        QCOMPARE(needs, (QList<MissingPart>{MissingPart::None, MissingPart::File, MissingPart::None, MissingPart::Song,
+                                          MissingPart::None, MissingPart::Song}));
+
+        ServiceItem countdown = plan.items[1];
+        setItemMedia(countdown, QUuid::createUuid());
+        QCOMPARE(missingPart(countdown), MissingPart::None);
+        ServiceItem blank = plan.items[3];   // the operator left the song as a blank slide
+        blank.kind = Kind::Text;
+        QCOMPARE(missingPart(blank), MissingPart::None);
+        ServiceItem linked = plan.items[3];
+        linked.kind = Kind::Song;
+        linked.ref = QUuid::createUuid();
+        QCOMPARE(missingPart(linked), MissingPart::None);
+        QCOMPARE(missingPart(ServiceItem{}), MissingPart::None);   // what a deleted song or deck added by hand leaves
+    }
+
     void theFileChangesOnlyWhatTheItemShows()
     {
         ServiceItem welcome = local({plain("1", "Welcome")}).items[0];

@@ -74,6 +74,19 @@ private slots:
         m_library.reset();
     }
 
+    // Planning Center can mark an item as a song but have no song details to match it by.
+    void aPlannedSongWithNoDetailsCountsAsNotInTheLibrary()
+    {
+        Service s;
+        s.items << ServiceItem{.title = "Special music", .importSnapshot = {{"itemType", "song"}, {"title", "Special music"}}}
+                << ServiceItem{.title = "Welcome", .importSnapshot = {{"itemType", "item"}, {"title", "Welcome"}}};
+        const QList<ServiceItem> before = s.items;
+        const SongLinkReport r = linkSongs(s, *m_songs);
+        QCOMPARE(r.placeholders, 1);
+        QCOMPARE(r.summary(), QStringLiteral("0 songs matched, 1 not in the library."));
+        QCOMPARE(s.items, before);
+    }
+
     void linksWhatItIsSureOfAndCountsTheRest()
     {
         Song grace = libSong("Amazing Grace", {group("Verse 1", "Amazing grace")});

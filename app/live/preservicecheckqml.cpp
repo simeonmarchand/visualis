@@ -18,6 +18,7 @@ namespace {
 QString areaName(CheckLine::Area area)
 {
     switch (area) {
+    case CheckLine::Area::Songs: return QStringLiteral("Songs");
     case CheckLine::Area::Media: return QStringLiteral("Media");
     case CheckLine::Area::Displays: return QStringLiteral("Displays");
     case CheckLine::Area::Midi: return QStringLiteral("MIDI");

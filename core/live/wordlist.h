@@ -13,4 +13,12 @@ inline QString inWords(const QStringList &parts)
     return parts.first(parts.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" and ") + parts.last();
 }
 
+// Joins the names as inWords does. Past `most` names, the text ends with a count of the rest: "a, b, c and 2 more".
+inline QString firstInWords(const QStringList &names, qsizetype most)
+{
+    if (names.size() <= most)
+        return inWords(names);
+    return inWords(names.first(most) << QStringLiteral("%1 more").arg(names.size() - most));
+}
+
 } // namespace visualis

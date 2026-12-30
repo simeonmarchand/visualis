@@ -1,6 +1,6 @@
 #include "live/rendereditem.h"
 
-#include "song/songmatch.h"
+#include "pco/itemmedia.h"
 
 namespace visualis {
 
@@ -18,9 +18,9 @@ QString whyIncomplete(const RenderedItem &item)
     case ServiceItem::Kind::Placeholder:
         // This is a song from the plan that isn't linked, or what remains of a deleted song. A deleted
         // presentation leaves the same kind of item.
-        return item.live.notInLibrary || snapshotSong(item.item().importSnapshot) ? notInLibrary : QString();
+        return item.live.notInLibrary || missingPart(item.item()) == MissingPart::Song ? notInLibrary : QString();
     case ServiceItem::Kind::Media:
-        return item.item().ref.isNull() ? QStringLiteral("it has no file yet") : QString();
+        return missingPart(item.item()) == MissingPart::File ? QStringLiteral("it has no file yet") : QString();
     case ServiceItem::Kind::Header:
         break;
     }

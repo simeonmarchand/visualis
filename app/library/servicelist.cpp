@@ -2272,7 +2272,7 @@ QVariantList ServiceList::items() const
     for (int i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &it = m_open->items[i];
         const ItemPreflight problem = m_problems.value(it.id);
-        const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
+        const MissingPart missing = missingPart(it);
         const qint64 length = runningTime(it, m_media).value_or(0);
         const int importedLength = importedSeconds(it);
         const auto advance = overrides::slideAdvance(it.overrides);
@@ -2288,8 +2288,8 @@ QVariantList ServiceList::items() const
                                 {"canRelink", problem.canRelink},
                                 {"canTakeMedia", canTakeMedia(it)}, {"canClearMedia", canClearMedia(it)},
                                 {"mediaId", it.kind == ServiceItem::Kind::Media ? braceless(it.ref) : QString()},
-                                {"needsFile", it.kind == ServiceItem::Kind::Media && it.ref.isNull()},
-                                {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
+                                {"needsFile", missing == MissingPart::File},
+                                {"songPlaceholder", missing == MissingPart::Song}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
                                 {"templateKind", templateKindName(templateKindFor(it.kind))},
@@ -2526,6 +2526,14 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
                        .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};
     for (qsizetype i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &item = m_open->items[i];
+        // An item removed in Planning Center stays in the service, but nobody needs its song or file.
+        const MissingPart missing = item.pcoRemoved ? MissingPart::None : missingPart(item);
+        // The media summary already counts an item with `notInLibrary`. The live item's own copy can be such an
+        // item, because it is kept after its song is deleted.
+        if (missing == MissingPart::Song && !m_liveItems.value(i).notInLibrary)
+            check.songsNotInLibrary << item.title;
+        else if (missing == MissingPart::File)
+            check.mediaWithoutFile << item.title;
         if (item.kind == ServiceItem::Kind::Scripture) {
             const LiveItem live = m_liveItems.value(i);
             check.readings.append({item.title, !live.slides.isEmpty(), live.warnings});

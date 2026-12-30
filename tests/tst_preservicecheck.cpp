@@ -46,6 +46,9 @@ private slots:
     void mediaFoundNothingWrong();
     void mediaStillChecking();
     void mediaProblemsAreThePreflightSummary();
+    void mediaItemsWithNoFileAreNamed();
+    void songsNotInTheLibraryAreNamed();
+    void moreThanThreeNamesAreCounted();
     void outputOnItsDisplay();
     void outputOnAStandIn();
     void outputWaitingForItsDisplay();
@@ -94,23 +97,56 @@ private slots:
 
 void TestPreserviceCheck::mediaFoundNothingWrong()
 {
-    const CheckLine line = mediaCheck(false, "");
-    QCOMPARE(line.area, Area::Media);
-    QCOMPARE(line.status, Status::Ok);
-    QCOMPARE(line.text, "All media present and verified.");
+    QCOMPARE(mediaChecks(false, "", {}),
+             (QList<CheckLine>{{Area::Media, Status::Ok, "All media present and verified."}}));
 }
 
 void TestPreserviceCheck::mediaStillChecking()
 {
     // A summary from the last run is out of date while a new run is in progress.
-    QCOMPARE(mediaCheck(true, "1 item has missing media."),
-             (CheckLine{Area::Media, Status::Checking, "Checking media…"}));
+    QCOMPARE(mediaChecks(true, "1 item has missing media.", {}),
+             (QList<CheckLine>{{Area::Media, Status::Checking, "Checking media…"}}));
 }
 
 void TestPreserviceCheck::mediaProblemsAreThePreflightSummary()
 {
-    QCOMPARE(mediaCheck(false, "2 items have missing media."),
-             (CheckLine{Area::Media, Status::Problem, "2 items have missing media."}));
+    QCOMPARE(mediaChecks(false, "2 items have missing media.", {}),
+             (QList<CheckLine>{{Area::Media, Status::Problem, "2 items have missing media."}}));
+}
+
+void TestPreserviceCheck::mediaItemsWithNoFileAreNamed()
+{
+    // The list doesn't say that all media is present when a media item has no file.
+    const CheckLine one{Area::Media, Status::Problem, "1 media item has no file, so it shows nothing: \"Countdown\"."};
+    QCOMPARE(mediaChecks(false, "", {"Countdown"}), QList<CheckLine>{one});
+    QCOMPARE(mediaChecks(false, "", {"Countdown", "Offering video"}),
+             (QList<CheckLine>{{Area::Media, Status::Problem,
+                                "2 media items have no file, so they show nothing: \"Countdown\" and \"Offering video\"."}}));
+    // The list keeps the media check's lines about the other files.
+    QCOMPARE(mediaChecks(true, "", {"Countdown"}),
+             (QList<CheckLine>{{Area::Media, Status::Checking, "Checking media…"}, one}));
+    QCOMPARE(mediaChecks(false, "1 item has missing media.", {"Countdown"}),
+             (QList<CheckLine>{{Area::Media, Status::Problem, "1 item has missing media."}, one}));
+}
+
+void TestPreserviceCheck::songsNotInTheLibraryAreNamed()
+{
+    QCOMPARE(songChecks({}), QList<CheckLine>());
+    QCOMPARE(songChecks({"Amazing Grace"}),
+             (QList<CheckLine>{{Area::Songs, Status::Problem,
+                                "1 song isn't in the library, so it shows nothing: \"Amazing Grace\"."}}));
+    QCOMPARE(songChecks({"Amazing Grace", "Holy, Holy, Holy", "Doxology"}),
+             (QList<CheckLine>{{Area::Songs, Status::Problem,
+                                "3 songs aren't in the library, so they show nothing: \"Amazing Grace\", "
+                                "\"Holy, Holy, Holy\" and \"Doxology\"."}}));
+}
+
+void TestPreserviceCheck::moreThanThreeNamesAreCounted()
+{
+    QCOMPARE(songChecks({"A", "B", "C", "D"}).first().text,
+             "4 songs aren't in the library, so they show nothing: \"A\", \"B\", \"C\" and 1 more.");
+    QCOMPARE(mediaChecks(false, "", {"A", "B", "C", "D", "E"}).first().text,
+             "5 media items have no file, so they show nothing: \"A\", \"B\", \"C\" and 2 more.");
 }
 
 void TestPreserviceCheck::outputOnItsDisplay()
@@ -566,15 +602,16 @@ void TestPreserviceCheck::theListGoesDisplaysMidiThenTheService()
     ServiceCheck service;
     service.readings = {{"John 3:16", true, {}}};
     service.decks = {{"Sermon", DeckState::Unchanged}};
+    service.songsNotInLibrary = {"Amazing Grace"};
     const QList<CheckLine> lines = preserviceChecks({output("Audience", OutputPlacement::Status::Placed, "A")}, false,
                                                     midiReady(), service);
     QList<Area> areas;
     for (const CheckLine &line : lines)
         areas << line.area;
-    QCOMPARE(areas, (QList<Area>{Area::Displays, Area::Midi, Area::Media, Area::Scripture, Area::Text, Area::Decks,
-                                 Area::PlanningCenter}));
-    QCOMPARE(lines[2], mediaCheck(false, ""));
-    QCOMPARE(lines[6], planCheck({}));
+    QCOMPARE(areas, (QList<Area>{Area::Displays, Area::Midi, Area::Songs, Area::Media, Area::Scripture, Area::Text,
+                                 Area::Decks, Area::PlanningCenter}));
+    QCOMPARE(lines[2], songChecks({"Amazing Grace"}).first());
+    QCOMPARE(lines[7], planCheck({}));
 }
 
 void TestPreserviceCheck::noServiceOpen()
