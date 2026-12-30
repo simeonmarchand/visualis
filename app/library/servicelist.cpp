@@ -174,6 +174,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     , m_live(live)
     , m_mediaLibrary(media)
 {
+    connect(&m_unsavedReferences, &UnsavedReferences::changed, this, &ServiceList::unsavedReferencesChanged);
     m_decks = new DeckWatch(this);
     connect(m_decks, &DeckWatch::changed, this, &ServiceList::serviceChanged);
     if (media) {
@@ -393,6 +394,7 @@ void ServiceList::closePreflight()
 
 void ServiceList::closeStore()
 {
+    m_libraryChanging = true;
     closeOpenService();
     m_store.reset();
 }
@@ -410,7 +412,6 @@ void ServiceList::libraryChanged()
     if (m_otherCheck)
         m_otherCheck->cancel();
     closeOpenService();
-    clearUnsavedReferences();
     dropKeptLive();
     m_shows = ShowSource::Service;
     if (m_live && !m_live->serviceId().isNull())
@@ -426,6 +427,7 @@ void ServiceList::libraryChanged()
         announceService();
         emit selectionChanged();
     }
+    m_libraryChanging = false;
 }
 
 bool ServiceList::wentElsewhere() const
@@ -489,6 +491,7 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
     if (!m_open || m_open->id != s->id)
         clearEditPick();
     m_open = std::move(s);
+    m_unsavedReferences.serviceStored(*m_open);
     m_selected = -1;
     m_shows = ShowSource::Service;
     if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
@@ -548,8 +551,10 @@ void ServiceList::serviceReimported(const QString &id, bool openAfter)
         openAdded(id);
         return;
     }
-    if (const std::optional<Service> stored = m_store ? m_store->load(uuid) : std::nullopt)
-        forgetRemovedReadings(*stored);
+    if (m_store && m_unsavedReferences.hasLiveReadingOf(uuid)) {
+        if (const std::optional<Service> stored = m_store->load(uuid))
+            m_unsavedReferences.serviceStored(*stored);
+    }
     emit servicesChanged();
     if (m_live && runningServiceId() == uuid) {
         dropKeptLive();   // a re-import takes in the stored copy, as openAdded does
@@ -585,8 +590,7 @@ bool ServiceList::removeService(const QString &serviceId)
     }
     if (m_otherCheck)
         m_otherCheck->cancel(uuid);
-    m_unsavedReferences.removeIf([&](const UnsavedReference &u) { return u.service == uuid; });
-    updateUnsavedReferences();
+    m_unsavedReferences.serviceRemoved(uuid);
     if (isOpenService(uuid)) {
         closeOpenService();
         announceService();
@@ -796,69 +800,26 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
             },
             tr("The reference wasn't changed: the library is in use by another program. Try again.")))
         return false;
-    m_unsavedReferences.removeIf([&](const UnsavedReference &u) { return u.reading == QUuid::fromString(itemId); });
-    updateUnsavedReferences();
+    m_unsavedReferences.saved(QUuid::fromString(itemId));
     return true;
 }
 
-std::optional<Service> ServiceList::serviceOfLiveItem(const QUuid &itemId) const
+void ServiceList::reportUnsavedReference(const QString &serviceId, const QString &itemId, const QString &title,
+                                         const QString &typed)
 {
-    if (!m_live || !m_store || m_live->itemId() != itemId)
-        return std::nullopt;
-    const QUuid id = runningServiceId();
-    std::optional<Service> running = isOpenService(id) ? m_open : m_store->load(id);
-    return running && findItem(running->items, itemId) >= 0 ? running : std::nullopt;
+    const QUuid service = QUuid::fromString(serviceId), reading = QUuid::fromString(itemId);
+    m_unsavedReferences.add(service, reading, title, typed, whyReferenceUnsaved(service, reading));
 }
 
-void ServiceList::reportUnsavedReference(const QString &itemId, const QString &title, const QString &typed)
+UnsavedReferences::Why ServiceList::whyReferenceUnsaved(const QUuid &service, const QUuid &reading) const
 {
-    UnsavedReference unsaved{.reading = QUuid::fromString(itemId), .title = title};
-    if (const std::optional<Service> service = serviceOfLiveItem(unsaved.reading)) {
-        unsaved.service = service->id;
-        unsaved.serviceTitle = service->title;
-        unsaved.message = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.");
-    } else {
-        unsaved.message = tr("The reference \"%1\" wasn't saved: its reading was removed.");
-    }
-    unsaved.message = unsaved.message.arg(typed.trimmed());
-    qCWarning(lcServices).noquote() << unsaved.message;   // at quit, the log is all that's left of it
-    m_unsavedReferences.removeIf([&](const UnsavedReference &u) { return u.reading == unsaved.reading; });
-    m_unsavedReferences << unsaved;
-    updateUnsavedReferences();
-}
-
-void ServiceList::clearUnsavedReferences()
-{
-    m_unsavedReferences.clear();
-    updateUnsavedReferences();
-}
-
-void ServiceList::forgetRemovedReadings(const Service &stored)
-{
-    m_unsavedReferences.removeIf([&](const UnsavedReference &u) {
-        return u.service == stored.id && findItem(stored.items, u.reading) < 0;
-    });
-    updateUnsavedReferences();
-}
-
-void ServiceList::updateUnsavedReferences()
-{
-    QStringList lines;
-    for (const UnsavedReference &u : std::as_const(m_unsavedReferences)) {
-        if (u.service.isNull())
-            lines << tr("Reading \"%1\": %2").arg(u.title, u.message);
-        else if (!isOpenService(u.service))
-            lines << tr("Reading \"%1\" in \"%2\": %3").arg(u.title, u.serviceTitle, u.message);
-        else if (m_unsavedReferences.size() > 1)
-            lines << tr("Reading \"%1\": %2").arg(u.title, u.message);
-        else
-            lines << u.message;
-    }
-    const QString text = lines.join(u'\n');
-    if (text == m_unsavedReferencesText)
-        return;
-    m_unsavedReferencesText = text;
-    emit unsavedReferencesChanged();
+    using Why = UnsavedReferences::Why;
+    if (m_libraryChanging)
+        return Why::LibraryOpened;
+    const std::optional<Service> stored = isOpenService(service) ? m_open : m_store ? m_store->load(service) : std::nullopt;
+    if (!stored || findItem(stored->items, reading) < 0)
+        return Why::ReadingRemoved;
+    return m_live && m_live->itemId() == reading ? Why::Live : Why::ServiceOpened;
 }
 
 bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)
@@ -1657,6 +1618,7 @@ ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceSt
         else
             dropKeptLive();   // also so the next Bibles change freezes the edited reading again
     }
+    m_unsavedReferences.serviceStored(saved);
     if (!isOpenService(id)) {
         // The live service need not be open. LiveState follows its stored copy and keeps the
         // current screen.
@@ -2469,10 +2431,6 @@ QVariantList ServiceList::slidesFor(int index) const
 // went, may change which are collapsed.
 void ServiceList::announceService()
 {
-    if (m_open)
-        forgetRemovedReadings(*m_open);
-    else
-        updateUnsavedReferences();
     emit serviceChanged();
     if (const QStringList ids = collapsed(); ids != m_collapsedShown) {
         m_collapsedShown = ids;

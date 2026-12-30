@@ -1,6 +1,7 @@
 #pragma once
 
 #include "library/savedtext.h"
+#include "library/unsavedreferences.h"
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "live/preservicecheck.h"
@@ -107,8 +108,7 @@ class ServiceList : public QObject
     Q_PROPERTY(QString reportDetails READ reportDetails NOTIFY reportChanged)
     // Whether `report` is a check's "Checking…" line, which the check's result replaces.
     Q_PROPERTY(bool reportInProgress READ reportInProgress NOTIFY reportChanged)
-    // Quotes each reference that was typed for a reading and not saved, one line per reading, or is "" (#635).
-    // It's apart from `report`, so an import, a check or a later message can't replace what was typed.
+    // The messages that quote references typed and not saved (UnsavedReferences, #635), or "".
     Q_PROPERTY(QString unsavedReferences READ unsavedReferences NOTIFY unsavedReferencesChanged)
     // The missing-media preflight (#100): whether it's checking, and what it found for the
     // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
@@ -234,14 +234,14 @@ public:
     // When it reads as other verses, moved slide breaks are cleared, as re-import does
     // (itempassage::referenceChanged), and pasted text for the old verses stops showing.
     Q_INVOKABLE bool setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference);
-    // Quotes in `unsavedReferences` what was typed for the reading `itemId`, titled `title`, when the Reading
-    // tab drops it. Either the reading is live, where only Return changes what the audience sees, or it was
-    // removed (another program, a re-import). The message stays until the operator closes it, a reference is
-    // saved for the reading, a live reading is removed, or another library opens. A later one for the same
-    // reading replaces it.
-    Q_INVOKABLE void reportUnsavedReference(const QString &itemId, const QString &title, const QString &typed);
-    // Closes the message in `unsavedReferences`.
-    Q_INVOKABLE void clearUnsavedReferences();
+    // Quotes in `unsavedReferences` what was typed for the reading `itemId`, titled `title`, of service
+    // `serviceId`, when the Reading tab drops it. The message says why it wasn't saved: the reading is live,
+    // where only Return changes what the audience sees, or it was removed, or another service or library was
+    // opened.
+    Q_INVOKABLE void reportUnsavedReference(const QString &serviceId, const QString &itemId, const QString &title,
+                                            const QString &typed);
+    // Closes the messages in `unsavedReferences`.
+    Q_INVOKABLE void clearUnsavedReferences() { m_unsavedReferences.clear(); }
     // Its translations by abbreviation, in order; none: the church's default.
     Q_INVOKABLE bool setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs);
     // The Reading tab's picker (itempassage::chooseTranslation), on the reading as stored.
@@ -475,7 +475,7 @@ public:
     ShowSource showSource() const { return m_shows; }
     bool showsLibrarySong() const { return m_shows == ShowSource::LibrarySong; }
     QString report() const { return m_report; }
-    QString unsavedReferences() const { return m_unsavedReferencesText; }
+    QString unsavedReferences() const { return m_unsavedReferences.text(); }
     QString reportDetails() const { return m_reportDetails; }
     bool reportInProgress() const { return m_reportInProgress; }
     bool preflightChecking() const;
@@ -640,12 +640,7 @@ private:
     QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
-    // The stored service that LiveState runs, if `itemId` is its live item and it still has that item.
-    std::optional<visualis::Service> serviceOfLiveItem(const QUuid &itemId) const;
-    // Drops what was typed for the live readings of `stored` that it no longer has.
-    void forgetRemovedReadings(const visualis::Service &stored);
-    // Rewrites `unsavedReferences` after m_unsavedReferences or the open service changed.
-    void updateUnsavedReferences();
+    UnsavedReferences::Why whyReferenceUnsaved(const QUuid &service, const QUuid &reading) const;
     // Logs the report and shows it. Nothing else may write m_report, or a check's result could replace the
     // new message.
     void setReport(const QString &report, const QString &details = {}, bool inProgress = false);
@@ -722,13 +717,6 @@ private:
     QString m_report;
     QString m_reportDetails;
     bool m_reportInProgress = false;
-    struct UnsavedReference {
-        QUuid reading;   // the item's id
-        QString title;
-        QUuid service;   // null when the reading was removed
-        QString serviceTitle;
-        QString message;
-    };
-    QList<UnsavedReference> m_unsavedReferences;   // one per reading, the last typed at the end
-    QString m_unsavedReferencesText;   // `unsavedReferences` as last announced
+    UnsavedReferences m_unsavedReferences;
+    bool m_libraryChanging = false;   // from the library's close until this list follows the one opened next
 };

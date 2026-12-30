@@ -24,7 +24,9 @@ ColumnLayout {
     // The reading the field was filled from, so a reset for another reading isn't taken for a
     // change to this one.
     property string _shownItemId: ""
-    property string _shownTitle: ""   // the reading's title, for a message after the reading is gone
+    // Its service and title, for the message when what was typed for it isn't saved.
+    property string _shownServiceId: ""
+    property string _shownTitle: ""
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
     // On screen now: a save would change what the audience sees, so only Return saves it.
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
@@ -49,7 +51,7 @@ ColumnLayout {
             return
         }
         if (_live) {
-            ServiceList.reportUnsavedReference(panel.session.itemId, panel.session.title, referenceField.text)
+            reportUnsaved()
             showStoredReference()
             return
         }
@@ -80,10 +82,15 @@ ColumnLayout {
         pasteDialog.open()
     }
 
+    function reportUnsaved() {
+        ServiceList.reportUnsavedReference(_shownServiceId, _shownItemId, _shownTitle, referenceField.text)
+    }
+
     function showStoredReference() {
         _referenceTyped = false
         _changedElsewhere = false
         _shownItemId = panel.session.itemId
+        _shownServiceId = ServiceList.openId
         _shownTitle = panel.session.title
         referenceField.text = panel.session.reference
     }
@@ -103,7 +110,7 @@ ColumnLayout {
                     panel._changedElsewhere = true
                     return
                 }
-                ServiceList.reportUnsavedReference(panel._shownItemId, panel._shownTitle, referenceField.text)
+                panel.reportUnsaved()
             }
             panel.showStoredReference()
         }

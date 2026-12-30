@@ -257,9 +257,9 @@ private slots:
         broken.close();
         QSignalSpy finished(media(), &MediaLibrary::importFinished);
         QVERIFY(m_services->importIntoItem(service, itemId(Welcome), QUrl::fromLocalFile(path)));
-        m_services->reportUnsavedReference("", "Reading", "John 3:16");
+        m_services->reportUnsavedReference(m_services->openId(), "", "Romans 8:28", "John 3:16");
         const QString typed = m_services->unsavedReferences();
-        QVERIFY2(typed.contains("\"John 3:16\" wasn't saved"), qPrintable(typed));
+        QVERIFY2(typed.contains("\"John 3:16\""), qPrintable(typed));
         QVERIFY(finished.wait(10'000));
         QVERIFY2(m_services->report().startsWith("\"Welcome\" wasn't given \"Broken.png\": "), qPrintable(m_services->report()));
         QCOMPARE(m_services->unsavedReferences(), typed);

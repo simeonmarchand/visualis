@@ -202,9 +202,9 @@ private slots:
         DeckImporter *importer = this->importer();
         qputenv(fakesoffice::kMode, "fail");
         QVERIFY(importer->importDeck(m_services->openId(), deck(1), -1));
-        m_services->reportUnsavedReference("", "Reading", "John 3:16");
+        m_services->reportUnsavedReference(m_services->openId(), "", "Romans 8:28", "John 3:16");
         const QString typed = m_services->unsavedReferences();
-        QVERIFY2(typed.contains("\"John 3:16\" wasn't saved"), qPrintable(typed));
+        QVERIFY2(typed.contains("\"John 3:16\""), qPrintable(typed));
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
         QVERIFY2(m_services->report().contains("wasn't added"), qPrintable(m_services->report()));
         QCOMPARE(m_services->unsavedReferences(), typed);
