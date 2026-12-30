@@ -373,7 +373,7 @@ protected:
     }
 
     // Waits until a layout has placed the report line whose label is named `name` (ReportLine.qml). Until the
-    // layout runs, Details… covers the ×, so a click meant for the × opens the details (#634).
+    // layout runs, Details… covers the × if the line has both, so a click meant for the × opens the details (#634).
     [[nodiscard]] static bool waitForReportLine(QQuickWindow *window, const QString &name)
     {
         return QTest::qWaitFor([&] {
