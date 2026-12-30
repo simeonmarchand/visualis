@@ -24,6 +24,18 @@ bool holdsLibrary(const QString &folder)
     return QFileInfo::exists(visualis::Library::databasePath(folder));
 }
 
+// Returns a folder right inside `folder` that holds a library, or "". It never looks further down, and it stops
+// after 100 folders, because it runs on the GUI thread.
+QString libraryInside(const QString &folder)
+{
+    const QFileInfoList inside = QDir(folder).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot).mid(0, 100);
+    for (const QFileInfo &dir : inside) {
+        if (holdsLibrary(dir.filePath()) && !visualis::isBackup(dir.filePath()))
+            return dir.filePath();
+    }
+    return {};
+}
+
 QString isBackupReport(const QString &folder)
 {
     return LibraryLocation::tr("%1 is a backup, not a library. Use a library, then restore the backup into it "
@@ -51,28 +63,49 @@ LibraryLocation *LibraryLocation::create(QQmlEngine *qml, QJSEngine *)
     return location;
 }
 
-void LibraryLocation::openAtLaunch(const QString &defaultFolder)
+void LibraryLocation::openAtLaunch(const QString &defaultFolder, const QString &oldDefaultFolder)
 {
     if (!m_songs)
         return;
-    m_defaultFolder = defaultFolder;
-    QString folder = QSettings().value(kFolderKey).toString();
-    if (folder.isEmpty() && holdsLibrary(defaultFolder)) {
-        folder = defaultFolder;   // a library from before #353
-        QSettings().setValue(kFolderKey, folder);
-        qCInfo(lcLocation).noquote() << "library folder:" << folder;
+    const QString folder = QSettings().value(kFolderKey).toString();
+    if (!folder.isEmpty() && holdsLibrary(folder)) {
+        m_songs->openLibrary(folder);
+        return;
     }
-    if (folder.isEmpty()) {
-        m_firstRun = true;
-        qCInfo(lcLocation) << "no library folder chosen yet: first-run setup";
-    } else if (!holdsLibrary(folder)) {
+    m_defaultFolder = defaultFolder;
+    m_oldDefaultFolder = oldDefaultFolder;
+    makeOffer();
+    if (!folder.isEmpty()) {
         m_missingFolder = folder;
         qCWarning(lcLocation).noquote() << "no library in" << folder << "- not opened, asking for its folder";
+    } else if (m_offeredHoldsLibrary) {
+        if (m_songs->openLibrary(m_offeredFolder)) {
+            QSettings().setValue(kFolderKey, m_offeredFolder);
+            qCInfo(lcLocation).noquote() << "library folder:" << m_offeredFolder;
+        }
     } else {
-        m_songs->openLibrary(folder);
+        m_firstRun = true;
+        qCInfo(lcLocation) << "no library folder chosen yet: first-run setup";
     }
     updateStep();
-    emit stepChanged();   // the default folder, even when the step stays None
+}
+
+void LibraryLocation::makeOffer()
+{
+    m_offeredFolder = !holdsLibrary(m_defaultFolder) && holdsLibrary(m_oldDefaultFolder) ? m_oldDefaultFolder
+                                                                                         : m_defaultFolder;
+    m_offeredHoldsLibrary = holdsLibrary(m_offeredFolder);
+    emit offerChanged();
+}
+
+bool LibraryLocation::useOffered()
+{
+    if (m_offeredHoldsLibrary && !holdsLibrary(m_offeredFolder)) {
+        setReport(tr("The library in %1 is gone. If it moved, choose its folder.").arg(m_offeredFolder));
+        makeOffer();
+        return false;
+    }
+    return use(m_offeredFolder);
 }
 
 bool LibraryLocation::use(const QString &folder)
@@ -108,7 +141,13 @@ QString LibraryLocation::open(const QString &target)
     const QString previous = m_songs->folder();
     if (m_songs->openLibrary(target))
         return {};
-    const QString why = tr("The library at %1 couldn't be opened: %2").arg(target, m_songs->error());
+    QString why = tr("The library at %1 couldn't be opened: %2").arg(target, m_songs->error());
+    // While a library is missing, only the offered folder can start an empty one, and not while it holds this
+    // library. Another Visualis may have the library open, and then its folder must keep its name.
+    if (!m_missingFolder.isEmpty() && target == m_offeredFolder
+        && m_songs->openError() != visualis::Library::OpenError::InUse)
+        why += u' ' + tr("To go on without it, rename that folder in Finder, click Use This Folder again, then start "
+                         "an empty library. You can restore a backup into it in Settings > Backup.");
     // Goes back to the library that was open. If none was open, the report says why and no banner
     // repeats it.
     if (previous.isEmpty())
@@ -134,7 +173,16 @@ bool LibraryLocation::useChosen(const QUrl &folder)
                      "Settings > Backup.").arg(chosen));
         return false;
     }
-    return use(folderFor(chosen));
+    const QString target = folderFor(chosen);
+    if (!m_missingFolder.isEmpty() && !holdsLibrary(target)) {
+        const QString inside = libraryInside(chosen);
+        setReport(inside.isEmpty()
+                      ? tr("There's no library in %1. Choose the library's own folder.").arg(chosen)
+                      : tr("There's no library in %1, but there's one in %2. If it's the right one, choose that folder.")
+                            .arg(chosen, inside));
+        return false;
+    }
+    return use(target);
 }
 
 void LibraryLocation::finishSetup()

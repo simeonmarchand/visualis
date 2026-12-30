@@ -17,10 +17,11 @@ VDialog {
 
     readonly property int step: LibraryLocation.step
     readonly property bool choosingLibrary: step === LibraryLocation.ChooseLibrary || step === LibraryLocation.LibraryMissing
-    // The missing library was in the offered folder, as on every computer from before #353: using
-    // that folder starts an empty library, so the dialog says so.
+    // A library is missing, and the offered folder doesn't hold one either. Using that folder starts an empty
+    // library, and the dialog says so.
+    readonly property bool offersEmpty: step === LibraryLocation.LibraryMissing && !LibraryLocation.offeredHoldsLibrary
     readonly property bool missingIsOffered: step === LibraryLocation.LibraryMissing
-                                             && LibraryLocation.missingFolder === LibraryLocation.defaultFolder
+                                             && LibraryLocation.missingFolder === LibraryLocation.offeredFolder
 
     title: step === LibraryLocation.ChooseDisplays ? "Choose the displays"
            : step === LibraryLocation.LibraryMissing ? "Library not found" : "Welcome to Visualis"
@@ -43,12 +44,12 @@ VDialog {
 
             Label {
                 Layout.fillWidth: true
-                text: dialog.missingIsOffered
+                text: dialog.step === LibraryLocation.LibraryMissing
                       ? "There's no library at " + LibraryLocation.missingFolder + ". If it moved, or it's on a drive"
-                        + " that isn't connected, choose its folder. Otherwise start an empty library there."
-                      : dialog.step === LibraryLocation.LibraryMissing
-                      ? "There's no library at " + LibraryLocation.missingFolder + ". If it moved, or it's on a drive"
-                        + " that isn't connected, choose its folder. Otherwise use a library in the folder below."
+                        + " that isn't connected, choose its folder. "
+                        + (dialog.missingIsOffered ? "Otherwise start an empty library there."
+                           : dialog.offersEmpty ? "Otherwise start an empty library in the folder below."
+                                                : "There's a library in the folder below. Use it if it's the right one.")
                       : "Choose where this Mac keeps its library of songs, services, media and templates."
                 font: Theme.fontBody
                 color: Theme.textSecondary
@@ -56,10 +57,10 @@ VDialog {
             }
 
             Label {
-                objectName: "firstRunDefaultFolder"
+                objectName: "firstRunOfferedFolder"
                 visible: !dialog.missingIsOffered
                 Layout.fillWidth: true
-                text: LibraryLocation.defaultFolder
+                text: LibraryLocation.offeredFolder
                 font: Theme.fontBodyMedium
                 color: Theme.textPrimary
                 elide: Text.ElideMiddle
@@ -116,6 +117,15 @@ VDialog {
             }
         }
 
+        // A cloud service syncs the folder the operator just chose (#630). The setup continues anyway.
+        VCallout {
+            objectName: "firstRunSyncedFolder"
+            Layout.fillWidth: true
+            visible: !dialog.choosingLibrary && text !== ""
+            icon: "alert-triangle"
+            text: SyncedFolderWarning.textWithFolder
+        }
+
         Label {
             objectName: "firstRunReport"
             Layout.fillWidth: true
@@ -139,10 +149,22 @@ VDialog {
         Item { Layout.fillWidth: true }
 
         VButton {
-            objectName: "firstRunUseDefault"
+            objectName: "firstRunUseOffered"
             visible: dialog.choosingLibrary
-            text: dialog.missingIsOffered ? "Start an Empty Library Here" : "Use This Folder"
-            onClicked: LibraryLocation.use(LibraryLocation.defaultFolder)
+            text: dialog.offersEmpty ? "Start an Empty Library Here" : "Use This Folder"
+            // A stale offer turns this button into the one that starts an empty library (#630). The second click
+            // of a double-click must not press that one.
+            enabled: !offerChange.running
+            onClicked: LibraryLocation.useOffered()
+
+            Timer {
+                id: offerChange
+                interval: Application.styleHints.mouseDoubleClickInterval
+            }
+            Connections {
+                target: LibraryLocation
+                function onOfferChanged() { offerChange.restart() }
+            }
         }
         VButton {
             objectName: "firstRunStart"

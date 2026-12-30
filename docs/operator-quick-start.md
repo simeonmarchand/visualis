@@ -483,6 +483,22 @@ If you had turned an output off, it comes back on after a restart. Turn it off a
 
 If Reflow was holding your typing, it reappears in Reflow on the same song. Visualis doesn't show it on screen until you click **Apply**. It saves it when you click **Apply**, when the song goes live and then stops being live, or when you type more in that song while it isn't live.
 
+### Visualis says the library is in a synced folder
+
+The library is in a folder that iCloud or another cloud service, such as Dropbox, keeps in sync. If iCloud syncs your Desktop & Documents folders, the Documents folder is a synced folder. The cloud service can remove media files from this Mac to save space. It can also damage the library file while Visualis uses it.
+
+You can still run a service with Visualis. Move the library when you have time:
+
+1. Quit Visualis.
+2. If another Mac uses the same library through the cloud service, this step removes the library from that Mac too. In Finder, move the whole library folder to a place that isn't synced, such as your home folder. The banner names the library folder, and Settings shows it under General. By default it's called **Visualis**. Wait until Finder has finished.
+3. Start Visualis. It says **Library not found**. If the folder it shows is where the library is now, click **Use This Folder**. Otherwise, click **Choose Another Folder…** and pick the library folder. Don't click **Start an Empty Library Here**. That starts a new library with nothing in it.
+
+If Visualis opens without saying **Library not found**, Finder copied the folder instead of moving it. It does that when you drag a folder to another drive. Before you edit anything, open Settings, choose General, click **Change…** and pick the new folder. Then rename the old folder so nobody uses it by mistake.
+
+Visualis never moves the library itself.
+
+To hide the banner, click **Dismiss**. Visualis won't show the banner for that folder again, but Settings still shows the message under General. If something is live when Visualis finds the synced folder, the banner waits until the next time you start Visualis.
+
 ### Settings says your mappings or groups are damaged
 
 Visualis uses the built-in mappings or groups until you fix the damage. Whatever is live stays as it is.
