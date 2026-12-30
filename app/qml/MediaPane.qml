@@ -231,43 +231,26 @@ ColumnLayout {
         spacing: Theme.xs
         visible: reportLabel.text !== "" || playlistReport.text !== ""
 
-        Label {
+        ReportLine {
             id: playlistReport
-            objectName: "mediaPlaylistReport"
+            name: "mediaPlaylistReport"
             Layout.fillWidth: true
-            visible: text !== ""
             text: MediaPlaylists.report
-            wrapMode: Text.WordWrap
-            font: Theme.fontCaption
             color: Theme.danger
+            closable: MediaPlaylists.readError === ""
+            onClosed: MediaPlaylists.clearReport()
         }
 
-        Label {
+        ReportLine {
             id: reportLabel
-            objectName: "mediaReport"
+            name: "mediaReport"
             Layout.fillWidth: true
-            visible: text !== ""
             text: MediaLibrary.importing ? MediaLibrary.importProgress : MediaLibrary.reportSummary
-            wrapMode: Text.WordWrap
             maximumLineCount: 10
-            elide: Text.ElideRight
-            font: Theme.fontCaption
-            color: Theme.textSecondary
+            details: !MediaLibrary.importing && MediaLibrary.report !== MediaLibrary.reportSummary ? MediaLibrary.report : ""
+            closable: !MediaLibrary.importing
+            onClosed: MediaLibrary.clearReport()
         }
-
-        VButton {
-            text: "Details…"
-            variant: "ghost"
-            compact: true
-            focusPolicy: Qt.NoFocus
-            visible: !MediaLibrary.importing && MediaLibrary.report !== MediaLibrary.reportSummary
-            onClicked: reportDialog.open()
-        }
-    }
-
-    ImportReportDialog {
-        id: reportDialog
-        report: MediaLibrary.report
     }
 
     VMenu {

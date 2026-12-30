@@ -1062,6 +1062,9 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("checkMedia"), "triggered"));
         QTRY_COMPARE(report->property("text").toString(),
                      QStringLiteral("Checked the media in \"Christmas\": nothing is missing or damaged."));
+        click(window, "servicesReportClose");   // #619
+        QCOMPARE(m_services->report(), QString());
+        QTRY_VERIFY(!report->isVisible());
 
         QTRY_VERIFY(!menu->property("visible").toBool());
         rightClick(window, serviceRow(window, easter));

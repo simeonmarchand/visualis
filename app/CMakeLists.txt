@@ -131,6 +131,7 @@ qt_add_qml_module(visualis_ui
         qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml
         qml/DeckImportStatus.qml
+        qml/ReportLine.qml
         qml/ServiceReportLine.qml
         qml/NameDialog.qml
         qml/ConfirmDialog.qml

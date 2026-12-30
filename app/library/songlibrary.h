@@ -114,6 +114,8 @@ public:
     // Deletes a song. What's live keeps showing (LiveState holds its own copy). Returns false (with
     // `report` saying why) when the song wasn't deleted.
     Q_INVOKABLE bool removeSong(const QString &id);
+    // Closes the message (#619).
+    Q_INVOKABLE void clearReport() { setReport({}); }
 
     // For the song editor: load a song, and save it whole (every edit saves at once).
     std::optional<visualis::Song> loadSong(const QUuid &id) const;

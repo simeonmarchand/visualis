@@ -103,6 +103,8 @@ class ServiceList : public QObject
     // report line. Each new report line replaces it, so it's empty unless its own report line
     // is showing.
     Q_PROPERTY(QString reportDetails READ reportDetails NOTIFY reportChanged)
+    // Whether `report` is a check's "Checking…" line, which the check's result replaces.
+    Q_PROPERTY(bool reportInProgress READ reportInProgress NOTIFY reportChanged)
     // The missing-media preflight (#100): whether it's checking, and what it found for the
     // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
     Q_PROPERTY(bool preflightChecking READ preflightChecking NOTIFY preflightChanged)
@@ -343,6 +345,8 @@ public:
     // For any other service, verifies its media without opening it (#466). Either way,
     // `report` lists what the check found.
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
+    // Closes the message in `report` and its details (#619). Does nothing while it's in progress.
+    Q_INVOKABLE void clearReport();
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
     // A click on item `index` in the sidebar: select(), records the operator's pick for Edit/Reflow,
@@ -445,6 +449,7 @@ public:
     bool showsLibrarySong() const { return m_shows == ShowSource::LibrarySong; }
     QString report() const { return m_report; }
     QString reportDetails() const { return m_reportDetails; }
+    bool reportInProgress() const { return m_reportInProgress; }
     bool preflightChecking() const;
     QString preflightSummary() const;
     // What the pre-service check (#354) needs from the open service. None when no service is open.
@@ -593,7 +598,9 @@ private:
     QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
-    void setReport(const QString &report, const QString &details = {});
+    void setReport(const QString &report, const QString &details = {}, bool inProgress = false);
+    // Clears `report` if it's a check's "Checking…" line. A line set since stays.
+    void dropProgressReport();
     void show(ShowSource source);
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();
@@ -633,7 +640,6 @@ private:
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
-    QString m_reportedLine;   // its "Checking…" line as set, though the service may be renamed since
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;
@@ -657,4 +663,5 @@ private:
     QStringList m_keptWarnings;
     QString m_report;
     QString m_reportDetails;
+    bool m_reportInProgress = false;
 };

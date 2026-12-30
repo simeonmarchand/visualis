@@ -10,8 +10,11 @@
 
 #include <QFontMetricsF>
 #include <QImage>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QQmlProperty>
+#include <QRegularExpression>
+#include <QSemaphore>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSqlQuery>
@@ -544,6 +547,113 @@ private slots:
         QVERIFY(!playlists()->removeMedia(loops, cross));
         QTRY_VERIFY(shown(window, "mediaPlaylistReport"));
         QVERIFY(item(window, "mediaPlaylistReport")->property("text").toString().contains("in use by another program"));
+    }
+
+    // Smoke test. Each of the pane's two messages has its own × (#619).
+    void thePanesMessagesClose()
+    {
+        const QString cross = importImage("Cross");   // leaves "Imported 1 file."
+        const QString loops = playlists()->add("Loops", {cross});
+        QQuickWindow *window = liveOperatorWindow();
+        openPlaylist(window, loops);
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            // The log keeps the message once it's closed.
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Couldn't save the media playlists: .*in use by another program"));
+            QVERIFY(!playlists()->removeMedia(loops, cross));
+        }
+        QTRY_VERIFY(shown(window, "mediaPlaylistReport"));
+        QTRY_VERIFY(shown(window, "mediaReport"));
+        QTRY_VERIFY(item(window, "mediaPlaylistReportClose")->x() > 0);   // laid out
+        snapshot(window, "media-pane-messages");
+
+        click(window, "mediaPlaylistReportClose");
+        QCOMPARE(playlists()->report(), QString());
+        QTRY_VERIFY(!shown(window, "mediaPlaylistReport"));
+        QVERIFY(shown(window, "mediaReport"));
+        click(window, "mediaReportClose");
+        QCOMPARE(media()->report(), QString());
+        QTRY_VERIFY(!shown(window, "mediaReport"));
+        QVERIFY(m_live->hasSlide());   // nothing live changed
+    }
+
+    // Closing a tall message moves the media up under the pointer. The second click of a double-click on
+    // the × must not put the file there on screen (#619).
+    void aDoubleClickOnTheCloseTakesNothingLive()
+    {
+        importStills(24);   // more than the pane shows
+        QTemporaryDir in;
+        QList<QUrl> files;
+        for (int i = 0; i < 6; ++i) {   // skipped, each with a line in the message
+            files << QUrl::fromLocalFile(in.filePath(QStringLiteral("Damaged %1.png").arg(i)));
+            QFile damaged(files.last().toLocalFile());
+            QVERIFY(damaged.open(QIODevice::WriteOnly) && damaged.write("not an image") > 0);
+        }
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(media()->importFiles(files));
+        QVERIFY(finished.wait(20'000));
+        QQuickWindow *window = liveOperatorWindow();
+        settings()->setView(MediaPaneSettings::List);   // full-width rows, so one is under the ×
+        click(window, "mediaTab");
+        QTRY_VERIFY(shown(window, "mediaReport"));
+        QTRY_VERIFY(item(window, "mediaReportClose")->x() > 0);   // laid out
+        waitForPictures();
+        const QString before = m_live->backgroundId();
+
+        // QTest's double-click sends both clicks before the pane is laid out again, so this sends its own.
+        const QPointF at = centreOf(*item(window, "mediaReportClose"));
+        const auto clickAt = [&](quint64 ms) {
+            QMouseEvent press(QEvent::MouseButtonPress, at, at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            press.setTimestamp(ms);
+            QCoreApplication::sendEvent(window, &press);
+            QMouseEvent release(QEvent::MouseButtonRelease, at, at, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            release.setTimestamp(ms + 5);
+            QCoreApplication::sendEvent(window, &release);
+        };
+        QQuickItem *grid = item(window, "mediaGrid");
+        QVERIFY(!grid->contains(grid->mapFromScene(at)));
+        const quint64 now = 1'000'000'000;   // after any click QTest sent
+        clickAt(now);
+        QCOMPARE(media()->report(), QString());
+        QTRY_VERIFY(grid->contains(grid->mapFromScene(at)));   // it grew into the message's place
+        clickAt(now + 100);
+        QCOMPARE(m_live->backgroundId(), before);
+        clickAt(now + 5000);   // a click of its own does pick the file
+        QVERIFY(m_live->backgroundId() != before);
+    }
+
+    // While an import runs, the line is its progress, which has nothing to close (#619).
+    void anImportsProgressHasNoClose()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, "mediaTab");
+        const auto gate = std::make_shared<QSemaphore>();
+        media()->setWorkerPause([gate] { gate->tryAcquire(1, 5000); });
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(in.filePath("Dawn.png")));
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(media()->importFiles({QUrl::fromLocalFile(in.filePath("Dawn.png"))}));
+        QTRY_VERIFY(shown(window, "mediaReport"));
+        QVERIFY(media()->importing());
+        QVERIFY(!item(window, "mediaReportClose")->isVisible());
+        gate->release(1);
+        QVERIFY(finished.wait(10'000));
+        QTRY_VERIFY(item(window, "mediaReportClose")->isVisible());
+    }
+
+    // The message stays while the saved playlists can't be read, so it has no × (#619).
+    void unreadablePlaylistsMessageHasNoClose()
+    {
+        QVERIFY(m_songs->library()->setSetting("media_playlists", "not JSON").ok());
+        QVERIFY(m_songs->openLibrary(m_songs->library()->folder()));
+        QVERIFY(!playlists()->readError().isEmpty());
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QTRY_VERIFY(shown(window, "mediaPlaylistReport"));
+        QVERIFY(!item(window, "mediaPlaylistReportClose")->isVisible());
     }
 
     // Dragging a tile or a row onto another moves it to that place. The pane keeps its scroll position.

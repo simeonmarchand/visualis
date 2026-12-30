@@ -128,7 +128,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
-        Layout.bottomMargin: reportBox.visible ? 0 : Theme.sm
+        Layout.bottomMargin: reportLine.visible ? 0 : Theme.sm
         spacing: Theme.xs + 2
 
         VButton {
@@ -157,42 +157,18 @@ ColumnLayout {
 
     // A summary only: an import can report hundreds of lines, and the pane is narrow. The
     // full report is behind Details.
-    ColumnLayout {
-        id: reportBox
+    ReportLine {
+        id: reportLine
+        name: "libraryReport"
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         Layout.bottomMargin: Theme.sm
-        spacing: Theme.xs
-        visible: reportLabel.text !== ""
-
-        Label {
-            id: reportLabel
-            objectName: "libraryReport"
-            Layout.fillWidth: true
-            visible: text !== ""
-            text: SongLibrary.importing ? SongLibrary.importProgress : SongLibrary.reportSummary
-            wrapMode: Text.WordWrap
-            maximumLineCount: 10   // long lines wrap; this keeps even those bounded
-            elide: Text.ElideRight
-            font: Theme.fontCaption
-            color: Theme.textSecondary
-        }
-
-        VButton {
-            objectName: "libraryReportDetails"
-            text: "Details…"
-            variant: "ghost"
-            compact: true
-            focusPolicy: Qt.NoFocus
-            visible: !SongLibrary.importing && SongLibrary.report !== SongLibrary.reportSummary
-            onClicked: reportDialog.open()
-        }
-    }
-
-    ImportReportDialog {
-        id: reportDialog
-        objectName: "libraryReportDialog"
+        text: SongLibrary.importing ? SongLibrary.importProgress : SongLibrary.reportSummary
+        maximumLineCount: 10   // long lines wrap; this keeps even those bounded
+        details: !SongLibrary.importing && SongLibrary.report !== SongLibrary.reportSummary ? SongLibrary.report : ""
+        closable: !SongLibrary.importing
+        onClosed: SongLibrary.clearReport()
     }
 
     VMenu {

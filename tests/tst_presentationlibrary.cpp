@@ -253,6 +253,24 @@ private slots:
         QCOMPARE(presentations()->report(), QString());
     }
 
+    // Smoke test. The × closes the list's message (#619).
+    void theMessageCloses()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        addDeck("Sermon", {"one"});
+        // The log keeps the message once it's closed.
+        QTest::ignoreMessage(QtInfoMsg, "Every presentation is in a service.");
+        QVERIFY(!presentations()->removeUnused());
+        QCOMPARE(presentations()->report(), QStringLiteral("Every presentation is in a service."));
+        QQuickWindow *window = loadOperatorWindow();
+        click(window, "mediaTab");
+        click(window, "mediaKindPresentations");
+        QTRY_VERIFY(shown(window, "presentationReport"));
+        click(window, "presentationReportClose");
+        QCOMPARE(presentations()->report(), QString());
+        QTRY_VERIFY(!shown(window, "presentationReport"));
+    }
+
     // Another program deleted the row, and nothing told the list.
     void aPresentationDeletedElsewhereIsReportedGone()
     {

@@ -6,12 +6,15 @@
 #include "live/livestate.h"
 
 #include <QDir>
+#include <QLoggingCategory>
 #include <QQmlEngine>
 #include <QUrl>
 
 #include <algorithm>
 
 using namespace visualis;
+
+Q_STATIC_LOGGING_CATEGORY(lcPresentations, "visualis.presentations")
 
 namespace {
 QString whyNotDeleted(const PresentationStore::Result &r)
@@ -185,5 +188,7 @@ QUuid PresentationLibrary::livePresentation() const
 void PresentationLibrary::setReport(const QString &report)
 {
     m_report = report;
+    if (!report.isEmpty())
+        qCInfo(lcPresentations).noquote() << report;
     emit reportChanged();
 }

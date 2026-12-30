@@ -240,7 +240,7 @@ private slots:
         click(window, details);
         auto *dialog = window->findChild<QObject *>("libraryReportDialog");
         QTRY_VERIFY(dialog->property("visible").toBool());
-        QCOMPARE(window->findChild<QObject *>("libraryReportText")->property("text").toString(), m_songs->report());
+        QCOMPARE(dialog->findChild<QObject *>("libraryReportText")->property("text").toString(), m_songs->report());
     }
 
     void aShortReportHasNoDetailsButton()
@@ -248,6 +248,37 @@ private slots:
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
         QQuickWindow *window = loadOperatorWindow();
         QVERIFY(!window->findChild<QQuickItem *>("libraryReportDetails")->isVisible());
+    }
+
+    // Smoke test. The × closes the song list's message, and the next result shows, even with the
+    // same words (#619).
+    void theSongListsMessageCloses()
+    {
+        QVERIFY(!m_songs->createFromPaste("", ""));
+        const QString refused = m_songs->report();
+        QVERIFY(!refused.isEmpty());
+        QQuickWindow *window = loadOperatorWindow();
+        QTRY_VERIFY(item(window, "libraryReport")->isVisible());
+        click(window, "libraryReportClose");
+        QCOMPARE(m_songs->report(), QString());
+        QTRY_VERIFY(!item(window, "libraryReport")->isVisible());
+        QVERIFY(!item(window, "libraryReportClose")->isVisible());
+
+        QVERIFY(!m_songs->createFromPaste("", ""));
+        QCOMPARE(m_songs->report(), refused);
+        QTRY_VERIFY(item(window, "libraryReport")->isVisible());
+    }
+
+    // While an import runs, the line is its progress, which has nothing to close (#619).
+    void anImportsProgressHasNoClose()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(m_songs->importSongs(QUrl::fromLocalFile(writeSongFiles(300))));
+        QTRY_VERIFY(item(window, "libraryReport")->isVisible());
+        QVERIFY(m_songs->importing());
+        QVERIFY(!item(window, "libraryReportClose")->isVisible());
+        QVERIFY(waitForImport());
+        QTRY_VERIFY(item(window, "libraryReportClose")->isVisible());
     }
 
     // #97: deleting media a service shows names the service before anything is removed.
