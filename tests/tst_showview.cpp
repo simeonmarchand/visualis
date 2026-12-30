@@ -1,4 +1,5 @@
 #include "contrast.h"
+#include "fakecloud.h"
 #include "operatorharness.h"
 #include "testbuild.h"
 #include "input/inputmappings.h"
@@ -1076,6 +1077,7 @@ private slots:
         QQuickItem *mark = findItem(tile, "inCloudMark");
         QVERIFY(mark);
         QVERIFY(!mark->isVisible());
+        QVERIFY(quietMediaDownload(*m_engine));
         media()->noteInCloud(QUuid::fromString(still));
         QTRY_VERIFY(mark->isVisible());
         QObject *tooltip = mark->findChild<QObject *>("inCloudToolTip");

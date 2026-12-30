@@ -7,7 +7,9 @@
 #include <QMutex>
 #include <QSet>
 #include <QStringList>
+#include <QQmlEngine>
 #include <QThread>
+#include <QtTest>
 
 #include <atomic>
 #include <map>
@@ -106,3 +108,14 @@ private:
     QStringList m_downloaded;
     QHash<QString, int> m_reads;
 };
+
+// Stops the app's own media download from looking at the test's files, and returns whether it's quiet. It would
+// find them on this Mac, so a mark that the test sets would disappear a few seconds later.
+[[nodiscard]] inline bool quietMediaDownload(QQmlEngine &engine)
+{
+    using std::chrono::hours;
+    auto *download = engine.singletonInstance<MediaDownload *>("Visualis.Ui", "MediaDownload");
+    download->setTiming({.afterOpening = hours(1), .afterRun = hours(1), .afterFailure = hours(1),
+                         .whileLive = hours(1), .look = hours(1)});
+    return QTest::qWaitFor([download] { return !download->running(); });
+}

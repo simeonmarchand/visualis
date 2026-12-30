@@ -1,3 +1,4 @@
+#include "fakecloud.h"
 #include "operatorharness.h"
 
 #include "input/inputmappings.h"
@@ -48,6 +49,7 @@ private slots:
         click(window, item(window, "mediaTab"));
         const auto mark = [&] { return findItem(item(window, "mediaTile0"), "inCloudMark"); };
         QVERIFY(!mark()->isVisible());
+        QVERIFY(quietMediaDownload(*m_engine));
         media()->noteInCloud(QUuid::fromString(id));
         QTRY_VERIFY(mark()->isVisible());
         QVERIFY(item(window, "mediaTile0")->property("tooltip").toString().contains("\"Cross.png\" is still in iCloud."));
