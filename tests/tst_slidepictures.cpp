@@ -12,6 +12,8 @@ using namespace visualis;
 
 namespace {
 
+const QUuid kBoxTemplate = QUuid::createUuid();   // a lyrics template with a fixed text box and a credit line
+
 Group group(const QString &label, const QStringList &slides)
 {
     return Group{QUuid::createUuid(), label, {}, slides};
@@ -293,6 +295,96 @@ private slots:
         QCOMPARE(p.pictures.size(), 5);
         QCOMPARE(p.problems, (QStringList{"1. From the plan: it isn't in the library",
                                           "2. Special music: it isn't in the library"}));
+    }
+
+    // A linked song that shows no words is a problem (#633). One blank slide among others isn't, and neither is a
+    // song that shows a background of its own, such as an instrumental.
+    void aSongWithNoLyricsIsAProblem_data()
+    {
+        QTest::addColumn<Song>("song");
+        QTest::addColumn<bool>("problem");
+        const BackgroundRef sky = BackgroundRef::media(QUuid::createUuid());
+        Song blank;
+        blank.title = "Joy";
+        blank.groups = {group("Intro", {QString()}), group("Verse 1", {" \n", QString()}), group("Tag", {})};
+
+        QTest::newRow("words") << joy() << false;
+        Song noGroups;
+        noGroups.title = "Joy";
+        QTest::newRow("no groups") << noGroups << true;
+        Song noSteps = joy();
+        noSteps.arrangements[0].sequence.clear();
+        QTest::newRow("an empty arrangement") << noSteps << true;
+        QTest::newRow("only blank slides") << blank << true;
+        Song intro = joy();
+        intro.groups << group("Intro", {QString()});
+        intro.arrangements[0].sequence.prepend(intro.groups.last().id);
+        QTest::newRow("a blank slide among others") << intro << false;
+        Song unplayed = joy();
+        unplayed.groups << group("Intro", {QString()});
+        unplayed.arrangements[0].sequence = {unplayed.groups.last().id};
+        QTest::newRow("words only in a group that doesn't play") << unplayed << true;
+
+        Song disabled = blank;
+        disabled.groups << group("Chorus", {"And heaven"});
+        overrides::setSlideEnabled(disabled.groups.last().slideOverrides.emplaceBack(), false);
+        QTest::newRow("words only on a disabled slide") << disabled << true;
+        overrides::setBackground(disabled.groups.last().slideOverrides[0], sky);
+        QTest::newRow("a background only on a disabled slide") << disabled << true;
+
+        Song pictured = blank;
+        overrides::setBackground(pictured.groups[0].slideOverrides.emplaceBack(), sky);
+        QTest::newRow("a slide's background") << pictured << false;
+        pictured = blank;
+        pictured.groups[1].defaultBackground = sky;
+        QTest::newRow("a group's background") << pictured << false;
+        pictured = blank;
+        pictured.defaultBackground = sky;
+        QTest::newRow("the song's background") << pictured << false;
+        noGroups.defaultBackground = sky;
+        QTest::newRow("a background and no slide to show it") << noGroups << true;
+
+        // Every song in the template shows its background, fixed text and credit line.
+        blank.defaultTemplate = kBoxTemplate;
+        blank.credits.authors = "Isaac Watts";
+        QTest::newRow("only what the template adds") << blank << true;
+        overrides::setRegionText(blank.groups[0].slideOverrides.emplaceBack(), "box", "Please stand");
+        QTest::newRow("a slide's own text for a box") << blank << false;
+        overrides::setRegionText(blank.groups[0].slideOverrides[0], "box", " ");
+        QTest::newRow("a box that the slide leaves blank") << blank << true;
+        overrides::setRegionText(blank.groups[0].slideOverrides[0], "gone", "Please stand");
+        QTest::newRow("text for a box that the template lost") << blank << true;
+    }
+
+    void aSongWithNoLyricsIsAProblem()
+    {
+        QFETCH(Song, song);
+        QFETCH(bool, problem);
+        Template box = builtInLyricsTemplate();
+        box.id = kBoxTemplate;
+        box.background = BackgroundRef::media(QUuid::createUuid());
+        box.regions << TextRegion{.id = "box", .source = RegionSource::FixedText, .text = "Grace Church"} << creditRegion(box);
+        // The service's default background doesn't make up for the missing words either.
+        const SlidePictures p = pictures({songItem(song, templateSet({box}))}, BackgroundRef::media(QUuid::createUuid()));
+        QCOMPARE(p.problems, problem ? QStringList{"1. Joy: it has no lyrics"} : QStringList());
+    }
+
+    // The operator can also pick a background for the song in this service only.
+    void aSongWithNoLyricsButABackgroundInTheServiceIsntAProblem()
+    {
+        ServiceItem instrumental = item(ServiceItem::Kind::Song, "Prelude");
+        overrides::setBackground(instrumental.overrides, BackgroundRef::media(QUuid::createUuid()));
+        Song song;
+        song.groups = {group("Intro", {QString()})};
+        QCOMPARE(pictures({rendered(instrumental, song)}).problems, QStringList());
+    }
+
+    // "Leave as a blank slide" turns a planned song into this item.
+    void anItemLeftBlankIsntAProblem()
+    {
+        const SlidePictures p = pictures({rendered(item(ServiceItem::Kind::Text, "Special music"))});
+        QCOMPARE(p.pictures.size(), 1);
+        QCOMPARE(p.problems, QStringList());
     }
 
     void aReadingCutShortIsAProblem()

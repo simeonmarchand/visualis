@@ -2526,7 +2526,7 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
                        .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};
     for (qsizetype i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &item = m_open->items[i];
-        // An item removed in Planning Center stays in the service, but nobody needs its song or file.
+        // An item removed in Planning Center stays in the service, but nobody needs its song, lyrics or file.
         const MissingPart missing = item.pcoRemoved ? MissingPart::None : missingPart(item);
         // The media summary already counts an item with `notInLibrary`. The live item's own copy can be such an
         // item, because it is kept after its song is deleted.
@@ -2534,6 +2534,8 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
             check.songsNotInLibrary << item.title;
         else if (missing == MissingPart::File)
             check.mediaWithoutFile << item.title;
+        if (item.kind == ServiceItem::Kind::Song && !item.pcoRemoved && hasNoLyrics(m_liveItems.value(i)))
+            check.songsWithoutLyrics << item.title;
         if (item.kind == ServiceItem::Kind::Scripture) {
             const LiveItem live = m_liveItems.value(i);
             check.readings.append({item.title, !live.slides.isEmpty(), live.warnings});

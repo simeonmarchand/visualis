@@ -39,8 +39,9 @@ struct CheckLine {
     bool operator==(const CheckLine &) const = default;
 };
 
-// Returns one problem line that names the songs, or no lines when there are no songs to name.
-QList<CheckLine> songChecks(const QStringList &notInLibrary);
+// Returns a problem line that names the songs that aren't in the library, then one that names the songs with no
+// lyrics. Leaves out a line that has no songs to name.
+QList<CheckLine> songChecks(const QStringList &notInLibrary, const QStringList &withoutLyrics);
 
 // Returns the media preflight's line (#100), then one problem line that names the media items with no file.
 // `checking` is true while the preflight runs. The preflight's summary is "" when nothing is wrong.
@@ -148,6 +149,7 @@ CheckLine planCheck(const PlanCheck &plan);
 // What the check needs from the open service.
 struct ServiceCheck {
     QStringList songsNotInLibrary;   // the titles of the plan's songs that still need a library song (missingPart)
+    QStringList songsWithoutLyrics;  // the titles of the songs that show no words (hasNoLyrics)
     QStringList mediaWithoutFile;    // the titles of the media items that still need a file
     bool mediaChecking = false;
     QString mediaSummary;

@@ -14,6 +14,11 @@ struct RenderedItem {
     const ServiceItem &item() const { return *live.source; }   // as stored
 };
 
+// Whether `live` is a song from the library whose slides show no words (#633). It can have no slides, only blank
+// ones, or words only on disabled slides. This is false for a song that shows a background set on the item or in
+// the song, because it can be an instrumental. It is also false for a song that couldn't load, which has an error.
+bool hasNoLyrics(const LiveItem &live);
+
 // Returns why the item shows nothing, or only a part, when it should show more. A printed sheet (#432) and a
 // slide export (#606) include this in their reports. Returns "" when nothing is missing.
 QString whyIncomplete(const RenderedItem &item);
