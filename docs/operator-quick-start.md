@@ -493,7 +493,7 @@ Hover over the mark to see what is happening:
 - **"… couldn't be downloaded from iCloud. Check the internet connection."** Connect this Mac to the internet. Visualis tries again every 10 minutes.
 - **"… There isn't enough free space on this Mac."** Delete files you don't need from this Mac. Visualis keeps 10 GB free.
 
-If you pick a background that is still in iCloud, the **Background** section says **Downloading from iCloud**, and the current background stays up. If the download takes more than 10 seconds, a banner says so. Pick the background again a little later, or choose another one.
+If you pick a background that is still in iCloud, the **Background** section says **Downloading (iCloud)**, and the current background stays up. If the download takes more than 10 seconds, a banner says so. Pick the background again a little later, or choose another one.
 
 To stop this from happening, move the library out of the synced folder, as the next section describes.
 

@@ -793,7 +793,7 @@ private slots:
         m_player->setDownloadState([&](const QUuid &asset) { return asset == b ? state : MediaStatus::Ok; });
         show(a, kCut);
         QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
-        QCOMPARE(m_player->status(), QStringLiteral("Downloading from iCloud"));
+        QCOMPARE(m_player->status(), QStringLiteral("Downloading (iCloud)"));
         QCOMPARE(m_player->showing().mediaAsset(), a);   // it stays up, as for any load
         state = MediaStatus::Ok;   // it arrived
         QCOMPARE(m_player->status(), QStringLiteral("Loading"));

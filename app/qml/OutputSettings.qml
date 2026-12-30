@@ -95,7 +95,7 @@ ColumnLayout {
             font: Theme.fontCaption
             color: Theme.textSecondary
             elide: Text.ElideRight
-            Layout.maximumWidth: 160   // room for "Downloading from iCloud"
+            Layout.maximumWidth: 140
         }
 
         Flow {

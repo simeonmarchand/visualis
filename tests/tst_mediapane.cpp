@@ -62,7 +62,7 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *status = item(window, "backgroundStatus");
-        status->setProperty("text", "Downloading from iCloud");
+        status->setProperty("text", "Downloading (iCloud)");
         QTRY_VERIFY(status->width() > 0 && status->property("contentWidth").toReal() > 100);
         snapshot(window, "background-downloading");
         QVERIFY(!status->property("truncated").toBool());

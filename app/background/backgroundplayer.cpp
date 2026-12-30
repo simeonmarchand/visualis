@@ -693,7 +693,7 @@ QString BackgroundPlayer::status() const
     if (m_pending) {
         // Loading reads the file, so macOS downloads it even after MediaDownload's try failed.
         const bool inCloud = m_downloadState && isInCloud(m_downloadState(m_pending->background.mediaAsset()));
-        return inCloud ? QStringLiteral("Downloading from iCloud") : QStringLiteral("Loading");
+        return inCloud ? QStringLiteral("Downloading (iCloud)") : QStringLiteral("Loading");
     }
     const Slot &front = *m_slots[m_front];
     if (front.layer.background.isColor())
