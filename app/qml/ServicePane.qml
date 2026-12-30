@@ -8,7 +8,7 @@ import Visualis.Ui
 // The open service's items (#51): add the library's selected song, headers, and text or
 // blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
 // to see its slides. Drop media or a song from the library to add it at the drop position
-// (#99, #263). The item and service menus set backgrounds. The service menu opens from the
+// (#99, #263), or a file on an item that can show it (#622). The item and service menus set backgrounds. The service menu opens from the
 // sidebar's rows (#157).
 ColumnLayout {
     id: pane
@@ -67,6 +67,7 @@ ColumnLayout {
     property int dragFrom: -1
     property int dropAt: -1
     property int libraryDropAt: -1   // the row something dragged from the library will go in before
+    property int fileDropRow: -1     // or the row whose item gets the dragged file (#622)
 
     // The item index a drop before list row `row` goes in at; past the last row, the end.
     function itemIndexAt(row: int): int {
@@ -191,6 +192,15 @@ ColumnLayout {
                 liveColor: LiveMark.onScreen ? Theme.live : Theme.offScreen
                 restColor: row.isHeader ? Theme.bgSurface : "transparent"
             }
+            // The item gets the file that's dragged over it.
+            Rectangle {
+                visible: pane.fileDropRow === row.index
+                anchors.fill: rowBg
+                radius: rowBg.radius
+                color: "transparent"
+                border.width: 2
+                border.color: Theme.accent
+            }
 
             // Leading kind icon (hidden on section headers).
             VIcon {
@@ -243,6 +253,7 @@ ColumnLayout {
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
                 text: row.modelData.pcoRemoved ? row.modelData.title + " (removed in Planning Center)"
+                      : row.modelData.needsFile ? row.modelData.title + " (needs a file)"
                       : !row.modelData.songPlaceholder ? row.modelData.title
                       : row.modelData.suggestions.length > 0
                         ? row.modelData.title + " (confirm: " + row.modelData.suggestions[0].title + "?)"
@@ -415,7 +426,8 @@ ColumnLayout {
 
         // Accepts a song or media item dragged from the library, and a deck, PDF or folder of slide
         // images dragged in from Finder (#345, #344, #515). A deck, PDF or folder becomes a
-        // presentation item at the drop position.
+        // presentation item at the drop position. An image or a video, from either place, dropped on an
+        // item that can show it becomes that item's file (#622).
         DropArea {
             objectName: "serviceLibraryDrop"
             anchors.fill: parent
@@ -427,17 +439,57 @@ ColumnLayout {
             function deckIn(urls: list<url>): url {
                 return urls.find(u => DeckImporter.canImport(u)) ?? ""
             }
+            // One file, because an item shows one.
+            function hasMediaFile(urls: list<url>): bool {
+                return urls.length === 1 && MediaLibrary.canImport(urls[0])
+            }
+            // The row whose item a drop at `y` gives the file to, or -1. A media tile can also go in between
+            // two items, so near a row's edges it does that.
+            function fileRowAt(y: real, isTile: bool): int {
+                const place = (y + list.contentY) / pane.rowHeight
+                const row = Math.floor(place)
+                const edge = isTile ? 0.25 : 0
+                const onItem = place - row >= edge && place - row < 1 - edge
+                return onItem && (pane.rows[row]?.canTakeMedia ?? false) ? row : -1
+            }
+            function fileRowFor(drag: var): int {
+                const isTile = (drag.source as MediaDrag) !== null
+                return isTile || hasMediaFile(drag.urls) ? fileRowAt(drag.y, isTile) : -1
+            }
             onEntered: drag => {
                 if (!(drag.source as LibraryDrag))
-                    drag.accepted = !DeckImporter.busy && deckIn(drag.urls).toString() !== ""
+                    drag.accepted = hasMediaFile(drag.urls) || (!DeckImporter.busy && deckIn(drag.urls).toString() !== "")
             }
-            onPositionChanged: drag => pane.libraryDropAt = rowAt(drag.y)
-            onExited: pane.libraryDropAt = -1
+            onPositionChanged: drag => {
+                pane.fileDropRow = fileRowFor(drag)
+                const onlyOnAnItem = !(drag.source as LibraryDrag) && hasMediaFile(drag.urls)
+                pane.libraryDropAt = pane.fileDropRow >= 0 || onlyOnAnItem ? -1 : rowAt(drag.y)
+                if (onlyOnAnItem)
+                    drag.accepted = pane.fileDropRow >= 0
+            }
+            onExited: {
+                pane.libraryDropAt = -1
+                pane.fileDropRow = -1
+            }
             onDropped: drop => {
                 const source = drop.source as LibraryDrag
                 const at = pane.itemIndexAt(rowAt(drop.y))
+                const fileRow = fileRowFor(drop)
                 pane.libraryDropAt = -1
-                if (source) {
+                pane.fileDropRow = -1
+                if (fileRow >= 0) {
+                    const service = ServiceList.openId
+                    const item = pane.rows[fileRow]
+                    const tile = drop.source as MediaDrag
+                    if (tile) {
+                        pane.giveItemFile(service, item, tile.assetId)
+                    } else {
+                        const file = drop.urls[0]
+                        itemMediaDialog.run(item.id, "Change the file of \"" + item.title + "\"?", "Change",
+                                            () => ServiceList.importIntoItem(service, item.id, file))
+                    }
+                    drop.accept()
+                } else if (source) {
                     source.addAt(at)
                     drop.accept()
                 } else if (DeckImporter.importDeck(ServiceList.openId, deckIn(drop.urls), at)) {
@@ -547,6 +599,12 @@ ColumnLayout {
             removeLiveDialog.ask(serviceId, itemId, title)
         else
             ServiceList.removeItem(serviceId, itemId)
+    }
+
+    // Used by the menu's Choose media… and by a media tile dropped on the item (#622).
+    function giveItemFile(serviceId: string, item: var, assetId: string) {
+        itemMediaDialog.run(item.id, "Change the file of \"" + item.title + "\"?", "Change",
+                            () => ServiceList.fillWithMedia(serviceId, item.id, assetId))
     }
 
     function newService() {
@@ -704,6 +762,18 @@ ColumnLayout {
         readonly property BackgroundPicker picker: BackgroundPicker {
             id: backgroundPicker
             objectName: "serviceBackgroundPicker"
+            parent: pane.Overlay.overlay ? pane.Overlay.overlay : pane
+            anchors.centerIn: parent
+            margins: Theme.sm
+        }
+    }
+
+    QtObject {
+        readonly property BackgroundPicker picker: BackgroundPicker {
+            id: itemMediaPicker
+            objectName: "itemMediaPicker"
+            title: "Choose Media"
+            mediaOnly: true
             parent: pane.Overlay.overlay ? pane.Overlay.overlay : pane
             anchors.centerIn: parent
             margins: Theme.sm
@@ -933,6 +1003,28 @@ ColumnLayout {
                                       id => ServiceList.setItemBackground(serviceId, itemId, id))
             }
         }
+        // The file of a media item, or of a plain plan item such as "Welcome" (#622).
+        VMenuItem {
+            objectName: "chooseItemMedia"
+            text: "Choose media…"
+            enabled: itemMenu.item?.canTakeMedia ?? false
+            onTriggered: {
+                const serviceId = itemMenu.serviceId
+                const item = itemMenu.item
+                itemMediaPicker.pick(item.mediaId, id => pane.giveItemFile(serviceId, item, id))
+            }
+        }
+        VMenuItem {
+            objectName: "clearItemMedia"
+            text: "Clear media"
+            enabled: itemMenu.item?.canClearMedia ?? false
+            onTriggered: {
+                const serviceId = itemMenu.serviceId
+                const itemId = itemMenu.itemId
+                itemMediaDialog.run(itemId, "Clear the file of \"" + itemMenu.item.title + "\"?", "Clear",
+                                    () => ServiceList.clearItemMedia(serviceId, itemId))
+            }
+        }
         // The length that the stage's Item time box counts against (#562).
         VMenuItem {
             objectName: "itemPlannedLength"
@@ -1096,6 +1188,29 @@ ColumnLayout {
         message: "It's live. What's on screen now stays."
         acceptText: "Remove"
         onAccepted: ServiceList.removeItem(serviceId, itemId)
+    }
+
+    // Asks before the file of the item on screen changes (#622).
+    LiveQuestionDialog {
+        id: itemMediaDialog
+        objectName: "itemMediaDialog"
+        property string itemId: ""
+        property string asked: ""
+        property var edit: () => {}
+        function run(item: string, question: string, acceptLabel: string, then: var) {
+            if (AirGuard.mediaItem !== item) {
+                then()
+                return
+            }
+            itemId = item
+            asked = question
+            acceptText = acceptLabel
+            edit = then
+            open()
+        }
+        question: itemId !== "" && AirGuard.mediaItem === itemId ? asked : ""
+        details: "It's live. What's on screen now stays until you take a slide live."
+        onAccepted: edit()
     }
 
     VDialog {

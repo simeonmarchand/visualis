@@ -270,7 +270,9 @@ bool LiveState::update(const LiveItem &item)
 void LiveState::replaceLive(const LiveItem &item)
 {
     if (!item.error.isEmpty() || (item.slides.isEmpty() && !m_live.slides.isEmpty())) {
+        const bool media = m_live.source && m_live.source->kind == ServiceItem::Kind::Media;
         const QString why = !item.error.isEmpty() ? item.error
+                          : media ? QStringLiteral("it has no file")   // cleared by the operator (#622)
                           : (item.song.groups.isEmpty() ? QStringLiteral("its song is gone")
                                                         : QStringLiteral("this arrangement has no slides"));
         m_heldBack = QStringLiteral("\"%1\" can't be shown as it is now (%2), so the audience still sees it as it was.")

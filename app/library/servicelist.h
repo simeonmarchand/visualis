@@ -77,6 +77,8 @@ class ServiceList : public QObject
     // `advanceSeconds` and `advanceThen` are the item's slide timer, as setItemAdvance takes them (#377).
     // `advanceText` describes the slide timer, or is "" when the item has none. It says when some slides have
     // their own time (#602).
+    // `canTakeMedia` and `canClearMedia` say whether fillWithMedia and clearItemMedia work on the item (#622).
+    // `mediaId` is a media item's file, or "", and `needsFile` is true for a media item with no file yet.
     // `canReimport` is true for a presentation item whose deck file is known (#347). `deckWarning`
     // tells the operator that this file changed since it was imported, or is "".
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
@@ -335,6 +337,19 @@ public:
     // item that isn't there. Like setServiceBackground, they change the service they name,
     // whether or not it is open (#466).
     Q_INVOKABLE bool relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId);
+    // Has item `itemId` show file `assetId` of the media library (#622). canTakeMedia says which items can:
+    // a plan's empty media item, a plain plan item such as "Welcome", or a media item whose file is to
+    // change. Everything else about the item stays. When this refuses, `report` gives the reason. If the
+    // item is live, the screen stays as it is until the operator takes the item live again. Whoever calls
+    // this asks the operator first when AirGuard says that the item's file is on screen.
+    // Like the other two below, it changes the service it names, whether or not it is open, and never waits
+    // on another program's lock.
+    Q_INVOKABLE bool fillWithMedia(const QString &serviceId, const QString &itemId, const QString &assetId);
+    // Takes the file back, so the item is what the plan made it (canClearMedia).
+    Q_INVOKABLE bool clearItemMedia(const QString &serviceId, const QString &itemId);
+    // Imports `file` into the media library and then calls fillWithMedia. Returns whether the import
+    // started. If the import fails, the item stays as it was and `report` gives the reason.
+    Q_INVOKABLE bool importIntoItem(const QString &serviceId, const QString &itemId, const QUrl &file);
     Q_INVOKABLE bool removeMissingMedia(const QString &serviceId, const QString &itemId);
     Q_INVOKABLE bool relinkServiceBackground(const QString &serviceId, const QString &assetId);
     Q_INVOKABLE bool removeServiceBackground(const QString &serviceId);
@@ -497,9 +512,11 @@ private:
     // The id of item `itemId` in the open service `serviceId`; null and a report when either
     // is gone.
     QUuid requireItem(const QString &serviceId, const QString &itemId);
-    // Applies `edit` to `itemId` in the open service as stored; reports and saves nothing if
-    // another program already removed it. `edit` returns a non-empty refusal report to save
-    // nothing, or empty to save.
+    // Applies `edit` to `itemId` in service `serviceId` as stored; reports and saves nothing if the item
+    // isn't in it any more. `edit` returns a non-empty refusal report to save nothing, or empty to save.
+    bool applyToItem(const QUuid &serviceId, const QUuid &itemId,
+                     const std::function<QString(visualis::Service &, qsizetype)> &edit, const QString &busy);
+    // Calls applyToItem for an item of the open service.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
     // Changes a setting that the item stores per slide. Calls applyToOpenItem, which runs `edit` on the item's
@@ -623,6 +640,7 @@ private:
     qreal m_audienceAspect = 16.0 / 9.0;
     QMetaObject::Connection m_biblesChanged;
     QPointer<MissingMediaSearch> m_missingSearch;
+    QPointer<MediaLibrary> m_mediaLibrary;
     visualis::MediaSnapshot m_media;   // the media library's assets as last read, for running times
     std::optional<visualis::Service> m_open;
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open

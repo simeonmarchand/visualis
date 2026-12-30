@@ -138,6 +138,14 @@ bool anotherSlideTakesPlace(const QList<SlideIdentity> &before, const QList<Slid
     return before.size() != after.size() || after.count(was) >= before.count(was) || before.count(now) >= after.count(now);
 }
 
+QString mediaItemOnAir(const LiveState &live)
+{
+    const std::optional<ServiceItem> &source = live.item().source;
+    if (!source || source->kind != ServiceItem::Kind::Media || LiveMark::uncoveredStateOf(live) == LiveMark::Cleared)
+        return {};
+    return source->id.toString(QUuid::WithoutBraces);
+}
+
 } // namespace
 
 QUuid arrangementPlayed(const Song &song, const QUuid &id)
@@ -285,8 +293,10 @@ AirGuard *AirGuard::create(QQmlEngine *qml, QJSEngine *)
 void AirGuard::update()
 {
     const OnAir now = OnAir::of(m_live);
-    if (now == m_onAir)
+    const QString media = m_live ? mediaItemOnAir(*m_live) : QString();
+    if (now == m_onAir && media == m_mediaItem)
         return;
     m_onAir = now;
+    m_mediaItem = media;
     emit changed();
 }

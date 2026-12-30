@@ -97,12 +97,15 @@ class AirGuard : public QObject
     // Call the functions on this property, as in `AirGuard.onAir.removing(songId, slideKey)`. A binding then
     // updates when the slide on air changes.
     Q_PROPERTY(OnAir onAir READ onAir NOTIFY changed)
+    // The id of the live media item while its own file is up, or "" (#622). OnAir covers only song slides.
+    Q_PROPERTY(QString mediaItem READ mediaItem NOTIFY changed)
 
 public:
     explicit AirGuard(visualis::LiveState *live, QObject *parent = nullptr);
     static AirGuard *create(QQmlEngine *qml, QJSEngine *);
 
     OnAir onAir() const { return m_onAir; }
+    QString mediaItem() const { return m_mediaItem; }
 
 signals:
     void changed();
@@ -112,4 +115,5 @@ private:
 
     QPointer<visualis::LiveState> m_live;
     OnAir m_onAir;
+    QString m_mediaItem;
 };

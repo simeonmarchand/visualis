@@ -47,6 +47,10 @@ QJsonObject importSnapshot(const PcoItem &item);
 // re-import compares it with the operator's item to see what the operator changed (#56).
 ServiceItem importedItem(const QString &pcoItemId, const QJsonObject &snapshot);
 
+// Whether a snapshot says what Planning Center had: items imported before snapshots, or
+// from a file, have none, and there's nothing to tell the operator's edits from.
+bool knownBase(const ServiceItem &item);
+
 // Plans for the picker: upcoming ones first, soonest first, then past ones, latest first.
 // A plan counts as upcoming through the whole of its day (`today` is the operator's date).
 QList<PcoPlan> plansForPicker(QList<PcoPlan> plans, const QDate &today);

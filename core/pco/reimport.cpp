@@ -114,10 +114,6 @@ QString songId(const QJsonObject &snapshot)
     return snapshot.value(QStringLiteral("song")).toObject().value(QStringLiteral("id")).toString();
 }
 
-// Whether a snapshot says what Planning Center had: items imported before snapshots, or
-// from a file, have none, and there's nothing to tell the operator's edits from.
-bool knownBase(const ServiceItem &item) { return item.importSnapshot.contains(QStringLiteral("itemType")); }
-
 // Whether Planning Center changed an item, apart from where it sits in the plan (other items
 // coming and going renumber it).
 bool changedApartFromPosition(QJsonObject before, QJsonObject now)
@@ -188,6 +184,8 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
         m.linkable = true;
         relinked = true;
         takeLink(out, fresh);
+    } else if (local.kind == ServiceItem::Kind::Media && fresh.kind == ServiceItem::Kind::Media) {
+        // The file is the operator's (#622). A plan never has one, so there's no difference to list.
     } else if ((anotherSong || !base || !sameLink(*base, fresh)) && !sameLink(local, fresh)) {
         add(Change::Kind::KeptEdit, QStringLiteral("kind"),
             anotherSong ? QStringLiteral("kept your %1; Planning Center has another song here").arg(kindName(local.kind))

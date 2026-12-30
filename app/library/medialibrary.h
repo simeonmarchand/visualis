@@ -65,7 +65,11 @@ public:
     // the library already had. Returns the report's line on what it did with them. Not called when there
     // are no such files, or when another library was opened during the import.
     using ImportedInto = std::function<QString(const QList<QUuid> &assets)>;
-    bool importFiles(const QList<QUrl> &urls, ImportedInto imported);
+    // Called instead of `imported` when there are no such files, with the reason the first file didn't come in.
+    using NotImported = std::function<void(const QString &why)>;
+    bool importFiles(const QList<QUrl> &urls, ImportedInto imported, NotImported notImported = {});
+    // Whether `file` is a local image or video, by its name. Drop targets use it. The import reads the file.
+    Q_INVOKABLE bool canImport(const QUrl &file) const;
     // Stops after the file in hand; a file being copied is abandoned and its copy removed.
     Q_INVOKABLE void stopImport();
     // What uses the asset (MediaStore::usedBy), as the delete dialog names it: services by title,

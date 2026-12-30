@@ -861,6 +861,33 @@ private slots:
         live.clearLowerThird();
         QVERIFY(!guard.onAir().removing(id, key));
     }
+
+    // A media item is on air while its own file is up (#622), and also under a cover.
+    void aMediaItemIsOnAirWhileItsFileIsUp()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        QSignalSpy changed(&guard, &AirGuard::changed);
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Media;
+        item.ref = kPicture;
+        QCOMPARE(guard.mediaItem(), QString());
+        QVERIFY(live.show(liveItem(item, std::nullopt, templateSet({}), {}), 0));
+        QCOMPARE(guard.mediaItem(), idText(item.id));
+        QCOMPARE(changed.count(), 1);
+        live.goToBlack();
+        QCOMPARE(guard.mediaItem(), idText(item.id));
+        live.goToBlack();
+        QVERIFY(live.setBackground(BackgroundRef::media(kOther), {}));   // another file replaces it
+        QCOMPARE(guard.mediaItem(), QString());
+        QVERIFY(live.setBackground(BackgroundRef::media(kPicture), {}));
+        QCOMPARE(guard.mediaItem(), idText(item.id));
+        live.clearBackground();
+        QCOMPARE(guard.mediaItem(), QString());
+        QVERIFY(live.show(inService(joy()), 0));
+        QCOMPARE(guard.mediaItem(), QString());
+    }
 };
 
 QTEST_MAIN(AirGuardTest)

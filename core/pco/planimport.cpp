@@ -94,6 +94,8 @@ ServiceItem importedItem(const QString &pcoItemId, const QJsonObject &snapshot)
     return it;
 }
 
+bool knownBase(const ServiceItem &item) { return item.importSnapshot.contains(QStringLiteral("itemType")); }
+
 PlanImport serviceFromPlan(const PcoServiceType &type, const PcoPlan &plan, const PcoPlanItems &items,
                            const QDateTime &importedAt)
 {
