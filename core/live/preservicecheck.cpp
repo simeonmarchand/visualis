@@ -14,40 +14,25 @@ using Status = CheckLine::Status;
 
 namespace {
 
-// Joins the names as inWords does. Past `most` names, it ends with a count of the rest, as in "a, b, c and 2 more".
-QString firstInWords(const QStringList &names, qsizetype most)
+// A problem line for items that show nothing. It says `one` or `many`, whose %1 is the count, then names the first few.
+CheckLine showsNothingLine(Area area, const QString &one, const QString &many, const QStringList &titles)
 {
-    if (names.size() <= most)
-        return inWords(names);
-    return inWords(names.first(most) << QStringLiteral("%1 more").arg(names.size() - most));
+    constexpr qsizetype kNamed = 3;
+    QStringList quoted;   // a title can have commas in it
+    for (const QString &title : titles)
+        quoted << QStringLiteral("\"%1\"").arg(title);
+    const QString what = titles.size() == 1 ? one : many.arg(titles.size());
+    return {area, Status::Problem, QStringLiteral("%1: %2.").arg(what, firstInWords(quoted, kNamed))};
 }
-
-constexpr qsizetype kNamedItems = 3;
 
 } // namespace
-
-UnfinishedItems unfinishedItems(const QList<RenderedItem> &items)
-{
-    UnfinishedItems found;
-    for (const RenderedItem &item : items) {
-        if (item.live.notInLibrary || whyIncomplete(item).isEmpty())
-            continue;
-        if (item.item().kind == ServiceItem::Kind::Placeholder)
-            found.songs << item.item().title;
-        else if (item.item().kind == ServiceItem::Kind::Media)
-            found.media << item.item().title;
-    }
-    return found;
-}
 
 QList<CheckLine> songChecks(const QStringList &notInLibrary)
 {
     if (notInLibrary.isEmpty())
         return {};
-    const QString what = notInLibrary.size() == 1
-                             ? QStringLiteral("1 song isn't in the library, so it shows nothing: ")
-                             : QStringLiteral("%1 songs aren't in the library, so they show nothing: ").arg(notInLibrary.size());
-    return {{Area::Songs, Status::Problem, what + firstInWords(notInLibrary, kNamedItems) + u'.'}};
+    return {showsNothingLine(Area::Songs, QStringLiteral("1 song isn't in the library, so it shows nothing"),
+                             QStringLiteral("%1 songs aren't in the library, so they show nothing"), notInLibrary)};
 }
 
 QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile)
@@ -60,10 +45,8 @@ QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStrin
     else if (withoutFile.isEmpty())
         lines << CheckLine{Area::Media, Status::Ok, QStringLiteral("All media present and verified.")};
     if (!withoutFile.isEmpty()) {
-        const QString what = withoutFile.size() == 1
-                                 ? QStringLiteral("1 media item has no file, so it shows nothing: ")
-                                 : QStringLiteral("%1 media items have no file, so they show nothing: ").arg(withoutFile.size());
-        lines << CheckLine{Area::Media, Status::Problem, what + firstInWords(withoutFile, kNamedItems) + u'.'};
+        lines << showsNothingLine(Area::Media, QStringLiteral("1 media item has no file, so it shows nothing"),
+                                  QStringLiteral("%1 media items have no file, so they show nothing"), withoutFile);
     }
     return lines;
 }
@@ -333,8 +316,8 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
             lines.append({area, Status::Skipped, QStringLiteral("Not checked: no service is open.")});
         return lines;
     }
-    lines << songChecks(service->unfinished.songs)
-          << mediaChecks(service->mediaChecking, service->mediaSummary, service->unfinished.media);
+    lines << songChecks(service->songsNotInLibrary)
+          << mediaChecks(service->mediaChecking, service->mediaSummary, service->mediaWithoutFile);
     lines << scriptureChecks(service->readings) << textChecks(service->texts, service->textChecking)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
     lines << planCheck(service->plan);

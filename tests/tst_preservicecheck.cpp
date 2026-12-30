@@ -1,8 +1,5 @@
 #include "live/preservicecheck.h"
 
-#include "live/rendereditem.h"
-#include "template/template.h"
-
 #include <QtTest>
 
 using namespace visualis;
@@ -39,19 +36,6 @@ MidiCheck midiReady()
     return midi;
 }
 
-// A service item as it renders with no library song.
-RenderedItem item(ServiceItem::Kind kind, const QString &title, const QJsonObject &snapshot = {})
-{
-    const ServiceItem item{.id = QUuid::createUuid(), .kind = kind, .title = title, .importSnapshot = snapshot};
-    return {liveItem(item, std::nullopt, templateSet({}), {}), {}};
-}
-
-// The Planning Center fields of a song.
-QJsonObject plannedSong(const QString &title)
-{
-    return {{"itemType", "song"}, {"title", title}, {"song", QJsonObject{{"id", "7"}, {"title", title}}}};
-}
-
 } // namespace
 
 class TestPreserviceCheck : public QObject
@@ -65,8 +49,6 @@ private slots:
     void mediaItemsWithNoFileAreNamed();
     void songsNotInTheLibraryAreNamed();
     void moreThanThreeNamesAreCounted();
-    void unfinishedItemsAreSongsAndMediaItems();
-    void itemsWithNothingMissingArentUnfinished();
     void outputOnItsDisplay();
     void outputOnAStandIn();
     void outputWaitingForItsDisplay();
@@ -135,11 +117,11 @@ void TestPreserviceCheck::mediaProblemsAreThePreflightSummary()
 void TestPreserviceCheck::mediaItemsWithNoFileAreNamed()
 {
     // The list doesn't say that all media is present above a media item with no file.
-    const CheckLine one{Area::Media, Status::Problem, "1 media item has no file, so it shows nothing: Countdown."};
+    const CheckLine one{Area::Media, Status::Problem, "1 media item has no file, so it shows nothing: \"Countdown\"."};
     QCOMPARE(mediaChecks(false, "", {"Countdown"}), QList<CheckLine>{one});
     QCOMPARE(mediaChecks(false, "", {"Countdown", "Offering video"}),
              (QList<CheckLine>{{Area::Media, Status::Problem,
-                                "2 media items have no file, so they show nothing: Countdown and Offering video."}}));
+                                "2 media items have no file, so they show nothing: \"Countdown\" and \"Offering video\"."}}));
     // What the media check says about the other files stays.
     QCOMPARE(mediaChecks(true, "", {"Countdown"}),
              (QList<CheckLine>{{Area::Media, Status::Checking, "Checking media…"}, one}));
@@ -152,53 +134,19 @@ void TestPreserviceCheck::songsNotInTheLibraryAreNamed()
     QCOMPARE(songChecks({}), QList<CheckLine>());
     QCOMPARE(songChecks({"Amazing Grace"}),
              (QList<CheckLine>{{Area::Songs, Status::Problem,
-                                "1 song isn't in the library, so it shows nothing: Amazing Grace."}}));
+                                "1 song isn't in the library, so it shows nothing: \"Amazing Grace\"."}}));
     QCOMPARE(songChecks({"Amazing Grace", "Holy, Holy, Holy", "Doxology"}),
              (QList<CheckLine>{{Area::Songs, Status::Problem,
-                                "3 songs aren't in the library, so they show nothing: Amazing Grace, "
-                                "Holy, Holy, Holy and Doxology."}}));
+                                "3 songs aren't in the library, so they show nothing: \"Amazing Grace\", "
+                                "\"Holy, Holy, Holy\" and \"Doxology\"."}}));
 }
 
 void TestPreserviceCheck::moreThanThreeNamesAreCounted()
 {
     QCOMPARE(songChecks({"A", "B", "C", "D"}).first().text,
-             "4 songs aren't in the library, so they show nothing: A, B, C and 1 more.");
+             "4 songs aren't in the library, so they show nothing: \"A\", \"B\", \"C\" and 1 more.");
     QCOMPARE(mediaChecks(false, "", {"A", "B", "C", "D", "E"}).first().text,
-             "5 media items have no file, so they show nothing: A, B, C and 2 more.");
-}
-
-void TestPreserviceCheck::unfinishedItemsAreSongsAndMediaItems()
-{
-    using Kind = ServiceItem::Kind;
-    const UnfinishedItems found = unfinishedItems({
-        item(Kind::Media, "Countdown"),
-        item(Kind::Placeholder, "Amazing Grace", plannedSong("Amazing Grace")),
-        item(Kind::Placeholder, "Welcome", {{"itemType", "item"}, {"title", "Welcome"}}),
-        // Planning Center says that it's a song but has no song details for it.
-        item(Kind::Placeholder, "Special music", {{"itemType", "song"}, {"title", "Special music"}}),
-        item(Kind::Media, "Offering video", {{"itemType", "media"}, {"title", "Offering video"}}),
-    });
-    QCOMPARE(found.songs, (QStringList{"Amazing Grace", "Special music"}));
-    QCOMPARE(found.media, (QStringList{"Countdown", "Offering video"}));
-}
-
-void TestPreserviceCheck::itemsWithNothingMissingArentUnfinished()
-{
-    using Kind = ServiceItem::Kind;
-    ServiceItem video{.id = QUuid::createUuid(), .kind = Kind::Media, .title = "Countdown", .ref = QUuid::createUuid()};
-    const UnfinishedItems found = unfinishedItems({
-        RenderedItem{liveItem(video, std::nullopt, templateSet({}), {}), {}},
-        item(Kind::Header, "Worship"),
-        item(Kind::Placeholder, "Sermon", {{"itemType", "item"}, {"title", "Sermon"}}),
-        // ServiceList::leaveBlank makes the song an empty text item and keeps its Planning Center fields.
-        item(Kind::Text, "Amazing Grace", plannedSong("Amazing Grace")),
-        // The preflight's summary already counts the songs and presentations deleted from the library (#528).
-        item(Kind::Song, "Deleted song"),
-        item(Kind::Presentation, "Deleted deck"),
-        item(Kind::Placeholder, "Deleted before the service opened"),
-    });
-    QCOMPARE(found.songs, QStringList());
-    QCOMPARE(found.media, QStringList());
+             "5 media items have no file, so they show nothing: \"A\", \"B\", \"C\" and 2 more.");
 }
 
 void TestPreserviceCheck::outputOnItsDisplay()
@@ -654,7 +602,7 @@ void TestPreserviceCheck::theListGoesDisplaysMidiThenTheService()
     ServiceCheck service;
     service.readings = {{"John 3:16", true, {}}};
     service.decks = {{"Sermon", DeckState::Unchanged}};
-    service.unfinished.songs = {"Amazing Grace"};
+    service.songsNotInLibrary = {"Amazing Grace"};
     const QList<CheckLine> lines = preserviceChecks({output("Audience", OutputPlacement::Status::Placed, "A")}, false,
                                                     midiReady(), service);
     QList<Area> areas;

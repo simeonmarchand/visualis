@@ -1,5 +1,6 @@
 #include "pco/songlink.h"
 
+#include "pco/itemmedia.h"
 #include "song/labels.h"
 #include "song/slidelist.h"
 #include "song/songstore.h"
@@ -103,11 +104,13 @@ SongLinkReport linkSongs(Service &service, const SongStore &songs, const std::op
     SongLinkReport report;
     QList<SongCandidate> candidates = songs.matchCandidates();
     for (ServiceItem &item : service.items) {
-        if (item.kind != ServiceItem::Kind::Placeholder || (only && !only->contains(item.id)))
+        if (itemNeeds(item) != ItemNeeds::Song || (only && !only->contains(item.id)))
             continue;
         const std::optional<PcoSong> pco = snapshotSong(item.importSnapshot);
-        if (!pco)
-            continue;   // a plain item, not a song
+        if (!pco) {   // Planning Center has no song details to match it by
+            ++report.placeholders;
+            continue;
+        }
         const SongMatch m = matchSong(*pco, candidates);
         if (m.kind == SongMatch::Kind::Confirm) {
             ++report.toConfirm;

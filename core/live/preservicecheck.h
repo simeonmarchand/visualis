@@ -1,6 +1,5 @@
 #pragma once
 
-#include "live/rendereditem.h"
 #include "output/displayplacement.h"
 #include "pco/reimport.h"
 #include "presentation/decksource.h"
@@ -39,18 +38,6 @@ struct CheckLine {
 
     bool operator==(const CheckLine &) const = default;
 };
-
-// The titles of the service's items that show nothing until the operator fills them (#623).
-struct UnfinishedItems {
-    QStringList songs;   // songs from the plan that aren't linked to a library song
-    QStringList media;   // media items with no file
-
-    bool operator==(const UnfinishedItems &) const = default;
-};
-
-// Finds them with whyIncomplete. It leaves out an item with LiveItem::notInLibrary, because the
-// preflight's summary already counts those (#528).
-UnfinishedItems unfinishedItems(const QList<RenderedItem> &items);
 
 // One problem line that names the songs. Returns no lines when there are none.
 QList<CheckLine> songChecks(const QStringList &notInLibrary);
@@ -160,7 +147,8 @@ CheckLine planCheck(const PlanCheck &plan);
 
 // What the check needs from the open service.
 struct ServiceCheck {
-    UnfinishedItems unfinished;
+    QStringList songsNotInLibrary;   // the titles of the plan's songs that still need a library song (itemNeeds)
+    QStringList mediaWithoutFile;    // the titles of the media items that still need a file
     bool mediaChecking = false;
     QString mediaSummary;
     QList<ReadingCheck> readings;

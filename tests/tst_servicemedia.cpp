@@ -372,8 +372,8 @@ private slots:
                 return l.toMap().value("status") == "problem" && l.toMap().value("text").toString() == text;
             });
         };
-        const QString noSong = "1 song isn't in the library, so it shows nothing: Amazing Grace.";
-        const QString noFile = "1 media item has no file, so it shows nothing: Countdown.";
+        const QString noSong = "1 song isn't in the library, so it shows nothing: \"Amazing Grace\".";
+        const QString noFile = "1 media item has no file, so it shows nothing: \"Countdown\".";
         const QString file = importStill("Loop.png");
         const QString service = openPlan();
         QTRY_VERIFY(says(noSong));
@@ -390,6 +390,66 @@ private slots:
         QVERIFY(m_services->goLive(Countdown));
         QVERIFY(m_services->clearItemMedia(service, itemId(Countdown)));
         QTRY_VERIFY(says(noFile));
+    }
+
+    // Planning Center can call an item a song and have no song details for it. The operator resolves it as any
+    // other song that isn't in the library, and the check follows (#623).
+    void aPlannedSongWithNoDetailsIsResolvedLikeAnyOther()
+    {
+        const auto songLines = [check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck")] {
+            QStringList found;
+            for (const QVariant &l : check->lines()) {
+                if (const QString text = l.toMap().value("text").toString(); text.contains("in the library"))
+                    found << text;
+            }
+            return found;
+        };
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        Service plan = local({plain("1", "Special music", PcoItemType::Song), plain("2", "Response", PcoItemType::Song)});
+        QVERIFY(ServiceStore(*m_songs->library()).save(plan).ok);
+        QVERIFY(m_services->openService(plan.id.toString(QUuid::WithoutBraces)));
+        const QString service = m_services->openId();
+        QTRY_COMPARE(songLines(), QStringList{"2 songs aren't in the library, so they show nothing: \"Special music\" and "
+                                              "\"Response\"."});
+        QVERIFY(flag(0, "songPlaceholder"));
+        QQuickWindow *window = activeOperatorWindow();
+        QCOMPARE(item(window, "itemTitle0")->property("text").toString(), QStringLiteral("Special music (song not in library)"));
+        m_services->select(0);
+        QTRY_VERIFY(item(window, "resolvePlaceholder")->isVisible());
+
+        QVERIFY(m_services->linkSong(service, itemId(0), songs[0]));
+        QCOMPARE(itemField(0, "kind"), QStringLiteral("song"));
+        QTRY_COMPARE(songLines(), QStringList{"1 song isn't in the library, so it shows nothing: \"Response\"."});
+        QVERIFY(m_services->leaveBlank(service, itemId(1)));
+        QTRY_COMPARE(songLines(), QStringList());
+        QVERIFY(!flag(1, "songPlaceholder"));
+    }
+
+    // Opening the live service again keeps the live item's own copy. If its song is then deleted, the songs line
+    // names it. Once a template change renders the copy again, the preflight's summary counts it instead (#528).
+    // Either way it's one problem.
+    void aKeptLiveSongDeletedFromTheLibraryIsCountedOnce()
+    {
+        auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        const QString service = openPlan();
+        QVERIFY(m_services->linkSong(service, itemId(Song), songs[0]));
+        QVERIFY(m_services->fillWithMedia(service, itemId(Countdown), importStill("Loop.png")));
+        QVERIFY(m_services->goLive(Song));
+        QVERIFY(m_services->openService(service));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        const int problems = check->problems();
+        QVERIFY(m_songs->removeSong(songs[0]));
+        QVERIFY(m_services->addHeader(service, "Offering"));   // loads the service again, without the song
+        QCOMPARE(itemField(Song, "kind"), QStringLiteral("placeholder"));
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_COMPARE(check->problems(), problems + 1);
+        emit m_songs->templatesChanged();
+        QCOMPARE(m_services->preflightSummary(),
+                 QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_COMPARE(check->problems(), problems + 1);
     }
 
     // While the item's file is on screen, the app asks before changing it. Cancel changes nothing.

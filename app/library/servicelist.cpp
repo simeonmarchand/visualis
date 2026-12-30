@@ -2272,7 +2272,7 @@ QVariantList ServiceList::items() const
     for (int i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &it = m_open->items[i];
         const ItemPreflight problem = m_problems.value(it.id);
-        const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
+        const ItemNeeds needs = itemNeeds(it);
         const qint64 length = runningTime(it, m_media).value_or(0);
         const int importedLength = importedSeconds(it);
         const auto advance = overrides::slideAdvance(it.overrides);
@@ -2288,8 +2288,8 @@ QVariantList ServiceList::items() const
                                 {"canRelink", problem.canRelink},
                                 {"canTakeMedia", canTakeMedia(it)}, {"canClearMedia", canClearMedia(it)},
                                 {"mediaId", it.kind == ServiceItem::Kind::Media ? braceless(it.ref) : QString()},
-                                {"needsFile", it.kind == ServiceItem::Kind::Media && it.ref.isNull()},
-                                {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
+                                {"needsFile", needs == ItemNeeds::File},
+                                {"songPlaceholder", needs == ItemNeeds::Song}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
                                 {"templateKind", templateKindName(templateKindFor(it.kind))},
@@ -2524,12 +2524,15 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
                        .decksStalled = m_decks->stalled(),
                        .decksLastLooked = m_decks->lastLooked(),
                        .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};
-    QList<RenderedItem> rendered;
     for (qsizetype i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &item = m_open->items[i];
-        rendered.append({m_liveItems.value(i), {}});
-        // The live item's copy can be older than the stored item, because a service edit leaves it as it is on screen.
-        rendered.last().live.source = item;
+        const ItemNeeds needs = itemNeeds(item);
+        // The media summary already counts an item with `notInLibrary`. That can be the live item's own copy, kept
+        // after its song was deleted.
+        if (needs == ItemNeeds::Song && !m_liveItems.value(i).notInLibrary)
+            check.songsNotInLibrary << item.title;
+        else if (needs == ItemNeeds::File)
+            check.mediaWithoutFile << item.title;
         if (item.kind == ServiceItem::Kind::Scripture) {
             const LiveItem live = m_liveItems.value(i);
             check.readings.append({item.title, !live.slides.isEmpty(), live.warnings});
@@ -2540,7 +2543,6 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
                                 .stamped = !source || !source->imported.isNull()});
         }
     }
-    check.unfinished = unfinishedItems(rendered);
     return check;
 }
 
