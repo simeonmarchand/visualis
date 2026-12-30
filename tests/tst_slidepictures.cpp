@@ -286,7 +286,7 @@ private slots:
     {
         ServiceItem planned = item(ServiceItem::Kind::Placeholder, "From the plan");
         planned.importSnapshot = {{"itemType", "song"}, {"song", QJsonObject{{"id", "7"}, {"title", "From the plan"}}}};
-        // Planning Center says that this one is a song but has no song details for it (#623).
+        // Planning Center marks this item as a song but has no song details for it (#623).
         ServiceItem noDetails = item(ServiceItem::Kind::Placeholder, "Special music");
         noDetails.importSnapshot = {{"itemType", "song"}, {"title", "Special music"}};
         const SlidePictures p = pictures({rendered(planned), rendered(noDetails), songItem(joy())});

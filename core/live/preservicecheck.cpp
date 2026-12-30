@@ -14,7 +14,8 @@ using Status = CheckLine::Status;
 
 namespace {
 
-// A problem line for items that show nothing. It says `one` or `many`, whose %1 is the count, then names the first few.
+// A problem line for items that show nothing. The text is `one` or `many`, where %1 in `many` is the count. The
+// first few names follow.
 CheckLine showsNothingLine(Area area, const QString &one, const QString &many, const QStringList &titles)
 {
     constexpr qsizetype kNamed = 3;

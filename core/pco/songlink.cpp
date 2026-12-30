@@ -104,7 +104,7 @@ SongLinkReport linkSongs(Service &service, const SongStore &songs, const std::op
     SongLinkReport report;
     QList<SongCandidate> candidates = songs.matchCandidates();
     for (ServiceItem &item : service.items) {
-        if (itemNeeds(item) != ItemNeeds::Song || (only && !only->contains(item.id)))
+        if (missingPart(item) != MissingPart::Song || (only && !only->contains(item.id)))
             continue;
         const std::optional<PcoSong> pco = snapshotSong(item.importSnapshot);
         if (!pco) {   // Planning Center has no song details to match it by

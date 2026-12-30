@@ -39,29 +39,29 @@ private slots:
         QVERIFY(!canTakeMedia(item));
     }
 
-    // The pre-service check, the printed sheet, the slide export and the service list all go by this rule (#623).
+    // The pre-service check, the printed sheet, the slide export and the service list all use this rule (#623).
     void aPlannedSongNeedsALibrarySongAndAMediaItemNeedsAFile()
     {
         const Service plan = local({plain("1", "Worship", PcoItemType::Header), plain("2", "Countdown", PcoItemType::Media),
                                     plain("3", "Welcome"), song("4", "Amazing Grace"), plain("5", "John 3:16"),
                                     plain("6", "Special music", PcoItemType::Song)});
-        QList<ItemNeeds> needs;
+        QList<MissingPart> needs;
         for (const ServiceItem &item : plan.items)
-            needs << itemNeeds(item);
-        QCOMPARE(needs, (QList<ItemNeeds>{ItemNeeds::Nothing, ItemNeeds::File, ItemNeeds::Nothing, ItemNeeds::Song,
-                                          ItemNeeds::Nothing, ItemNeeds::Song}));
+            needs << missingPart(item);
+        QCOMPARE(needs, (QList<MissingPart>{MissingPart::None, MissingPart::File, MissingPart::None, MissingPart::Song,
+                                          MissingPart::None, MissingPart::Song}));
 
         ServiceItem countdown = plan.items[1];
         setItemMedia(countdown, QUuid::createUuid());
-        QCOMPARE(itemNeeds(countdown), ItemNeeds::Nothing);
+        QCOMPARE(missingPart(countdown), MissingPart::None);
         ServiceItem blank = plan.items[3];   // the operator left the song as a blank slide
         blank.kind = Kind::Text;
-        QCOMPARE(itemNeeds(blank), ItemNeeds::Nothing);
+        QCOMPARE(missingPart(blank), MissingPart::None);
         ServiceItem linked = plan.items[3];
         linked.kind = Kind::Song;
         linked.ref = QUuid::createUuid();
-        QCOMPARE(itemNeeds(linked), ItemNeeds::Nothing);
-        QCOMPARE(itemNeeds(ServiceItem{}), ItemNeeds::Nothing);   // what a deleted song or deck added by hand leaves
+        QCOMPARE(missingPart(linked), MissingPart::None);
+        QCOMPARE(missingPart(ServiceItem{}), MissingPart::None);   // what a deleted song or deck added by hand leaves
     }
 
     void theFileChangesOnlyWhatTheItemShows()

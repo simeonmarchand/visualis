@@ -116,13 +116,13 @@ void TestPreserviceCheck::mediaProblemsAreThePreflightSummary()
 
 void TestPreserviceCheck::mediaItemsWithNoFileAreNamed()
 {
-    // The list doesn't say that all media is present above a media item with no file.
+    // The list doesn't say that all media is present when a media item has no file.
     const CheckLine one{Area::Media, Status::Problem, "1 media item has no file, so it shows nothing: \"Countdown\"."};
     QCOMPARE(mediaChecks(false, "", {"Countdown"}), QList<CheckLine>{one});
     QCOMPARE(mediaChecks(false, "", {"Countdown", "Offering video"}),
              (QList<CheckLine>{{Area::Media, Status::Problem,
                                 "2 media items have no file, so they show nothing: \"Countdown\" and \"Offering video\"."}}));
-    // What the media check says about the other files stays.
+    // The list keeps the media check's lines about the other files.
     QCOMPARE(mediaChecks(true, "", {"Countdown"}),
              (QList<CheckLine>{{Area::Media, Status::Checking, "Checking media…"}, one}));
     QCOMPARE(mediaChecks(false, "1 item has missing media.", {"Countdown"}),

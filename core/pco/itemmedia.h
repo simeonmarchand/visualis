@@ -4,18 +4,18 @@
 
 namespace visualis {
 
-// The rules for what a service item still needs (#623), and for giving it a file from the media library and
-// clearing it (#622). The item menu, a drop on the item and ServiceList all use them.
+// The rules for what a service item is still missing (#623), for giving it a file from the media library, and for
+// clearing that file (#622). The item menu, a drop on the item and ServiceList all use these rules.
 
-// What an item needs before it can show anything.
-enum class ItemNeeds {
-    Nothing,   // nothing, or it has nothing to show on purpose, like "Welcome" or a blank slide
-    Song,      // a song from the plan that isn't linked to a library song
-    File,      // a media item with no file
+// What an item is missing before it can show anything.
+enum class MissingPart {
+    None,   // nothing, or it has nothing to show on purpose, like "Welcome" or a blank slide
+    Song,   // a song from the plan that isn't linked to a library song
+    File,   // a media item with no file
 };
-// What's left of a song or presentation that was added by hand and then deleted needs nothing here:
-// lostFromLibrary (service/servicestore.h) finds that.
-ItemNeeds itemNeeds(const ServiceItem &item);
+// Returns None for an item whose song or presentation was added by hand and then deleted. lostFromLibrary
+// (service/servicestore.h) finds those items.
+MissingPart missingPart(const ServiceItem &item);
 
 // Whether the item can show a file that the operator chooses. A media item can, with or without a file. A plain
 // plan item such as "Welcome" can too. A song that's waiting for lyrics can't. Neither can what's left of a song

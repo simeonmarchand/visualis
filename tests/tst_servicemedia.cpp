@@ -361,7 +361,7 @@ private slots:
     }
 
     // The pre-service check names the plan's songs and media items that still show nothing (#623). Leaving the
-    // song blank and giving the media item a file each clear their line.
+    // song blank clears the song's line. Giving the media item a file clears the media item's line.
     void thePreserviceCheckNamesWhatThePlanStillNeeds()
     {
         auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
@@ -386,14 +386,14 @@ private slots:
         QTRY_VERIFY(!says(noFile));
         QCOMPARE(check->problems(), problems - 2);
 
-        // The live item still shows the file on screen, but the service's item has none.
+        // The live item still shows the file on screen, but the service's item has no file.
         QVERIFY(m_services->goLive(Countdown));
         QVERIFY(m_services->clearItemMedia(service, itemId(Countdown)));
         QTRY_VERIFY(says(noFile));
     }
 
-    // Planning Center can call an item a song and have no song details for it. The operator resolves it as any
-    // other song that isn't in the library, and the check follows (#623).
+    // Planning Center can mark an item as a song but have no song details for it. The operator resolves it like
+    // any other song that isn't in the library, and the check then updates (#623).
     void aPlannedSongWithNoDetailsIsResolvedLikeAnyOther()
     {
         const auto songLines = [check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck")] {
@@ -425,9 +425,32 @@ private slots:
         QVERIFY(!flag(1, "songPlaceholder"));
     }
 
+    // A re-import keeps an item that left the plan and marks it as removed. Nobody will use it, so the check doesn't
+    // ask for its song or file. Its row still has the Resolve menu.
+    void theCheckLeavesOutItemsRemovedInPlanningCenter()
+    {
+        auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
+        const auto showNothing = [check] {
+            QStringList found;
+            for (const QVariant &l : check->lines()) {
+                if (const QString text = l.toMap().value("text").toString(); text.contains("nothing: "))
+                    found << text;
+            }
+            return found;
+        };
+        Service plan = local({plain("1", "Countdown", PcoItemType::Media), song("2", "Amazing Grace"), song("3", "Doxology")});
+        plan.items[0].pcoRemoved = true;
+        plan.items[1].pcoRemoved = true;
+        QVERIFY(ServiceStore(*m_songs->library()).save(plan).ok);
+        QVERIFY(m_services->openService(plan.id.toString(QUuid::WithoutBraces)));
+        QTRY_COMPARE(showNothing(), QStringList{"1 song isn't in the library, so it shows nothing: \"Doxology\"."});
+        QVERIFY(flag(0, "needsFile"));
+        QVERIFY(flag(1, "songPlaceholder"));
+    }
+
     // Opening the live service again keeps the live item's own copy. If its song is then deleted, the songs line
-    // names it. Once a template change renders the copy again, the preflight's summary counts it instead (#528).
-    // Either way it's one problem.
+    // names it. After a template change renders the copy again, the preflight's summary counts it instead (#528).
+    // In both cases the check reports one problem.
     void aKeptLiveSongDeletedFromTheLibraryIsCountedOnce()
     {
         auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");

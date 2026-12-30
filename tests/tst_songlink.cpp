@@ -74,7 +74,7 @@ private slots:
         m_library.reset();
     }
 
-    // Planning Center can call an item a song and have no song details to match it by.
+    // Planning Center can mark an item as a song but have no song details to match it by.
     void aPlannedSongWithNoDetailsCountsAsNotInTheLibrary()
     {
         Service s;

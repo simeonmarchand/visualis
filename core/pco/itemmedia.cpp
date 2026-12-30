@@ -7,23 +7,23 @@
 
 namespace visualis {
 
-ItemNeeds itemNeeds(const ServiceItem &item)
+MissingPart missingPart(const ServiceItem &item)
 {
     if (item.kind == ServiceItem::Kind::Media && item.ref.isNull())
-        return ItemNeeds::File;
-    // Planning Center can call an item a song and have no song details for it.
+        return MissingPart::File;
+    // Planning Center can mark an item as a song but have no song details for it.
     if (item.kind == ServiceItem::Kind::Placeholder
         && (snapshotSong(item.importSnapshot)
             || item.importSnapshot.value(QStringLiteral("itemType")).toString() == QLatin1String("song")))
-        return ItemNeeds::Song;
-    return ItemNeeds::Nothing;
+        return MissingPart::Song;
+    return MissingPart::None;
 }
 
 bool canTakeMedia(const ServiceItem &item)
 {
     if (item.kind == ServiceItem::Kind::Media)
         return true;
-    return item.kind == ServiceItem::Kind::Placeholder && !lostFromLibrary(item) && itemNeeds(item) != ItemNeeds::Song;
+    return item.kind == ServiceItem::Kind::Placeholder && !lostFromLibrary(item) && missingPart(item) != MissingPart::Song;
 }
 
 void setItemMedia(ServiceItem &item, const QUuid &asset)
