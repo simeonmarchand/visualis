@@ -14,6 +14,7 @@
 
 #include <QBuffer>
 #include <QImage>
+#include <QMimeData>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -75,14 +76,20 @@ protected:
         qFatal("no imported asset %s", qPrintable(name));
     }
 
+    // Writes a synthetic 16:9 still image in one color.
+    static void writeImage(const QString &path, const QColor &colour)
+    {
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(colour);
+        if (!image.save(path))
+            qFatal("couldn't write %s", qPrintable(path));
+    }
+
     // Imports a synthetic 16:9 still image named `fileName` into the media library and returns its id.
     QString importStill(const QString &fileName, const QColor &colour = Qt::blue)
     {
         QTemporaryDir in;
-        QImage image(16, 9, QImage::Format_RGB32);
-        image.fill(colour);
-        if (!image.save(in.filePath(fileName)))
-            qFatal("couldn't write %s", qPrintable(fileName));
+        writeImage(in.filePath(fileName), colour);
         return importFile(in.filePath(fileName));
     }
 
@@ -577,17 +584,35 @@ protected:
         dragViaServicesTab(window, item(window, "mediaTile0"), end);
     }
 
+    // Drags `file` in from Finder and drops it at `at` in the window. Returns whether the window took it.
+    static bool dropFile(QQuickWindow *window, const QPoint &at, const QUrl &file)
+    {
+        QMimeData mime;
+        mime.setUrls({file});
+        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &enter);
+        if (!enter.isAccepted())
+            return false;
+        QDragMoveEvent move(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &move);
+        if (!move.isAccepted()) {
+            QDragLeaveEvent leave;
+            QCoreApplication::sendEvent(window, &leave);
+            return false;
+        }
+        QDropEvent drop(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &drop);
+        return drop.isAccepted();
+    }
+
     // Imports a one-color image as `title` and returns its asset id. Each call uses a new color,
     // because the media library stores files with the same content only once.
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QTemporaryDir in;
-        QImage image(16, 9, QImage::Format_RGB32);
-        image.fill(QColor::fromHsv((media->assets().size() * 47) % 360, 255, 255));
         const QString file = in.filePath(title + ".png");
-        if (!image.save(file))
-            qFatal("couldn't write the test image");
+        writeImage(file, QColor::fromHsv((media->assets().size() * 47) % 360, 255, 255));
         QSignalSpy finished(media, &MediaLibrary::importFinished);
         if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
             qFatal("the test image didn't import");

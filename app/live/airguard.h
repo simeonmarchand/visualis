@@ -18,6 +18,9 @@ QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
 // The groups of a play order, for the `groupIds` in an editor's list of arrangements.
 QStringList stepGroupIds(const QList<QUuid> &order);
 
+// The id of the live media item while its own file is up, even under black or the logo, or "" (#622).
+QString mediaItemOnAir(const visualis::LiveState &live);
+
 // The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
 // is up on any output. An empty text layer or lower third also counts until it's cleared (#597). For a blank
 // step, only that layer counts (#595). A slide under black or the logo is still on air, because it shows again
@@ -97,12 +100,15 @@ class AirGuard : public QObject
     // Call the functions on this property, as in `AirGuard.onAir.removing(songId, slideKey)`. A binding then
     // updates when the slide on air changes.
     Q_PROPERTY(OnAir onAir READ onAir NOTIFY changed)
+    // The value of mediaItemOnAir(). OnAir covers only song slides.
+    Q_PROPERTY(QString mediaItem READ mediaItem NOTIFY changed)
 
 public:
     explicit AirGuard(visualis::LiveState *live, QObject *parent = nullptr);
     static AirGuard *create(QQmlEngine *qml, QJSEngine *);
 
     OnAir onAir() const { return m_onAir; }
+    QString mediaItem() const { return m_mediaItem; }
 
 signals:
     void changed();
@@ -112,4 +118,5 @@ private:
 
     QPointer<visualis::LiveState> m_live;
     OnAir m_onAir;
+    QString m_mediaItem;
 };

@@ -1,4 +1,5 @@
 #include "live/itemtiming.h"
+#include "pco/itemmedia.h"
 #include "pco/planimport.h"
 #include "pco/reimport.h"
 
@@ -99,6 +100,32 @@ private slots:
         QCOMPARE(r.service.items[0].customSequence, QStringList{"Chorus"});
         QCOMPARE(r.service.items[1].kind, Kind::Text);
         QCOMPARE(r.service.items[1].title, QStringLiteral("Welcome!"));
+    }
+
+    // #622: the file the operator gave an item stays, and Planning Center's other changes still come in.
+    void aFileGivenToAnItemIsKept()
+    {
+        Service mine = local({plain("1", "Countdown", PcoItemType::Media), plain("2", "Welcome"), plain("3", "Offering")});
+        QList<QUuid> files;
+        for (ServiceItem &item : mine.items) {
+            files << QUuid::createUuid();
+            setItemMedia(item, files.last());
+        }
+        const ReimportResult r = mergeReimport(
+            mine, import({plain("1", "Countdown", PcoItemType::Media), plain("2", "Welcome!"),
+                          plain("3", "Offering", PcoItemType::Media)}));   // now a media item in the plan too
+        for (qsizetype i = 0; i < files.size(); ++i) {
+            QCOMPARE(r.service.items[i].kind, Kind::Media);
+            QCOMPARE(r.service.items[i].ref, files[i]);
+        }
+        QCOMPARE(r.service.items[1].title, QStringLiteral("Welcome!"));
+        QCOMPARE(kinds(r), QList<CK>{CK::Changed});   // the title; nothing to say about the files
+
+        // Clearing the file then gives what the plan has now.
+        ServiceItem offering = r.service.items[2];
+        clearItemMedia(offering);
+        QCOMPARE(offering.kind, Kind::Media);
+        QVERIFY(offering.ref.isNull());
     }
 
     // #99: backgrounds are the operator's: an item's override and the service's default stay

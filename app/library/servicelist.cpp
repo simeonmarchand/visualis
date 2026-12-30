@@ -9,12 +9,16 @@
 #include "library/missingmediasearch.h"
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
+#include "live/airguard.h"
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
 #include "live/livemark.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "output/regionlayout.h"
+#include "pco/itemlink.h"
+#include "pco/itemmedia.h"
 #include "pco/songlink.h"
 #include "presentation/presentationsong.h"
 #include "presentation/presentationstore.h"
@@ -85,6 +89,11 @@ bool hasOwnTimes(const LiveItem &item)
     return item.source && std::ranges::any_of(shownSlides(item), [&](const LiveSlide &s) {
         return overrides::ownSlideSeconds(item.source->overrides, itemSlideKey(s)).has_value();
     });
+}
+
+QString cantTakeMedia(const ServiceItem &item)
+{
+    return ServiceList::tr("Nothing was changed: \"%1\" can't show a file.").arg(item.title);
 }
 
 bool matchesBrokenOwnMedia(const ServiceItem &item, const ItemPreflight &problem)
@@ -163,6 +172,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                             openService(m_lastService.value());
                     })
     , m_live(live)
+    , m_mediaLibrary(media)
 {
     m_decks = new DeckWatch(this);
     connect(m_decks, &DeckWatch::changed, this, &ServiceList::serviceChanged);
@@ -1360,6 +1370,93 @@ bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, co
         tr("The media wasn't relinked: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::fillWithMedia(const QString &serviceId, const QString &itemId, const QString &assetId)
+{
+    return giveFile(serviceId, itemId, assetId, [](const ServiceItem &) { return QString(); });
+}
+
+bool ServiceList::giveFile(const QString &serviceId, const QString &itemId, const QString &assetId,
+                           const std::function<QString(const ServiceItem &)> &refusal, const QString &gone)
+{
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    const QUuid asset = QUuid::fromString(assetId);
+    // Asks the library itself, because an import can add files that MediaLibrary hasn't read yet.
+    if (!library || asset.isNull() || !MediaStore(*library).load(asset)) {
+        setReport(tr("Nothing was changed: that file isn't in the library."));
+        return false;
+    }
+    return applyToItem(
+        QUuid::fromString(serviceId), QUuid::fromString(itemId),
+        [&](Service &s, qsizetype i) {
+            if (!canTakeMedia(s.items[i]))
+                return cantTakeMedia(s.items[i]);
+            if (const QString why = refusal(s.items[i]); !why.isEmpty())
+                return why;
+            setItemMedia(s.items[i], asset);
+            return QString();
+        },
+        tr("The item wasn't given the file: the library is in use by another program. Try again."), gone);
+}
+
+bool ServiceList::clearItemMedia(const QString &serviceId, const QString &itemId)
+{
+    return applyToItem(
+        QUuid::fromString(serviceId), QUuid::fromString(itemId),
+        [&](Service &s, qsizetype i) {
+            if (!canClearMedia(s.items[i]))
+                return tr("Nothing was changed: \"%1\" has no file to take back.").arg(s.items[i].title);
+            visualis::clearItemMedia(s.items[i]);
+            return QString();
+        },
+        tr("The file wasn't cleared: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::importIntoItem(const QString &serviceId, const QString &itemId, const QUrl &file)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    const ServiceItem item = m_open->items[findItem(m_open->items, itemUuid)];   // as it is at the drop
+    if (!canTakeMedia(item)) {
+        setReport(cantTakeMedia(item));
+        return false;
+    }
+    const QString title = item.title, name = file.fileName();
+    const QString notGiven = tr("\"%1\" wasn't given \"%2\": ").arg(title, name);
+    const bool wasOnAir = m_live && mediaItemOnAir(*m_live) == itemId;   // then the operator was asked
+    const auto fill = [self = QPointer(this), serviceId, itemId, item, title, notGiven,
+                       wasOnAir](const MediaLibrary::ImportOutcome &outcome) {
+        if (!self)
+            return QString();
+        self->dropProgressReport();
+        if (outcome.assets.isEmpty()) {
+            self->setReport(notGiven + outcome.why);
+            return QString();
+        }
+        // The operator may have changed the item or taken it live during the import. That choice is newer.
+        const auto refusal = [&](const ServiceItem &now) {
+            if (!sameLink(now, item))
+                return notGiven + tr("the item was changed during the import. The file is in the library.");
+            if (!wasOnAir && self->m_live && mediaItemOnAir(*self->m_live) == itemId)
+                return notGiven + tr("the item went live during the import. The file is in the library.");
+            return QString();
+        };
+        const QString gone = notGiven + tr("the item is no longer in the service. The file is in the library.");
+        return (self->giveFile(serviceId, itemId, braceless(outcome.assets.first()), refusal, gone)
+                    ? tr("\"%1\" in the service shows it now.")
+                    : tr("\"%1\" in the service wasn't given it."))
+            .arg(title);
+    };
+    if (!m_mediaLibrary || !m_mediaLibrary->importFiles({file}, fill)) {
+        setReport(notGiven + (m_mediaLibrary && m_mediaLibrary->importing()
+                                  ? tr("another import is running. Try again when it's done.")
+                                  : tr("it can't be imported.")));
+        return false;
+    }
+    setReport(tr("Importing \"%1\" for \"%2\"…").arg(name, title), {}, /*inProgress=*/true);
+    return true;
+}
+
 bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &itemId)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
@@ -1376,7 +1473,10 @@ bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &it
             if (!matchesBrokenOwnMedia(s.items[i], problem))
                 return tr("Nothing was changed: that item no longer has that missing media.");
             if (problem.brokenTarget == ItemPreflight::OwnMedia::Media) {
-                s.items.removeAt(i);
+                if (canClearMedia(s.items[i]))
+                    visualis::clearItemMedia(s.items[i]);   // removing it would lose its link to the plan (#622)
+                else
+                    s.items.removeAt(i);
                 return QString();
             }
             overrides::setBackground(s.items[i].overrides, {});
@@ -1398,15 +1498,22 @@ bool ServiceList::removeServiceBackground(const QString &serviceId)
 bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QString(Service &, qsizetype)> &edit,
                                   const QString &busy)
 {
-    if (!m_open || itemId.isNull())
+    return m_open && applyToItem(m_open->id, itemId, edit, busy);
+}
+
+bool ServiceList::applyToItem(const QUuid &serviceId, const QUuid &itemId,
+                              const std::function<QString(Service &, qsizetype)> &edit, const QString &busy,
+                              const QString &gone)
+{
+    if (itemId.isNull())
         return false;
     QString refusal;
     const bool saved = applyTo(
-        m_open->id,
+        serviceId,
         [&](Service &s) {
             const qsizetype i = findItem(s.items, itemId);
             if (i < 0) {
-                refusal = tr("Nothing was changed: that item is no longer in the service.");
+                refusal = gone.isEmpty() ? tr("Nothing was changed: that item is no longer in the service.") : gone;
                 return false;
             }
             refusal = edit(s, i);
@@ -2179,6 +2286,9 @@ QVariantList ServiceList::items() const
                                 {"mediaWarnings", problem.problems.join('\n')},
                                 {"missing", problem.missing},
                                 {"canRelink", problem.canRelink},
+                                {"canTakeMedia", canTakeMedia(it)}, {"canClearMedia", canClearMedia(it)},
+                                {"mediaId", it.kind == ServiceItem::Kind::Media ? braceless(it.ref) : QString()},
+                                {"needsFile", it.kind == ServiceItem::Kind::Media && it.ref.isNull()},
                                 {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},

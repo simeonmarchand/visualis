@@ -593,7 +593,7 @@ private slots:
         QVERIFY(!m_services->relinkServiceBackground(service, ""));
     }
 
-    // Or the broken media is removed: a media item leaves the service, a background goes so
+    // Or the broken media is removed: a media item added by hand leaves the service, a background goes so
     // the song's own shows, and the default goes.
     void removingTheMissingMediaClearsIt()
     {
@@ -632,6 +632,35 @@ private slots:
         QCOMPARE(m_services->serviceBackgroundId(), QString());
         QCOMPARE(m_services->preflightSummary(), QString());
         QVERIFY(!changed.isEmpty());
+    }
+
+    // A plan item keeps its place and its Planning Center link when its missing file is removed (#622).
+    void removingAPlanItemsMissingFileKeepsTheItem()
+    {
+        const QStringList ids = importImages({"Cross.png"});
+        ServiceItem welcome;
+        welcome.id = QUuid::createUuid();
+        welcome.title = "Welcome";
+        welcome.pcoItemId = "2";
+        welcome.importSnapshot = {{"itemType", "item"}, {"title", "Welcome"}, {"lengthSeconds", 90}};
+        Service plan;
+        plan.title = "Sunday";
+        plan.items = {welcome};
+        ServiceStore store(*m_songs->library());
+        QVERIFY(store.save(plan).ok);
+        const QString service = plan.id.toString(QUuid::WithoutBraces);
+        QVERIFY(m_services->openService(service));
+        QVERIFY(m_services->fillWithMedia(service, itemId(0), ids[0]));
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(m_services->openService(service));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(item(0).value("canRelink").toBool());
+
+        QVERIFY(m_services->removeMissingMedia(service, itemId(0)));
+        const Service stored = *store.load(plan.id);
+        QCOMPARE(stored.items, plan.items);
+        QVERIFY(stored.removedPcoItems.isEmpty());
+        QCOMPARE(m_services->preflightSummary(), QString());
     }
 
     // PR #129 review: a repair that has nothing new to verify (the asset it points at was

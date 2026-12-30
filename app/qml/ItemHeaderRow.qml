@@ -104,6 +104,14 @@ Item {
                     filled: true   // unfilled, its text is too faint on the bar
                     text: "Not in library"
                 }
+                // A media item from the plan that has no file yet (#622).
+                VBadge {
+                    objectName: "gridHeaderNeedsFile" + header.itemIndex
+                    visible: header.item.needsFile ?? false
+                    tone: "warning"
+                    filled: true   // as above
+                    text: "Needs a file"
+                }
                 LiveBadge {
                     objectName: "gridHeaderLive" + header.itemIndex
                     visible: header.live

@@ -21,7 +21,6 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
-#include <QMimeData>
 #include <QPageSize>
 #include <QPainter>
 #include <QQmlComponent>
@@ -137,16 +136,7 @@ class PresentationItemTest : public DeckHarness
     {
         QQuickWindow *window = loadOperatorWindow();
         QQuickItem *list = item(window, "serviceItems");
-        const QPoint at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2)).toPoint();
-        QMimeData mime;
-        mime.setUrls({file});
-        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &enter);
-        if (!enter.isAccepted())
-            return false;
-        QDropEvent drop(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &drop);
-        return true;
+        return dropFile(window, list->mapToScene(QPointF(list->width() / 2, list->height() / 2)).toPoint(), file);
     }
 
     std::unique_ptr<QObject> m_output;

@@ -192,10 +192,10 @@ bool MediaPlaylists::moveMedia(const QString &id, const QString &asset, int to)
 bool MediaPlaylists::importFiles(const QString &id, const QList<QUrl> &urls)
 {
     const QString name = fields(id).value(QStringLiteral("name")).toString();
-    return m_media && m_media->importFiles(urls, [self = QPointer(this), id, name](const QList<QUuid> &files) {
-        if (!self)
+    return m_media && m_media->importFiles(urls, [self = QPointer(this), id, name](const MediaLibrary::ImportOutcome &outcome) {
+        if (!self || outcome.assets.isEmpty())
             return QString();
-        if (const std::optional<qsizetype> added = self->addFiles(id, files)) {
+        if (const std::optional<qsizetype> added = self->addFiles(id, outcome.assets)) {
             return *added == 0 ? tr("Already in the playlist \"%1\".").arg(name)
                  : *added == 1 ? tr("Added 1 file to the playlist \"%1\".").arg(name)
                                : tr("Added %1 files to the playlist \"%2\".").arg(*added).arg(name);

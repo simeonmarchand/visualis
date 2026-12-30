@@ -1,5 +1,6 @@
 #include "pco/reimport.h"
 
+#include "pco/itemlink.h"
 #include "pco/planimport.h"
 #include "scripture/expansion.h"
 #include "scripture/itempassage.h"
@@ -96,27 +97,10 @@ const Field kFields[] = {
      [](ServiceItem &to, const ServiceItem &from) { to.body = from.body; }},
 };
 
-// What the item shows: a filled placeholder is a song, a blank slide, ...
-bool sameLink(const ServiceItem &a, const ServiceItem &b)
-{
-    return a.kind == b.kind && a.ref == b.ref && a.arrangement == b.arrangement;
-}
-
-void takeLink(ServiceItem &to, const ServiceItem &from)
-{
-    to.kind = from.kind;
-    to.ref = from.ref;
-    to.arrangement = from.arrangement;
-}
-
 QString songId(const QJsonObject &snapshot)
 {
     return snapshot.value(QStringLiteral("song")).toObject().value(QStringLiteral("id")).toString();
 }
-
-// Whether a snapshot says what Planning Center had: items imported before snapshots, or
-// from a file, have none, and there's nothing to tell the operator's edits from.
-bool knownBase(const ServiceItem &item) { return item.importSnapshot.contains(QStringLiteral("itemType")); }
 
 // Whether Planning Center changed an item, apart from where it sits in the plan (other items
 // coming and going renumber it).
@@ -154,7 +138,7 @@ struct ItemMerge {
 ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
 {
     const std::optional<ServiceItem> base =
-        knownBase(local) ? std::optional(importedItem(local.pcoItemId, local.importSnapshot)) : std::nullopt;
+        hasImportBase(local) ? std::optional(importedItem(local.pcoItemId, local.importSnapshot)) : std::nullopt;
     ItemMerge m{local};
     ServiceItem &out = m.item;
     out.importSnapshot = fresh.importSnapshot;
@@ -177,6 +161,9 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
     const bool losesOrder = dropsOrder && local.customSequence != fresh.customSequence;
     if (dropsOrder)
         out.customSequence = fresh.customSequence;
+    // The file of a media item always comes from the operator (#622). A plan never has one, so the file isn't a
+    // difference to list.
+    const bool onlyFileDiffers = local.kind == ServiceItem::Kind::Media && fresh.kind == ServiceItem::Kind::Media;
     bool relinked = false;
     if (base && sameLink(local, *base)) {
         m.linkable = true;
@@ -188,7 +175,7 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
         m.linkable = true;
         relinked = true;
         takeLink(out, fresh);
-    } else if ((anotherSong || !base || !sameLink(*base, fresh)) && !sameLink(local, fresh)) {
+    } else if ((anotherSong || !base || !sameLink(*base, fresh)) && !sameLink(local, fresh) && !onlyFileDiffers) {
         add(Change::Kind::KeptEdit, QStringLiteral("kind"),
             anotherSong ? QStringLiteral("kept your %1; Planning Center has another song here").arg(kindName(local.kind))
                         : QStringLiteral("kept %1; Planning Center has %2").arg(kindName(local.kind), kindName(fresh.kind)));
@@ -267,7 +254,7 @@ struct Reading {
     bool comparable(qsizetype i) const
     {
         const QString &id = mine.items[i].pcoItemId;
-        return isOwner(i) && inFresh.contains(id) && !unreadable(id) && knownBase(mine.items[i]);
+        return isOwner(i) && inFresh.contains(id) && !unreadable(id) && hasImportBase(mine.items[i]);
     }
 };
 
