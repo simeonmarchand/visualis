@@ -24,8 +24,8 @@ class LibraryLocation : public QObject
     QML_SINGLETON
     // What the setup asks for now. It's None once the setup is done, and when it never ran.
     Q_PROPERTY(Step step READ step NOTIFY stepChanged)
-    // The folder the setup offers. It's a default folder that held a library at launch, if one did.
-    // Otherwise the setup offers to create a library there.
+    // The folder the setup offers, set before the setup starts. It's a default folder that held a library
+    // at launch, if one did. Otherwise the setup offers to create a library there.
     Q_PROPERTY(QString offeredFolder READ offeredFolder NOTIFY stepChanged)
     Q_PROPERTY(bool offeredHoldsLibrary READ offeredHoldsLibrary NOTIFY stepChanged)
     // The remembered folder that holds no library, while `step` is LibraryMissing.

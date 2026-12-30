@@ -1,6 +1,8 @@
 #include "library/syncedfolder.h"
 #include "library/syncedfolderwarning.h"
+#include "library/librarylocation.h"
 #include "operatorharness.h"
+#include "testbuild.h"
 
 #include <QFile>
 #include <QMutex>
@@ -8,10 +10,7 @@
 #include <QSettings>
 #include <QtTest>
 
-#include <chrono>
 #include <memory>
-
-using namespace std::chrono_literals;
 
 namespace {
 
@@ -63,6 +62,7 @@ class SyncedFolderTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init()
     {
         QSettings().clear();
@@ -126,8 +126,8 @@ private slots:
     {
         QTest::addColumn<SyncService>("service");
         QTest::addColumn<QString>("named");
-        QTest::newRow("iCloud") << SyncService::ICloud << "iCloud";
-        QTest::newRow("another service") << SyncService::Other << "a cloud service";
+        QTest::newRow("iCloud") << SyncService::ICloud << "iCloud syncs";
+        QTest::newRow("another service") << SyncService::Other << "A cloud service syncs";
     }
     void aSyncedLibraryGetsAWarning()
     {
@@ -136,8 +136,12 @@ private slots:
         m_sync->sync(m_songs->folder(), service);
         watch();
         QTRY_VERIFY(m_warning->bannerVisible());
-        for (const QString &part : {named, m_songs->folder(), QString("disappear"), QString("damaged"), QString("Finder")})
+        for (const QString &part : {named, QString("disappear"), QString("damaged"), QString("Finder")})
             QVERIFY2(m_warning->text().contains(part), qPrintable(m_warning->text()));
+        // Settings already shows the folder above the text. The banner has to name it.
+        QVERIFY2(!m_warning->text().contains(m_songs->folder()), qPrintable(m_warning->text()));
+        QVERIFY2(m_warning->textWithFolder().contains(m_songs->folder()), qPrintable(m_warning->textWithFolder()));
+        QVERIFY2(m_warning->textWithFolder().contains(m_warning->text()), qPrintable(m_warning->textWithFolder()));
     }
 
     // Dismissing holds for that folder after a restart too, and only for that folder.
@@ -160,25 +164,20 @@ private slots:
         QTRY_VERIFY(m_warning->bannerVisible());
     }
 
-    // The banner moves the panes, so it waits for the service to end. A moment with nothing on screen in the
-    // middle of a service doesn't bring it up.
-    void theBannerWaitsUntilNothingIsLiveForAWhile()
+    // The banner moves the panes, so it doesn't come up during a service, or right after one. The next launch
+    // tries again.
+    void noBannerInASessionThatWasLiveWhenTheAnswerCame()
     {
         m_sync->sync(m_songs->folder(), SyncService::ICloud);
         m_isLive = true;
-        watch({.quiet = 1h, .liveCheck = 5ms});
+        watch();
         QTRY_VERIFY(!m_warning->text().isEmpty());   // Settings says it at once
         QVERIFY(!m_warning->bannerVisible());
         m_isLive = false;
-        QTest::qWait(100);
+        QTest::qWait(50);
         QVERIFY(!m_warning->bannerVisible());
 
-        m_isLive = true;
-        watch({.quiet = 50ms, .liveCheck = 5ms});
-        QTRY_VERIFY(!m_warning->text().isEmpty());
-        QTest::qWait(150);
-        QVERIFY(!m_warning->bannerVisible());
-        m_isLive = false;
+        watch();   // as after a restart
         QTRY_VERIFY(m_warning->bannerVisible());
     }
 
@@ -186,7 +185,7 @@ private slots:
     void aBannerThatIsUpStaysWhenAServiceGoesLive()
     {
         m_sync->sync(m_songs->folder(), SyncService::ICloud);
-        watch({.quiet = 50ms, .liveCheck = 5ms});
+        watch();
         QTRY_VERIFY(m_warning->bannerVisible());
         m_isLive = true;
         QTest::qWait(50);
@@ -212,6 +211,24 @@ private slots:
         QVERIFY(!m_warning->bannerVisible());
     }
 
+    // Only the last check counts, even when an earlier one was about the same folder.
+    void aLateAnswerToAnEarlierCheckIsDropped()
+    {
+        const QString folder = m_songs->folder();
+        m_sync->sync(folder, SyncService::ICloud);
+        m_sync->hangOn = folder;
+        watch();
+        QTRY_COMPARE(m_sync->hanging.load(), 1);
+
+        const auto later = std::make_shared<FakeSync>();
+        m_warning->setCheck(FakeSync::check(later));   // iCloud no longer syncs it
+        QTRY_COMPARE(later->answered.load(), 1);
+        m_sync->release = true;
+        QTRY_COMPARE(m_sync->answered.load(), 1);
+        QTest::qWait(50);
+        QCOMPARE(m_warning->text(), QString());
+    }
+
     void quittingDoesntWaitForTheCheck()
     {
         m_sync->hangOn = m_songs->folder();
@@ -228,6 +245,7 @@ private slots:
         QTRY_VERIFY(m_warning->bannerVisible());
         m_songs->closeLibrary();
         QCOMPARE(m_warning->text(), QString());
+        QCOMPARE(m_warning->textWithFolder(), QString());
         QVERIFY(!m_warning->bannerVisible());
     }
 
@@ -245,6 +263,7 @@ private slots:
         appWarning()->setCheck(FakeSync::check(m_sync));
         QTRY_VERIFY(banner->isVisible());
         QCOMPARE(window->activeFocusItem(), focused);
+        QCOMPARE(banner->property("text").toString(), appWarning()->textWithFolder());
         QTest::qWait(100);   // the layout settles
         snapshot(window, "synced-folder-banner");
 
@@ -252,6 +271,26 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, {}, centre(dismiss));
         QTRY_VERIFY(!banner->isVisible());
         QCOMPARE(window->activeFocusItem(), focused);
+    }
+
+    // The setup goes on when a synced folder is chosen, and says so on its next step. Its dialog covers the banner.
+    void theSetupWarnsAboutASyncedFolder()
+    {
+        QTemporaryDir home;
+        const QString offered = QDir(home.path()).filePath("Visualis");
+        m_sync->sync(offered, SyncService::ICloud);
+        m_songs->closeLibrary();
+        QQuickWindow *window = loadOperatorWindow();
+        appWarning()->setCheck(FakeSync::check(m_sync));
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        location->openAtLaunch(offered, QDir(home.path()).filePath("Old/Visualis"));
+        QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
+        QVERIFY(!item(window, "firstRunSyncedFolder")->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(item(window, "firstRunUseOffered"), "clicked"));
+        QCOMPARE(location->step(), LibraryLocation::Step::ChooseDisplays);
+        QTRY_VERIFY(item(window, "firstRunSyncedFolder")->isVisible());
+        QCOMPARE(item(window, "firstRunSyncedFolder")->property("text").toString(), appWarning()->textWithFolder());
     }
 
     // Settings > General shows the line under the library's folder, with the banner dismissed too.
@@ -275,11 +314,10 @@ private slots:
     }
 
 private:
-    void watch(const SyncedFolderWarning::Timing &timing = {})
+    void watch()
     {
         m_warning = std::make_unique<SyncedFolderWarning>(m_songs);
         m_warning->setLiveCheck([this] { return m_isLive; });
-        m_warning->setTiming(timing);
         m_warning->setCheck(FakeSync::check(m_sync));
     }
     SyncedFolderWarning *appWarning() const

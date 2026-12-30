@@ -3,7 +3,7 @@
 #include "library/librarybackup.h"
 #include "library/songlibrary.h"
 
-#include <QFutureWatcher>
+#include <QFuture>
 #include <QLoggingCategory>
 #include <QPromise>
 #include <QQmlEngine>
@@ -25,8 +25,6 @@ SyncedFolderWarning::SyncedFolderWarning(SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
 {
-    m_liveCheck.setSingleShot(true);
-    connect(&m_liveCheck, &QTimer::timeout, this, &SyncedFolderWarning::showBannerUnlessLive);
     connect(m_songs, &SongLibrary::libraryChanged, this, &SyncedFolderWarning::followLibrary);
     followLibrary();
 }
@@ -56,60 +54,53 @@ void SyncedFolderWarning::followLibrary()
 
 void SyncedFolderWarning::startCheck()
 {
-    if (m_answer) {   // about a library that isn't open any more
-        m_answer->disconnect(this);
-        m_answer->deleteLater();
-        m_answer = nullptr;
-    }
-    if (!m_check || m_folder.isEmpty())
+    const quint64 generation = ++m_generation;
+    if (m_folder.isEmpty())
         return;
     auto promise = std::make_shared<QPromise<SyncService>>();
-    m_answer = new QFutureWatcher<SyncService>(this);
-    connect(m_answer, &QFutureWatcherBase::finished, this, [this] {
-        const SyncService service = m_answer->result();
-        m_answer->deleteLater();
-        m_answer = nullptr;
-        setService(service);
+    // Continued on this thread, and dropped if this object is gone first.
+    promise->future().then(this, [this, generation](SyncService service) {
+        if (generation == m_generation)
+            setService(service);
     });
-    m_answer->setFuture(promise->future());
-
     QThread *thread = QThread::create([promise, check = m_check, folder = m_folder] {
         promise->start();
         promise->addResult(check(folder));
         promise->finish();
     });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
+    thread->start(QThread::LowPriority);   // behind the outputs and the operator window
 }
 
 void SyncedFolderWarning::setService(SyncService service)
 {
-    m_liveCheck.stop();
-    m_bannerVisible = false;
-    m_text.clear();
-    if (service != SyncService::None) {
-        const QString syncedBy = service == SyncService::ICloud ? tr("iCloud syncs") : tr("a cloud service syncs");
-        m_text = tr("The library is in a folder that %1: %2. Media can disappear from this Mac, and the library "
-                    "file can be damaged. To move the library, quit Visualis and move the folder in Finder to a "
-                    "place that isn't synced, such as your home folder. Then start Visualis and choose the folder "
-                    "where it is now.").arg(syncedBy, m_folder);
-        qCWarning(lcSynced).noquote() << "the library is in a folder that" << syncedBy << "-" << m_folder;
-        if (!QSettings().value(kDismissedKey).toStringList().contains(m_folder))
-            showBannerUnlessLive();
+    m_service = service;
+    const bool synced = service != SyncService::None;
+    m_bannerVisible = synced && !QSettings().value(kDismissedKey).toStringList().contains(m_folder)
+                      && !(m_isLive && m_isLive());
+    if (synced) {
+        qCWarning(lcSynced).noquote() << "the library is in a folder synced by"
+                                      << (service == SyncService::ICloud ? "iCloud:" : "a cloud service:") << m_folder;
     }
     emit changed();
 }
 
-void SyncedFolderWarning::showBannerUnlessLive()
+QString SyncedFolderWarning::text() const
 {
-    if (m_isLive && m_isLive())
-        m_quiet.setRemainingTime(m_timing.quiet);
-    if (!m_quiet.hasExpired()) {
-        m_liveCheck.start(m_timing.liveCheck);
-        return;
-    }
-    m_bannerVisible = true;
-    emit changed();
+    if (m_service == SyncService::None)
+        return {};
+    const QString who = m_service == SyncService::ICloud ? tr("iCloud syncs this folder.")
+                                                         : tr("A cloud service syncs this folder.");
+    return who + u' '
+           + tr("Media can disappear from this Mac, and the library file can be damaged. To move the library, quit "
+                "Visualis and move the folder in Finder to a place that isn't synced, such as your home folder. "
+                "Then start Visualis and choose the folder where it is now.");
+}
+
+QString SyncedFolderWarning::textWithFolder() const
+{
+    const QString warning = text();
+    return warning.isEmpty() ? QString() : tr("The library is in %1.").arg(m_folder) + u' ' + warning;
 }
 
 void SyncedFolderWarning::dismiss()

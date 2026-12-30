@@ -296,7 +296,7 @@ Rectangle {
             visible: SyncedFolderWarning.bannerVisible
             compact: true
             icon: "alert-triangle"
-            text: SyncedFolderWarning.text
+            text: SyncedFolderWarning.textWithFolder
 
             VButton {
                 objectName: "dismissSyncedFolder"

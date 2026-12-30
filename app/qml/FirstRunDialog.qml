@@ -123,7 +123,7 @@ VDialog {
             Layout.fillWidth: true
             visible: !dialog.choosingLibrary && text !== ""
             icon: "alert-triangle"
-            text: SyncedFolderWarning.text
+            text: SyncedFolderWarning.textWithFolder
         }
 
         Label {
