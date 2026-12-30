@@ -1,6 +1,7 @@
 #include "background/backgroundsequence.h"
 #include "library/heldtyping.h"
 #include "library/librarylocation.h"
+#include "library/mediadownload.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/applog.h"
@@ -181,6 +182,8 @@ int main(int argc, char *argv[])
     engine.singletonInstance<BackgroundSequence *>("Visualis.Ui", "BackgroundSequence");
     // Moves an item with a slide timer through its slides (#377), the same way.
     engine.singletonInstance<SlideTimer *>("Visualis.Ui", "SlideTimer");
+    // Downloads the library's media that iCloud removed from this Mac (#620), the same way.
+    engine.singletonInstance<MediaDownload *>("Visualis.Ui", "MediaDownload");
     // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;
     auto *pattern = engine.singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");

@@ -308,6 +308,14 @@ private slots:
     }
 #endif
 
+    // The library's own files (#620). Only macOS can make a placeholder, so the true case isn't tested.
+    void aFileOnThisMacOrMissingNeedsNoDownload()
+    {
+        QTemporaryDir in;
+        QVERIFY(!notDownloaded(writeFile(in.filePath("clip.mov"), "video")));
+        QVERIFY(!notDownloaded(in.filePath("missing.mov")));
+    }
+
     // #97 review (M6): a partial copy that's still being written may be another Visualis's;
     // only ones a crash left long ago are swept.
     void onlyStalePartialCopiesAreRemoved()

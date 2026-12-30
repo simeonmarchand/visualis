@@ -58,6 +58,16 @@ ScrollView {
         }
 
         Label {
+            objectName: "mediaDownloadStatus"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: MediaDownload.text
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
             Layout.fillWidth: true
             text: "This Mac's songs, services, media and templates. Choosing a folder with a library in it opens that library; choosing another folder starts a new, empty library there, or in a Visualis folder inside it. The library you leave stays where it is."
             font: Theme.fontCaption
