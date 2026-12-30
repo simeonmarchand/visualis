@@ -636,8 +636,9 @@ private:
     // Logs the report and shows it.
     void setReport(const QString &report, const QString &details = {}, bool inProgress = false);
     // Reports what a Check media or a search for missing files found, and returns whether the report shows. It
-    // may replace another such report, but not any other message, which may quote an edit that wasn't saved. Then
-    // it is only logged. Once that message is closed, it shows (#619).
+    // may replace another such report or a progress line, but not any other message, which may quote an edit that
+    // wasn't saved. Then it is only logged, and closing that message doesn't bring it back. A result that comes
+    // after the message was closed shows (#619).
     bool reportFromJob(const QString &report, const QString &details = {});
     // Replaces the report without logging it. Nothing else may write m_report, or a check's result could
     // replace the new message.

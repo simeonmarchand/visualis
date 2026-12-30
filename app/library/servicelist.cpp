@@ -2596,7 +2596,7 @@ void ServiceList::setReport(const QString &report, const QString &details, bool 
 
 bool ServiceList::reportFromJob(const QString &report, const QString &details)
 {
-    if (!m_report.isEmpty() && !m_reportIsFromJob) {
+    if (!m_report.isEmpty() && !m_reportIsFromJob && !m_reportInProgress) {
         qCInfo(lcServices).noquote() << report;
         return false;
     }
