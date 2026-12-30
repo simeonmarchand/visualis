@@ -141,7 +141,7 @@ A worker is done when it has no work left on its issue. That happens when the wo
 ### How the PM and workers talk
 
 - **Worker to PM:** the done-file. The PM reads it each tick.
-- **PM to worker:** `SendMessage` to the worker's session while the worker is running. It finds the session with `ListAgents` by the worker's name, which is the same name `pm-pane.sh` takes. When the worker has stopped, the PM writes a new task file and starts a new worker.
+- **PM to worker:** `SendMessage` to the worker's session while the worker is running. The PM finds the session with `ListAgents` by the worker's name, which is the same name `pm-pane.sh` takes. When the worker has stopped, the PM writes a new task file and starts a new worker.
 - **Context size:** each tick, the PM runs `ctx.sh` on the worker's session file and messages the worker when it's near the limit. The session file is the newest `.jsonl` under the worktree's folder in `~/.claude/projects/`.
 
 ### Worker health
