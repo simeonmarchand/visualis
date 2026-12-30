@@ -544,6 +544,12 @@ ColumnLayout {
                             () => AirGuard.mediaItem === item.id, edit)
     }
 
+    // Used by the menu's Clear media and Clear missing media (#622). `edit` makes the change.
+    function clearItemFile(item: var, edit: var) {
+        itemMediaDialog.run("Clear the file of \"" + item.title + "\"?", "Clear",
+                            () => AirGuard.mediaItem === item.id, edit)
+    }
+
     function newService() {
         pane.ask("New service", "Service name", false, "", name => {
             if (ServiceList.createService(name))
@@ -960,9 +966,7 @@ ColumnLayout {
             onTriggered: {
                 const serviceId = itemMenu.serviceId
                 const itemId = itemMenu.itemId
-                itemMediaDialog.run("Clear the file of \"" + itemMenu.item.title + "\"?", "Clear",
-                                    () => AirGuard.mediaItem === itemId,
-                                    () => ServiceList.clearItemMedia(serviceId, itemId))
+                pane.clearItemFile(itemMenu.item, () => ServiceList.clearItemMedia(serviceId, itemId))
             }
         }
         // The length that the stage's Item time box counts against (#562).
@@ -998,7 +1002,15 @@ ColumnLayout {
             text: itemMenu.item?.canClearMedia ? "Clear missing media"
                   : itemMenu.item?.kind === "media" ? "Remove missing media" : "Remove missing background"
             enabled: itemMenu.item?.canRelink ?? false
-            onTriggered: ServiceList.removeMissingMedia(itemMenu.serviceId, itemMenu.itemId)
+            onTriggered: {
+                const serviceId = itemMenu.serviceId
+                const itemId = itemMenu.itemId
+                const remove = () => ServiceList.removeMissingMedia(serviceId, itemId)
+                if (itemMenu.item?.canClearMedia)
+                    pane.clearItemFile(itemMenu.item, remove)
+                else
+                    remove()
+            }
         }
         // Converts the deck again from its file. The item keeps its place and settings (#347).
         VMenuItem {

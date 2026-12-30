@@ -1,5 +1,7 @@
+#include "background/backgroundplayer.h"
 #include "library/medialibrary.h"
 #include "live/livestate.h"
+#include "media/mediastore.h"
 #include "service/servicestore.h"
 #include "template/overrides.h"
 
@@ -280,6 +282,12 @@ private slots:
         QVERIFY(importDuring(Welcome, "Slowest.png", Qt::magenta, [] {}));
         QVERIFY(shows(Welcome) != old);
         QCOMPARE(m_live->backgroundId(), old);
+
+        // An item removed during the import: the message still says which item, and where the file is.
+        const QString countdown = itemId(Countdown);
+        QVERIFY(importDuring(Countdown, "Last.png", Qt::cyan, [&] { m_services->removeItem(service, countdown); }));
+        QCOMPARE(m_services->report(), QStringLiteral("\"Countdown\" wasn't given \"Last.png\": the item is no longer in the "
+                                                      "service. The file is in the library."));
     }
 
     // Opening another library ends the import. The progress line disappears, and the operator can close the
@@ -378,6 +386,35 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(itemField(Welcome, "kind"), QStringLiteral("placeholder"));
         QCOMPARE(m_live->backgroundId(), file);   // still on screen
+    }
+
+    // Clear missing media makes the same change, so it asks the same question.
+    void clearingTheLiveItemsMissingFileAsksToo()
+    {
+        const QString file = importStill("Loop.png");
+        const QString service = openPlan();
+        QVERIFY(m_services->fillWithMedia(service, itemId(Welcome), file));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(Welcome));
+        // The file goes missing while it's up. One that was missing before never goes up.
+        auto *player = m_engine->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+        QTRY_COMPARE_WITH_TIMEOUT(player->showing().mediaAsset(), QUuid::fromString(file), 5000);
+        const Library &library = *m_songs->library();
+        QVERIFY(QFile::remove(library.mediaPath() + u'/' + MediaStore(*m_songs->library()).load(QUuid::fromString(file))->file));
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_VERIFY(flag(Welcome, "canRelink"));
+        auto *menu = window->findChild<QObject *>("itemMenu");
+        auto *clear = window->findChild<QObject *>("removeMissingMedia");
+        auto *dialog = window->findChild<QObject *>("itemMediaDialog");
+        QVERIFY(menu && clear && dialog);
+        m_services->select(Welcome);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QCOMPARE(clear->property("text").toString(), QStringLiteral("Clear missing media"));
+        QVERIFY(QMetaObject::invokeMethod(clear, "triggered"));
+        QCOMPARE(itemField(Welcome, "kind"), QStringLiteral("media"));   // not yet
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(itemField(Welcome, "kind"), QStringLiteral("placeholder"));
     }
 
     void aFileFromFinderIsDroppedOnAnItem()

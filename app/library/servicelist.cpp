@@ -1376,7 +1376,7 @@ bool ServiceList::fillWithMedia(const QString &serviceId, const QString &itemId,
 }
 
 bool ServiceList::giveFile(const QString &serviceId, const QString &itemId, const QString &assetId,
-                           const std::function<QString(const ServiceItem &)> &refusal)
+                           const std::function<QString(const ServiceItem &)> &refusal, const QString &gone)
 {
     Library *library = m_songs ? m_songs->library() : nullptr;
     const QUuid asset = QUuid::fromString(assetId);
@@ -1395,7 +1395,7 @@ bool ServiceList::giveFile(const QString &serviceId, const QString &itemId, cons
             setItemMedia(s.items[i], asset);
             return QString();
         },
-        tr("The item wasn't given the file: the library is in use by another program. Try again."));
+        tr("The item wasn't given the file: the library is in use by another program. Try again."), gone);
 }
 
 bool ServiceList::clearItemMedia(const QString &serviceId, const QString &itemId)
@@ -1441,7 +1441,8 @@ bool ServiceList::importIntoItem(const QString &serviceId, const QString &itemId
                 return notGiven + tr("the item went live during the import. The file is in the library.");
             return QString();
         };
-        return (self->giveFile(serviceId, itemId, braceless(outcome.assets.first()), refusal)
+        const QString gone = notGiven + tr("the item is no longer in the service. The file is in the library.");
+        return (self->giveFile(serviceId, itemId, braceless(outcome.assets.first()), refusal, gone)
                     ? tr("\"%1\" in the service shows it now.")
                     : tr("\"%1\" in the service wasn't given it."))
             .arg(title);
@@ -1501,7 +1502,8 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
 }
 
 bool ServiceList::applyToItem(const QUuid &serviceId, const QUuid &itemId,
-                              const std::function<QString(Service &, qsizetype)> &edit, const QString &busy)
+                              const std::function<QString(Service &, qsizetype)> &edit, const QString &busy,
+                              const QString &gone)
 {
     if (itemId.isNull())
         return false;
@@ -1511,7 +1513,7 @@ bool ServiceList::applyToItem(const QUuid &serviceId, const QUuid &itemId,
         [&](Service &s) {
             const qsizetype i = findItem(s.items, itemId);
             if (i < 0) {
-                refusal = tr("Nothing was changed: that item is no longer in the service.");
+                refusal = gone.isEmpty() ? tr("Nothing was changed: that item is no longer in the service.") : gone;
                 return false;
             }
             refusal = edit(s, i);

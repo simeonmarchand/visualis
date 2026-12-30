@@ -516,13 +516,15 @@ private:
     // is gone.
     QUuid requireItem(const QString &serviceId, const QString &itemId);
     // Applies `edit` to item `itemId` in the stored copy of service `serviceId`. If the item is no longer in
-    // the service, this reports that and saves nothing. `edit` returns a report to refuse the save, or an empty
-    // one to allow it.
+    // the service, this saves nothing and reports `gone`, or a general message when `gone` is empty. `edit`
+    // returns a report to refuse the save, or an empty one to allow it.
     bool applyToItem(const QUuid &serviceId, const QUuid &itemId,
-                     const std::function<QString(visualis::Service &, qsizetype)> &edit, const QString &busy);
+                     const std::function<QString(visualis::Service &, qsizetype)> &edit, const QString &busy,
+                     const QString &gone = {});
     // Does what fillWithMedia says. `refusal` can refuse the stored item with a report, or returns "" to allow it.
+    // `gone` is as in applyToItem.
     bool giveFile(const QString &serviceId, const QString &itemId, const QString &assetId,
-                  const std::function<QString(const visualis::ServiceItem &)> &refusal);
+                  const std::function<QString(const visualis::ServiceItem &)> &refusal, const QString &gone = {});
     // Calls applyToItem for an item of the open service.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
