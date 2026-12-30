@@ -12,13 +12,60 @@ namespace visualis {
 using Area = CheckLine::Area;
 using Status = CheckLine::Status;
 
-CheckLine mediaCheck(bool checking, const QString &summary)
+namespace {
+
+// Joins the names as inWords does. Past `most` names, it ends with a count of the rest, as in "a, b, c and 2 more".
+QString firstInWords(const QStringList &names, qsizetype most)
 {
+    if (names.size() <= most)
+        return inWords(names);
+    return inWords(names.first(most) << QStringLiteral("%1 more").arg(names.size() - most));
+}
+
+constexpr qsizetype kNamedItems = 3;
+
+} // namespace
+
+UnfinishedItems unfinishedItems(const QList<RenderedItem> &items)
+{
+    UnfinishedItems found;
+    for (const RenderedItem &item : items) {
+        if (item.live.notInLibrary || whyIncomplete(item).isEmpty())
+            continue;
+        if (item.item().kind == ServiceItem::Kind::Placeholder)
+            found.songs << item.item().title;
+        else if (item.item().kind == ServiceItem::Kind::Media)
+            found.media << item.item().title;
+    }
+    return found;
+}
+
+QList<CheckLine> songChecks(const QStringList &notInLibrary)
+{
+    if (notInLibrary.isEmpty())
+        return {};
+    const QString what = notInLibrary.size() == 1
+                             ? QStringLiteral("1 song isn't in the library, so it shows nothing: ")
+                             : QStringLiteral("%1 songs aren't in the library, so they show nothing: ").arg(notInLibrary.size());
+    return {{Area::Songs, Status::Problem, what + firstInWords(notInLibrary, kNamedItems) + u'.'}};
+}
+
+QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile)
+{
+    QList<CheckLine> lines;
     if (checking)
-        return {Area::Media, Status::Checking, QStringLiteral("Checking media…")};
-    if (!summary.isEmpty())
-        return {Area::Media, Status::Problem, summary};
-    return {Area::Media, Status::Ok, QStringLiteral("All media present and verified.")};
+        lines << CheckLine{Area::Media, Status::Checking, QStringLiteral("Checking media…")};
+    else if (!summary.isEmpty())
+        lines << CheckLine{Area::Media, Status::Problem, summary};
+    else if (withoutFile.isEmpty())
+        lines << CheckLine{Area::Media, Status::Ok, QStringLiteral("All media present and verified.")};
+    if (!withoutFile.isEmpty()) {
+        const QString what = withoutFile.size() == 1
+                                 ? QStringLiteral("1 media item has no file, so it shows nothing: ")
+                                 : QStringLiteral("%1 media items have no file, so they show nothing: ").arg(withoutFile.size());
+        lines << CheckLine{Area::Media, Status::Problem, what + firstInWords(withoutFile, kNamedItems) + u'.'};
+    }
+    return lines;
 }
 
 namespace {
@@ -146,11 +193,9 @@ QString slidesText(const QList<int> &numbers)
 {
     constexpr qsizetype kNamed = 8;
     QStringList parts;
-    for (const int number : numbers.first(qMin(kNamed, numbers.size())))
+    for (const int number : numbers)
         parts << QString::number(number);
-    if (numbers.size() > kNamed)
-        parts << QStringLiteral("%1 more").arg(numbers.size() - kNamed);
-    return (numbers.size() == 1 ? QStringLiteral("slide ") : QStringLiteral("slides ")) + inWords(parts);
+    return (numbers.size() == 1 ? QStringLiteral("slide ") : QStringLiteral("slides ")) + firstInWords(parts, kNamed);
 }
 
 } // namespace
@@ -288,7 +333,8 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
             lines.append({area, Status::Skipped, QStringLiteral("Not checked: no service is open.")});
         return lines;
     }
-    lines << mediaCheck(service->mediaChecking, service->mediaSummary);
+    lines << songChecks(service->unfinished.songs)
+          << mediaChecks(service->mediaChecking, service->mediaSummary, service->unfinished.media);
     lines << scriptureChecks(service->readings) << textChecks(service->texts, service->textChecking)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
     lines << planCheck(service->plan);

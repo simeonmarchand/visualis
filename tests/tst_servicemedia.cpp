@@ -1,6 +1,7 @@
 #include "background/backgroundplayer.h"
 #include "library/medialibrary.h"
 #include "live/livestate.h"
+#include "live/preservicecheckqml.h"
 #include "media/mediastore.h"
 #include "service/servicestore.h"
 #include "template/overrides.h"
@@ -357,6 +358,38 @@ private slots:
         QVERIFY(m_services->fillWithMedia(service, itemId(Countdown), file));
         QTRY_COMPARE(title(Countdown), QStringLiteral("Countdown"));
         QTRY_VERIFY(!badge(Countdown));
+    }
+
+    // The pre-service check names the plan's songs and media items that still show nothing (#623). Leaving the
+    // song blank and giving the media item a file each clear their line.
+    void thePreserviceCheckNamesWhatThePlanStillNeeds()
+    {
+        auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
+        QVERIFY(check);
+        const auto says = [check](const QString &text) {
+            const QVariantList lines = check->lines();
+            return std::any_of(lines.cbegin(), lines.cend(), [&](const QVariant &l) {
+                return l.toMap().value("status") == "problem" && l.toMap().value("text").toString() == text;
+            });
+        };
+        const QString noSong = "1 song isn't in the library, so it shows nothing: Amazing Grace.";
+        const QString noFile = "1 media item has no file, so it shows nothing: Countdown.";
+        const QString file = importStill("Loop.png");
+        const QString service = openPlan();
+        QTRY_VERIFY(says(noSong));
+        QVERIFY(says(noFile));
+        const int problems = check->problems();
+
+        QVERIFY(m_services->leaveBlank(service, itemId(Song)));
+        QTRY_VERIFY(!says(noSong));
+        QVERIFY(m_services->fillWithMedia(service, itemId(Countdown), file));
+        QTRY_VERIFY(!says(noFile));
+        QCOMPARE(check->problems(), problems - 2);
+
+        // The live item still shows the file on screen, but the service's item has none.
+        QVERIFY(m_services->goLive(Countdown));
+        QVERIFY(m_services->clearItemMedia(service, itemId(Countdown)));
+        QTRY_VERIFY(says(noFile));
     }
 
     // While the item's file is on screen, the app asks before changing it. Cancel changes nothing.

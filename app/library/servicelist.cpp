@@ -2524,8 +2524,12 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
                        .decksStalled = m_decks->stalled(),
                        .decksLastLooked = m_decks->lastLooked(),
                        .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};
+    QList<RenderedItem> rendered;
     for (qsizetype i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &item = m_open->items[i];
+        rendered.append({m_liveItems.value(i), {}});
+        // The live item's copy can be older than the stored item, because a service edit leaves it as it is on screen.
+        rendered.last().live.source = item;
         if (item.kind == ServiceItem::Kind::Scripture) {
             const LiveItem live = m_liveItems.value(i);
             check.readings.append({item.title, !live.slides.isEmpty(), live.warnings});
@@ -2536,6 +2540,7 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
                                 .stamped = !source || !source->imported.isNull()});
         }
     }
+    check.unfinished = unfinishedItems(rendered);
     return check;
 }
 
