@@ -410,6 +410,7 @@ void ServiceList::libraryChanged()
     if (m_otherCheck)
         m_otherCheck->cancel();
     closeOpenService();
+    clearUnsavedReferences();
     dropKeptLive();
     m_shows = ShowSource::Service;
     if (m_live && !m_live->serviceId().isNull())
@@ -547,6 +548,8 @@ void ServiceList::serviceReimported(const QString &id, bool openAfter)
         openAdded(id);
         return;
     }
+    if (const std::optional<Service> stored = m_store ? m_store->load(uuid) : std::nullopt)
+        forgetRemovedReadings(*stored);
     emit servicesChanged();
     if (m_live && runningServiceId() == uuid) {
         dropKeptLive();   // a re-import takes in the stored copy, as openAdded does
@@ -582,6 +585,8 @@ bool ServiceList::removeService(const QString &serviceId)
     }
     if (m_otherCheck)
         m_otherCheck->cancel(uuid);
+    m_unsavedReferences.removeIf([&](const UnsavedReference &u) { return u.service == uuid; });
+    updateUnsavedReferences();
     if (isOpenService(uuid)) {
         closeOpenService();
         announceService();
@@ -783,27 +788,77 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
             setReport(tr("The reference wasn't changed: %1").arg(read.error));
         return false;
     }
-    return applyToReading(
-        serviceId, itemId,
-        [&](ServiceItem &item) {
-            visualis::setReadingReference(item, read);
-            return QString();
-        },
-        tr("The reference wasn't changed: the library is in use by another program. Try again."));
+    if (!applyToReading(
+            serviceId, itemId,
+            [&](ServiceItem &item) {
+                visualis::setReadingReference(item, read);
+                return QString();
+            },
+            tr("The reference wasn't changed: the library is in use by another program. Try again.")))
+        return false;
+    m_unsavedReferences.removeIf([&](const UnsavedReference &u) { return u.reading == QUuid::fromString(itemId); });
+    updateUnsavedReferences();
+    return true;
 }
 
-void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
+std::optional<Service> ServiceList::serviceOfLiveItem(const QUuid &itemId) const
 {
-    // Logged as a warning, not setReport's info line: at quit, the log is all that's left of it.
-    const QString report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
-                               .arg(typed.trimmed());
-    qCWarning(lcServices).noquote() << report;
-    showReport(report);
+    if (!m_live || !m_store || m_live->itemId() != itemId)
+        return std::nullopt;
+    const QUuid id = runningServiceId();
+    std::optional<Service> running = isOpenService(id) ? m_open : m_store->load(id);
+    return running && findItem(running->items, itemId) >= 0 ? running : std::nullopt;
 }
 
-void ServiceList::reportUnsavedReference(const QString &typed)
+void ServiceList::reportUnsavedReference(const QString &itemId, const QString &title, const QString &typed)
 {
-    setReport(tr("The reference \"%1\" wasn't saved: its reading was removed.").arg(typed.trimmed()));
+    UnsavedReference unsaved{.reading = QUuid::fromString(itemId), .title = title};
+    if (const std::optional<Service> service = serviceOfLiveItem(unsaved.reading)) {
+        unsaved.service = service->id;
+        unsaved.serviceTitle = service->title;
+        unsaved.message = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.");
+    } else {
+        unsaved.message = tr("The reference \"%1\" wasn't saved: its reading was removed.");
+    }
+    unsaved.message = unsaved.message.arg(typed.trimmed());
+    qCWarning(lcServices).noquote() << unsaved.message;   // at quit, the log is all that's left of it
+    m_unsavedReferences.removeIf([&](const UnsavedReference &u) { return u.reading == unsaved.reading; });
+    m_unsavedReferences << unsaved;
+    updateUnsavedReferences();
+}
+
+void ServiceList::clearUnsavedReferences()
+{
+    m_unsavedReferences.clear();
+    updateUnsavedReferences();
+}
+
+void ServiceList::forgetRemovedReadings(const Service &stored)
+{
+    m_unsavedReferences.removeIf([&](const UnsavedReference &u) {
+        return u.service == stored.id && findItem(stored.items, u.reading) < 0;
+    });
+    updateUnsavedReferences();
+}
+
+void ServiceList::updateUnsavedReferences()
+{
+    QStringList lines;
+    for (const UnsavedReference &u : std::as_const(m_unsavedReferences)) {
+        if (u.service.isNull())
+            lines << tr("Reading \"%1\": %2").arg(u.title, u.message);
+        else if (!isOpenService(u.service))
+            lines << tr("Reading \"%1\" in \"%2\": %3").arg(u.title, u.serviceTitle, u.message);
+        else if (m_unsavedReferences.size() > 1)
+            lines << tr("Reading \"%1\": %2").arg(u.title, u.message);
+        else
+            lines << u.message;
+    }
+    const QString text = lines.join(u'\n');
+    if (text == m_unsavedReferencesText)
+        return;
+    m_unsavedReferencesText = text;
+    emit unsavedReferencesChanged();
 }
 
 bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)
@@ -2414,6 +2469,10 @@ QVariantList ServiceList::slidesFor(int index) const
 // went, may change which are collapsed.
 void ServiceList::announceService()
 {
+    if (m_open)
+        forgetRemovedReadings(*m_open);
+    else
+        updateUnsavedReferences();
     emit serviceChanged();
     if (const QStringList ids = collapsed(); ids != m_collapsedShown) {
         m_collapsedShown = ids;
@@ -2591,7 +2650,13 @@ void ServiceList::setReport(const QString &report, const QString &details, bool 
 {
     if (!report.isEmpty())
         qCInfo(lcServices).noquote() << report;
-    showReport(report, details, inProgress);
+    m_report = report;
+    m_reportDetails = details;
+    m_reportInProgress = inProgress;
+    // The line belongs to this message now. A check or a search that writes it sets these again.
+    m_shownCheck = QUuid();
+    m_reportIsFromJob = false;
+    emit reportChanged();
 }
 
 bool ServiceList::reportFromJob(const QString &report, const QString &details)
@@ -2603,15 +2668,4 @@ bool ServiceList::reportFromJob(const QString &report, const QString &details)
     setReport(report, details);
     m_reportIsFromJob = true;
     return true;
-}
-
-void ServiceList::showReport(const QString &report, const QString &details, bool inProgress)
-{
-    m_report = report;
-    m_reportDetails = details;
-    m_reportInProgress = inProgress;
-    // The line belongs to this message now. A check or a search that writes it sets these again.
-    m_shownCheck = QUuid();
-    m_reportIsFromJob = false;
-    emit reportChanged();
 }

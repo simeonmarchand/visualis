@@ -24,6 +24,7 @@ ColumnLayout {
     // The reading the field was filled from, so a reset for another reading isn't taken for a
     // change to this one.
     property string _shownItemId: ""
+    property string _shownTitle: ""   // the reading's title, for a message after the reading is gone
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
     // On screen now: a save would change what the audience sees, so only Return saves it.
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
@@ -37,7 +38,7 @@ ColumnLayout {
     }
 
     // Leaving the reading (another mode, item or reading, or quitting): saves the typing as
-    // applyPendingFields does. For a live reading, the report quotes what was typed and the
+    // applyPendingFields does. For a live reading, a message quotes what was typed and the
     // field shows the stored reference again, so the typing can't be saved later, once the
     // reading isn't live, unannounced.
     function leaveReference() {
@@ -48,7 +49,7 @@ ColumnLayout {
             return
         }
         if (_live) {
-            ServiceList.reportLiveReferenceNotSaved(referenceField.text)
+            ServiceList.reportUnsavedReference(panel.session.itemId, panel.session.title, referenceField.text)
             showStoredReference()
             return
         }
@@ -83,6 +84,7 @@ ColumnLayout {
         _referenceTyped = false
         _changedElsewhere = false
         _shownItemId = panel.session.itemId
+        _shownTitle = panel.session.title
         referenceField.text = panel.session.reference
     }
 
@@ -101,7 +103,7 @@ ColumnLayout {
                     panel._changedElsewhere = true
                     return
                 }
-                ServiceList.reportUnsavedReference(referenceField.text)
+                ServiceList.reportUnsavedReference(panel._shownItemId, panel._shownTitle, referenceField.text)
             }
             panel.showStoredReference()
         }

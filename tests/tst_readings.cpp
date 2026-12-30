@@ -690,13 +690,12 @@ private slots:
         QTRY_VERIFY(!editor->property("selectedKeys").toStringList().isEmpty());   // the click landed
         QTest::qWait(100);
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:3"));
-        QVERIFY2(!m_services->report().contains("Rom 8:3"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->unsavedReferences(), QString());
 
-        // Leaving Edit doesn't save it either: the report quotes it and the field shows the
+        // Leaving Edit doesn't save it either: a message quotes it and the field shows the
         // stored reference, so it can't be saved later, once something else is live.
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
-        QTRY_VERIFY2(m_services->report().contains("\"Rom 8:3\""), qPrintable(m_services->report()));
-        QVERIFY(m_services->report().contains("is live"));
+        QTRY_COMPARE(m_services->unsavedReferences(), kLiveMessage.arg("Rom 8:3"));
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
         QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
         QCOMPARE(m_live->item(), before);
@@ -738,7 +737,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
-        QVERIFY2(!m_services->report().contains("wasn't saved"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->unsavedReferences(), QString());
     }
 
     // Review #233 round 2: a reference typed for a reading that's then removed is reported.
@@ -751,8 +750,119 @@ private slots:
         QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
         retype(window, item(window, "passageReference"), "Rom 8:33");
         QVERIFY(m_services->removeItem(m_services->openId(), id));   // elsewhere
-        QTRY_VERIFY2(m_services->report().contains("Rom 8:33"), qPrintable(m_services->report()));
-        QVERIFY(m_services->report().contains("removed"));
+        QTRY_COMPARE(m_services->unsavedReferences(), "Reading \"Romans 8:28\": " + kRemovedMessage.arg("Rom 8:33"));
+    }
+
+    // #635. What was typed for a live reading and not saved shows until the operator closes it. No report
+    // replaces it, and it changes nothing on screen.
+    void aTypedReferenceStaysUntilItsClosed()
+    {
+        const QString reading = addReading("Rom 8:28-30");
+        QVERIFY(m_services->goLive(0));
+        const LiveItem before = m_live->item();
+        dropTyped(reading, " Rom 8:3 ");
+        QCOMPARE(m_services->unsavedReferences(), kLiveMessage.arg("Rom 8:3"));
+        QCOMPARE(m_services->report(), QString());
+        QVERIFY(!m_services->setReadingReference(m_services->openId(), reading, "Ju 3"));
+        QVERIFY(!m_services->report().isEmpty());
+        m_services->clearReport();
+        QCOMPARE(m_services->unsavedReferences(), kLiveMessage.arg("Rom 8:3"));
+        m_services->clearUnsavedReferences();
+        QCOMPARE(m_services->unsavedReferences(), QString());
+        QCOMPARE(m_live->item(), before);
+    }
+
+    // The last reference typed for a reading replaces the one before. Two readings' messages both show, and
+    // each names its reading. Saving a reference for a reading takes away only its own.
+    void eachReadingKeepsItsLastTypedReference()
+    {
+        const QString first = addReading("Rom 8:28"), second = addReading("Rom 8:35");
+        QVERIFY(m_services->goLive(0));
+        dropTyped(first, "Rom 8:3");
+        dropTyped(first, "Rom 8:31");
+        QCOMPARE(m_services->unsavedReferences(), kLiveMessage.arg("Rom 8:31"));
+        QVERIFY(m_services->goLive(1));
+        dropTyped(second, "Rom 8:39");
+        QCOMPARE(m_services->unsavedReferences(),
+                 "Reading \"Romans 8:28\": " + kLiveMessage.arg("Rom 8:31") + "\nReading \"Romans 8:35\": "
+                     + kLiveMessage.arg("Rom 8:39"));
+        QVERIFY(m_services->setReadingReference(m_services->openId(), second, "Rom 8:38"));
+        QCOMPARE(m_services->unsavedReferences(), kLiveMessage.arg("Rom 8:31"));
+        QVERIFY(m_services->setReadingReference(m_services->openId(), first, "Rom 8:31"));
+        QCOMPARE(m_services->unsavedReferences(), QString());
+    }
+
+    // Another service is open: the message still shows, and says which reading and service it's for.
+    void openingAnotherServiceKeepsTheTypedReference()
+    {
+        const QString sunday = m_services->openId();
+        const QString reading = addReading("Rom 8:28");
+        QVERIFY(m_services->goLive(0));
+        dropTyped(reading, "Rom 8:3");
+        const QString named = "Reading \"Romans 8:28\" in \"Sunday\": " + kLiveMessage.arg("Rom 8:3");
+        QVERIFY(m_services->createService("Christmas"));
+        QCOMPARE(m_services->unsavedReferences(), named);
+        QVERIFY(m_services->openService(sunday));
+        QCOMPARE(m_services->unsavedReferences(), kLiveMessage.arg("Rom 8:3"));
+
+        // An import can open another service while the reading is still in the Reading tab.
+        m_services->clearUnsavedReferences();
+        QVERIFY(m_services->createService("Easter"));
+        dropTyped(reading, "Rom 8:3");
+        QCOMPARE(m_services->unsavedReferences(), named);
+    }
+
+    void aTypedReferenceGoesWithItsReading_data()
+    {
+        QTest::addColumn<QString>("how");
+        for (const char *how : {"removed", "re-imported without it", "service deleted", "another library"})
+            QTest::newRow(how) << QString(how);
+    }
+    void aTypedReferenceGoesWithItsReading()
+    {
+        QFETCH(QString, how);
+        const QString sunday = m_services->openId();
+        const QString reading = addReading("Rom 8:28");
+        QVERIFY(m_services->goLive(0));
+        dropTyped(reading, "Rom 8:3");
+        if (how == "removed") {
+            QVERIFY(m_services->removeItem(sunday, reading));
+        } else if (how == "re-imported without it") {
+            QVERIFY(m_services->createService("Christmas"));
+            visualis::ServiceStore store(*m_songs->library());
+            auto service = store.load(QUuid::fromString(sunday));
+            service->items.clear();
+            QVERIFY(store.save(*service).ok);
+            m_services->serviceReimported(sunday, false);
+        } else if (how == "service deleted") {
+            QVERIFY(m_services->createService("Christmas"));
+            QVERIFY(m_services->removeService(sunday));
+        } else {
+            QVERIFY(m_songs->openLibrary(m_dir.filePath("another")));
+        }
+        QCOMPARE(m_services->unsavedReferences(), QString());
+    }
+
+    // Smoke test. The service pane shows the message over the report line, and its × closes only the message.
+    void theTypedReferencesLineClosesWithItsButton()
+    {
+        const QString reading = addReading("Rom 8:28-30");
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        dropTyped(reading, "Rom 8:3");
+        QVERIFY(waitForReportLine(window, "serviceReportUnsaved"));
+        QCOMPARE(item(window, "serviceReportUnsaved")->property("text").toString(), m_services->unsavedReferences());
+        QVERIFY(!item(window, "serviceReport")->isVisible());
+        snapshot(window, "typed-reference-alone");
+
+        m_services->reportPresentationNotSaved(ServiceList::PresentationSave::Add, "Sermon", "LibreOffice stopped.");
+        QVERIFY(waitForReportLine(window, "serviceReport"));
+        QTRY_VERIFY(centre(item(window, "serviceReport")).y() > centre(item(window, "serviceReportUnsaved")).y());
+        snapshot(window, "typed-reference-and-report");
+        click(window, "serviceReportUnsavedClose");
+        QCOMPARE(m_services->unsavedReferences(), QString());
+        QTRY_VERIFY(!item(window, "serviceReportUnsaved")->isVisible());
+        QVERIFY(item(window, "serviceReport")->isVisible());
     }
 
     // Review #233 round 2: the passage editor works only while Edit or Reflow shows a reading.
@@ -913,6 +1023,27 @@ private:
     }
 
     // Selects the field's text and types `text` over it, as the operator would.
+    // The messages about a typed reference, as the operator reads them.
+    const QString kLiveMessage = "The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.";
+    const QString kRemovedMessage = "The reference \"%1\" wasn't saved: its reading was removed.";
+
+    // Adds a reading at the end of the open service and returns its id.
+    QString addReading(const QString &reference)
+    {
+        if (!m_services->addScripture(m_services->openId(), reference))
+            qFatal("couldn't add the reading");
+        const QVariantMap added = m_services->items().last().toMap();
+        m_titles[added.value("id").toString()] = added.value("title").toString();
+        return added.value("id").toString();
+    }
+    QHash<QString, QString> m_titles;   // of the readings from addReading, by id
+
+    // Reports `typed` as the Reading tab does when it drops what was typed for `reading`.
+    void dropTyped(const QString &reading, const QString &typed)
+    {
+        m_services->reportUnsavedReference(reading, m_titles.value(reading), typed);
+    }
+
     static void retype(QQuickWindow *window, QQuickItem *field, const QString &text)
     {
         field->forceActiveFocus();
