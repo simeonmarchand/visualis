@@ -50,35 +50,6 @@ const QString kBeforeRestoreKey = QStringLiteral("beforeRestore");
 const QString kRestoreFolder = QStringLiteral("restore.partial");   // in the library's folder
 constexpr int kManifestFormat = 1;
 
-// Whether `file`, relative to media/, is a name Visualis gives a media file or a thumbnail.
-bool isMediaName(const QString &file)
-{
-    const QString hash = hashOf(file);
-    return file.startsWith(QStringLiteral("thumbs/")) ? isValidHash(hash) && file == thumbnailFile(hash)
-                                                      : isValidMediaFile(file, hash);
-}
-
-// The library's media files, as paths relative to media/. It matches only the names Visualis
-// gives them, such as "ab/<hash>.ext" and "thumbs/<hash>.jpg", which removeUnusedMediaFiles also
-// matches. It skips imports in progress in .partial, links, and anything else in the folder.
-QList<MediaFile> mediaFiles(const QString &mediaFolder)
-{
-    QList<MediaFile> files;
-    static const QRegularExpression prefix(QStringLiteral("^[0-9a-f]{2}$"));
-    const QDir media(mediaFolder);
-    for (const QFileInfo &sub : media.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
-        const bool thumbs = sub.fileName() == u"thumbs";
-        if (!thumbs && !prefix.match(sub.fileName()).hasMatch())
-            continue;
-        for (const QFileInfo &f : QDir(sub.absoluteFilePath()).entryInfoList(QDir::Files | QDir::NoSymLinks)) {
-            const QString file = sub.fileName() + u'/' + f.fileName();
-            if (isMediaName(file))
-                files << MediaFile{file, f.size()};
-        }
-    }
-    return files;
-}
-
 struct Manifest {
     QString libraryId;
     QDateTime created;

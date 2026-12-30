@@ -195,14 +195,23 @@ QString newPartialPath(const QString &mediaFolder, const QString &suffix)
     return QDir(mediaFolder).filePath(kPartialFolder + '/' + QUuid::createUuid().toString(QUuid::WithoutBraces) + suffix);
 }
 
+bool notDownloaded(const QString &path)
+{
+#ifdef SF_DATALESS
+    struct stat st;
+    return ::stat(QFile::encodeName(path).constData(), &st) == 0 && (st.st_flags & SF_DATALESS);
+#else
+    Q_UNUSED(path);
+    return false;
+#endif
+}
+
 QString readWouldBlock(const QString &path)
 {
     if (const QFileInfo info(path); info.exists() && !info.isFile())
         return QStringLiteral("not a regular file");
-#ifdef SF_DATALESS
-    if (struct stat st; ::stat(QFile::encodeName(path).constData(), &st) == 0 && (st.st_flags & SF_DATALESS))
+    if (notDownloaded(path))
         return QStringLiteral("it's in iCloud and not downloaded to this Mac; download it in Finder first");
-#endif
     return {};
 }
 
