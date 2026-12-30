@@ -425,6 +425,7 @@ private slots:
         component.setData("import QtQuick\nimport Visualis.Ui\nWindow { width: 640; height: 480; visible: true; BackupPane { anchors.fill: parent } }", {});
         std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(component.create()));
         QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowActive(window.get()));   // the pane asks only while its window is in front
 
         QQuickItem *button = nullptr;
         QTRY_VERIFY((button = findItem(window->contentItem(), QStringLiteral("restoreBackup0"))) != nullptr);
