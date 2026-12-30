@@ -126,6 +126,57 @@ private slots:
         QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
     }
 
+    // The pre-service check lists a late file as a warning and a failed one as a problem. Only the failed one
+    // counts, and both lines go away when the files arrive while the check is open.
+    void thePreserviceCheckTellsALateFileFromAFailedOne()
+    {
+        const auto cloud = std::make_shared<FakeCloud>();
+        MediaDownload *download = useCloud(cloud);
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
+        QVERIFY(check);
+        const auto mediaLines = [check] {
+            QStringList lines;
+            for (const QVariant &l : check->property("lines").toList()) {
+                const QString text = l.toMap().value("text").toString();
+                if (text.contains("iCloud") || text.contains("All media"))
+                    lines << l.toMap().value("status").toString() + ": " + text;
+            }
+            return lines;
+        };
+        QVERIFY(m_services->createService("Easter Sunday"));
+        for (const QString &id : ids)
+            QVERIFY(m_services->addMedia(m_services->openId(), id, "Picture", -1));
+        const QStringList allHere{"ok: All media present and verified."};
+        QTRY_COMPARE(mediaLines(), allHere);
+        const int others = check->property("problems").toInt();   // no displays or MIDI here
+
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(window);
+        QObject *dialog = window->findChild<QObject *>("preserviceDialog");
+        QVERIFY(dialog);
+        cloud->remove({pathOf(ids[0]), pathOf(ids[1])});
+        cloud->breakFile(pathOf(ids[1]), false);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "check"));
+        const QString late = "warning: \"Sunrise.png\" is still in iCloud. Visualis will download it.";
+        QTRY_COMPARE(mediaLines(), QStringList{"warning: 2 files are still in iCloud: \"Sunrise.png\" and \"Cross.png\". "
+                                               "Visualis will download them."});
+        QCOMPARE(check->property("problems").toInt(), others);
+
+        // One download has failed, and the other file is still on its way.
+        m_media->setInCloud({{hashOf(ids[0]), MediaStatus::NotDownloaded}, {hashOf(ids[1]), MediaStatus::DownloadFailed}});
+        QTRY_COMPARE(mediaLines(), (QStringList{"problem: \"Cross.png\" couldn't be downloaded from iCloud. "
+                                                "Check the internet connection.", late}));
+        QCOMPARE(check->property("problems").toInt(), others + 1);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        snapshot(window, "preservice-check-in-icloud");
+
+        cloud->repairAll();
+        download->start();
+        QTRY_COMPARE(mediaLines(), allHere);
+        QCOMPARE(check->property("problems").toInt(), others);
+    }
+
     // Check media on a service that isn't open says the same.
     void checkMediaOnAnotherServiceNamesTheFilesInICloud()
     {
@@ -1424,6 +1475,10 @@ private:
         return ids;
     }
 
+    QString hashOf(const QString &id) const
+    {
+        return m_media->snapshot().assets.value(QUuid::fromString(id)).contentHash;
+    }
     QString pathOf(const QString &id) const { return checkMedia(m_media->snapshot(), QUuid::fromString(id)).path; }
     using OperatorHarness::item;   // beside item(int) below
     QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }

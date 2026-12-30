@@ -42,15 +42,18 @@ QList<CheckLine> songChecks(const QStringList &notInLibrary, const QStringList &
     return lines;
 }
 
-QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile)
+QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QString &waiting,
+                             const QStringList &withoutFile)
 {
     QList<CheckLine> lines;
     if (checking)
         lines << CheckLine{Area::Media, Status::Checking, QStringLiteral("Checking media…")};
     else if (!summary.isEmpty())
         lines << CheckLine{Area::Media, Status::Problem, summary};
-    else if (withoutFile.isEmpty())
+    else if (waiting.isEmpty() && withoutFile.isEmpty())
         lines << CheckLine{Area::Media, Status::Ok, QStringLiteral("All media present and verified.")};
+    if (!checking && !waiting.isEmpty())
+        lines << CheckLine{Area::Media, Status::Warning, waiting};
     if (!withoutFile.isEmpty()) {
         lines << namedProblemLine(Area::Media, QStringLiteral("1 media item has no file, so it shows nothing"),
                                   QStringLiteral("%1 media items have no file, so they show nothing"), withoutFile);
@@ -324,7 +327,8 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
         return lines;
     }
     lines << songChecks(service->songsNotInLibrary, service->songsWithoutLyrics)
-          << mediaChecks(service->mediaChecking, service->mediaSummary, service->mediaWithoutFile);
+          << mediaChecks(service->mediaChecking, service->mediaSummary, service->mediaWaiting,
+                         service->mediaWithoutFile);
     lines << scriptureChecks(service->readings) << textChecks(service->texts, service->textChecking)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
     lines << planCheck(service->plan);

@@ -2548,6 +2548,7 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
         return std::nullopt;
     ServiceCheck check{.mediaChecking = preflightChecking(),
                        .mediaSummary = preflightSummary(),
+                       .mediaWaiting = preflightWaiting(),
                        .decksStalled = m_decks->stalled(),
                        .decksLastLooked = m_decks->lastLooked(),
                        .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};

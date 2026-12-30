@@ -43,9 +43,11 @@ struct CheckLine {
 // songs with no lyrics to show. A line with no songs to name is left out.
 QList<CheckLine> songChecks(const QStringList &notInLibrary, const QStringList &withoutLyrics);
 
-// Returns the media preflight's line (#100), then one problem line that names the media items with no file.
-// `checking` is true while the preflight runs. The preflight's summary is "" when nothing is wrong.
-QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile);
+// Returns the media preflight's line (#100), then a warning for the files that are still in iCloud (#631), then
+// one problem line that names the media items with no file. `checking` is true while the preflight runs. The
+// preflight's `summary` is "" when nothing is wrong, and `waiting` (preflightWaiting) is "" when no file is late.
+QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QString &waiting,
+                             const QStringList &withoutFile);
 
 // The state of one output that the check uses.
 struct OutputCheck {
@@ -153,6 +155,7 @@ struct ServiceCheck {
     QStringList mediaWithoutFile;    // the titles of the media items that still need a file
     bool mediaChecking = false;
     QString mediaSummary;
+    QString mediaWaiting;   // preflightWaiting: the files that are late, not a problem
     QList<ReadingCheck> readings;
     QList<TextCheck> texts;
     bool textChecking = false;

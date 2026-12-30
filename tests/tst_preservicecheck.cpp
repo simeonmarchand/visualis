@@ -46,6 +46,7 @@ private slots:
     void mediaFoundNothingWrong();
     void mediaStillChecking();
     void mediaProblemsAreThePreflightSummary();
+    void mediaStillInICloudIsAWarning();
     void mediaItemsWithNoFileAreNamed();
     void songsNotInTheLibraryAreNamed();
     void songsWithNoLyricsAreNamed();
@@ -98,35 +99,47 @@ private slots:
 
 void TestPreserviceCheck::mediaFoundNothingWrong()
 {
-    QCOMPARE(mediaChecks(false, "", {}),
+    QCOMPARE(mediaChecks(false, "", "", {}),
              (QList<CheckLine>{{Area::Media, Status::Ok, "All media present and verified."}}));
 }
 
 void TestPreserviceCheck::mediaStillChecking()
 {
     // A summary from the last run is out of date while a new run is in progress.
-    QCOMPARE(mediaChecks(true, "1 item has missing media.", {}),
+    QCOMPARE(mediaChecks(true, "1 item has missing media.", "", {}),
              (QList<CheckLine>{{Area::Media, Status::Checking, "Checking media…"}}));
 }
 
 void TestPreserviceCheck::mediaProblemsAreThePreflightSummary()
 {
-    QCOMPARE(mediaChecks(false, "2 items have missing media.", {}),
+    QCOMPARE(mediaChecks(false, "2 items have missing media.", "", {}),
              (QList<CheckLine>{{Area::Media, Status::Problem, "2 items have missing media."}}));
+}
+
+// #631: a late file isn't a problem, but the list doesn't say that all media is present.
+void TestPreserviceCheck::mediaStillInICloudIsAWarning()
+{
+    const CheckLine late{Area::Media, Status::Warning, "\"a.mov\" is still in iCloud. Visualis will download it."};
+    QCOMPARE(mediaChecks(false, "", late.text, {}), QList<CheckLine>{late});
+    // A file that couldn't be downloaded is in the summary, so both lines show.
+    QCOMPARE(mediaChecks(false, "\"b.mov\" couldn't be downloaded.", late.text, {}),
+             (QList<CheckLine>{{Area::Media, Status::Problem, "\"b.mov\" couldn't be downloaded."}, late}));
+    QCOMPARE(mediaChecks(true, "", late.text, {}),
+             (QList<CheckLine>{{Area::Media, Status::Checking, "Checking media…"}}));
 }
 
 void TestPreserviceCheck::mediaItemsWithNoFileAreNamed()
 {
     // The list doesn't say that all media is present when a media item has no file.
     const CheckLine one{Area::Media, Status::Problem, "1 media item has no file, so it shows nothing: \"Countdown\"."};
-    QCOMPARE(mediaChecks(false, "", {"Countdown"}), QList<CheckLine>{one});
-    QCOMPARE(mediaChecks(false, "", {"Countdown", "Offering video"}),
+    QCOMPARE(mediaChecks(false, "", "", {"Countdown"}), QList<CheckLine>{one});
+    QCOMPARE(mediaChecks(false, "", "", {"Countdown", "Offering video"}),
              (QList<CheckLine>{{Area::Media, Status::Problem,
                                 "2 media items have no file, so they show nothing: \"Countdown\" and \"Offering video\"."}}));
     // The list keeps the media check's lines about the other files.
-    QCOMPARE(mediaChecks(true, "", {"Countdown"}),
+    QCOMPARE(mediaChecks(true, "", "", {"Countdown"}),
              (QList<CheckLine>{{Area::Media, Status::Checking, "Checking media…"}, one}));
-    QCOMPARE(mediaChecks(false, "1 item has missing media.", {"Countdown"}),
+    QCOMPARE(mediaChecks(false, "1 item has missing media.", "", {"Countdown"}),
              (QList<CheckLine>{{Area::Media, Status::Problem, "1 item has missing media."}, one}));
 }
 
@@ -159,7 +172,7 @@ void TestPreserviceCheck::moreThanThreeNamesAreCounted()
              "4 songs have no lyrics to show: \"A\", \"B\", \"C\" and 1 more.");
     QCOMPARE(songChecks({"A", "B", "C", "D"}, {}).first().text,
              "4 songs aren't in the library, so they show nothing: \"A\", \"B\", \"C\" and 1 more.");
-    QCOMPARE(mediaChecks(false, "", {"A", "B", "C", "D", "E"}).first().text,
+    QCOMPARE(mediaChecks(false, "", "", {"A", "B", "C", "D", "E"}).first().text,
              "5 media items have no file, so they show nothing: \"A\", \"B\", \"C\" and 2 more.");
 }
 
