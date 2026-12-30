@@ -28,8 +28,8 @@ using namespace visualis;
 
 namespace {
 
-// The content hashes of what can be needed soon: the templates' backgrounds, because any song can show
-// those, then the coming services' media, soonest first. A hash can be in the list twice.
+// The content hashes of the media that may be needed soon. The templates' backgrounds come first, because
+// any song can show them. The coming services' media follows, soonest first. A hash can be in the list twice.
 QStringList hashesNeededSoon(const SongLibrary &songs, const MediaSnapshot &snapshot)
 {
     QStringList hashes;
@@ -93,10 +93,12 @@ QList<Placeholder> findPlaceholders(const QString &folder, const QStringList &ne
 
 } // namespace
 
-// What a run's thread works with. It has its own copy of everything, because it can outlive this object.
+// The data a run's thread works with. The thread has its own copy of everything, because it can outlive
+// this object.
 struct MediaDownload::Job {
     QString folder;
     QStringList neededSoon;
+    QSet<QString> read;   // by earlier runs
     FileAccess files;
     std::shared_ptr<const std::atomic_bool> stop;
     std::shared_ptr<const std::atomic_bool> live;
@@ -148,6 +150,7 @@ void MediaDownload::followLibrary()
     m_opened = false;
     m_progress = {};
     m_everNeeded = false;
+    m_read.clear();
     updateText();
     if (!m_folder.isEmpty())
         m_next.start(m_timing.afterOpening);
@@ -155,8 +158,8 @@ void MediaDownload::followLibrary()
 
 void MediaDownload::startUnlessLive()
 {
-    // The run after opening starts anyway: Visualis may have been opened just before the service.
-    if (m_opened && isLive())
+    // The run after opening starts anyway, because Visualis may have been opened just before the service.
+    if (m_opened && m_progress.next != Next::RetryEvenLive && isLive())
         m_next.start(m_timing.whileLive);
     else
         start();
@@ -176,13 +179,15 @@ void MediaDownload::start()
     connect(m_run, &QFutureWatcherBase::resultReadyAt, this, [this](int i) {
         m_progress = m_run->resultAt(i);
         m_everNeeded = m_everNeeded || m_progress.needed > 0;
+        if (!m_progress.read.isEmpty())
+            m_read.insert(m_progress.read);
         updateText();
     });
     connect(m_run, &QFutureWatcherBase::finished, this, &MediaDownload::finish);
     m_run->setFuture(promise->future());
 
     QThread *thread = QThread::create([promise, job = Job{m_folder, hashesNeededSoon(*m_songs, m_media->snapshot()),
-                                                         m_files, m_stop, m_live}] {
+                                                         m_read, m_files, m_stop, m_live}] {
         throttleThreadDiskIo();
         promise->start();
         downloadAll(job, [&promise](const Progress &progress) { promise->addResult(progress); });
@@ -192,19 +197,28 @@ void MediaDownload::start()
     thread->start(QThread::LowPriority);   // behind the outputs and the operator window
 }
 
-// Runs on the run's thread. Reports once it knows what's needed, then after each file.
+// Runs on the run's thread. It reports once it knows which files are needed, then after each file.
 void MediaDownload::downloadAll(const Job &job, const std::function<void(const Progress &)> &report)
 {
-    const QList<Placeholder> placeholders = findPlaceholders(job.folder, job.neededSoon, job.files, *job.stop);
+    QList<Placeholder> placeholders = findPlaceholders(job.folder, job.neededSoon, job.files, *job.stop);
     Progress progress;
+    progress.folderGone = !QFileInfo::exists(job.folder);
+    placeholders.removeIf([&](const Placeholder &file) {
+        const bool leave = file.soon < 0 && job.read.contains(file.path);
+        progress.inCloud += leave && !file.thumbnail ? 1 : 0;
+        return leave;
+    });
     progress.needed = int(std::ranges::count(placeholders, false, &Placeholder::thumbnail));
     report(progress);
     for (const Placeholder &file : placeholders) {
         if (*job.stop)
             return;
         const int counted = file.thumbnail ? 0 : 1;
-        if (*job.live && file.soon < 0) {
+        const bool soon = file.soon >= 0;
+        progress.read.clear();
+        if (*job.live && !soon) {
             progress.waiting += counted;
+            progress.next = std::max(progress.next, Next::WhenNotLive);
         } else if (!job.files.needsDownload(file.path)) {
             progress.done += counted;   // the preflight or the operator downloaded it since
         } else {
@@ -217,7 +231,18 @@ void MediaDownload::downloadAll(const Job &job, const std::function<void(const P
             const bool read = job.files.download(file.path, *job.stop);
             if (*job.stop)
                 return;
-            (read && !job.files.needsDownload(file.path) ? progress.done : progress.failed) += counted;
+            if (read)
+                progress.read = file.path;
+            if (read && !job.files.needsDownload(file.path)) {
+                progress.done += counted;
+            } else if (read && !soon) {   // macOS removed it at once
+                progress.needed -= counted;
+                progress.inCloud += counted;
+            } else {
+                progress.failed += counted;
+                // After a good read, trying again downloads all of it again, so that waits while live.
+                progress.next = std::max(progress.next, soon && !read ? Next::RetryEvenLive : Next::Retry);
+            }
         }
         report(progress);
     }
@@ -229,7 +254,8 @@ void MediaDownload::stop()
         return;
     *m_stop = true;
     m_liveCheck.stop();
-    // Its late results go nowhere. The thread ends after the read in hand, whenever that is.
+    // Anything the thread reports after this is ignored. The thread ends when its current read returns,
+    // however long that takes.
     m_run->disconnect(this);
     m_run->deleteLater();
     m_run = nullptr;
@@ -242,19 +268,22 @@ void MediaDownload::finish()
     m_run->deleteLater();
     m_run = nullptr;
     qCInfo(lcMediaDownload) << m_progress.needed << "to download," << m_progress.done << "downloaded,"
-                            << m_progress.failed << "failed," << m_progress.waiting << "left until nothing is live"
+                            << m_progress.failed << "failed," << m_progress.waiting << "left until nothing is live," << m_progress.inCloud
+                            << "left in iCloud"
                             << (m_progress.diskFull ? "(not enough free space)" : "");
     updateText();
-    m_next.start(m_progress.waiting > 0  ? m_timing.whileLive
-                 : m_progress.failed > 0 ? m_timing.afterFailure
-                                         : m_timing.afterRun);
+    m_next.start(m_progress.next >= Next::Retry         ? m_timing.afterFailure
+                 : m_progress.next == Next::WhenNotLive ? m_timing.whileLive
+                                                        : m_timing.afterRun);
 }
 
 void MediaDownload::updateText()
 {
     const int left = m_progress.needed - m_progress.done - m_progress.failed - m_progress.waiting;
     QString text;
-    if (m_progress.diskFull)
+    if (m_progress.folderGone)
+        text = {};
+    else if (m_progress.diskFull)
         text = tr("Not enough free space to keep all media on this Mac.");
     else if (left > 0)
         text = countText(left, tr("Downloading %1 media file from iCloud…"), tr("Downloading %1 media files from iCloud…"));
@@ -264,6 +293,10 @@ void MediaDownload::updateText()
     else if (m_progress.waiting > 0)
         text = countText(m_progress.waiting, tr("%1 media file will be downloaded when nothing is live."),
                          tr("%1 media files will be downloaded when nothing is live."));
+    else if (m_progress.inCloud > 0)
+        text = countText(m_progress.inCloud,
+                         tr("%1 media file is only in iCloud. Visualis will download it when a service needs it."),
+                         tr("%1 media files are only in iCloud. Visualis will download them when a service needs them."));
     else if (m_everNeeded)
         text = tr("All media is on this Mac");
     if (text == m_text)

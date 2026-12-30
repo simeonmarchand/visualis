@@ -12,8 +12,8 @@
 
 namespace visualis {
 
-// The file steps that backups (backup.h) and exports (libraryexport.h) share, and the media download
-// uses in part.
+// The file steps that backups (backup.h) and exports (libraryexport.h) share. The media download uses
+// some of them.
 
 // Lowers the calling thread's disk priority so the outputs' video reads go first on a shared
 // disk. Backup and export workers call it. Time Machine does the same (#350).
@@ -31,8 +31,8 @@ QString hashOf(const QString &file);
 bool isMediaName(const QString &file);
 
 // The library's media files, as paths relative to media/. It matches only the names Visualis
-// gives them, such as "ab/<hash>.ext" and "thumbs/<hash>.jpg", which removeUnusedMediaFiles also
-// matches. It skips imports in progress in .partial, links, and anything else in the folder.
+// gives them, such as "ab/<hash>.ext" and "thumbs/<hash>.jpg". removeUnusedMediaFiles matches the
+// same names. It skips imports in progress in .partial, links, and anything else in the folder.
 QList<MediaFile> mediaFiles(const QString &mediaFolder);
 
 // Opens the database at `path` on its own connection, runs `use` on it and closes it. Returns

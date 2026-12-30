@@ -22,8 +22,8 @@ namespace visualis {
 std::optional<MediaAsset::Kind> mediaKindFor(const QString &fileName);
 
 // Whether `path` is a placeholder for a file whose content is only in iCloud, or in another cloud folder
-// that marks its files the same way. Reading a placeholder downloads the file first. Always false on
-// systems other than macOS.
+// that marks its files the same way. Reading a placeholder downloads the file first. This is always false
+// on systems other than macOS.
 bool notDownloaded(const QString &path);
 
 // Why reading `path` could block past any cancel, in words for the operator, or empty when it

@@ -16,7 +16,7 @@ using namespace visualis;
 
 namespace {
 
-// Stands in for iCloud: which files are placeholders, and what reading one does.
+// A fake iCloud. It sets which files are placeholders and what reading one does.
 class FakeCloud
 {
 public:
@@ -55,6 +55,7 @@ public:
 
     std::atomic<qint64> freeBytes = 100'000'000'000;
     std::atomic_bool hang = false;      // a read doesn't return while this is set, even when it's stopped
+    std::atomic_int reads = 0;
     std::atomic_int hanging = 0;        // how many reads are waiting because of that
     std::atomic_bool onGuiThread = false;   // something here ran on the GUI thread
 
@@ -73,6 +74,7 @@ private:
     bool read(const QString &path, const std::atomic_bool &stop)
     {
         noteThread();
+        ++reads;
         ++hanging;
         while (hang)
             QThread::msleep(2);
@@ -96,7 +98,7 @@ private:
 
 } // namespace
 
-// Media that iCloud removed from this Mac is downloaded before a service needs it (#620).
+// Visualis downloads the media that iCloud removed from this Mac before a service needs it (#620).
 class MediaDownloadTest : public LibraryHarness
 {
     Q_OBJECT
@@ -152,7 +154,7 @@ private slots:
         QCOMPARE(m_cloud->downloaded(), (QStringList{thumbnailOf(c), fileOf(b), slide, fileOf(a), fileOf(d), fileOf(c)}));
         QCOMPARE(m_download->text(), QString("All media is on this Mac"));
 
-        // Nothing left: the line stays, since this library had something to download.
+        // Nothing is left to download. The line stays, because this library had something to download.
         runOnce();
         QCOMPARE(m_cloud->downloaded().size(), 6);
         QCOMPARE(m_download->text(), QString("All media is on this Mac"));
@@ -222,21 +224,117 @@ private slots:
         QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(soon)});
     }
 
+    // Wi-Fi may not be up yet when Visualis opens just before a service.
+    void aFailedFileThatIsNeededSoonIsTriedAgainWhileLive()
+    {
+        const QString soon = importStill("a.png");
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(soon));
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms, .whileLive = 1h});
+        m_cloud->remove({fileOf(soon)});
+        m_cloud->breakFile(fileOf(soon), false);
+        m_download->start();
+        QTRY_COMPARE(m_download->text(), QString("1 media file couldn't be downloaded. Check the internet connection."));
+        m_isLive = true;
+        m_cloud->repairAll();
+        QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(soon)});
+    }
+
+    void anyOtherFailedFileWaitsWhileLive()
+    {
+        const QString other = importStill("a.png");
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms, .whileLive = 1ms});
+        m_cloud->remove({fileOf(other)});
+        m_cloud->breakFile(fileOf(other), false);
+        runOnce();
+        m_isLive = true;
+        QTRY_VERIFY(!m_download->running());
+        const int checks = m_liveChecks, reads = m_cloud->reads;
+        QTRY_VERIFY(m_liveChecks > checks + 5);
+        QCOMPARE(m_cloud->reads.load(), reads);
+        m_cloud->repairAll();
+        m_isLive = false;
+        QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(other)});
+    }
+
     void aFileThatFailsDoesntStopTheOthersAndIsTriedAgain()
     {
         const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green),
                       c = importStill("c.png", Qt::blue);
-        setAge({c, b, a});
         makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms});
-        m_cloud->remove({fileOf(a), fileOf(b), fileOf(c)});
+        // The thumbnail has the same hash as its image, which must still be tried again.
+        m_cloud->remove({fileOf(a), fileOf(b), thumbnailOf(b), fileOf(c)});
+        m_cloud->breakFile(fileOf(b), false);
         m_cloud->breakFile(fileOf(c), false);
-        m_cloud->breakFile(fileOf(b), true);   // read, but still not on this Mac
         m_download->start();
         QTRY_COMPARE(m_download->text(), QString("2 media files couldn't be downloaded. Check the internet connection."));
-        QCOMPARE(m_cloud->downloaded(), QStringList{fileOf(a)});
+        QCOMPARE(m_cloud->downloaded(), (QStringList{thumbnailOf(b), fileOf(a)}));
         m_cloud->repairAll();
         QTRY_COMPARE(m_download->text(), QString("All media is on this Mac"));
-        QCOMPARE(m_cloud->downloaded(), (QStringList{fileOf(a), fileOf(c), fileOf(b)}));
+        QCOMPARE(sorted(m_cloud->downloaded()), sorted({thumbnailOf(b), fileOf(a), fileOf(b), fileOf(c)}));
+    }
+
+    void aFailedThumbnailIsTriedAgain()
+    {
+        const QString a = importStill("a.png");
+        makeDownload({.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1ms});
+        m_cloud->remove({thumbnailOf(a)});
+        m_cloud->breakFile(thumbnailOf(a), false);
+        runOnce();
+        m_cloud->repairAll();
+        QTRY_COMPARE(m_cloud->downloaded(), QStringList{thumbnailOf(a)});
+    }
+
+    // macOS would remove it again, and the two would use the church's connection all day.
+    void aFileThatMacOSRemovesAgainStaysInICloudUnlessItIsNeededSoon()
+    {
+        const QString soon = importStill("a.png", Qt::red), other = importStill("b.png", Qt::green);
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(soon));
+        makeDownload();
+        const QStringList both{fileOf(soon), fileOf(other)};
+        m_cloud->remove(both);
+        runOnce();
+        QCOMPARE(m_cloud->downloaded(), both);
+        m_cloud->remove(both);
+        runOnce();
+        QCOMPARE(m_cloud->downloaded(), both + QStringList{fileOf(soon)});
+        const QString line = "1 media file is only in iCloud. Visualis will download it when a service needs it.";
+        QCOMPARE(m_download->text(), line);
+
+        // Opening a library starts over.
+        const QString folder = m_songs->folder();
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("elsewhere")));
+        QVERIFY(m_songs->openLibrary(folder));
+        runOnce();
+        QCOMPARE(m_cloud->downloaded().size(), 4);
+        QCOMPARE(m_cloud->downloaded().last(), fileOf(other));
+    }
+
+    void aFileThatIsStillInICloudAfterAGoodReadIsReadOnce()
+    {
+        const QString a = importStill("a.png");
+        makeDownload();
+        m_cloud->remove({fileOf(a)});
+        m_cloud->breakFile(fileOf(a), true);
+        const QString line = "1 media file is only in iCloud. Visualis will download it when a service needs it.";
+        for (int run = 0; run < 2; ++run) {
+            runOnce();
+            QCOMPARE(m_download->text(), line);
+            QCOMPARE(m_cloud->reads.load(), 1);
+        }
+    }
+
+    // Finding nothing there doesn't mean that all media is on this Mac.
+    void aMediaFolderThatIsGoneShowsNoLine()
+    {
+        const QString a = importStill("a.png");
+        makeDownload();
+        m_cloud->remove({fileOf(a)});
+        runOnce();
+        QCOMPARE(m_download->text(), QString("All media is on this Mac"));
+        const QString folder = media()->snapshot().folder;
+        QVERIFY(QDir().rename(folder, folder + ".unplugged"));
+        runOnce();
+        QCOMPARE(m_download->text(), QString());
     }
 
     void aRunStopsBeforeItFillsTheDisk()
@@ -286,7 +384,7 @@ private slots:
         QTRY_COMPARE(m_cloud->downloaded(), QStringList{fileOf(a)});
     }
 
-    // The first library's read never returns until the end of the test.
+    // The first library's read doesn't return until the end of the test.
     void anotherLibraryDoesntWaitForAReadThatHangs()
     {
         const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green);
@@ -302,7 +400,7 @@ private slots:
         QVERIFY(!m_download->running());
         QCOMPARE(m_download->text(), QString());
 
-        // The new library's run doesn't wait for it either.
+        // The new library's run doesn't wait for that read either.
         const QString c = importStill("c.png", Qt::blue);
         m_cloud->remove({fileOf(c)});
         m_download->start();
@@ -362,13 +460,18 @@ private slots:
     }
 
 private:
-    // Nothing starts by itself unless a test says so.
+    // No run starts by itself unless a test asks for it.
     void makeDownload(const MediaDownload::Timing &timing = {.afterOpening = 1h, .afterRun = 1h, .afterFailure = 1h})
     {
         m_download = std::make_unique<MediaDownload>(m_songs, media());
         m_download->setFileAccess(m_cloud->access(m_cloud));
         m_download->setLiveCheck([this] { ++m_liveChecks; return m_isLive; });
         m_download->setTiming(timing);
+    }
+    static QStringList sorted(QStringList list)
+    {
+        list.sort();
+        return list;
     }
     // Saves a service with one item, dated `days` from today.
     void saveService(int days, ServiceItem::Kind kind, const QUuid &shown)
@@ -383,7 +486,7 @@ private:
         service.items << item;
         QVERIFY(ServiceStore(*m_songs->library()).save(service).ok);
     }
-    // Sets the time of the assets' files, newest first.
+    // Sets the modification times of the assets' files, newest first.
     void setAge(const QStringList &ids)
     {
         QDateTime time = QDateTime::currentDateTimeUtc();

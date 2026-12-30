@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -18,22 +19,26 @@ class SongLibrary;
 template <typename T> class QFutureWatcher;
 
 // Downloads the library's media that iCloud removed from this Mac, so picking a video never waits for the
-// network (#620). GLOSSARY.md "Media download".
+// network (#620). See "Media download" in GLOSSARY.md.
 //
-// Each run has a low-priority thread of its own that finds the placeholders and reads them: the thumbnails
-// first, then the templates' backgrounds, the coming services' media with the soonest first, and the rest
-// with the newest files first. A read of a placeholder can wait for the network for minutes, and nothing can
-// end it. So nothing waits for the thread: a run that is stopped, by another library or by quitting, is left
-// behind, as MediaPreflight's is.
+// Each run has its own low-priority thread, which finds the placeholders and reads them in this order: the
+// thumbnails, the templates' backgrounds, the coming services' media (soonest first), and the rest (newest
+// files first). A read of a placeholder can wait for the network for minutes, and nothing can end it. So
+// nothing waits for the thread. When another library opens or Visualis quits, the run is stopped and its
+// thread is abandoned, as MediaPreflight's is.
 //
-// While something is live, only what the templates and the coming services use is downloaded, so a big
-// download doesn't compete with the church's livestream.
+// While something is live, a run downloads only what the templates and the coming services use, so a big
+// download doesn't compete with the church's livestream. Later runs wait until nothing is live, except a
+// retry of a file that is needed soon.
+//
+// A file that macOS removes again after it was downloaded stays in iCloud until it's needed soon. Otherwise
+// the two would download and remove the same files all day.
 class MediaDownload : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // One line for the operator. Empty while the open library has had no media to download.
+    // One line for the operator. It is empty while the open library has had no media to download.
     Q_PROPERTY(QString text READ text NOTIFY textChanged)
 
 public:
@@ -42,12 +47,12 @@ public:
     // How many days ahead a service's media is downloaded before the rest of the library's.
     static constexpr int kComingDays = 14;
 
-    // How files are checked and read, on the run's thread. macOS makes the placeholders itself, so tests
-    // pass their own.
+    // How the run's thread checks and reads files. Only macOS can make placeholders, so tests pass their
+    // own functions.
     struct FileAccess {
         std::function<bool(const QString &path)> needsDownload;
-        // Reads the file to its end, which makes macOS download it, and returns whether that worked. `stop` is
-        // set when the run is stopped, but it can't end a read that waits for the network.
+        // Reads the file to its end, which makes macOS download it, and returns whether that worked. `stop`
+        // is set when the run is stopped, but it can't end a read that is waiting for the network.
         std::function<bool(const QString &path, const std::atomic_bool &stop)> download;
         // Returns the free space on the folder's disk, or -1 when it isn't known.
         std::function<qint64(const QString &folder)> freeBytes;
@@ -64,9 +69,10 @@ public:
     ~MediaDownload() override;
     static MediaDownload *create(QQmlEngine *qml, QJSEngine *);
 
-    // Whether something is live (serviceLiveCheck in the app). Without it, nothing ever is.
+    // Whether something is live. The app passes serviceLiveCheck. Without a check, nothing counts as live.
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
-    // Both are for tests. The file access applies from the next run. The timing restarts the wait for it.
+    // Both are for tests. The file access applies from the next run. Setting the timing restarts the wait
+    // for the next run.
     void setFileAccess(FileAccess files) { m_files = std::move(files); }
     void setTiming(const Timing &timing);
 
@@ -80,13 +86,19 @@ signals:
     void textChanged();
 
 private:
+    // When the next run starts. Later ones win.
+    enum class Next { AfterRun, WhenNotLive, Retry, RetryEvenLive };
     // Counts images, videos and slides. Thumbnails aren't counted, so 3 videos are 3 media files.
     struct Progress {
         int needed = 0;
         int done = 0;
         int failed = 0;
         int waiting = 0;   // left for when nothing is live
+        int inCloud = 0;   // not in `needed`: macOS removed them after they were downloaded
         bool diskFull = false;
+        bool folderGone = false;   // for example, the library's drive was unplugged
+        QString read;   // the file that was just read to its end, if one was
+        Next next = Next::AfterRun;
     };
     struct Job;
 
@@ -112,5 +124,6 @@ private:
     bool m_opened = false;       // the run after opening the library has started
     Progress m_progress;         // the run in hand's, or the last one's until that has looked
     bool m_everNeeded = false;   // since the library opened
+    QSet<QString> m_read;        // the files read to their end since the library opened
     QString m_text;
 };

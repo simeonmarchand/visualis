@@ -308,7 +308,7 @@ private slots:
     }
 #endif
 
-    // The library's own files (#620). Only macOS can make a placeholder, so the other answer isn't tested.
+    // The library's own files (#620). Only macOS can make a placeholder, so the true case isn't tested.
     void aFileOnThisMacOrMissingNeedsNoDownload()
     {
         QTemporaryDir in;
