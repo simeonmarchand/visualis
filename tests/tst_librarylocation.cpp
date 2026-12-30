@@ -369,6 +369,79 @@ private slots:
         QVERIFY(QSettings().value("library/folder").toString().isEmpty());
     }
 
+    // An operator who moved the library can pick the folder above it. An empty library there would look as if
+    // every song were gone (#630).
+    void aWrongFolderForAMissingLibraryCreatesNothing_data()
+    {
+        QTest::addColumn<QString>("library");   // where the library is now, or "" for nowhere near
+        QTest::addColumn<QString>("chosen");
+        QTest::addColumn<QString>("named");     // the folder the report points to, or ""
+        QTest::newRow("empty folder") << "" << "Church" << "";
+        QTest::newRow("folder above the library") << "Church/Main Library" << "Church" << "Church/Main Library";
+        QTest::newRow("two levels above it") << "Church/Media/Main Library" << "Church" << "";
+    }
+    void aWrongFolderForAMissingLibraryCreatesNothing()
+    {
+        QFETCH(QString, library);
+        QFETCH(QString, chosen);
+        QFETCH(QString, named);
+        QVERIFY(QDir().mkpath(path(chosen)));
+        if (!library.isEmpty())
+            QVERIFY(visualis::Library::open(path(library)).library);
+        QSettings().setValue("library/folder", path("Gone"));
+        launch();
+        const QStringList before = QDir(path(chosen)).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+
+        QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(path(chosen))));
+        QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
+        QVERIFY(!m_songs->library());
+        QCOMPARE(QDir(path(chosen)).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), before);
+        QCOMPARE(QSettings().value("library/folder").toString(), path("Gone"));
+        QVERIFY2(m_location->report().contains("There's no library in " + path(chosen)), qPrintable(m_location->report()));
+        QCOMPARE(m_location->report().contains("there's one in"), !named.isEmpty());
+        if (!named.isEmpty())
+            QVERIFY2(m_location->report().contains(path(named)), qPrintable(m_location->report()));
+    }
+
+    // Picking the folder above a library called Visualis has always opened that library.
+    void theFolderAboveAMissingLibraryCalledVisualisOpensIt()
+    {
+        QVERIFY(visualis::Library::open(path("Church/Visualis")).library);
+        QSettings().setValue("library/folder", path("Gone"));
+        launch();
+        QVERIFY(m_location->useChosen(QUrl::fromLocalFile(path("Church"))));
+        QCOMPARE(m_songs->folder(), path("Church/Visualis"));
+    }
+
+    void theSetupStartsAnEmptyLibraryWhenItOffersTo()
+    {
+        QSettings().setValue("library/folder", path("Gone"));
+        launch();
+        QVERIFY(!m_location->offeredHoldsLibrary());
+        QVERIFY(m_location->useOffered());
+        QCOMPARE(m_songs->folder(), path("Visualis"));
+        QCOMPARE(m_location->step(), LibraryLocation::Step::None);
+    }
+
+    // The offered library is moved or its folder is deleted while the setup is open.
+    void anOfferedLibraryThatIsGoneIsntReplacedByAnEmptyOne()
+    {
+        QVERIFY(visualis::Library::open(path("Documents/Visualis")).library);
+        QSettings().setValue("library/folder", path("Gone"));
+        launch();
+        QVERIFY(m_location->offeredHoldsLibrary());
+        QVERIFY(QDir().rename(path("Documents/Visualis"), path("Moved")));
+
+        QVERIFY(!m_location->useOffered());
+        QVERIFY(!m_songs->library());
+        QVERIFY(!QFileInfo::exists(path("Documents/Visualis")));
+        QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
+        QCOMPARE(m_location->offeredFolder(), path("Visualis"));
+        QVERIFY(!m_location->offeredHoldsLibrary());
+        QVERIFY2(m_location->report().contains(path("Documents/Visualis")), qPrintable(m_location->report()));
+        QCOMPARE(QSettings().value("library/folder").toString(), path("Gone"));
+    }
+
     void choosingTheMissingLibrarysFolderEndsTheQuestion()
     {
         const QString moved = path("Moved");

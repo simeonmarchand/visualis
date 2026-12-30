@@ -57,7 +57,7 @@ ScrollView {
             wrapMode: Text.WordWrap
         }
 
-        // Stays for as long as the library is there, even after its banner is dismissed (#630).
+        // Stays while the library is in that folder, even after the operator dismisses the banner (#630).
         Label {
             objectName: "syncedFolderWarning"
             Layout.fillWidth: true

@@ -62,9 +62,9 @@ public:
     explicit SongLibrary(QObject *parent = nullptr);
     ~SongLibrary() override;
 
-    // Where the first-run setup offers to put the library: ~/Visualis, which iCloud doesn't sync.
+    // The folder the first-run setup offers for the library, ~/Visualis. iCloud doesn't sync it.
     static QString defaultFolder();
-    // Where the library was by default before #630: ~/Documents/Visualis. iCloud can sync Documents.
+    // The default library folder before #630, ~/Documents/Visualis. iCloud can sync Documents.
     static QString oldDefaultFolder();
 
     // Opens (or creates) the library. On failure the list is empty and `error` says why;

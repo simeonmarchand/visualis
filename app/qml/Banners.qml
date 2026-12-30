@@ -289,7 +289,7 @@ Rectangle {
             text: "Displays are reconnecting…"
         }
 
-        // The library is in a folder that a cloud service syncs (#630). It's last because it can wait.
+        // The library is in a folder that a cloud service syncs (#630). This banner is last because it can wait.
         VCallout {
             objectName: "syncedFolderBanner"
             Layout.fillWidth: true

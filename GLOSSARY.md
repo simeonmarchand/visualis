@@ -32,7 +32,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Preflight**: every asset a service will show, verified on a worker before the service so a missing or damaged file shows as a warning on its item, not on Sunday (#100). `core/live/preflight.h`.
 
-**Synced folder**: a folder that iCloud Drive or another cloud service, such as Dropbox, keeps in sync (#630). A library in one still works, but its media can disappear from this Mac and its database can be damaged. Visualis warns with a banner until the operator dismisses it for that folder, and always in Settings > General. The check for it is `syncServiceOf` in `app/library/syncedfolder.h`, and the warning is `SyncedFolderWarning`.
+**Synced folder**: a folder that iCloud Drive or another cloud service, such as Dropbox, keeps in sync (#630). A library in a synced folder still works, but the cloud service can remove its media from this Mac and damage its database. Visualis shows a warning banner until the operator dismisses it for that folder. Settings > General always shows the warning. `syncServiceOf` in `app/library/syncedfolder.h` checks for a synced folder, and `SyncedFolderWarning` is the warning.
 
 **Media download**: A worker reads the library's media files that iCloud removed from this Mac. Reading a file makes macOS download it before a service needs it (#620). The media download runs after a library opens, every hour, and 10 minutes after a run in which a file couldn't be read. While something is live, it downloads only the files that the coming services and the templates use, and later runs wait, except a retry of one of those files. The code is `MediaDownload` in `app/library/mediadownload.h`.
 

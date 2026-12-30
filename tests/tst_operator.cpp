@@ -1279,7 +1279,7 @@ private slots:
     }
 
     // #353, #630. When a library is missing, the setup's button says whether it opens a library or starts an
-    // empty one in the offered folder. The offered folder is hidden when the text above already names it.
+    // empty one in the offered folder. The setup hides the offered folder when the text above already names it.
     void aMissingLibrarysSetupSaysWhatTheOfferedFolderHolds_data()
     {
         QTest::addColumn<QString>("missing");
@@ -1309,6 +1309,57 @@ private slots:
         QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
         QCOMPARE(item(window, "firstRunUseOffered")->property("text").toString(), button);
         QCOMPARE(item(window, "firstRunOfferedFolder")->isVisible(), folderShown);
+    }
+
+    // #630. The setup stays open and says so when the folder picked for a missing library holds none.
+    void theSetupSaysThatAChosenFolderHoldsNoLibrary()
+    {
+        QTemporaryDir documents, chosen;
+        QSettings().setValue("library/folder", QDir(documents.path()).filePath("Gone"));
+        m_songs->closeLibrary();
+        QQuickWindow *window = loadOperatorWindow();
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        location->openAtLaunch(QDir(documents.path()).filePath("Visualis"), QDir(documents.path()).filePath("Old/Visualis"));
+        QObject *dialog = window->findChild<QObject *>("firstRunDialog");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(!item(window, "firstRunReport")->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(item(window, "firstRunChooseFolder"), "clicked"));
+        QObject *folderDialog = window->findChild<QObject *>("firstRunFolderDialog");
+        QTRY_VERIFY(folderDialog->property("visible").toBool());
+        QVERIFY(folderDialog->setProperty("selectedFolder", QUrl::fromLocalFile(chosen.path())));
+        QVERIFY(QMetaObject::invokeMethod(folderDialog, "accept"));
+        QVERIFY2(location->report().contains("There's no library in"), qPrintable(location->report()));
+        QTRY_VERIFY(item(window, "firstRunReport")->isVisible());
+        QCOMPARE(item(window, "firstRunReport")->property("text").toString(), location->report());
+        snapshot(window, "setup-wrong-folder");
+        QVERIFY(dialog->property("visible").toBool());
+        QVERIFY(!m_songs->library());
+    }
+
+    // #630. The offered library is gone, so the first click changes the button to start an empty library. The
+    // second click of a double-click must not do that.
+    void aDoubleClickOnAStaleOfferStartsNoEmptyLibrary()
+    {
+        QTemporaryDir documents;
+        const QString offered = QDir(documents.path()).filePath("Visualis");
+        QVERIFY(visualis::Library::open(offered).library);
+        QSettings().setValue("library/folder", QDir(documents.path()).filePath("Gone"));
+        m_songs->closeLibrary();
+        QQuickWindow *window = loadOperatorWindow();
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        location->openAtLaunch(offered, QDir(documents.path()).filePath("Old/Visualis"));
+        QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("opened").toBool());
+        QQuickItem *button = item(window, "firstRunUseOffered");
+        QTRY_VERIFY(button->isEnabled());
+        QVERIFY(QDir().rename(offered, QDir(documents.path()).filePath("Moved")));
+
+        QTest::mouseClick(window, Qt::LeftButton, {}, centre(button));
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Start an Empty Library Here"));
+        QTest::mouseClick(window, Qt::LeftButton, {}, centre(button));
+        QVERIFY(!m_songs->library());
+        QVERIFY(!QFileInfo::exists(offered));
+        QTRY_VERIFY(button->isEnabled());   // a click after that counts
     }
 
     // #353. The General pane in Settings shows the library's folder, and Change… opens another.

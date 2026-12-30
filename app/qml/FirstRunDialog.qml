@@ -17,8 +17,8 @@ VDialog {
 
     readonly property int step: LibraryLocation.step
     readonly property bool choosingLibrary: step === LibraryLocation.ChooseLibrary || step === LibraryLocation.LibraryMissing
-    // A library is missing and the offered folder doesn't hold one either, so using that folder starts an
-    // empty library. The dialog says so.
+    // A library is missing, and the offered folder doesn't hold one either. Using that folder starts an empty
+    // library, and the dialog says so.
     readonly property bool offersEmpty: step === LibraryLocation.LibraryMissing && !LibraryLocation.offeredHoldsLibrary
     readonly property bool missingIsOffered: step === LibraryLocation.LibraryMissing
                                              && LibraryLocation.missingFolder === LibraryLocation.offeredFolder
@@ -117,7 +117,7 @@ VDialog {
             }
         }
 
-        // The folder just chosen is one that a cloud service syncs (#630). The setup goes on anyway.
+        // A cloud service syncs the folder the operator just chose (#630). The setup continues anyway.
         VCallout {
             objectName: "firstRunSyncedFolder"
             Layout.fillWidth: true
@@ -152,7 +152,19 @@ VDialog {
             objectName: "firstRunUseOffered"
             visible: dialog.choosingLibrary
             text: dialog.offersEmpty ? "Start an Empty Library Here" : "Use This Folder"
-            onClicked: LibraryLocation.use(LibraryLocation.offeredFolder)
+            // A stale offer turns this button into the one that starts an empty library (#630). The second click
+            // of a double-click must not press that one.
+            enabled: !offerChange.running
+            onClicked: LibraryLocation.useOffered()
+
+            Timer {
+                id: offerChange
+                interval: Application.styleHints.mouseDoubleClickInterval
+            }
+            Connections {
+                target: LibraryLocation
+                function onOfferChanged() { offerChange.restart() }
+            }
         }
         VButton {
             objectName: "firstRunStart"

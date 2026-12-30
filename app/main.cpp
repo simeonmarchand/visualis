@@ -124,7 +124,7 @@ int main(int argc, char *argv[])
         if (songs)
             songs->openLibrary(parser.value(libraryOpt));
     } else if (auto *location = engine.singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation")) {
-        // Or the first-run setup asks (#353).
+        // If no library opens, the first-run setup asks (#353).
         location->openAtLaunch(SongLibrary::defaultFolder(), SongLibrary::oldDefaultFolder());
     }
     if (parser.isSet(importOpt) && songs && services) {

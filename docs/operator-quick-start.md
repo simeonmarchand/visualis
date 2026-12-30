@@ -485,15 +485,21 @@ If Reflow was holding your typing, it reappears in Reflow on the same song. Visu
 
 ### Visualis says the library is in a synced folder
 
-The library is in a folder that iCloud or another cloud service, such as Dropbox, keeps in sync. The Documents folder is one if iCloud syncs your Desktop & Documents folders. The service can remove media files from this Mac to save space, and it can damage the library file while Visualis uses it. You can still run a service. Move the library when you have time:
+The library is in a folder that iCloud or another cloud service, such as Dropbox, keeps in sync. If iCloud syncs your Desktop & Documents folders, the Documents folder is a synced folder. The cloud service can remove media files from this Mac to save space. It can also damage the library file while Visualis uses it.
+
+You can still run a service with Visualis. Move the library when you have time:
 
 1. Quit Visualis.
-2. In Finder, move the whole library folder to a place that isn't synced, such as your home folder. The banner names the folder, and Settings shows it under General. By default it's called **Visualis**. Wait until Finder has finished.
-3. Start Visualis. It says **Library not found**. If the folder it shows is where the library is now, click **Use This Folder**. Otherwise click **Choose Another Folder…** and pick the library folder.
+2. In Finder, move the whole library folder to a place that isn't synced, such as your home folder. The banner names the library folder, and Settings shows it under General. By default it's called **Visualis**. Wait until Finder has finished. If another Mac uses the same library through the cloud service, the library disappears from that Mac too.
+3. Start Visualis. It says **Library not found**. If the folder it shows is where the library is now, click **Use This Folder**. Otherwise, click **Choose Another Folder…** and pick the library folder.
 
-Don't click **Start an Empty Library Here**, because that starts a new library with nothing in it.
+If Visualis opens without saying **Library not found**, Finder copied the folder instead of moving it. It does that when you drag a folder to another drive. Before you edit anything, open Settings, choose General, click **Change…** and pick the new folder. Then rename the old folder so nobody uses it by mistake.
 
-Visualis never moves the library itself. To hide the banner, click **Dismiss**. It stays away for that folder, but Settings still shows the message under General. The banner doesn't come up while something is live. In that case, it shows the next time you start Visualis.
+Don't click **Start an Empty Library Here**. That starts a new library with nothing in it.
+
+Visualis never moves the library itself.
+
+To hide the banner, click **Dismiss**. Visualis won't show the banner for that folder again, but Settings still shows the message under General. If something is live when Visualis finds the synced folder, the banner waits until the next time you start Visualis.
 
 ### Settings says your mappings or groups are damaged
 

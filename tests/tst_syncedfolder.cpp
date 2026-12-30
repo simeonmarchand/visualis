@@ -14,7 +14,7 @@
 
 namespace {
 
-// Answers which folders a cloud service syncs, in place of macOS.
+// Replaces the macOS check. It says which folders a cloud service syncs.
 class FakeSync
 {
 public:
@@ -79,7 +79,8 @@ private slots:
         m_engine.reset();
     }
 
-    // The folders are in a temporary home folder, so iCloud syncs none of them. Only their place counts.
+    // The folders are in a temporary home folder, so iCloud syncs none of them. The tests depend only on where
+    // the folders are.
     void whichServiceSyncsAFolder_data()
     {
         QTest::addColumn<QString>("folder");
@@ -138,13 +139,13 @@ private slots:
         QTRY_VERIFY(m_warning->bannerVisible());
         for (const QString &part : {named, QString("disappear"), QString("damaged"), QString("Finder")})
             QVERIFY2(m_warning->text().contains(part), qPrintable(m_warning->text()));
-        // Settings already shows the folder above the text. The banner has to name it.
+        // Settings already shows the folder above the text. The banner doesn't, so its text names the folder.
         QVERIFY2(!m_warning->text().contains(m_songs->folder()), qPrintable(m_warning->text()));
         QVERIFY2(m_warning->textWithFolder().contains(m_songs->folder()), qPrintable(m_warning->textWithFolder()));
         QVERIFY2(m_warning->textWithFolder().contains(m_warning->text()), qPrintable(m_warning->textWithFolder()));
     }
 
-    // Dismissing holds for that folder after a restart too, and only for that folder.
+    // A dismissed banner stays hidden for that folder after a restart. It still appears for other folders.
     void aDismissedBannerStaysAwayForThatFolder()
     {
         const QString first = m_songs->folder(), second = m_dir.filePath("second" + QString::number(m_libraries));
@@ -164,8 +165,8 @@ private slots:
         QTRY_VERIFY(m_warning->bannerVisible());
     }
 
-    // The banner moves the panes, so it doesn't come up during a service, or right after one. The next launch
-    // tries again.
+    // The banner moves the panes, so it doesn't appear during a service or right after one. Visualis tries
+    // again at the next launch.
     void noBannerInASessionThatWasLiveWhenTheAnswerCame()
     {
         m_sync->sync(m_songs->folder(), SyncService::ICloud);
@@ -181,7 +182,7 @@ private slots:
         QTRY_VERIFY(m_warning->bannerVisible());
     }
 
-    // Hiding it would move the panes just as showing it does.
+    // Hiding the banner would move the panes too, just as showing it does.
     void aBannerThatIsUpStaysWhenAServiceGoesLive()
     {
         m_sync->sync(m_songs->folder(), SyncService::ICloud);
@@ -192,8 +193,8 @@ private slots:
         QVERIFY(m_warning->bannerVisible());
     }
 
-    // With a bad network the check can hang for minutes. Opening another library doesn't wait for it, and
-    // its late answer isn't taken for the new library.
+    // On a bad network the check can hang for minutes. Opening another library doesn't wait for it, and
+    // Visualis doesn't use its late answer for the new library.
     void aLateAnswerAboutAnotherLibraryIsDropped()
     {
         const QString first = m_songs->folder();
@@ -249,7 +250,7 @@ private slots:
         QVERIFY(!m_warning->bannerVisible());
     }
 
-    // The operator window shows the banner. It leaves the keyboard where it is, and Dismiss hides it.
+    // The operator window shows the banner. The banner doesn't take keyboard focus, and Dismiss hides it.
     void theBannerShowsAndIsDismissed()
     {
         m_sync->sync(m_songs->folder(), SyncService::ICloud);
@@ -273,7 +274,8 @@ private slots:
         QCOMPARE(window->activeFocusItem(), focused);
     }
 
-    // The setup goes on when a synced folder is chosen, and says so on its next step. Its dialog covers the banner.
+    // The setup continues when the operator chooses a synced folder, and its next step shows the warning. The
+    // setup's dialog covers the banner.
     void theSetupWarnsAboutASyncedFolder()
     {
         QTemporaryDir home;
@@ -293,7 +295,8 @@ private slots:
         QCOMPARE(item(window, "firstRunSyncedFolder")->property("text").toString(), appWarning()->textWithFolder());
     }
 
-    // Settings > General shows the line under the library's folder, with the banner dismissed too.
+    // Settings > General shows the warning under the library's folder, even after the operator dismisses the
+    // banner.
     void generalSettingsKeepsTheLine()
     {
         m_sync->sync(m_songs->folder(), SyncService::ICloud);

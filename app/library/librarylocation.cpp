@@ -24,6 +24,18 @@ bool holdsLibrary(const QString &folder)
     return QFileInfo::exists(visualis::Library::databasePath(folder));
 }
 
+// Returns a folder right inside `folder` that holds a library, or "". It never looks further down, and it stops
+// after 100 folders, because it runs on the GUI thread.
+QString libraryInside(const QString &folder)
+{
+    const QFileInfoList inside = QDir(folder).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot).mid(0, 100);
+    for (const QFileInfo &dir : inside) {
+        if (holdsLibrary(dir.filePath()) && !visualis::isBackup(dir.filePath()))
+            return dir.filePath();
+    }
+    return {};
+}
+
 QString isBackupReport(const QString &folder)
 {
     return LibraryLocation::tr("%1 is a backup, not a library. Use a library, then restore the backup into it "
@@ -60,8 +72,9 @@ void LibraryLocation::openAtLaunch(const QString &defaultFolder, const QString &
         m_songs->openLibrary(folder);
         return;
     }
-    m_offeredFolder = !holdsLibrary(defaultFolder) && holdsLibrary(oldDefaultFolder) ? oldDefaultFolder : defaultFolder;
-    m_offeredHoldsLibrary = holdsLibrary(m_offeredFolder);
+    m_defaultFolder = defaultFolder;
+    m_oldDefaultFolder = oldDefaultFolder;
+    makeOffer();
     if (!folder.isEmpty()) {
         m_missingFolder = folder;
         qCWarning(lcLocation).noquote() << "no library in" << folder << "- not opened, asking for its folder";
@@ -75,6 +88,24 @@ void LibraryLocation::openAtLaunch(const QString &defaultFolder, const QString &
         qCInfo(lcLocation) << "no library folder chosen yet: first-run setup";
     }
     updateStep();
+}
+
+void LibraryLocation::makeOffer()
+{
+    m_offeredFolder = !holdsLibrary(m_defaultFolder) && holdsLibrary(m_oldDefaultFolder) ? m_oldDefaultFolder
+                                                                                         : m_defaultFolder;
+    m_offeredHoldsLibrary = holdsLibrary(m_offeredFolder);
+    emit offerChanged();
+}
+
+bool LibraryLocation::useOffered()
+{
+    if (m_offeredHoldsLibrary && !holdsLibrary(m_offeredFolder)) {
+        setReport(tr("The library in %1 is gone. If it moved, choose its folder.").arg(m_offeredFolder));
+        makeOffer();
+        return false;
+    }
+    return use(m_offeredFolder);
 }
 
 bool LibraryLocation::use(const QString &folder)
@@ -136,7 +167,16 @@ bool LibraryLocation::useChosen(const QUrl &folder)
                      "Settings > Backup.").arg(chosen));
         return false;
     }
-    return use(folderFor(chosen));
+    const QString target = folderFor(chosen);
+    if (!m_missingFolder.isEmpty() && !holdsLibrary(target)) {
+        const QString inside = libraryInside(chosen);
+        setReport(inside.isEmpty()
+                      ? tr("There's no library in %1. Choose the library's own folder.").arg(chosen)
+                      : tr("There's no library in %1, but there's one in %2. If it's the right one, choose that folder.")
+                            .arg(chosen, inside));
+        return false;
+    }
+    return use(target);
 }
 
 void LibraryLocation::finishSetup()

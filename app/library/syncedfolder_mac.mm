@@ -12,10 +12,10 @@ SyncService syncServiceOf(const QString &folder, const QString &home)
     const QString library = QFileInfo(home).canonicalFilePath() + QStringLiteral("/Library/");
     if (real.startsWith(library + QStringLiteral("Mobile Documents/")))
         return SyncService::ICloud;
-    // Dropbox, Google Drive, OneDrive and others keep their folders here.
+    // Dropbox, Google Drive, OneDrive and other services keep their folders here.
     if (real.startsWith(library + QStringLiteral("CloudStorage/")))
         return SyncService::Other;
-    // With "Desktop & Documents Folders" on, iCloud syncs those two folders where they are.
+    // When "Desktop & Documents Folders" is on, iCloud syncs those two folders without moving them.
     @autoreleasepool {
         NSURL *url = [NSURL fileURLWithPath:real.toNSString() isDirectory:YES];
         return [NSFileManager.defaultManager isUbiquitousItemAtURL:url] ? SyncService::ICloud : SyncService::None;

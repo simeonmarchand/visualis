@@ -58,7 +58,7 @@ void SyncedFolderWarning::startCheck()
     if (m_folder.isEmpty())
         return;
     auto promise = std::make_shared<QPromise<SyncService>>();
-    // Continued on this thread, and dropped if this object is gone first.
+    // The continuation runs on this thread. It doesn't run if this object is destroyed first.
     promise->future().then(this, [this, generation](SyncService service) {
         if (generation == m_generation)
             setService(service);

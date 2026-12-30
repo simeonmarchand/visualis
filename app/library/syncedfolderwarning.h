@@ -13,22 +13,23 @@ class QQmlEngine;
 class SongLibrary;
 
 // Warns when the open library is in a folder that iCloud Drive or another cloud service syncs (#630). See
-// "Synced folder" in GLOSSARY.md. It only warns: the library stays usable, and Visualis never moves it.
+// "Synced folder" in GLOSSARY.md. The library stays usable, and Visualis never moves it.
 //
-// Finding out can hang while the network is bad, so it runs on its own thread, and nothing waits for that
-// thread. When another library opens or Visualis quits, the thread is abandoned and its answer is dropped.
+// The check can hang on a bad network, so it runs on its own thread, and nothing waits for that thread. When
+// another library opens or Visualis quits, Visualis abandons the thread and ignores its answer.
 class SyncedFolderWarning : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // What can go wrong and how to move the library, or "" while the open library isn't known to be in a
-    // synced folder.
+    // Says what can go wrong and how to move the library. It's "" while the open library isn't known to be
+    // in a synced folder.
     Q_PROPERTY(QString text READ text NOTIFY changed)
-    // The same, after a sentence that names the folder, for places that don't show the folder.
+    // The same text after a sentence that names the folder, for places that don't show the folder.
     Q_PROPERTY(QString textWithFolder READ textWithFolder NOTIFY changed)
-    // Whether to show the warning as a banner. The banner comes up in each session until it's dismissed for
-    // the folder. It moves the panes down, so it's left out when something is live as the answer arrives.
+    // Whether to show the warning as a banner. The banner appears in each session until the operator dismisses
+    // it for the folder. It moves the panes down, so it isn't shown if something is live when the answer
+    // arrives.
     Q_PROPERTY(bool bannerVisible READ bannerVisible NOTIFY changed)
 
 public:
@@ -38,12 +39,12 @@ public:
     explicit SyncedFolderWarning(SongLibrary *songs, QObject *parent = nullptr);
     static SyncedFolderWarning *create(QQmlEngine *qml, QJSEngine *);
 
-    // For tests: replaces syncServiceOf and checks the open library again.
+    // Only tests use this. It replaces syncServiceOf and checks the open library again.
     void setCheck(Check check);
     // Whether something is live. The app passes serviceLiveCheck. Without a check, nothing counts as live.
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
 
-    // Hides the banner, and doesn't show it for this folder again on this computer.
+    // Hides the banner and never shows it again for this folder on this computer.
     Q_INVOKABLE void dismiss();
 
     QString text() const;
