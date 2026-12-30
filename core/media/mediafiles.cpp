@@ -195,15 +195,38 @@ QString newPartialPath(const QString &mediaFolder, const QString &suffix)
     return QDir(mediaFolder).filePath(kPartialFolder + '/' + QUuid::createUuid().toString(QUuid::WithoutBraces) + suffix);
 }
 
+bool notDownloaded(const QString &path)
+{
+#ifdef SF_DATALESS
+    struct stat st;
+    return ::stat(QFile::encodeName(path).constData(), &st) == 0 && (st.st_flags & SF_DATALESS);
+#else
+    Q_UNUSED(path);
+    return false;
+#endif
+}
+
 QString readWouldBlock(const QString &path)
 {
     if (const QFileInfo info(path); info.exists() && !info.isFile())
         return QStringLiteral("not a regular file");
-#ifdef SF_DATALESS
-    if (struct stat st; ::stat(QFile::encodeName(path).constData(), &st) == 0 && (st.st_flags & SF_DATALESS))
+    if (notDownloaded(path))
         return QStringLiteral("it's in iCloud and not downloaded to this Mac; download it in Finder first");
-#endif
     return {};
+}
+
+bool readThrough(const QString &path, const std::atomic_bool &stop)
+{
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly | QIODevice::Unbuffered))
+        return false;
+    QByteArray chunk(kChunkBytes, Qt::Uninitialized);
+    while (!stop) {
+        const qint64 n = in.read(chunk.data(), chunk.size());
+        if (n <= 0)
+            return n == 0;
+    }
+    return false;
 }
 
 PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qint64 maxBytes, const std::atomic_bool *stop)

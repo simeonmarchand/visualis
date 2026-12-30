@@ -21,11 +21,21 @@ namespace visualis {
 // Visualis can show. Probing confirms it.
 std::optional<MediaAsset::Kind> mediaKindFor(const QString &fileName);
 
+// Whether `path` is a placeholder for a file whose content is only in iCloud, or in another cloud folder
+// that marks its files the same way. Reading a placeholder downloads the file first. Always false on
+// systems other than macOS.
+bool notDownloaded(const QString &path);
+
 // Why reading `path` could block past any cancel, in words for the operator, or empty when it
 // can't (#115). Opening a FIFO, or anything else that isn't a regular file, blocks until
 // something writes to it. Reading a file that's in iCloud and not downloaded waits on the
 // network. A missing file returns empty: opening it fails at once.
 QString readWouldBlock(const QString &path);
+
+// Reads `path` to its end and drops the bytes, which makes macOS download a placeholder (#620). Returns
+// false when the file can't be read or `stop` was set. `stop` is checked between chunks, so it can't end a
+// read that waits for the network. Call it only on a thread that nothing waits for.
+bool readThrough(const QString &path, const std::atomic_bool &stop);
 
 struct PartialCopy {
     QString hash;        // SHA-256 of what was copied, lower-case hex
