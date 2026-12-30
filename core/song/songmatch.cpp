@@ -199,4 +199,10 @@ std::optional<PcoSong> snapshotSong(const QJsonObject &importSnapshot)
                    s.value("author").toString(), s.value("copyright").toString()};
 }
 
+bool plannedAsSong(const QJsonObject &importSnapshot)
+{
+    return snapshotSong(importSnapshot)
+           || importSnapshot.value(QStringLiteral("itemType")).toString() == QLatin1String("song");
+}
+
 } // namespace visualis

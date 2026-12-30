@@ -7,22 +7,11 @@
 
 namespace visualis {
 
-namespace {
-
-// Whether the plan says that the item is a song, even if Planning Center has no song details for it.
-bool plannedAsSong(const ServiceItem &item)
-{
-    return snapshotSong(item.importSnapshot)
-           || item.importSnapshot.value(QStringLiteral("itemType")).toString() == QLatin1String("song");
-}
-
-} // namespace
-
 bool canTakeMedia(const ServiceItem &item)
 {
     if (item.kind == ServiceItem::Kind::Media)
         return true;
-    return item.kind == ServiceItem::Kind::Placeholder && !lostFromLibrary(item) && !plannedAsSong(item);
+    return item.kind == ServiceItem::Kind::Placeholder && !lostFromLibrary(item) && !plannedAsSong(item.importSnapshot);
 }
 
 void setItemMedia(ServiceItem &item, const QUuid &asset)

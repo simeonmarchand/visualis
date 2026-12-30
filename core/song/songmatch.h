@@ -56,5 +56,7 @@ QString normalizedTitle(const QString &title);
 
 // The Planning Center song in an import snapshot (planimport.h), if the item had one.
 std::optional<PcoSong> snapshotSong(const QJsonObject &importSnapshot);
+// Whether the plan says that the item is a song, even if Planning Center has no song details for it.
+bool plannedAsSong(const QJsonObject &importSnapshot);
 
 } // namespace visualis
