@@ -44,7 +44,7 @@ On this repo, plain `gh pr view` and `gh issue view` fail with the Projects (cla
 
 ## 2. The loop
 
-The PM is a local Claude Code session paced with `/loop`. A tick runs about every 10 minutes while a worker or a gate is running, and about every 30 minutes when nothing is. When a gate the PM started in the Reviews pane (section 3) ends, the PM runs a tick right away. Each tick:
+The PM is a local Claude Code session paced with `/loop`. A tick runs about every 10 minutes while a worker or a gate is running, and about every 30 minutes when nothing is. When a gate ends, the PM runs a tick right away. Each tick:
 
 1. **Sync.** Read `gh issue list --state open`, each worker's state from the ledger, the CI checks on each issue branch in review, and every CI run on `main` (`gh run list --branch main`), whoever pushed the commit.
 2. **Handle landed issues.** For each ledger issue whose worker wrote `LANDED <sha>`, except a `<n>-fix-main` landing (fix or revert), which skips this step and the "Landed" notice and keeps its worktree until `main` is green (section 5):
@@ -93,7 +93,7 @@ For a new issue:
    - Otherwise the PM goes on to step 3.
 3. The PM runs `git fetch origin`, then creates the worktree with `git worktree add -b <n>-<slug> ../visualis-<n> refs/remotes/origin/main`.
 4. If the issue is large or unclear, the PM gets a plan from `/improve` first, written to `plans/`, as CLAUDE.md step 2 asks.
-5. The PM writes a task file and starts the worker in a Worker pane:
+5. The PM writes a task file and starts the worker:
    - `spawn.sh impl <name> <worktree> <task-file>` for a new issue, on Opus at high effort.
 
 To continue an issue whose worktree already exists, the PM skips steps 1 to 4 and writes a task file with the handoff, the answer or the findings. It starts the worker with `spawn.sh impl` if the issue isn't in review yet. If it is, it uses `spawn.sh pr`, on Sonnet at high effort.
@@ -102,7 +102,7 @@ A fix round goes to the issue's running worker by `SendMessage` when there is on
 
 The PM keeps each issue's task files, done-file and draft landing message in `~/.config/visualis/orchestrator/pm/<n>/`, outside the worktree. There the worker can't commit them, and they don't block `git worktree remove`.
 
-The scripts named here live in `~/.config/visualis/orchestrator/`, outside the repo. The ones whose names start with `pm-` are in its `pm/` folder.
+The scripts named here live in `~/.config/visualis/orchestrator/`, outside the repo. The ones whose names start with `pm-` are in its `pm/` folder. The PM reaches `spawn.sh` only through `pm-spawn.sh`, and `pane-run.sh` and the gate scripts only through `pm-gate.sh`.
 
 ### The task file
 
@@ -121,7 +121,7 @@ Each task file gives the worker:
 
 ### Gates and the order of steps
 
-The PM runs the gates, so each reviewer has no context from the implementation. It runs the existing scripts through `pane-run.sh`, which starts each one in the Reviews pane, waits for it to end, and stops it if it runs past its time limit. The gates run on the branch diff, `origin/main...<branch>`. For each issue:
+The PM runs the gates, so each reviewer has no context from the implementation. It runs the existing scripts through `pane-run.sh`, which starts each one, waits for it to end, and stops it if it runs past its time limit. The gates run on the branch diff, `origin/main...<branch>`. For each issue:
 
 1. The worker finishes the code and the local checks, writes a draft landing message to `pm/<n>/`, and writes `CODE DONE`. The landing message is the message of the merge commit that lands the issue: the subject line `Merge #<n>: <issue title>`, a blank line, then a summary, how it was tested, what's left for later, and `Closes #<n>`.
 2. The PM runs `thermo.sh`. The worker applies the valid findings, says why it skipped any, and writes `THERMO APPLIED <sha>`. If the report says `THERMO FAILED`, the PM notes it in the ledger and carries on, as `handoff-orchestrator.md` says.
@@ -217,13 +217,13 @@ CI builds, tests and lints every push to `main`: macOS on the self-hosted runner
 
 **GitHub is authoritative:** issues, labels, checks and comments.
 
-**The PM ledger** is `~/.config/visualis/orchestrator/pm/pm-state.json`, outside the repo, beside the PM's other files. For each issue the PM owns, the ledger holds the branch, worktree, the worker's name and pane, done-file, session file, and the last gate run with its round number. It also holds who has the landing slot, whether `main` is red, and each landed `main` commit with its issue until CI on it finishes.
+**The PM ledger** is `~/.config/visualis/orchestrator/pm/pm-state.json`, outside the repo, beside the PM's other files. For each issue the PM owns, the ledger holds the branch, worktree, the worker's name and pane, done-file, session file, and the last gate run with its round number. It also holds the PM's own pane, who has the landing slot, whether `main` is red, and each landed `main` commit with its issue until CI on it finishes.
 
 **The PM records notifications on GitHub**, so none repeat even if the ledger is lost. With each push notification, the PM comments `PM: landed notified at <sha>` or `PM: decision asked: <question>` on the issue. Before notifying, it looks for its own comment.
 
 **If the ledger is lost,** the PM rebuilds it from its `PM: took` and `PM: released` comments, `git worktree list` and the issue folders. An issue with a `PM: decision asked:` comment and no reply from Simeon after it is waiting on Simeon. The PM's issues in review with no running worker get a fix round in step 6 if they aren't ready. Whether `main` is red (red and green are defined in section 5), and which `main` commits still wait on CI, come from `gh run list --branch main --json headSha,status,conclusion`. The slot holder is the issue whose folder has a `landing-slot` file and whose worker is still running. A `landing-slot` file with no running worker is stale, so the PM deletes it. If that's unclear, the PM asks the running workers by `SendMessage` before giving the slot to anyone.
 
-**The PM's own context.** When its context grows long, the PM writes a resume note into the ledger and runs `pm-start.sh --replace <its pane>`. The script starts a new PM session with the PM prompt and `/loop`, then closes the old PM's pane, so the new one takes its place. The other panes keep running. The new session continues from the ledger. The PM doesn't notify Simeon of the restart.
+**The PM's own context.** When its context grows long and no gate is running, the PM writes a resume note into the ledger and runs `pm-start.sh --replace <its pane>`. The script starts a new PM session with the PM prompt and `/loop`, then closes the old PM's pane, so the new one takes its place. The workers' panes keep running. The new session continues from the ledger. The PM doesn't notify Simeon of the restart.
 
 ## 7. Notifications
 
