@@ -749,6 +749,7 @@ QString MediaLibrary::importProgress() const
 void MediaLibrary::setReport(const QString &report)
 {
     m_report = report;
-    qCInfo(lcMedia).noquote() << report;
+    if (!report.isEmpty())
+        qCInfo(lcMedia).noquote() << report;
     emit reportChanged();
 }

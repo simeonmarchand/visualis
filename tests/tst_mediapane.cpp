@@ -546,6 +546,44 @@ private slots:
         QVERIFY(item(window, "mediaPlaylistReport")->property("text").toString().contains("in use by another program"));
     }
 
+    // Smoke test. Each of the pane's two messages has its own × (#619).
+    void thePanesMessagesClose()
+    {
+        const QString cross = importImage("Cross");   // leaves "Imported 1 file."
+        const QString loops = playlists()->add("Loops", {cross});
+        QQuickWindow *window = liveOperatorWindow();
+        openPlaylist(window, loops);
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!playlists()->removeMedia(loops, cross));
+        }
+        QTRY_VERIFY(shown(window, "mediaPlaylistReport"));
+        QTRY_VERIFY(shown(window, "mediaReport"));
+        snapshot(window, "media-pane-messages");
+
+        click(window, "mediaPlaylistReportClose");
+        QCOMPARE(playlists()->report(), QString());
+        QTRY_VERIFY(!shown(window, "mediaPlaylistReport"));
+        QVERIFY(shown(window, "mediaReport"));
+        click(window, "mediaReportClose");
+        QCOMPARE(media()->report(), QString());
+        QTRY_VERIFY(!shown(window, "mediaReport"));
+        QVERIFY(m_live->hasSlide());   // nothing live changed
+    }
+
+    // The message stays while the saved playlists can't be read, so it has no × (#619).
+    void unreadablePlaylistsMessageHasNoClose()
+    {
+        QVERIFY(m_songs->library()->setSetting("media_playlists", "not JSON").ok());
+        QVERIFY(m_songs->openLibrary(m_songs->library()->folder()));
+        QVERIFY(!playlists()->readError().isEmpty());
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QTRY_VERIFY(shown(window, "mediaPlaylistReport"));
+        QVERIFY(!item(window, "mediaPlaylistReportClose")->isVisible());
+    }
+
     // Dragging a tile or a row onto another moves it to that place. The pane keeps its scroll position.
     void draggingATileReordersThePlaylist_data()
     {

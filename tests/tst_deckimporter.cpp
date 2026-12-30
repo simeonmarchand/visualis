@@ -234,6 +234,14 @@ private slots:
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("visible").toBool());
         QCOMPARE(dialog->property("report").toString(), m_services->reportDetails());
+
+        // The × closes the line and its details (#619).
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        click(window, "serviceReportClose");
+        QCOMPARE(m_services->report(), QString());
+        QCOMPARE(m_services->reportDetails(), QString());
+        QTRY_VERIFY(!item(window, "serviceReport")->isVisible());
     }
 };
 

@@ -190,7 +190,11 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 m_missingSearch->searchFor(missingAssets(m_preflight->checks()));
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
-        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
+        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) {
+            if (m_otherCheck->checking())
+                m_checkingLine = line;
+            setReport(line);
+        });
         // An asset imported or deleted may be one the service shows. An import says so about
         // every 100 ms, so wait for it to go quiet rather than start over each time.
         m_recheck = new QTimer(this);
@@ -2333,8 +2337,8 @@ bool ServiceList::runPreflight(const QString &serviceId)
             if (m_otherCheck)
                 m_otherCheck->cancel();   // the newer request has the line
             m_reportedCheck = id;
-            m_reportedLine = ServiceMediaCheck::checkingLine(m_open->title);
-            setReport(m_reportedLine);
+            m_checkingLine = ServiceMediaCheck::checkingLine(m_open->title);
+            setReport(m_checkingLine);
         }
         startPreflight();
         return true;
@@ -2351,9 +2355,15 @@ bool ServiceList::runPreflight(const QString &serviceId)
     return true;
 }
 
+void ServiceList::clearReport()
+{
+    if (!reportInProgress())
+        setReport({});
+}
+
 void ServiceList::dropReportedCheck()
 {
-    if (m_report == m_reportedLine)
+    if (reportInProgress())
         setReport(QString());   // a line set since stays
     m_reportedCheck = QUuid();
 }

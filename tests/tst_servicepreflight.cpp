@@ -342,6 +342,65 @@ private slots:
         QCOMPARE(m_services->report(), since);
     }
 
+    // The operator can close what a check found, but not its "Checking…" line, for the open service
+    // and for one that isn't open (#619).
+    void onlyACheckMediaResultCloses()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addMedia(christmas, ids[1], "Cross", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        for (const auto &[service, title] : {std::pair{christmas, "Christmas"}, std::pair{easter, "Easter Sunday"}}) {
+            const QString checking = QStringLiteral("Checking the media in \"%1\"…").arg(title);
+            const QString checked = QStringLiteral("Checked the media in \"%1\": nothing is missing or damaged.").arg(title);
+            QVERIFY(m_services->runPreflight(service));
+            QCOMPARE(m_services->report(), checking);
+            QVERIFY(m_services->reportInProgress());
+            m_services->clearReport();
+            QCOMPARE(m_services->report(), checking);
+
+            gate->release(1);
+            QTRY_COMPARE(m_services->report(), checked);
+            QVERIFY(!m_services->reportInProgress());
+            m_services->clearReport();
+            QCOMPARE(m_services->report(), QString());
+        }
+    }
+
+    // A message that replaced "Checking…" can be closed, and the check still says what it found (#619).
+    void aMessageDuringCheckMediaCloses()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QVERIFY(m_services->runPreflight(easter));
+        m_services->reportLiveReferenceNotSaved("John 3:16");
+        QVERIFY(!m_services->reportInProgress());
+        m_services->clearReport();
+        QCOMPARE(m_services->report(), QString());
+        gate->release(1);
+        QTRY_COMPARE(m_services->report(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": nothing is missing or damaged."));
+    }
+
     // The open service's Check media and a closed row's: the later request has the report
     // line, whichever check ends last (#466).
     void theLaterCheckMediaHasTheReportLine()

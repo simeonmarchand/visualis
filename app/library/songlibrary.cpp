@@ -739,6 +739,7 @@ QVariantMap SongLibrary::slideSettings(const QVariantMap &slides) const
 void SongLibrary::setReport(const QString &report)
 {
     m_report = report;
-    qCInfo(lcLibrary).noquote() << report;
+    if (!report.isEmpty())
+        qCInfo(lcLibrary).noquote() << report;
     emit reportChanged();
 }

@@ -32,6 +32,7 @@ public:
     // Stops the check of service `id` without reporting what it found, and clears the
     // "Checking…" line. A null `id` stops the check of any service.
     void cancel(const QUuid &id = {});
+    bool checking() const { return m_checking; }
 
     // The report's lines for a check of the service titled `title`, also for the open service:
     // while it runs, and once it found `found` (preflightSummary, "" when nothing's wrong).

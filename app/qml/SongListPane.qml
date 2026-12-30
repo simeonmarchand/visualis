@@ -166,17 +166,14 @@ ColumnLayout {
         spacing: Theme.xs
         visible: reportLabel.text !== ""
 
-        Label {
+        ReportLine {
             id: reportLabel
-            objectName: "libraryReport"
+            name: "libraryReport"
             Layout.fillWidth: true
-            visible: text !== ""
             text: SongLibrary.importing ? SongLibrary.importProgress : SongLibrary.reportSummary
-            wrapMode: Text.WordWrap
             maximumLineCount: 10   // long lines wrap; this keeps even those bounded
-            elide: Text.ElideRight
-            font: Theme.fontCaption
-            color: Theme.textSecondary
+            closable: !SongLibrary.importing
+            onClosed: SongLibrary.clearReport()
         }
 
         VButton {

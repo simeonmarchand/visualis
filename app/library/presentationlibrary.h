@@ -52,6 +52,8 @@ public:
     // Deletes every presentation that no service shows, except a live one. Returns false when
     // it deleted nothing. Either way, `report` holds a message about what happened.
     Q_INVOKABLE bool removeUnused();
+    // Closes the message (#619).
+    Q_INVOKABLE void clearReport() { setReport({}); }
 
     QString search() const { return m_search; }
     void setSearch(const QString &search);

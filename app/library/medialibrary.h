@@ -95,6 +95,8 @@ public:
     // outside the limits in medialimits.h, the library is busy, or an asset was deleted or is a video.
     // The report then gives the reason.
     Q_INVOKABLE bool setStillMs(const QStringList &ids, qint64 ms);
+    // Closes the message (#619).
+    Q_INVOKABLE void clearReport() { setReport({}); }
 
     // Copies in media/.partial/ of a missing file's content (#421) and of its thumbnail. The
     // thumbnail copy is empty unless the thumbnail is missing too.

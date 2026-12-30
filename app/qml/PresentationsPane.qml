@@ -114,18 +114,15 @@ ColumnLayout {
         onClicked: unusedDialog.open()
     }
 
-    Label {
+    ReportLine {
         id: reportLabel
-        objectName: "presentationReport"
+        name: "presentationReport"
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         Layout.bottomMargin: Theme.sm
-        visible: text !== ""
         text: PresentationLibrary.report
-        wrapMode: Text.WordWrap
-        font: Theme.fontCaption
-        color: Theme.textSecondary
+        onClosed: PresentationLibrary.clearReport()
     }
 
     ServiceMenu {
