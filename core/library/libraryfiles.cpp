@@ -73,6 +73,31 @@ QString hashOf(const QString &file)
     return file.section(u'/', -1).section(u'.', 0, 0);
 }
 
+bool isMediaName(const QString &file)
+{
+    const QString hash = hashOf(file);
+    return file.startsWith(QStringLiteral("thumbs/")) ? isValidHash(hash) && file == thumbnailFile(hash)
+                                                      : isValidMediaFile(file, hash);
+}
+
+QList<MediaFile> mediaFiles(const QString &mediaFolder)
+{
+    QList<MediaFile> files;
+    static const QRegularExpression prefix(QStringLiteral("^[0-9a-f]{2}$"));
+    const QDir media(mediaFolder);
+    for (const QFileInfo &sub : media.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+        const bool thumbs = sub.fileName() == u"thumbs";
+        if (!thumbs && !prefix.match(sub.fileName()).hasMatch())
+            continue;
+        for (const QFileInfo &f : QDir(sub.absoluteFilePath()).entryInfoList(QDir::Files | QDir::NoSymLinks)) {
+            const QString file = sub.fileName() + u'/' + f.fileName();
+            if (isMediaName(file))
+                files << MediaFile{file, f.size()};
+        }
+    }
+    return files;
+}
+
 DatabaseCopy copyDatabase(const QString &databasePath, const QString &target, Durable durable)
 {
     DatabaseCopy copy;
