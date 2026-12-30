@@ -29,10 +29,8 @@ public:
     // Checks `service`, whose slides are `items`. It first stops any check in progress
     // without reporting it.
     void check(const visualis::Service &service, const QList<visualis::LiveItem> &items);
-    // Stops the check of service `id` without reporting what it found, and clears the
-    // "Checking…" line. A null `id` stops the check of any service.
+    // Stops the check of service `id` without reporting what it found. A null `id` stops the check of any service.
     void cancel(const QUuid &id = {});
-    bool checking() const { return m_checking; }
 
     // The report's lines for a check of the service titled `title`, also for the open service:
     // while it runs, and once it found `found` (preflightSummary, "" when nothing's wrong).
@@ -40,8 +38,11 @@ public:
     static QString resultLine(const QString &title, const QString &found);
 
 signals:
-    // Emits "Checking…" when a check starts, then the result.
+    // A check started. `line` is its "Checking…" line. Then reported or cancelled follows, unless
+    // another check starts first.
+    void started(const QString &line);
     void reported(const QString &line);
+    void cancelled();
 
 private:
     void finish();

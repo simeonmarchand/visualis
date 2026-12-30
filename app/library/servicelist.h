@@ -449,7 +449,7 @@ public:
     bool showsLibrarySong() const { return m_shows == ShowSource::LibrarySong; }
     QString report() const { return m_report; }
     QString reportDetails() const { return m_reportDetails; }
-    bool reportInProgress() const { return !m_report.isEmpty() && m_report == m_checkingLine; }
+    bool reportInProgress() const { return m_reportInProgress; }
     bool preflightChecking() const;
     QString preflightSummary() const;
     // What the pre-service check (#354) needs from the open service. None when no service is open.
@@ -598,7 +598,9 @@ private:
     QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
-    void setReport(const QString &report, const QString &details = {});
+    void setReport(const QString &report, const QString &details = {}, bool inProgress = false);
+    // Clears `report` if it's a check's "Checking…" line. A line set since stays.
+    void dropProgressReport();
     void show(ShowSource source);
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();
@@ -638,7 +640,6 @@ private:
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
-    QString m_checkingLine;   // the last "Checking…" line as set, though its service may be renamed since
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;
@@ -662,4 +663,5 @@ private:
     QStringList m_keptWarnings;
     QString m_report;
     QString m_reportDetails;
+    bool m_reportInProgress = false;
 };

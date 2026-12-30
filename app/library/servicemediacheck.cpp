@@ -24,7 +24,7 @@ void ServiceMediaCheck::check(const Service &service, const QList<LiveItem> &ite
     m_title = service.title;
     m_items = items;
     m_defaultBackground = service.defaultBackground;
-    emit reported(checkingLine(m_title));
+    emit started(checkingLine(m_title));
     m_preflight->verify(preflightAssets(m_items, m_defaultBackground));
 }
 
@@ -34,7 +34,7 @@ void ServiceMediaCheck::cancel(const QUuid &id)
         return;
     m_checking = false;
     m_preflight->forget();
-    emit reported(QString());   // takes down "Checking…"
+    emit cancelled();
 }
 
 void ServiceMediaCheck::finish()

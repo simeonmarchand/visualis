@@ -258,6 +258,8 @@ private slots:
     {
         QVERIFY(m_services->createService("Sunday"));
         addDeck("Sermon", {"one"});
+        // The log keeps the message once it's closed.
+        QTest::ignoreMessage(QtInfoMsg, "Every presentation is in a service.");
         QVERIFY(!presentations()->removeUnused());
         QCOMPARE(presentations()->report(), QStringLiteral("Every presentation is in a service."));
         QQuickWindow *window = loadOperatorWindow();

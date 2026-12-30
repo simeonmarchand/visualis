@@ -61,7 +61,7 @@ protected:
 
     visualis::Library *library() const { return m_songs ? m_songs->library() : nullptr; }
     void setReport(const QString &why);
-    // Reports why an edit can't be made, and returns false.
+    // Reports and logs why an edit can't be made, and returns false.
     bool refuse(const QString &why);
     static void logProblem(const QString &problem);
 
@@ -140,10 +140,8 @@ bool SavedListModelOf<T>::refresh()
     if (!lib)
         return refuse(SavedListModel::tr("The library isn't open, so %1 can't be changed.").arg(m_kind.many));
     const visualis::SavedList<T> saved = loadSavedList(*lib, m_kind);
-    if (!saved.error.isEmpty()) {
-        logProblem(saved.error);
+    if (!saved.error.isEmpty())
         return refuse(saved.error);
-    }
     if (saved != m_saved)
         show(saved);
     return true;

@@ -247,23 +247,10 @@ ColumnLayout {
             Layout.fillWidth: true
             text: MediaLibrary.importing ? MediaLibrary.importProgress : MediaLibrary.reportSummary
             maximumLineCount: 10
+            details: !MediaLibrary.importing && MediaLibrary.report !== MediaLibrary.reportSummary ? MediaLibrary.report : ""
             closable: !MediaLibrary.importing
             onClosed: MediaLibrary.clearReport()
         }
-
-        VButton {
-            text: "Details…"
-            variant: "ghost"
-            compact: true
-            focusPolicy: Qt.NoFocus
-            visible: !MediaLibrary.importing && MediaLibrary.report !== MediaLibrary.reportSummary
-            onClicked: reportDialog.open()
-        }
-    }
-
-    ImportReportDialog {
-        id: reportDialog
-        report: MediaLibrary.report
     }
 
     VMenu {

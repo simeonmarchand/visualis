@@ -178,10 +178,12 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (m_preflight->checking())
                 return;
             if (!m_reportedCheck.isNull()) {
-                // Another service opened, or this one closed, before the check ended: nothing to say.
-                setReport(isOpenService(m_reportedCheck) ? ServiceMediaCheck::resultLine(m_open->title, m_summary)
-                                                         : QString());
-                m_reportedCheck = QUuid();
+                if (isOpenService(m_reportedCheck)) {
+                    setReport(ServiceMediaCheck::resultLine(m_open->title, m_summary));
+                    m_reportedCheck = QUuid();
+                } else {
+                    dropReportedCheck();   // the service closed before the check ended: nothing to say
+                }
             }
             // When the search ends, its report line replaces the check's line. The search's
             // line says what happened to the missing files. The banner still counts the files
@@ -190,11 +192,10 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 m_missingSearch->searchFor(missingAssets(m_preflight->checks()));
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
-        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) {
-            if (m_otherCheck->checking())
-                m_checkingLine = line;
-            setReport(line);
-        });
+        connect(m_otherCheck, &ServiceMediaCheck::started, this,
+                [this](const QString &line) { setReport(line, {}, /*inProgress=*/true); });
+        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
+        connect(m_otherCheck, &ServiceMediaCheck::cancelled, this, &ServiceList::dropProgressReport);
         // An asset imported or deleted may be one the service shows. An import says so about
         // every 100 ms, so wait for it to go quiet rather than start over each time.
         m_recheck = new QTimer(this);
@@ -777,6 +778,7 @@ void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
     m_report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
                    .arg(typed.trimmed());
     m_reportDetails.clear();
+    m_reportInProgress = false;
     qCWarning(lcServices).noquote() << m_report;
     emit reportChanged();
 }
@@ -2337,8 +2339,7 @@ bool ServiceList::runPreflight(const QString &serviceId)
             if (m_otherCheck)
                 m_otherCheck->cancel();   // the newer request has the line
             m_reportedCheck = id;
-            m_checkingLine = ServiceMediaCheck::checkingLine(m_open->title);
-            setReport(m_checkingLine);
+            setReport(ServiceMediaCheck::checkingLine(m_open->title), {}, /*inProgress=*/true);
         }
         startPreflight();
         return true;
@@ -2357,14 +2358,19 @@ bool ServiceList::runPreflight(const QString &serviceId)
 
 void ServiceList::clearReport()
 {
-    if (!reportInProgress())
+    if (!m_reportInProgress)
+        setReport({});
+}
+
+void ServiceList::dropProgressReport()
+{
+    if (m_reportInProgress)
         setReport({});
 }
 
 void ServiceList::dropReportedCheck()
 {
-    if (reportInProgress())
-        setReport(QString());   // a line set since stays
+    dropProgressReport();
     m_reportedCheck = QUuid();
 }
 
@@ -2423,10 +2429,11 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
     return check;
 }
 
-void ServiceList::setReport(const QString &report, const QString &details)
+void ServiceList::setReport(const QString &report, const QString &details, bool inProgress)
 {
     m_report = report;
     m_reportDetails = details;
+    m_reportInProgress = inProgress;
     if (!report.isEmpty())
         qCInfo(lcServices).noquote() << report;
     emit reportChanged();

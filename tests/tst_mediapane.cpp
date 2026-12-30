@@ -12,6 +12,8 @@
 #include <QImage>
 #include <QPointer>
 #include <QQmlProperty>
+#include <QRegularExpression>
+#include <QSemaphore>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSqlQuery>
@@ -556,6 +558,8 @@ private slots:
         {
             OtherProgram other(m_songs->library()->folder());
             QVERIFY(other.holdWriteLock());
+            // The log keeps the message once it's closed.
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Couldn't save the media playlists: .*in use by another program"));
             QVERIFY(!playlists()->removeMedia(loops, cross));
         }
         QTRY_VERIFY(shown(window, "mediaPlaylistReport"));
@@ -570,6 +574,27 @@ private slots:
         QCOMPARE(media()->report(), QString());
         QTRY_VERIFY(!shown(window, "mediaReport"));
         QVERIFY(m_live->hasSlide());   // nothing live changed
+    }
+
+    // While an import runs, the line is its progress, which has nothing to close (#619).
+    void anImportsProgressHasNoClose()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, "mediaTab");
+        const auto gate = std::make_shared<QSemaphore>();
+        media()->setWorkerPause([gate] { gate->tryAcquire(1, 5000); });
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(in.filePath("Dawn.png")));
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(media()->importFiles({QUrl::fromLocalFile(in.filePath("Dawn.png"))}));
+        QTRY_VERIFY(shown(window, "mediaReport"));
+        QVERIFY(media()->importing());
+        QVERIFY(!item(window, "mediaReportClose")->isVisible());
+        gate->release(1);
+        QVERIFY(finished.wait(10'000));
+        QTRY_VERIFY(item(window, "mediaReportClose")->isVisible());
     }
 
     // The message stays while the saved playlists can't be read, so it has no × (#619).

@@ -41,6 +41,7 @@ void SavedListModel::setReport(const QString &why)
 
 bool SavedListModel::refuse(const QString &why)
 {
+    logProblem(why);
     setReport(why);
     return false;
 }

@@ -240,7 +240,7 @@ private slots:
         click(window, details);
         auto *dialog = window->findChild<QObject *>("libraryReportDialog");
         QTRY_VERIFY(dialog->property("visible").toBool());
-        QCOMPARE(window->findChild<QObject *>("libraryReportText")->property("text").toString(), m_songs->report());
+        QCOMPARE(dialog->findChild<QObject *>("libraryReportText")->property("text").toString(), m_songs->report());
     }
 
     void aShortReportHasNoDetailsButton()

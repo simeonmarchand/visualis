@@ -360,6 +360,8 @@ private slots:
             gate->tryAcquire(1, 5000);
             return QString();
         });
+        QQuickWindow *window = loadOperatorWindow();
+        showServiceList(window);
         for (const auto &[service, title] : {std::pair{christmas, "Christmas"}, std::pair{easter, "Easter Sunday"}}) {
             const QString checking = QStringLiteral("Checking the media in \"%1\"…").arg(title);
             const QString checked = QStringLiteral("Checked the media in \"%1\": nothing is missing or damaged.").arg(title);
@@ -368,10 +370,13 @@ private slots:
             QVERIFY(m_services->reportInProgress());
             m_services->clearReport();
             QCOMPARE(m_services->report(), checking);
+            QTRY_VERIFY(shown(window, "servicesReport"));
+            QVERIFY(!shown(window, "servicesReportClose"));
 
             gate->release(1);
             QTRY_COMPARE(m_services->report(), checked);
             QVERIFY(!m_services->reportInProgress());
+            QTRY_VERIFY(shown(window, "servicesReportClose"));
             m_services->clearReport();
             QCOMPARE(m_services->report(), QString());
         }
@@ -1127,6 +1132,37 @@ private slots:
         gate->release(1);
         QTest::qWait(100);
         QCOMPARE(m_services->report(), QString());
+    }
+
+    // The check that deleting its service cancels leaves a message set since it started, for the open
+    // service and for one that isn't open (#619).
+    void aCancelledCheckKeepsANewerMessage_data()
+    {
+        QTest::addColumn<bool>("open");
+        QTest::newRow("open service") << true;
+        QTest::newRow("another service") << false;
+    }
+    void aCancelledCheckKeepsANewerMessage()
+    {
+        QFETCH(bool, open);
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(open || m_services->createService("Christmas"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QVERIFY(m_services->runPreflight(easter));
+        m_services->reportUnsavedReference("John 3:16");
+        const QString newer = m_services->report();
+        QVERIFY(m_services->removeService(easter));
+        QCOMPARE(m_services->report(), newer);
+        gate->release(1);
     }
 
     // #420: a tile draws its file as the output does, so it needs the file's scaling and kind. A text
