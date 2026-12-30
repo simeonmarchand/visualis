@@ -145,6 +145,8 @@ MediaCheck verifyMedia(const MediaSnapshot &snapshot, const QUuid &id, const Med
         }
     }
     if (const QString why = decode(out.path, asset.kind); !why.isEmpty()) {
+        if (needsDownload(out.path))
+            return inCloud();   // macOS removed it before the decode
         out.status = MediaStatus::Undecodable;
         out.message = QStringLiteral("\"%1\" can't be shown: %2").arg(asset.originalName, why);
         return out;

@@ -269,7 +269,18 @@ private slots:
         QCOMPARE(*decode.calls, 0);
     }
 
-    // A pick waits for the download, so the quick check counts a file in iCloud as there.
+    // macOS can remove the file from this Mac between the hash and the decode.
+    void aFileRemovedDuringTheCheckIsntDamaged()
+    {
+        const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
+        FakeDecode decode;
+        decode.error = "can't be opened";
+        const NeedsDownload afterTheDecode = [&](const QString &) { return *decode.calls > 0; };
+        QCOMPARE(verifyMedia(snapshot(), a.id, decode.fn(), nullptr, std::nullopt, afterTheDecode).status,
+                 MediaStatus::NotDownloaded);
+    }
+
+    // A pick waits for the download, so the quick check counts a file in iCloud as present.
     void theQuickCheckCountsAFileInICloudAsThere()
     {
         const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
@@ -278,7 +289,7 @@ private slots:
         QCOMPARE(checkMedia(files, a.id).status, MediaStatus::Ok);
     }
 
-    // The media download's newest state is laid over a check that ended earlier.
+    // The media download's newest state replaces the state from a check that ended earlier.
     void aCheckTakesTheDownloadsState()
     {
         const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
@@ -286,8 +297,7 @@ private slots:
         MediaCheck check = checkMedia(files, a.id);
         QCOMPARE(withDownloadState(check, files, a.id).status, MediaStatus::Ok);
 
-        files.inCloud.insert(a.contentHash, MediaStatus::NoSpaceToDownload);
-        // The state that the check itself found is only a start.
+        // The newest state also replaces the iCloud state that the check itself found.
         MediaCheck late = check;
         late.status = MediaStatus::NotDownloaded;
         files.inCloud.insert(a.contentHash, MediaStatus::DownloadFailed);
@@ -303,7 +313,7 @@ private slots:
         files.inCloud.insert(a.contentHash, MediaStatus::NotDownloaded);
         QCOMPARE(withDownloadState(noSpace, files, a.id).status, MediaStatus::NotDownloaded);
 
-        // A download doesn't repair these.
+        // A download doesn't repair these files.
         for (const MediaStatus status : {MediaStatus::Missing, MediaStatus::HashMismatch, MediaStatus::Undecodable}) {
             check.status = status;
             QCOMPARE(withDownloadState(check, files, a.id).status, status);

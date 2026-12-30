@@ -386,8 +386,8 @@ private slots:
         QCOMPARE(m_cloud->downloaded(), QStringList());
     }
 
-    // #631: the media library says which files are in iCloud. The tiles, the checks and the background controls
-    // read that. The state is in words here, as a tile's tooltip shows it.
+    // #631: the media library lists the files that are in iCloud. The tiles, the checks and the background
+    // controls read that list. This test compares the state as text, the way a tile's tooltip shows it.
     void theMediaLibrarySaysWhichFilesAreStillInICloud()
     {
         const QString a = importStill("a.png", Qt::red), b = importStill("b.png", Qt::green);
@@ -416,7 +416,7 @@ private slots:
         runOnce();
         const QString failed = "\"a.png\" couldn't be downloaded from iCloud. Check the internet connection.";
         QCOMPARE(media()->inCloudText(a), failed);
-        // A retry doesn't turn it back into a file that is on its way.
+        // A retry doesn't change its state back to a file that is only late.
         QStringList seen;
         connect(media(), &MediaLibrary::inCloudChanged, this, [&] { seen << media()->inCloudText(a); });
         runOnce();
@@ -438,7 +438,8 @@ private slots:
                  QString("\"a.png\" couldn't be downloaded from iCloud. There isn't enough free space on this Mac."));
         QVERIFY(media()->inCloudText(b).contains("free space"));
 
-        // The hourly run finds the disk still full. That is no news, so the checks don't switch back and forth.
+        // The hourly run finds the disk still full. The state stays the same, so the checks don't switch back
+        // and forth.
         int changes = 0;
         connect(media(), &MediaLibrary::inCloudChanged, this, [&changes] { ++changes; });
         runOnce();
@@ -448,6 +449,45 @@ private slots:
         runOnce();
         QCOMPARE(media()->inCloudText(a), QString());
         QCOMPARE(media()->inCloudText(b), QString());
+    }
+
+    // The run leaves the file in iCloud now, so its last failure says nothing about the connection.
+    void aFailedFileThatIsLeftInICloudIsNoLongerAFailure()
+    {
+        const QString a = importStill("a.png");
+        saveService(0, ServiceItem::Kind::Media, QUuid::fromString(a));
+        makeDownload();
+        m_cloud->remove({fileOf(a)});
+        runOnce();   // downloaded once
+        m_cloud->remove({fileOf(a)});
+        m_cloud->breakFile(fileOf(a), false);
+        runOnce();
+        QVERIFY(media()->inCloudText(a).contains("couldn't be downloaded"));
+
+        ServiceStore services(*m_songs->library());
+        Service service = *services.load(services.list().first().id);
+        service.date = {};
+        QVERIFY(services.save(service).ok);
+        const int reads = m_cloud->readsOf(fileOf(a));
+        runOnce();
+        QCOMPARE(m_cloud->readsOf(fileOf(a)), reads);
+        QVERIFY2(media()->inCloudText(a).contains("is still in iCloud"), qPrintable(media()->inCloudText(a)));
+    }
+
+    // The same file has the same hash, but the new copy is on this Mac.
+    void aFileThatIsDeletedAndImportedAgainHasNoMark()
+    {
+        const QString a = importStill("a.png", Qt::red);
+        makeDownload();
+        m_cloud->remove({fileOf(a)});
+        m_cloud->breakFile(fileOf(a), false);
+        runOnce();
+        QVERIFY(!media()->inCloudText(a).isEmpty());
+        m_cloud->arrive(fileOf(a));
+        QVERIFY(media()->removeAsset(a));
+        QVERIFY(media()->snapshot().inCloud.isEmpty());
+        const QString again = importStill("a.png", Qt::red);
+        QCOMPARE(media()->inCloudText(again), QString());
     }
 
     // The player or Finder may download a file while the run waits for another one.

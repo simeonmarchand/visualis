@@ -38,7 +38,7 @@ public:
 
     // How a file is decoded: probeMedia unless a test says otherwise.
     void setDecode(visualis::MediaDecode decode) { m_decode = std::move(decode); }
-    // How a file in iCloud is recognized: notDownloaded unless a test says otherwise.
+    // Sets how a file in iCloud is recognized. It is notDownloaded unless a test replaces it.
     void setNeedsDownload(visualis::NeedsDownload needsDownload) { m_needsDownload = std::move(needsDownload); }
 
     // Verifies `assets` again, stopping the run in hand. An asset's last result stays until
@@ -51,7 +51,7 @@ public:
     // Stops, and forgets every result and file it knew was good: another library.
     void forget();
 
-    // The snapshot's inCloud changed (#631). Updates the results, and verifies the files that arrived.
+    // The snapshot's inCloud changed (#631). This updates the results and verifies the outdated ones.
     void downloadsChanged();
 
     bool checking() const { return m_watcher != nullptr; }
@@ -68,8 +68,9 @@ private:
     void start(const QList<QUuid> &assets);
     void stop();
     void take(const Verified &v);
-    // Verifies the files that were in iCloud and arrived since. Returns whether there were any.
-    bool verifyArrived();
+    // Verifies the files that were in iCloud and have since arrived, and the missing ones that turned up in
+    // iCloud. Returns whether there were any.
+    bool verifyOutdated();
 
     std::function<visualis::MediaSnapshot()> m_snapshot;
     visualis::MediaDecode m_decode;

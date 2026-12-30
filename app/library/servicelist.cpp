@@ -207,8 +207,8 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 [this](const QString &line) { setReport(line, {}, /*inProgress=*/true); });
         connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
         connect(m_otherCheck, &ServiceMediaCheck::cancelled, this, &ServiceList::dropProgressReport);
-        // The checks tell the media library what they find in iCloud, so the tiles show it too, and follow
-        // what the media download finds (#631).
+        // The checks report the files they find in iCloud to the media library, so the tiles show them too. The
+        // open service's check also updates when the media download reports a change (#631).
         connect(m_preflight, &MediaPreflight::foundInCloud, media, &MediaLibrary::noteInCloud);
         connect(m_otherCheck, &ServiceMediaCheck::foundInCloud, media, &MediaLibrary::noteInCloud);
         connect(media, &MediaLibrary::inCloudChanged, m_preflight, &MediaPreflight::downloadsChanged);
@@ -791,12 +791,10 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
 void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
 {
     // Logged as a warning, not setReport's info line: at quit, the log is all that's left of it.
-    m_report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
-                   .arg(typed.trimmed());
-    m_reportDetails.clear();
-    m_reportInProgress = false;
-    qCWarning(lcServices).noquote() << m_report;
-    emit reportChanged();
+    const QString report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
+                               .arg(typed.trimmed());
+    qCWarning(lcServices).noquote() << report;
+    showReport(report);
 }
 
 void ServiceList::reportUnsavedReference(const QString &typed)
@@ -2533,6 +2531,10 @@ void ServiceList::updateCheckLine()
 {
     if (m_shownCheck.isNull() || !isOpenService(m_shownCheck) || preflightChecking())
         return;
+    // A file that was just linked has no result yet. The line updates when its check ends.
+    const MediaChecks checks = m_preflight ? m_preflight->checks() : MediaChecks{};
+    if (!std::ranges::all_of(serviceAssets(), [&](const QUuid &asset) { return checks.contains(asset); }))
+        return;
     const QString line = ServiceMediaCheck::resultLine(m_open->title, m_announcedPreflight.text());
     if (line == m_report)
         return;
@@ -2580,11 +2582,16 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
 
 void ServiceList::setReport(const QString &report, const QString &details, bool inProgress)
 {
+    if (!report.isEmpty())
+        qCInfo(lcServices).noquote() << report;
+    showReport(report, details, inProgress);
+}
+
+void ServiceList::showReport(const QString &report, const QString &details, bool inProgress)
+{
     m_report = report;
     m_reportDetails = details;
     m_reportInProgress = inProgress;
     m_shownCheck = QUuid();   // the caller sets it again for a check's result
-    if (!report.isEmpty())
-        qCInfo(lcServices).noquote() << report;
     emit reportChanged();
 }

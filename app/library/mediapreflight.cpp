@@ -54,28 +54,30 @@ void MediaPreflight::forget()
 void MediaPreflight::downloadsChanged()
 {
     m_downloadsChanged = true;
-    // A run in hand goes on. Starting over for each file that arrives might never finish a long video.
-    if (!m_watcher && verifyArrived())
+    // The current run continues. If it restarted for each file that arrives, it might never finish a long video.
+    if (!m_watcher && verifyOutdated())
         return;
     if (!m_taking)
         emit changed();
 }
 
-bool MediaPreflight::verifyArrived()
+bool MediaPreflight::verifyOutdated()
 {
     if (!std::exchange(m_downloadsChanged, false))
         return false;
     const MediaSnapshot snapshot = m_snapshot();
-    QList<QUuid> arrived;
+    QList<QUuid> outdated;
     for (const auto &[id, check] : std::as_const(m_checks).asKeyValueRange()) {
-        if (isInCloud(check.status) && !isInCloud(snapshot.downloadState(id)))
-            arrived << id;
+        const bool inCloud = isInCloud(snapshot.downloadState(id));
+        // iCloud may create a placeholder only after the check ran. The file isn't missing then.
+        if (isInCloud(check.status) ? !inCloud : check.status == MediaStatus::Missing && inCloud)
+            outdated << id;
     }
-    if (arrived.isEmpty())
+    if (outdated.isEmpty())
         return false;
-    for (const QUuid &id : std::as_const(arrived))
+    for (const QUuid &id : std::as_const(outdated))
         m_checks.remove(id);
-    start(arrived);
+    start(outdated);
     return true;
 }
 
@@ -108,7 +110,7 @@ void MediaPreflight::start(const QList<QUuid> &assets)
             return;
         m_watcher = nullptr;
         m_waiting.clear();
-        if (verifyArrived())
+        if (verifyOutdated())
             return;
         emit changed();
     });
@@ -161,7 +163,7 @@ void MediaPreflight::take(const Verified &v)
     else
         m_knownGood.remove(v.asset);
     if (isInCloud(v.check.status)) {
-        // The media library may answer with downloadsChanged(). One changed() covers both.
+        // The media library may respond with downloadsChanged(). One changed() covers both.
         m_taking = true;
         emit foundInCloud(v.asset);
         m_taking = false;

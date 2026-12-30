@@ -65,8 +65,8 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
-    // #631: a file that is still in iCloud is late, not missing. The check never reads it, because that would
-    // download it and could hang.
+    // #631: a file that is still in iCloud is late. It isn't missing. The check never reads it, because that
+    // would download it and could hang.
     void aFileStillInICloudIsAWarningUntilItArrives()
     {
         const auto cloud = std::make_shared<FakeCloud>();
@@ -87,7 +87,7 @@ private slots:
         QCOMPARE(cloud->readsOf(pathOf(id)), 0);
         QVERIFY(!download->running());
 
-        // Something else downloads it while the check's result shows.
+        // Another program downloads it while the check's result shows.
         cloud->arrive(pathOf(id));
         QTRY_COMPARE(m_services->preflightWaiting(), QString());
         QTRY_COMPARE(decoded->load(), 1);   // and now it's verified
@@ -126,7 +126,7 @@ private slots:
         QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
     }
 
-    // The line that Check media leaves follows its result while it still shows. It would otherwise contradict the
+    // The line from Check media updates with its result while it still shows. Otherwise it would contradict the
     // callout above it.
     void theChecksLineFollowsAFileThatFailsAndThenArrives()
     {
@@ -151,7 +151,7 @@ private slots:
         QTRY_COMPARE(m_services->report(), QString("Checked the media in \"Easter Sunday\": nothing is missing or damaged."));
     }
 
-    // Another file for the item changes the result too.
+    // Choosing another file for the item changes the result too.
     void theChecksLineFollowsARelink()
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
@@ -161,14 +161,21 @@ private slots:
         QVERIFY(m_services->runPreflight(m_services->openId()));
         QTRY_COMPARE(m_services->report(),
                      QString("Checked the media in \"Easter Sunday\": 1 item has missing or damaged media."));
+        // The new file isn't verified yet, so nobody knows whether it's fine.
+        const auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) { gate->acquire(); return QString(); });
+        const QString before = m_services->report();
         QVERIFY(m_services->relinkItem(m_services->openId(), item(0).value("id").toString(), ids[1]));
+        const QString during = m_services->report();
+        gate->release(10);
+        QCOMPARE(during, before);
         QTRY_COMPARE(m_services->report(), QString("Checked the media in \"Easter Sunday\": nothing is missing or damaged."));
     }
 
     void aCheckLineThatWasClosedOrReplacedIsLeftAlone_data()
     {
         QTest::addColumn<QString>("how");
-        for (const char *how : {"closed", "replaced", "another service opened"})
+        for (const char *how : {"closed", "replaced", "an edit wasn't saved", "another service opened"})
             QTest::newRow(how) << QString(how);
     }
     void aCheckLineThatWasClosedOrReplacedIsLeftAlone()
@@ -181,6 +188,8 @@ private slots:
             m_services->clearReport();
         else if (how == "replaced")
             QVERIFY(!m_services->runPreflight(QUuid::createUuid().toString()));   // says that the service is gone
+        else if (how == "an edit wasn't saved")
+            m_services->reportLiveReferenceNotSaved("John 3:16");   // the only place that still shows what was typed
         else
             QVERIFY(m_services->createService("Christmas"));
         const QString line = m_services->report();
@@ -191,7 +200,8 @@ private slots:
         QCOMPARE(m_services->report(), line);
     }
 
-    // The tiles' update and the check's own come at once, so the service list computes its problems once.
+    // The tiles' update and the check's own update arrive together, so the service list computes its problems
+    // once.
     void aFileFoundInICloudGivesOneUpdate()
     {
         const auto cloud = std::make_shared<FakeCloud>();
@@ -214,7 +224,7 @@ private slots:
     }
 
     // The pre-service check lists a late file as a warning and a failed one as a problem. Only the failed one
-    // counts, and both lines go away when the files arrive while the check is open.
+    // counts. Both lines disappear when the files arrive while the check is open.
     void thePreserviceCheckTellsALateFileFromAFailedOne()
     {
         const auto cloud = std::make_shared<FakeCloud>();
@@ -250,7 +260,7 @@ private slots:
                                                "Visualis downloads them before the date of a service that uses them, or when you pick them."});
         QCOMPARE(check->property("problems").toInt(), others);
 
-        // One download has failed, and the other file is still on its way.
+        // One download has failed, and the other file is still in iCloud.
         m_media->setInCloud({{hashOf(ids[0]), MediaStatus::NotDownloaded}, {hashOf(ids[1]), MediaStatus::DownloadFailed}});
         QTRY_COMPARE(mediaLines(), (QStringList{"problem: \"Cross.png\" couldn't be downloaded from iCloud. "
                                                 "Check the internet connection.", late}));
@@ -264,7 +274,30 @@ private slots:
         QCOMPARE(check->property("problems").toInt(), others);
     }
 
-    // Check media on a service that isn't open says the same.
+    // iCloud may create a file's placeholder only after the check ran, for example on a new Mac.
+    void aMissingFileThatTurnsUpInICloudIsntMissing()
+    {
+        const auto cloud = std::make_shared<FakeCloud>();
+        MediaDownload *download = useCloud(cloud);
+        const QString id = importImages({"Sunrise.png"})[0], path = pathOf(id);
+        QVERIFY(QFile::rename(path, path + ".away"));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(m_services->openId(), id, "Sunrise", -1));
+        QTRY_VERIFY(item(0).value("canRelink").toBool());
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QVERIFY(QFile::rename(path + ".away", path));
+        cloud->remove({path});
+        cloud->breakFile(path, false);
+        download->start();
+        QTRY_COMPARE(m_services->preflightSummary(),
+                     QString("\"Sunrise.png\" couldn't be downloaded from iCloud. Check the internet connection."));
+        QVERIFY(!item(0).value("canRelink").toBool());
+        const QVariantMap background = m_services->slidesFor(0).first().toMap().value("background").toMap();
+        QCOMPARE(background.value("trouble").toString(), QString());   // no red badge beside the cloud mark
+    }
+
+    // Check media gives the same result on a service that isn't open.
     void checkMediaOnAnotherServiceNamesTheFilesInICloud()
     {
         const auto cloud = std::make_shared<FakeCloud>();
@@ -1524,7 +1557,7 @@ private:
         return id;
     }
 
-    // Puts a fake iCloud behind the media download and the checks. No run starts by itself.
+    // Makes the media download and the checks use a fake iCloud. No run starts by itself.
     MediaDownload *useCloud(const std::shared_ptr<FakeCloud> &cloud)
     {
         auto *download = m_engine->singletonInstance<MediaDownload *>("Visualis.Ui", "MediaDownload");

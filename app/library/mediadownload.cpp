@@ -219,7 +219,10 @@ void MediaDownload::downloadAll(const Job &job, const std::function<void(const P
     }
     placeholders.removeIf([&](const Placeholder &file) {
         const bool leave = file.soon < 0 && job.read.contains(file.path);
-        progress.inCloud += leave && !file.thumbnail ? 1 : 0;
+        if (leave && !file.thumbnail) {
+            ++progress.inCloud;
+            progress.left.insert(hashOf(file.path));
+        }
         return leave;
     });
     progress.needed = int(std::ranges::count(placeholders, false, &Placeholder::thumbnail));
@@ -282,7 +285,7 @@ void MediaDownload::publish(const Progress &progress)
     for (const auto &[hash, state] : progress.states.asKeyValueRange()) {
         if (!isInCloud(state))
             files.remove(hash);
-        else if (progress.scanned && before.contains(hash))
+        else if (progress.scanned && before.contains(hash) && !progress.left.contains(hash))
             files.insert(hash, before.value(hash));   // a failure stays until the run learns something new
         else
             files.insert(hash, state);

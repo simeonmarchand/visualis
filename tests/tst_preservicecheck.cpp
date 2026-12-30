@@ -121,7 +121,7 @@ void TestPreserviceCheck::mediaStillInICloudIsAWarning()
 {
     const CheckLine late{Area::Media, Status::Warning, "\"a.mov\" is still in iCloud. Visualis downloads it before the date of a service that uses it, or when you pick it."};
     QCOMPARE(mediaChecks(false, {"", late.text}, {}), QList<CheckLine>{late});
-    // A file that couldn't be downloaded is in the summary, so both lines show.
+    // The summary includes a file that couldn't be downloaded, so both lines show.
     QCOMPARE(mediaChecks(false, {"\"b.mov\" couldn't be downloaded.", late.text}, {}),
              (QList<CheckLine>{{Area::Media, Status::Problem, "\"b.mov\" couldn't be downloaded."}, late}));
     QCOMPARE(mediaChecks(true, {"", late.text}, {}),

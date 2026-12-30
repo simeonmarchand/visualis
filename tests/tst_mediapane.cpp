@@ -40,7 +40,7 @@ private slots:
     }
     void cleanup() { m_engine.reset(); }
 
-    // #631: a file that iCloud removed from this Mac has a mark until it arrives, in both views.
+    // #631: a file that iCloud removed from this Mac has a mark until it arrives.
     void aFileInICloudHasAMark()
     {
         const QString id = importImage("Cross");

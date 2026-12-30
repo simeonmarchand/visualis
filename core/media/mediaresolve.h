@@ -28,18 +28,18 @@ enum class MediaStatus {
     HashMismatch,   // verification only: the file isn't what was imported
     Undecodable,    // verification only: the file can't be decoded
     Stopped,        // verification only: the stop flag ended it before it finished
-    // The file is safe in iCloud, but not on this Mac (#631). MediaDownload in the app finds these three.
+    // The file is in iCloud and not on this Mac (#631). The app's MediaDownload finds these three states.
     // checkMedia never returns them, because showing such a file waits for its download.
     NotDownloaded,       // it will be downloaded, or is downloading
     DownloadFailed,      // the last try to download it failed
     NoSpaceToDownload,   // the disk is too full to download it
 };
 
-// Whether the file is in iCloud and not on this Mac: one of the last three states.
+// Returns whether the state is one of the last three, which mean the file is in iCloud and not on this Mac.
 bool isInCloud(MediaStatus status);
 
-// What to tell the operator about the files in one of those states, by name. It names three and counts the
-// rest. Empty for any other state, and for no files.
+// Returns what to tell the operator about the files in one of those states. It names three files and counts
+// the rest. It is empty for any other state, and when there are no files.
 QString inCloudMessage(MediaStatus status, const QStringList &names);
 
 // The library's assets and media folder as a value, safe to read on any thread. It never
@@ -47,11 +47,11 @@ QString inCloudMessage(MediaStatus status, const QStringList &names);
 struct MediaSnapshot {
     QString folder;   // the library's media/ folder, absolute
     QHash<QUuid, MediaAsset> assets;
-    // The files known to be in iCloud and not on this Mac, by content hash (#631). MediaDownload keeps this
-    // current. It is empty when the library isn't in iCloud.
+    // Lists the files known to be in iCloud and not on this Mac, by content hash (#631). MediaDownload keeps
+    // this current. It is empty when the library isn't in iCloud.
     QHash<QString, MediaStatus> inCloud;
 
-    // The asset's state in `inCloud`, or Ok when it isn't there.
+    // Returns the asset's state in `inCloud`, or Ok when the asset isn't listed.
     MediaStatus downloadState(const QUuid &id) const;
 };
 
@@ -95,18 +95,18 @@ QString thumbnailPath(const MediaSnapshot &snapshot, const QUuid &id);
 // folder, and a non-empty regular file is there. One stat: no hashing, no decoding.
 MediaCheck checkMedia(const MediaSnapshot &snapshot, const QUuid &id);
 
-// `check` with the asset's newest state from `snapshot.inCloud`, when `check` found the file or found it in
-// iCloud. A file that is missing or damaged stays so.
+// Returns `check` with the asset's newest state from `snapshot.inCloud`, when `check` found the file on this Mac
+// or in iCloud. A file that is missing or damaged keeps its state.
 MediaCheck withDownloadState(MediaCheck check, const MediaSnapshot &snapshot, const QUuid &id);
 
-// Whether a file is a placeholder: notDownloaded in the app, a fake in tests.
+// Tells whether a file is a placeholder. It is notDownloaded in the app and a fake in tests.
 using NeedsDownload = std::function<bool(const QString &path)>;
 
 // The full check, for preflight: the quick check, then a rehash and `decode`. Given the
 // record a previous verification returned for this asset (`knownGood`), a file of the same
 // size and modification time isn't hashed again; it's still checked for and decoded. `stop`
 // is checked between chunks of the hash. A file that `needsDownload` is never read, because that
-// would wait for the network. It gets NotDownloaded, and withDownloadState says more. Safe on any thread.
+// would wait for the network. It gets NotDownloaded, and withDownloadState adds detail. This is safe on any thread.
 MediaCheck verifyMedia(const MediaSnapshot &snapshot, const QUuid &id, const MediaDecode &decode,
                        const std::atomic_bool *stop = nullptr, const std::optional<KnownGood> &knownGood = std::nullopt,
                        const NeedsDownload &needsDownload = notDownloaded);

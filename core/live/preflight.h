@@ -74,11 +74,11 @@ QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const Medi
 struct PreflightReport {
     // It counts the items that show nothing because their song or presentation isn't in the library, and the
     // items with broken media or a missing template. It also names the default background's problem, and the
-    // files that couldn't be downloaded from iCloud (#631). #93 shows an item with a missing template using the
-    // built-in template. Empty when nothing is wrong.
+    // files that couldn't be downloaded from iCloud (#631). An item with a missing template shows with the
+    // built-in template (#93). It is empty when nothing is wrong.
     QString problems;
-    // A warning that names the files that are still in iCloud (#631). They are late, not a problem. Empty when
-    // there are none.
+    // This warning names the files that are still in iCloud (#631). A late file isn't a problem. It is empty
+    // when there are none.
     QString waiting;
 
     QString text() const;   // both, as one text

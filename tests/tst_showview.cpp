@@ -1061,7 +1061,7 @@ private slots:
     }
 
     void aTileMarksAFileInICloud_data() { allViews(); }
-    // #631: the mark goes away by itself when the file arrives.
+    // #631: the mark disappears by itself when the file arrives.
     void aTileMarksAFileInICloud()
     {
         QFETCH(int, view);

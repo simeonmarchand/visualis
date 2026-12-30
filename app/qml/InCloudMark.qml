@@ -3,14 +3,14 @@ import QtQuick
 import Visualis.Ui
 
 // Marks a file that is in iCloud and not on this Mac yet (#631). It isn't red or amber, because nothing is
-// broken, and it goes away when the file arrives. Like SlideMacroBadge, it creates no items for other files
-// and takes no clicks. On a tile with a MouseArea it goes above that.
+// broken. It disappears when the file arrives. Like SlideMacroBadge, it creates no items for other files
+// and takes no clicks. On a tile with a MouseArea, place it above the MouseArea.
 Loader {
     id: mark
 
     property string mediaId: ""   // "" for a slide with no media
     property bool hasTooltip: true   // false on a tile whose own tooltip shows `message`
-    // The media library already knows the answer, so this never touches the disk.
+    // The media library already has the answer in memory, so this never accesses the disk.
     readonly property string message: mediaId !== "" && MediaLibrary.inCloudRevision > 0 ? MediaLibrary.inCloudText(mediaId) : ""
 
     active: message !== ""

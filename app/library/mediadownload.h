@@ -34,11 +34,11 @@ template <typename T> class QFutureWatcher;
 // download doesn't compete with the church's livestream. Later runs wait until nothing is live, except a
 // retry of a file that is needed soon.
 //
-// It also says which files are in iCloud (#631). It keeps MediaLibrary's snapshot().inCloud current, and the
-// tiles, the checks and the background controls read that. The media check adds a file that it finds in iCloud
-// before a run does (MediaLibrary::noteInCloud). While any file
-// is in iCloud, a second worker checks those files every few seconds, because the player or Finder may have
-// downloaded one, or the run may be waiting for another.
+// It also reports which files are in iCloud (#631). It keeps MediaLibrary's snapshot().inCloud current, and the
+// tiles, the checks and the background controls read that. When the media check finds a file in iCloud before a
+// run does, it adds the file (MediaLibrary::noteInCloud). While any file is in iCloud, a second worker checks
+// those files every few seconds. The player or Finder may have downloaded one, or the run may be waiting for
+// another.
 //
 // A file that macOS removes again after it was downloaded stays in iCloud until it's needed soon. Otherwise
 // the two would download and remove the same files all day. While something is live, it stays there anyway.
@@ -109,10 +109,11 @@ private:
         bool diskFull = false;
         bool folderGone = false;   // for example, the library's drive was unplugged
         QString read;   // the file that was just read to its end, if one was
-        // What this report found out about files, by content hash, for MediaSnapshot::inCloud. Ok means the
+        // Holds the state of each file in this report, by content hash, for MediaSnapshot::inCloud. Ok means the
         // file is on this Mac. With `scanned`, it lists every file that isn't.
         QHash<QString, visualis::MediaStatus> states;
         bool scanned = false;
+        QSet<QString> left;   // with `scanned`: the hashes of the files that the run leaves in iCloud
         Next next = Next::AfterRun;
     };
     struct Job;
@@ -124,7 +125,7 @@ private:
     void stop();
     void finish();
     void publish(const Progress &progress);
-    // Checks whether the files in iCloud have arrived, on a thread of its own.
+    // Checks on its own thread whether the files in iCloud have arrived.
     void look();
     void updateText();
 

@@ -785,7 +785,7 @@ private slots:
         QCOMPARE(m_player->opacity(), 1.0);
     }
 
-    // #631: a pick still waits for its file, and the text beside the background controls says why.
+    // #631: a pick still waits for its file, and the text beside the background controls gives the reason.
     void aBackgroundThatIsStillInICloudSaysSo()
     {
         MediaStatus state = MediaStatus::NotDownloaded;
@@ -800,7 +800,7 @@ private slots:
         sourceFor("/media/b")->becomeReady();
         QCOMPARE(m_player->showing().mediaAsset(), b);
 
-        // One that takes too long is given up, as before.
+        // The player still gives up on a file that takes too long.
         m_player->setLoadTimeout(1);
         const QUuid c = add(true, "/media/c");
         m_player->setDownloadState([&](const QUuid &asset) { return asset == c ? state : MediaStatus::Ok; });

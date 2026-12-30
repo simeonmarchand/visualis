@@ -697,7 +697,7 @@ void BackgroundPlayer::retire(int n)
 QString BackgroundPlayer::status() const
 {
     if (m_pending) {
-        // Loading reads the file, so macOS downloads it even after MediaDownload's try failed.
+        // Loading reads the file, so macOS downloads it even after MediaDownload's attempt failed.
         return isInCloud(pendingDownloadState()) ? QStringLiteral("Downloading (iCloud)") : QStringLiteral("Loading");
     }
     const Slot &front = *m_slots[m_front];

@@ -8,7 +8,7 @@ namespace visualis {
 
 namespace {
 
-// Problems are only what a finished check found. A file in iCloud isn't broken.
+// Only a finished check reports problems. A file in iCloud isn't broken.
 bool broken(const MediaChecks &checks, const QUuid &asset)
 {
     const auto c = checks.constFind(asset);
@@ -105,7 +105,7 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
             fix = QStringLiteral(" Change it in Theme mode.");
             break;
         }
-        // Another file wouldn't repair a download that failed, so only a broken file gets a fix.
+        // Another file wouldn't repair a failed download, so only a broken file gets a fix.
         out.problems << where + checks[use.asset].message + (isBroken ? fix : QString());
         if (isBroken && use.owner == MediaUse::Owner::Item) {
             out.canRelink = true;

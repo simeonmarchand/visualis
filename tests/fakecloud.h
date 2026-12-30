@@ -13,7 +13,7 @@
 #include <map>
 #include <memory>
 
-// A fake iCloud. It sets which files are placeholders and what reading one does.
+// This is a fake iCloud. It sets which files are placeholders and what reading one does.
 class FakeCloud
 {
 public:
@@ -38,7 +38,7 @@ public:
         QMutexLocker lock(&m_mutex);
         m_broken[QFileInfo(path).fileName()] = readSucceeds;
     }
-    // The file is on this Mac now, without a read here.
+    // The file is on this Mac now, and nothing here read it.
     void arrive(const QString &path)
     {
         QMutexLocker lock(&m_mutex);

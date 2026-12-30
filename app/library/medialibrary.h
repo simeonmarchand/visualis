@@ -107,8 +107,8 @@ public:
     // outside the limits in medialimits.h, the library is busy, or an asset was deleted or is a video.
     // The report then gives the reason.
     Q_INVOKABLE bool setStillMs(const QStringList &ids, qint64 ms);
-    // What to tell the operator when the asset's file is in iCloud and not on this Mac, or "" when it's here
-    // (#631). It looks the asset up in snapshot().inCloud and never touches the disk.
+    // Returns what to tell the operator when the asset's file is in iCloud and not on this Mac, or "" when it is
+    // on this Mac (#631). It looks the asset up in snapshot().inCloud and never accesses the disk.
     Q_INVOKABLE QString inCloudText(const QString &id) const;
 
     // Closes the message (#619).
@@ -142,12 +142,13 @@ public:
     void setWorkerPause(std::function<void()> pause);
 
     // Every asset, whatever the search, and the media folder, as a value for the resolver
-    // (mediaresolve.h). Changes with snapshotChanged, and its inCloud also with inCloudChanged.
+    // (mediaresolve.h). It changes with snapshotChanged, and its inCloud also changes with inCloudChanged.
     visualis::MediaSnapshot snapshot() const { return m_snapshot; }
 
-    // Sets snapshot().inCloud, which says which files are in iCloud. MediaDownload calls this.
+    // Sets snapshot().inCloud, which lists the files that are in iCloud. MediaDownload calls this. It leaves out
+    // files that no asset uses.
     void setInCloud(const QHash<QString, visualis::MediaStatus> &files);
-    // The media check found this asset's file in iCloud, perhaps before the first download run looked.
+    // The media check found this asset's file in iCloud. The first download run may not have looked yet.
     void noteInCloud(const QUuid &asset);
 
     // Every asset, whatever the search, in the order `assets` lists them; and one asset as

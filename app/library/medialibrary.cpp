@@ -679,6 +679,20 @@ QStringList MediaLibrary::restoreFiles(const QList<RestoreCopy> &copies)
     return errors;
 }
 
+// The states of the library's own files. A deleted file's state would come back with the file when somebody
+// imports it again, because its hash is the same.
+static QHash<QString, MediaStatus> ofAssets(const QHash<QString, MediaStatus> &files, const MediaSnapshot &snapshot)
+{
+    QHash<QString, MediaStatus> out;
+    if (files.isEmpty())
+        return out;
+    for (const MediaAsset &asset : snapshot.assets) {
+        if (const auto file = files.constFind(asset.contentHash); file != files.constEnd())
+            out.insert(file.key(), *file);
+    }
+    return out;
+}
+
 void MediaLibrary::reloadAssets()
 {
     m_assets = m_store ? m_store->list() : QList<MediaAsset>{};
@@ -686,7 +700,7 @@ void MediaLibrary::reloadAssets()
     const MediaSnapshot before = std::exchange(
         m_snapshot, snapshotOf(library && m_store ? library->mediaPath() : QString(), m_assets));
     if (m_snapshot.folder == before.folder)
-        m_snapshot.inCloud = before.inCloud;
+        m_snapshot.inCloud = ofAssets(before.inCloud, m_snapshot);
     ++m_revision;
     emit assetsChanged();
     emit snapshotChanged();
@@ -696,8 +710,9 @@ void MediaLibrary::reloadAssets()
     }
 }
 
-void MediaLibrary::setInCloud(const QHash<QString, MediaStatus> &files)
+void MediaLibrary::setInCloud(const QHash<QString, MediaStatus> &found)
 {
+    const QHash<QString, MediaStatus> files = ofAssets(found, m_snapshot);
     if (files == m_snapshot.inCloud)
         return;
     m_snapshot.inCloud = files;

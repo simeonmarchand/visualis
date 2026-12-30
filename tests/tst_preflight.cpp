@@ -289,7 +289,7 @@ private slots:
         const ItemPreflight p = itemPreflight(failedItem, checks);
         QCOMPARE(p.problems, QStringList{"\"Failed.mp4\" couldn't be downloaded from iCloud. Check the internet connection."});
         QVERIFY(!p.canRelink);
-        // The tiles have their own mark for these.
+        // The tiles have their own mark for these files.
         QCOMPARE(mediaTrouble(checks, late.id), QString());
         QCOMPARE(mediaTrouble(checks, failed.id), QString());
 
@@ -300,7 +300,7 @@ private slots:
                  QStringLiteral("2 files are still in iCloud: \"Default.jpg\" and \"Late.mp4\". Visualis downloads them before the date of a service that uses them, or when you pick them."));
         QCOMPARE(preflightReport({failedItem, goneItem}, {}, checks).waiting, QString());
 
-        // The missing file is counted, and the failed one is named.
+        // The report counts the missing file and names the failed one.
         QCOMPARE(preflightReport({lateItem, failedItem, goneItem}, serviceDefault, checks).problems,
                  QStringLiteral("1 item has missing or damaged media. "
                                 "\"Failed.mp4\" couldn't be downloaded from iCloud. Check the internet connection."));
