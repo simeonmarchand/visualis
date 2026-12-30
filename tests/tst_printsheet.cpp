@@ -499,6 +499,10 @@ private slots:
         tooLong.groups[0].slides = QStringList(songlimits::kSlidesPerGroup + 1, "line");
         s.addSong(tooLong);
         s.add(item(ServiceItem::Kind::Song, "Gone"));
+        Song blank;
+        blank.title = "Blank";
+        blank.groups = {group("Verse 1", {QString()})};
+        s.addSong(blank);
         ServiceItem unlinked = item(ServiceItem::Kind::Placeholder, "From the plan");   // a plan's song, not linked yet
         unlinked.importSnapshot = {{"itemType", "song"}, {"song", QJsonObject{{"id", "7"}, {"title", "From the plan"}}}};
         s.add(unlinked);
@@ -517,14 +521,15 @@ private slots:
         QCOMPARE(s.sheet().problems, QStringList());
         const PrintSheet sheet = s.sheet(true);
         const QStringList problems = sheet.problems;
-        QCOMPARE(problems.size(), 7);
+        QCOMPARE(problems.size(), 8);
         QVERIFY2(problems[0].startsWith("\"Long song\": too many slides"), qPrintable(problems[0]));
         QCOMPARE(problems[1], "\"Gone\": it isn't in the library");
-        QCOMPARE(problems[2], "\"From the plan\": it isn't in the library");
-        QCOMPARE(problems[3], "\"Deleted\": it isn't in the library");
-        QCOMPARE(problems[4], "\"Not a chapter\": John 40 can't be shown: John has no such chapter");
-        QCOMPARE(problems[5], "\"Whole chapter\": John 3 is 401 verses long, so only the first 400 show.");
-        QVERIFY2(problems[6].startsWith("\"Manuscript\": too many characters"), qPrintable(problems[6]));
+        QCOMPARE(problems[2], "\"Blank\": it has no lyrics to show");
+        QCOMPARE(problems[3], "\"From the plan\": it isn't in the library");
+        QCOMPARE(problems[4], "\"Deleted\": it isn't in the library");
+        QCOMPARE(problems[5], "\"Not a chapter\": John 40 can't be shown: John has no such chapter");
+        QCOMPARE(problems[6], "\"Whole chapter\": John 3 is 401 verses long, so only the first 400 show.");
+        QVERIFY2(problems[7].startsWith("\"Manuscript\": too many characters"), qPrintable(problems[7]));
         QCOMPARE(sheet.words.size(), 2);
         QCOMPARE(sheet.words[1].blocks.size(), 400);
     }

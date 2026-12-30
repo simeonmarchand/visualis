@@ -374,6 +374,33 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
            || group->id != blankStepId(live.source->id, group->label);
 }
 
+QStringList ownBoxTexts(const LiveItem &live, const LiveSlide &s)
+{
+    const Group *group = live.song.group(s.slide.groupId);
+    const QJsonObject override = group ? group->slideOverride(s.slide.indexInGroup) : QJsonObject();
+    if (override.isEmpty() || slideOverrideTooLarge(override))   // liveItem ignores one over the limit
+        return {};
+    struct Box {
+        QRectF frame;
+        QString text;
+    };
+    QList<Box> boxes;
+    const QHash<QString, ContentRegion> drawn = s.previewContent().regions;
+    for (const TextRegion &region : live.templateOf(s).regions) {
+        if (region.id == kMainRegionId || !overrides::takesSlideText(region))
+            continue;
+        if (const std::optional<QString> text = overrides::regionText(override, region.id))
+            boxes << Box{drawn.value(region.id).style.frame, *text};   // where this slide draws it
+    }
+    std::ranges::stable_sort(boxes, [](const Box &a, const Box &b) {
+        return std::pair(a.frame.top(), a.frame.left()) < std::pair(b.frame.top(), b.frame.left());
+    });
+    QStringList texts;
+    for (const Box &box : boxes)
+        texts << box.text;
+    return texts;
+}
+
 QVariantMap songSlideFields(const LiveItem &live, const LiveSlide &s, const QUuid &songId)
 {
     if (songId.isNull() || !isStoredSongSlide(live, s))

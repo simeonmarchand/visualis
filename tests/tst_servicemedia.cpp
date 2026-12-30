@@ -448,6 +448,43 @@ private slots:
         QVERIFY(flag(1, "songPlaceholder"));
     }
 
+    // The check names a linked song that shows no words, and updates when the song is edited (#633). It leaves
+    // out a song that was removed in Planning Center.
+    void thePreserviceCheckNamesSongsWithNoLyrics()
+    {
+        const auto lyricsLines = [check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck")] {
+            QStringList found;
+            for (const QVariant &l : check->lines()) {
+                if (const QString text = l.toMap().value("text").toString(); text.contains("no lyrics"))
+                    found << text;
+            }
+            return found;
+        };
+        const QStringList doxology{"1 song has no lyrics to show: \"Doxology\"."};
+        visualis::Song blank;
+        blank.title = "Doxology";
+        blank.groups = {Group{QUuid::createUuid(), "Verse 1", {}, {QString()}}};
+        QVERIFY(m_songs->saveSong(blank).ok);
+        Service plan = local({song("1", "Doxology"), song("2", "Gloria Patri"), song("3", "Amazing Grace")});
+        for (ServiceItem &linked : plan.items) {
+            linked.kind = Kind::Song;
+            linked.ref = blank.id;
+        }
+        plan.items[1].pcoRemoved = true;
+        plan.items[2].ref = QUuid::fromString(makeSongs({"Amazing Grace"}).first());
+        QVERIFY(ServiceStore(*m_songs->library()).save(plan).ok);
+        QVERIFY(m_services->openService(plan.id.toString(QUuid::WithoutBraces)));
+        QTRY_COMPARE(lyricsLines(), doxology);
+
+        blank.groups[0].slides = {"Praise God"};
+        QVERIFY(m_songs->saveSong(blank).ok);
+        QTRY_COMPARE(lyricsLines(), QStringList());
+        blank.groups[0].fitSlideOverrides();
+        overrides::setSlideEnabled(blank.groups[0].slideOverrides[0], false);
+        QVERIFY(m_songs->saveSong(blank).ok);
+        QTRY_COMPARE(lyricsLines(), doxology);
+    }
+
     // Opening the live service again keeps the live item's own copy. If its song is then deleted, the songs line
     // names it. After a template change renders the copy again, the preflight's summary counts it instead (#528).
     // In both cases the check reports one problem.

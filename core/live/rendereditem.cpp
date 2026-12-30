@@ -2,7 +2,19 @@
 
 #include "pco/itemmedia.h"
 
+#include <algorithm>
+
 namespace visualis {
+
+bool hasNoLyrics(const LiveItem &live)
+{
+    if (!live.source || live.source->kind != ServiceItem::Kind::Song || live.notInLibrary || !live.error.isEmpty())
+        return false;
+    return std::ranges::none_of(live.slides, [&live](const LiveSlide &s) {
+        return !s.slide.isBlank() || (s.background && s.background->fromSlideOrGroup())
+               || std::ranges::any_of(ownBoxTexts(live, s), [](const QString &text) { return !text.trimmed().isEmpty(); });
+    });
+}
 
 QString whyIncomplete(const RenderedItem &item)
 {
@@ -10,7 +22,9 @@ QString whyIncomplete(const RenderedItem &item)
     switch (item.item().kind) {
     case ServiceItem::Kind::Song:
     case ServiceItem::Kind::Presentation:
-        return item.live.notInLibrary ? notInLibrary : item.live.error;
+        if (item.live.notInLibrary)
+            return notInLibrary;
+        return hasNoLyrics(item.live) ? QStringLiteral("it has no lyrics to show") : item.live.error;
     case ServiceItem::Kind::Text:
         return item.live.error;
     case ServiceItem::Kind::Scripture:

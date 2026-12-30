@@ -14,9 +14,9 @@ using Status = CheckLine::Status;
 
 namespace {
 
-// A problem line for items that show nothing. The text is `one` or `many`, where %1 in `many` is the count. The
+// A problem line that names items. The text is `one` or `many`, where %1 in `many` is the count. The
 // first few names follow.
-CheckLine showsNothingLine(Area area, const QString &one, const QString &many, const QStringList &titles)
+CheckLine namedProblemLine(Area area, const QString &one, const QString &many, const QStringList &titles)
 {
     constexpr qsizetype kNamed = 3;
     QStringList quoted;   // a title can have commas in it
@@ -28,12 +28,18 @@ CheckLine showsNothingLine(Area area, const QString &one, const QString &many, c
 
 } // namespace
 
-QList<CheckLine> songChecks(const QStringList &notInLibrary)
+QList<CheckLine> songChecks(const QStringList &notInLibrary, const QStringList &withoutLyrics)
 {
-    if (notInLibrary.isEmpty())
-        return {};
-    return {showsNothingLine(Area::Songs, QStringLiteral("1 song isn't in the library, so it shows nothing"),
-                             QStringLiteral("%1 songs aren't in the library, so they show nothing"), notInLibrary)};
+    QList<CheckLine> lines;
+    if (!notInLibrary.isEmpty()) {
+        lines << namedProblemLine(Area::Songs, QStringLiteral("1 song isn't in the library, so it shows nothing"),
+                                  QStringLiteral("%1 songs aren't in the library, so they show nothing"), notInLibrary);
+    }
+    if (!withoutLyrics.isEmpty()) {
+        lines << namedProblemLine(Area::Songs, QStringLiteral("1 song has no lyrics to show"),
+                                  QStringLiteral("%1 songs have no lyrics to show"), withoutLyrics);
+    }
+    return lines;
 }
 
 QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStringList &withoutFile)
@@ -46,7 +52,7 @@ QList<CheckLine> mediaChecks(bool checking, const QString &summary, const QStrin
     else if (withoutFile.isEmpty())
         lines << CheckLine{Area::Media, Status::Ok, QStringLiteral("All media present and verified.")};
     if (!withoutFile.isEmpty()) {
-        lines << showsNothingLine(Area::Media, QStringLiteral("1 media item has no file, so it shows nothing"),
+        lines << namedProblemLine(Area::Media, QStringLiteral("1 media item has no file, so it shows nothing"),
                                   QStringLiteral("%1 media items have no file, so they show nothing"), withoutFile);
     }
     return lines;
@@ -317,7 +323,7 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
             lines.append({area, Status::Skipped, QStringLiteral("Not checked: no service is open.")});
         return lines;
     }
-    lines << songChecks(service->songsNotInLibrary)
+    lines << songChecks(service->songsNotInLibrary, service->songsWithoutLyrics)
           << mediaChecks(service->mediaChecking, service->mediaSummary, service->mediaWithoutFile);
     lines << scriptureChecks(service->readings) << textChecks(service->texts, service->textChecking)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
