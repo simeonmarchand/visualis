@@ -342,13 +342,14 @@ public:
     // change. Everything else about the item stays. When this refuses, `report` gives the reason. If the
     // item is live, the screen stays as it is until the operator takes the item live again. Whoever calls
     // this asks the operator first when AirGuard says that the item's file is on screen.
-    // Like the other two below, it changes the service it names, whether or not it is open, and never waits
-    // on another program's lock.
+    // It changes the service it names, whether or not it is open, and never waits on another program's lock.
+    // clearItemMedia works the same way.
     Q_INVOKABLE bool fillWithMedia(const QString &serviceId, const QString &itemId, const QString &assetId);
     // Takes the file back, so the item is what the plan made it (canClearMedia).
     Q_INVOKABLE bool clearItemMedia(const QString &serviceId, const QString &itemId);
-    // Imports `file` into the media library and then calls fillWithMedia. Returns whether the import
-    // started. If the import fails, the item stays as it was and `report` gives the reason.
+    // Imports `file` into the media library and then calls fillWithMedia. The service must be open when
+    // this starts, but not when the import ends. Returns whether the import started. If the import fails,
+    // the item stays as it was and `report` gives the reason.
     Q_INVOKABLE bool importIntoItem(const QString &serviceId, const QString &itemId, const QUrl &file);
     Q_INVOKABLE bool removeMissingMedia(const QString &serviceId, const QString &itemId);
     Q_INVOKABLE bool relinkServiceBackground(const QString &serviceId, const QString &assetId);
