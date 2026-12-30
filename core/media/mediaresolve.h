@@ -65,7 +65,6 @@ struct KnownGood {
 
 struct MediaCheck {
     MediaStatus status = MediaStatus::UnknownId;
-    QString name;   // the file's name when it was imported, whenever the asset is known
     QString path;   // absolute, set whenever the file is there (even when it's damaged)
     MediaAsset::Kind kind = MediaAsset::Kind::Image;
     MediaAsset::AtEnd atEnd = MediaAsset::AtEnd::Loop;   // the asset's (#495), whenever it's known
@@ -74,6 +73,7 @@ struct MediaCheck {
     QSize size;   // the picture's or video's, turned as it's shown; likewise, and empty when the import couldn't tell
     QString message;   // for the operator; empty when Ok
     std::optional<KnownGood> verified;   // verifyMedia, when Ok
+    QString name;   // the file's name when it was imported, whenever the asset is known
 
     bool ok() const { return status == MediaStatus::Ok; }
     bool operator==(const MediaCheck &) const = default;
