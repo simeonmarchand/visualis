@@ -490,12 +490,10 @@ The library is in a folder that iCloud or another cloud service, such as Dropbox
 You can still run a service with Visualis. Move the library when you have time:
 
 1. Quit Visualis.
-2. In Finder, move the whole library folder to a place that isn't synced, such as your home folder. The banner names the library folder, and Settings shows it under General. By default it's called **Visualis**. Wait until Finder has finished. If another Mac uses the same library through the cloud service, the library disappears from that Mac too.
-3. Start Visualis. It says **Library not found**. If the folder it shows is where the library is now, click **Use This Folder**. Otherwise, click **Choose Another Folder…** and pick the library folder.
+2. If another Mac uses the same library through the cloud service, this step removes the library from that Mac too. In Finder, move the whole library folder to a place that isn't synced, such as your home folder. The banner names the library folder, and Settings shows it under General. By default it's called **Visualis**. Wait until Finder has finished.
+3. Start Visualis. It says **Library not found**. If the folder it shows is where the library is now, click **Use This Folder**. Otherwise, click **Choose Another Folder…** and pick the library folder. Don't click **Start an Empty Library Here**. That starts a new library with nothing in it.
 
 If Visualis opens without saying **Library not found**, Finder copied the folder instead of moving it. It does that when you drag a folder to another drive. Before you edit anything, open Settings, choose General, click **Change…** and pick the new folder. Then rename the old folder so nobody uses it by mistake.
-
-Don't click **Start an Empty Library Here**. That starts a new library with nothing in it.
 
 Visualis never moves the library itself.
 

@@ -141,7 +141,13 @@ QString LibraryLocation::open(const QString &target)
     const QString previous = m_songs->folder();
     if (m_songs->openLibrary(target))
         return {};
-    const QString why = tr("The library at %1 couldn't be opened: %2").arg(target, m_songs->error());
+    QString why = tr("The library at %1 couldn't be opened: %2").arg(target, m_songs->error());
+    // While a library is missing, only the offered folder can start an empty one, and not while it holds this
+    // library. Another Visualis may have the library open, and then its folder must keep its name.
+    if (!m_missingFolder.isEmpty() && target == m_offeredFolder
+        && m_songs->openError() != visualis::Library::OpenError::InUse)
+        why += u' ' + tr("To go on without it, rename that folder in Finder, click Use This Folder again, then start "
+                         "an empty library. You can restore a backup into it in Settings > Backup.");
     // Goes back to the library that was open. If none was open, the report says why and no banner
     // repeats it.
     if (previous.isEmpty())

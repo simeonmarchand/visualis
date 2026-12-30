@@ -1341,6 +1341,7 @@ private slots:
     // second click of a double-click must not do that.
     void aDoubleClickOnAStaleOfferStartsNoEmptyLibrary()
     {
+        const auto restore = useDoubleClickInterval(2000);
         QTemporaryDir documents;
         const QString offered = QDir(documents.path()).filePath("Visualis");
         QVERIFY(visualis::Library::open(offered).library);
@@ -1356,6 +1357,7 @@ private slots:
 
         QTest::mouseClick(window, Qt::LeftButton, {}, centre(button));
         QCOMPARE(button->property("text").toString(), QStringLiteral("Start an Empty Library Here"));
+        QVERIFY(!button->isEnabled());
         QTest::mouseClick(window, Qt::LeftButton, {}, centre(button));
         QVERIFY(!m_songs->library());
         QVERIFY(!QFileInfo::exists(offered));

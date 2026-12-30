@@ -101,11 +101,7 @@ private slots:
     void aLibraryNobodyRememberedThatCantBeOpenedIsntRemembered()
     {
         QVERIFY(visualis::Library::open(path("Documents/Visualis")).library);
-        QVERIFY(QDir().mkpath(path("Visualis")));
-        QFile damaged(visualis::Library::databasePath(path("Visualis")));
-        QVERIFY(damaged.open(QIODevice::WriteOnly));
-        damaged.write(QByteArray(8192, 'x'));
-        damaged.close();
+        QVERIFY(makeDamagedLibrary(path("Visualis")));
 
         launch();
         QVERIFY(!m_songs->library());
@@ -442,6 +438,37 @@ private slots:
         QCOMPARE(QSettings().value("library/folder").toString(), path("Gone"));
     }
 
+    // Every other way to an empty library is refused while one is missing, so the report has to say how to get
+    // past a damaged one. An empty library is also what a backup is restored into.
+    void aDamagedOfferedLibraryLeavesAWayToAnEmptyOne()
+    {
+        QVERIFY(makeDamagedLibrary(path("Visualis")));
+        QSettings().setValue("library/folder", path("Gone"));
+        launch();
+        QVERIFY(!m_location->useOffered());
+        QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
+        QVERIFY2(m_location->report().contains("rename that folder in Finder"), qPrintable(m_location->report()));
+
+        QVERIFY(QDir().rename(path("Visualis"), path("Visualis damaged")));
+        QVERIFY(!m_location->useOffered());   // only a new offer
+        QCOMPARE(m_location->offeredFolder(), path("Visualis"));
+        QVERIFY(!m_location->offeredHoldsLibrary());
+        QVERIFY(m_location->useOffered());
+        QCOMPARE(m_songs->folder(), path("Visualis"));
+        QVERIFY(QFileInfo::exists(visualis::Library::databasePath(path("Visualis damaged"))));
+    }
+
+    void anOfferedLibraryThatIsInUseKeepsItsName()
+    {
+        const auto elsewhere = visualis::Library::open(path("Visualis"));
+        QVERIFY(elsewhere.library);
+        QSettings().setValue("library/folder", path("Gone"));
+        launch();
+        QVERIFY(!m_location->useOffered());
+        QVERIFY(!m_location->report().isEmpty());
+        QVERIFY2(!m_location->report().contains("rename"), qPrintable(m_location->report()));
+    }
+
     void choosingTheMissingLibrarysFolderEndsTheQuestion()
     {
         const QString moved = path("Moved");
@@ -459,6 +486,11 @@ private slots:
 private:
     // Launches the way main.cpp does, with this test's folder as the home folder.
     void launch() { m_location->openAtLaunch(path("Visualis"), path("Documents/Visualis")); }
+    static bool makeDamagedLibrary(const QString &folder)
+    {
+        QFile database(visualis::Library::databasePath(folder));
+        return QDir().mkpath(folder) && database.open(QIODevice::WriteOnly) && database.write(QByteArray(8192, 'x')) == 8192;
+    }
     QString path(const QString &relative) const { return QDir(m_base).filePath(relative); }
 
     QTemporaryDir m_dir;
