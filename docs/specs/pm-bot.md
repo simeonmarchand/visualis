@@ -1,6 +1,6 @@
 # Spec: the project-manager bot
 
-**Status:** Draft, 2026-12-09. Issue #278. Updated 2026-12-11 for #453, which has workers land issues on `main` instead of opening pull requests, and 2026-12-29 for #621, which moves the bots to Rex panes.
+**Status:** Draft, 2026-12-09. Issue #278. Updated 2026-12-11 for #453, which has workers land issues on `main` instead of opening pull requests. Updated 2026-12-29 for #621, which moves the bots to Rex panes.
 
 Today one Claude session handles every step of each issue. It picks the issue, writes the code, runs the gates, watches CI and tells Simeon when the PR is ready. This spec splits that work. A **project-manager bot**, the PM, tracks the issues and hands the coding to **worker bots**. The PM contacts Simeon only when an issue has landed on `main` or a decision is Simeon's to make.
 
@@ -80,7 +80,7 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
 
 ### Panes
 
-The PM runs in the PM tab of Simeon's `visualis` Rex session. The same tab has three fixed panes beside it: Worker 1 and Worker 2 for workers, and Reviews for gates. Each worker or gate runs under a name, such as `w621` or `review621-r1`, in a free pane of its kind, so Simeon can watch it. When no pane of that kind is free, it opens in a background Rex tab that closes when it ends.
+The PM runs in the PM tab of Simeon's `visualis` Rex session. The same tab has three other fixed panes. Worker 1 and Worker 2 are for workers, and Reviews is for gates. Each worker or gate has a name, such as `w621` or `review621-r1`, and runs in a free pane of its kind, so Simeon can watch it. When no pane of that kind is free, the worker or gate opens in a background Rex tab. That tab closes when the worker or gate ends.
 
 ### Starting a worker
 
@@ -102,7 +102,7 @@ A fix round goes to the issue's running worker by `SendMessage` when there is on
 
 The PM keeps each issue's task files, done-file and draft landing message in `~/.config/visualis/orchestrator/pm/<n>/`, outside the worktree. There the worker can't commit them, and they don't block `git worktree remove`.
 
-The scripts named here live in `~/.config/visualis/orchestrator/`, outside the repo. The ones whose names start with `pm-` are in its `pm/` folder. The PM reaches `spawn.sh` only through `pm-spawn.sh`, and `pane-run.sh` and the gate scripts only through `pm-gate.sh`.
+The scripts named here are in `~/.config/visualis/orchestrator/`, outside the repo. The ones whose names start with `pm-` are in its `pm/` folder. The PM runs `spawn.sh` only through `pm-spawn.sh`. It runs `pane-run.sh` and the gate scripts only through `pm-gate.sh`.
 
 ### The task file
 
@@ -132,16 +132,16 @@ The PM runs the gates, so each reviewer has no context from the implementation. 
 7. Any code change the worker makes while landing gets one more review round. For a non-trivial conflict resolution, the worker writes `CONFLICT RESOLVED <sha>`. For anything else that makes it give up the slot, it writes `SLOT RELEASED <reason> <sha>`: a fix for local checks or a Linux or Windows job that failed after the merge, or the PM telling it `main` went red. Either way it gives up the landing slot. If the release came with a code change, the PM runs one more review round; once the issue is clean, it queues for the slot again.
 8. When the landing push succeeds, the worker deletes its remote branch and writes `LANDED <merge sha>`. The PM frees the landing slot and handles the landing in its next tick (section 2, step 2).
 
-If `review.sh` or `unslop.sh` reports `FAILED`, or `pane-run.sh` reports `timeout` or `stopped` (the gate ended without an exit code, for example because someone closed its pane), the PM runs the gate again next tick. After two failures in a row, it asks Simeon (section 7).
+If `review.sh` or `unslop.sh` reports `FAILED`, or `pane-run.sh` reports `timeout` or `stopped`, the PM runs the gate again on the next tick. `stopped` means the gate ended without an exit code, for example because someone closed its pane. After two failures in a row, the PM asks Simeon (section 7).
 
 ### When a worker is done
 
-A worker is done when it has no work left on its issue. That happens when the worker has landed the issue, has handed off to a new worker, or has stopped on a decision, or when the PM has asked Simeon about its issue. The PM then closes the worker with `pm-pane.sh close <name>` and removes it from the ledger, which frees its pane and its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix for a red `main` after a landing.
+A worker is done when it has no work left on its issue. That happens when the worker has landed the issue, has handed off to a new worker, or has stopped on a decision. It also happens when the PM has asked Simeon about the worker's issue. The PM then closes the worker with `pm-pane.sh close <name>` and removes it from the ledger, which frees its pane and its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix for a red `main` after a landing.
 
 ### How the PM and workers talk
 
 - **Worker to PM:** the done-file. The PM reads it each tick.
-- **PM to worker:** `SendMessage` to the worker's session while the worker is running. The PM finds the session with `ListAgents` by the worker's name, the same one `pm-pane.sh` takes. When the worker has stopped, the PM writes a new task file and starts a new worker.
+- **PM to worker:** `SendMessage` to the worker's session while the worker is running. It finds the session with `ListAgents` by the worker's name, which is the same name `pm-pane.sh` takes. When the worker has stopped, the PM writes a new task file and starts a new worker.
 - **Context size:** each tick, the PM runs `ctx.sh` on the worker's session file and messages the worker when it's near the limit. The session file is the newest `.jsonl` under the worktree's folder in `~/.claude/projects/`.
 
 ### Worker health
@@ -217,13 +217,13 @@ CI builds, tests and lints every push to `main`: macOS on the self-hosted runner
 
 **GitHub is authoritative:** issues, labels, checks and comments.
 
-**The PM ledger** is `~/.config/visualis/orchestrator/pm/pm-state.json`, outside the repo, beside the PM's other files. For each issue the PM owns, the ledger holds the branch, worktree, the worker's name and pane, done-file, session file, and the last gate run with its round number. It also holds the PM's own pane, who has the landing slot, whether `main` is red, and each landed `main` commit with its issue until CI on it finishes.
+**The PM ledger** is `~/.config/visualis/orchestrator/pm/pm-state.json`, outside the repo, beside the PM's other files. For each issue the PM owns, the ledger holds the branch, the worktree, the worker's name and pane, the done-file, the session file, and the last gate run with its round number. It also holds the PM's own pane, who has the landing slot, and whether `main` is red. It holds each landed `main` commit with its issue until CI on that commit finishes.
 
 **The PM records notifications on GitHub**, so none repeat even if the ledger is lost. With each push notification, the PM comments `PM: landed notified at <sha>` or `PM: decision asked: <question>` on the issue. Before notifying, it looks for its own comment.
 
 **If the ledger is lost,** the PM rebuilds it from its `PM: took` and `PM: released` comments, `git worktree list` and the issue folders. An issue with a `PM: decision asked:` comment and no reply from Simeon after it is waiting on Simeon. The PM's issues in review with no running worker get a fix round in step 6 if they aren't ready. Whether `main` is red (red and green are defined in section 5), and which `main` commits still wait on CI, come from `gh run list --branch main --json headSha,status,conclusion`. The slot holder is the issue whose folder has a `landing-slot` file and whose worker is still running. A `landing-slot` file with no running worker is stale, so the PM deletes it. If that's unclear, the PM asks the running workers by `SendMessage` before giving the slot to anyone.
 
-**The PM's own context.** When its context grows long and no gate is running, the PM writes a resume note into the ledger and runs `pm-start.sh --replace <its pane>`. The script starts a new PM session with the PM prompt and `/loop`, then closes the old PM's pane, so the new one takes its place. The workers' panes keep running. The new session continues from the ledger. The PM doesn't notify Simeon of the restart.
+**The PM's own context.** When its context grows long and no gate is running, the PM writes a resume note into the ledger and runs `pm-start.sh --replace <its pane>`. The script starts a new PM session with the PM prompt and `/loop`, then closes the old PM's pane, so the new session takes its place. The workers' panes keep running. The new session continues from the ledger. The PM doesn't notify Simeon of the restart.
 
 ## 7. Notifications
 
