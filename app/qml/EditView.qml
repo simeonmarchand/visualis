@@ -78,7 +78,7 @@ SongSessionView {
         documentTabTitle: "Song"
         documentTabObjectName: "songInspectorTab"
         groupPresets: GroupLibrary.names
-        // These do what the group's row in the Song tab does.
+        // These do the same as the group's row in the Song tab.
         groupActions: ({
             rename: id => shell.withGroup(id, panel => shell.editInDocument(panel.groupField(id))),
             color: id => shell.withGroup(id, (panel, group) => panel.groupColorPickRequested(id, Theme.groupFill(group.color))),

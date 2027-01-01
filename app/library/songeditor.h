@@ -398,9 +398,9 @@ private:
     QString insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide);
     QList<QJsonObject> overridesOf(const QList<SlideRef> &slides) const;
     QList<QJsonObject> selectedOverrides() const { return overridesOf(m_selected); }
-    // The selected slides, or the active one if none is selected.
+    // The selected slides, or the active slide if none is selected.
     QList<SlideRef> shownSlides() const;
-    // Those of `slides` whose template has the region.
+    // The slides in `slides` whose template has the region.
     QList<QJsonObject> overridesWithRegion(const QList<SlideRef> &slides, const QString &regionId) const;
     visualis::SlideSettings selectedSettings() const;
     // Those of the selected slides whose template has the selected region: the ones a region edit

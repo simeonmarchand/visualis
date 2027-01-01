@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// The right-click menu of a template where no box is (#571), on the canvas and in the Objects list. A built-in
+// The right-click menu of a template where there is no box (#571), on the canvas and in the Objects list. A built-in
 // template can't be changed, so its menu has only Duplicate Template.
 VMenu {
     id: root

@@ -129,7 +129,7 @@ Rectangle {
         required property string kind
         required property string title
         required property string iconName
-        // The new template's name, which is also what the New button says.
+        // The new template's name, which is also the New button's text.
         required property string newName
         required property string newItemText   // in the menus
         required property var entries
@@ -394,7 +394,7 @@ Rectangle {
         onChosen: source => list.addBox(source)
     }
 
-    // The right-click menu of a template, which needn't be the open one, and of a kind's heading (#571).
+    // The right-click menu of a template and of a kind's heading (#571). The template needn't be the open one.
     VMenu {
         id: templateMenu
         objectName: "templateMenu"
@@ -406,7 +406,7 @@ Rectangle {
             entry = template
             return templateMenu
         }
-        // Opens the template before an item acts on it. A busy library keeps the one that's open.
+        // Opens the template before an item acts on it. While the library is busy, the current template stays open.
         function act(action: var) {
             const id = templateMenu.entry.id
             list.templatePicked(id)

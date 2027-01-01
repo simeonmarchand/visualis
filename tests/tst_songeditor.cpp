@@ -2836,7 +2836,7 @@ private slots:
         QCOMPARE(m_editor->overriddenProperties(), QStringList{"color"});
     }
 
-    // A box's menu dims its resets by the box it's for, which needn't be the selected one (#571).
+    // A box's menu dims its reset items according to that box, which needn't be the selected one (#571).
     void aBoxThatIsntSelectedSaysWhatItCanReset()
     {
         useTemplateWithBox();
@@ -2852,7 +2852,7 @@ private slots:
         QVERIFY(m_editor->shownSlidesResettable());
         QCOMPARE(m_editor->boxResets("main"), (QVariantMap{{"box", false}, {"text", false}}));
 
-        // With no slide selected, it's about the one on the canvas, which is the first.
+        // With no slide selected, the menu acts on the slide on the canvas, which is the first.
         m_editor->clearSelection();
         QCOMPARE(m_editor->boxResets("text"), (QVariantMap{{"box", true}, {"text", true}}));
         QVERIFY(m_editor->shownSlidesResettable());
@@ -2860,7 +2860,7 @@ private slots:
         QCOMPARE(m_editor->boxResets("text"), nothing);
         QVERIFY(!m_editor->shownSlidesResettable());
 
-        // A box's own color isn't its place.
+        // A box's own color doesn't count as a change to its placement.
         m_editor->setSlideProperty("color", "#ffcc00");
         QCOMPARE(m_editor->boxResets("main"), (QVariantMap{{"box", false}, {"text", false}}));
         QVERIFY(m_editor->shownSlidesResettable());
@@ -4413,7 +4413,7 @@ private slots:
         QVERIFY(shortIsDefault());
     }
 
-    // A group's heading in the strip has a menu that does what the group's row in the Song tab does (#571).
+    // The menu of a group's heading in the strip does the same as the group's row in the Song tab (#571).
     void aGroupHeadingsMenuReachesTheSongTab()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
@@ -4432,10 +4432,10 @@ private slots:
         };
         const auto choose = [&](const QString &entry) { return chooseFromMenu(main, menu, entry); };
         QTRY_VERIFY(findItem(strip, "slideGroupHeader_0"));
-        // The Intro's slide is blank. Its lyrics box still has a menu, as a left click can pick it.
+        // The Intro's slide is blank. Its lyrics box still has a menu, because a left click can pick the box.
         QVERIFY(findItem(edit, "boxMenuTarget_main"));
 
-        // Renaming goes to the group's field, also from the Slide tab.
+        // Rename goes to the group's field, even from the Slide tab.
         windowEditor->selectSlide(windowEditor->activeSlideKey(), false);
         QCOMPARE(open(), QString());
         QVERIFY(choose("renameGroupItem"));
@@ -4443,7 +4443,7 @@ private slots:
         QTRY_VERIFY(field->isVisible() && field->hasActiveFocus());
         QCOMPARE(field->property("selectedText").toString(), groups[0]);
 
-        // The live slide is in this group, so removing it asks first.
+        // The live slide is in this group, so removing the group asks first.
         QCOMPARE(open(), QString());
         QVERIFY(choose("removeGroupItem"));
         auto *question = edit->findChild<QObject *>("removeLiveGroupDialog");

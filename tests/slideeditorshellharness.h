@@ -5,7 +5,7 @@
 
 #include <QQmlApplicationEngine>
 
-// A SlideEditorShell in a window of its own, on a FakeSlideSession.
+// A SlideEditorShell in its own window, on a FakeSlideSession.
 class SlideEditorShellHarness : public QObject
 {
 protected:

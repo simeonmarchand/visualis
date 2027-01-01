@@ -97,7 +97,7 @@ InspectorFrame {
             item.applyPendingFields()
     }
 
-    // Shows the document tab scrolled to one of its fields, with the field's text selected.
+    // Shows the document tab, scrolls to one of its fields and selects the field's text.
     function editInDocument(field: TextField) {
         if (!field)
             return

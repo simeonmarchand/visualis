@@ -1,9 +1,9 @@
 import QtQuick
 import Visualis.Ui
 
-// The right-click menu of a template's box (#571), on the canvas and in the Objects list. Its box needn't be the
-// selected one, so each item picks the box before it acts. A built-in template can't be changed, so there the menu has
-// only Copy Text Style.
+// The right-click menu of a template's box (#571), on the canvas and in the Objects list. The box needn't be the
+// selected one, so each item selects the box before it acts. A built-in template can't be changed, so its menu has only
+// Copy Text Style.
 VMenu {
     id: root
 

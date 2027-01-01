@@ -1233,7 +1233,7 @@ private slots:
         QTRY_COMPARE(m_services->slidesFor(0).size(), before);
     }
 
-    // A verse's right-click menu moves its break, as its box does. Below the verses there's only the reset (#571).
+    // A verse's right-click menu moves its break, as its box does. The menu below the verses has only the reset (#571).
     void aVersesMenuMovesItsBreak()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31-33")));

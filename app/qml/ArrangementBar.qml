@@ -223,13 +223,13 @@ Rectangle {
         question.ask(bar.songId, editor.activeArrangementId, editor.activeArrangementName, editor.activeIsDefault)
     }
 
-    // The right-click menus (#571). Like the dialogs, they load on first use.
+    // The right-click menus (#571). They load on first use, as the dialogs do.
     function loadedMenu(loader: Loader): VMenu {
         loader.active = true
         return loader.item as VMenu
     }
-    // What an open menu is about. The menu closes when this changes, such as when the whole-service grid reuses the
-    // row for another item or an import changes the order. Its items would then act on something else.
+    // What an open menu acts on. The menu closes when this changes, because its items would then act on something else.
+    // For example, the whole-service grid can reuse the row for another item, or an import can change the order.
     readonly property string menuSubject: [itemId, songId, editor.activeArrangementId, ...editor.groups.map(g => g.id),
                                            "order", ...stepGroupIds()].join()
     onMenuSubjectChanged: closeMenus()
@@ -237,7 +237,8 @@ Rectangle {
         for (const loader of [barMenu, groupMenu, stepMenu])
             (loader.item as VMenu)?.dismiss()
     }
-    // Starts the key of each right-click target, because the whole-service grid has a bar for each song.
+    // The start of each right-click target's key. It tells the bars apart, because the whole-service grid has a bar for
+    // each song.
     readonly property string menuKey: "arrangement:" + (bar.itemId !== "" ? bar.itemId : bar.songId)
 
     Loader {
@@ -477,7 +478,8 @@ Rectangle {
         return editor.arrangements.length > 0 ? 0 : -1
     }
 
-    // Under the controls. They take only the left button, so a right-click on one is for the bar.
+    // This target is under the controls. The controls take only the left button, so a right-click on one opens the
+    // bar's menu.
     MenuTarget {
         anchors.fill: parent
         key: bar.menuKey

@@ -11,15 +11,15 @@
 // Steps for the tests of right-click menus (#570, #571).
 
 // Right-clicks the point `at`. Returns "" if the menu named `menuName` under `scope` opened as soon as the button was
-// down and stayed open, and `state` returned the same before and after. `state` is what the click must not change.
-// `whileDown` can check more while the button is down. It returns what's wrong, or "".
+// down and stayed open, and `state` returned the same value before and after. `state` returns what the click must not
+// change. `whileDown` can check more while the button is down. It returns what's wrong, or "" if nothing is.
 [[nodiscard]] inline QString rightClickOpens(QQuickWindow *window, QPoint at, const QObject *scope, const QString &menuName,
                                              const std::function<QVariantList()> &state = [] { return QVariantList(); },
                                              const std::function<QString()> &whileDown = [] { return QString(); })
 {
     const QVariantList before = state();
     QTest::mousePress(window, Qt::RightButton, {}, at);
-    // Looked up after the press, because some menus are made by the first right-click.
+    // The menu is looked up after the press, because the first right-click creates some menus.
     const auto *menu = scope->findChild<QObject *>(menuName);
     const bool onPress = menu && menu->property("visible").toBool();
     const QString wrong = whileDown();
@@ -35,8 +35,8 @@
     return {};
 }
 
-// What the open menu lists, in order. A separator is "-", a checked item starts with "*", and a disabled one is in
-// parentheses.
+// Returns the open menu's entries, in order. A separator is "-", a checked item starts with "*", and a disabled item is
+// in parentheses.
 inline QStringList menuTexts(QObject *menu)
 {
     QStringList texts;
@@ -52,7 +52,7 @@ inline QStringList menuTexts(QObject *menu)
     return texts;
 }
 
-// Clicks the entry named `entry`. Returns whether that closed the menu.
+// Clicks the entry named `entry`. Returns whether the click closed the menu.
 [[nodiscard]] inline bool chooseFromMenu(QQuickWindow *window, QObject *menu, const QString &entry)
 {
     return clickCentre(window, popupItem(menu, entry))

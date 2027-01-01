@@ -74,7 +74,7 @@ private slots:
         QVERIFY(tileInView(window, 4));
     }
 
-    // The text's right-click menu puts the caret where the click was, and what it pastes counts as typing (#571).
+    // The text's right-click menu puts the caret where the click was. Text that it pastes counts as typing (#571).
     void theTextsMenuPastesWhereTheClickWas()
     {
         QQuickWindow *window = reflowWindow();

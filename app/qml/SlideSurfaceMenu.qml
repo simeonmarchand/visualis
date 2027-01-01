@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// The right-click menu of a slide where no box is, on Edit's canvas (#571). Like the Slide tab, it changes every
+// The right-click menu of a slide where there is no box, on Edit's canvas (#571). Like the Slide tab, it changes every
 // selected slide, or the slide on the canvas if none is selected.
 VMenu {
     id: root

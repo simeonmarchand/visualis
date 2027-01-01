@@ -3,12 +3,12 @@ import QtQuick
 import Visualis.Ui
 
 // The right-click targets of the boxes that a slide shows, over an editor's artboard (#571). Where boxes overlap, the
-// one drawn on top gets the click, whichever is selected.
+// box drawn on top gets the click, whichever box is selected.
 Item {
     id: boxes
 
     required property slideContent content
-    // The box that a left click picks. It gets a target even while it shows nothing, such as on a blank slide.
+    // The box that a left click picks. It has a target even while it shows nothing, such as on a blank slide.
     property string selectedId: ""
     // Takes a box's id and returns its menu.
     required property var boxMenuFor

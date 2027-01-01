@@ -256,7 +256,7 @@ SongSessionView {
             model: view.readingSession.verses
             ScrollBar.vertical: VScrollBar {}
 
-            // The right-click menu of a verse, and of the space below the verses (#571).
+            // The right-click menu of a verse and of the space below the verses (#571).
             VMenu {
                 id: breaksMenu
                 objectName: "readingBreaksMenu"
@@ -294,7 +294,7 @@ SongSessionView {
                 // This is the slide that this verse starts, if it starts one.
                 readonly property var startedSlide: modelData.startsSlide ? view.readingSession.previewSlides[modelData.slide] : undefined
                 property slideContent blank
-                // The first verse always starts the first slide, and no break goes inside a verse.
+                // The first verse always starts the first slide, and a break can't go inside a verse.
                 readonly property bool canMoveBreak: index > 0 && !modelData.continued
                 width: ListView.view.width
                 spacing: 2
@@ -330,7 +330,7 @@ SongSessionView {
 
                     VCheckBox {
                         objectName: "verseBreak_" + verseRow.modelData.id + (verseRow.modelData.continued ? "_continued" : "")
-                        // A cut verse's later part keeps the space but has no box.
+                        // The later part of a cut verse keeps the space but has no box.
                         enabled: verseRow.canMoveBreak
                         indicator.visible: !verseRow.modelData.continued
                         checked: verseRow.modelData.startsSlide
@@ -354,7 +354,7 @@ SongSessionView {
                         wrapMode: Text.WordWrap
                         color: Theme.textPrimary
 
-                        // Over the whole line. It's in the label because the row would lay it out.
+                        // This covers the whole line. It is in the label because the row would lay it out.
                         MenuTarget {
                             x: -parent.x
                             width: verseRow.width

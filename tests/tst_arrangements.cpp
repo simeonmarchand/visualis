@@ -615,8 +615,8 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
     }
 
-    // The bar, its groups and its steps each have a right-click menu (#571). The right-click changes nothing, and the
-    // items ask the same questions as the bar's buttons.
+    // The bar, its groups and its steps each have a right-click menu (#571). The right-click changes nothing. The items
+    // ask the same questions as the bar's buttons.
     void theBarsRightClickMenusReachItsCommands()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Menu Song"));
@@ -655,7 +655,7 @@ private slots:
         QTRY_COMPARE(findItem(bar, "sequenceStepChip_1")->property("modelData").toMap().value("label"), QVariant("Chorus"));
         window->grabWindow();
 
-        // The live slide is in the chorus, so taking it out asks first, as its x does.
+        // The live slide is in the chorus, so removing the chorus asks first, as its x button does.
         QCOMPARE(opens(chip("sequenceStepChip_1"), "arrangementStepMenu"), QString());
         QVERIFY(choose("arrangementStepMenu", "removeStepItem"));
         QObject *question = nullptr;
@@ -671,7 +671,7 @@ private slots:
         QTRY_VERIFY(!findItem(bar, "sequenceStepChip_3"));
         window->grabWindow();
 
-        // Beside the chips, the menu is the bar's. Rename opens the bar's own field.
+        // A right-click beside the chips opens the bar's menu. Rename opens the bar's own field.
         const QPoint beside = bar->mapToScene(QPointF(bar->width() - 4, 4)).toPoint();
         QCOMPARE(opens(beside, "arrangementBarMenu"), QString());
         QVERIFY(choose("arrangementBarMenu", "renameArrangementItem"));
@@ -698,7 +698,7 @@ private slots:
         QCOMPARE(editor.arrangements().size(), 1);   // nothing is deleted before the answer
     }
 
-    // A bar's menus close when the bar becomes another item's or its order changes (#571). Here the service has the
+    // A bar's menus close when the bar is reused for another item or its order changes (#571). The service here has the
     // same song twice, so a step's group is the same in both items.
     void aBarsMenuNeverActsOnAnotherItem()
     {
@@ -743,7 +743,7 @@ private slots:
             window->grabWindow();
         }
 
-        // The first step is still the verse, but the order is another one.
+        // The first step is still the verse, but the order is a different one.
         QCOMPARE(opens(menus[0].first, "arrangementStepMenu"), QString());
         auto *menu = bar->findChild<QObject *>("arrangementStepMenu");
         ArrangementEditor editor;

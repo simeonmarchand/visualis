@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// What a new stage box can show (#397). The Objects list's + button opens it, and it's a submenu of the right-click
-// menu of a stage template's canvas (#571).
+// The menu of what a new stage box can show (#397). The Objects list's + button opens it. It is also a submenu of the
+// right-click menu of a stage template's canvas (#571).
 VMenu {
     id: root
     title: "Add Box"

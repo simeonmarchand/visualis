@@ -7,9 +7,9 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// The right-click menus of Theme and Edit (#571): that each place opens its own menu on the press and the right-click
-// changes nothing, and that the items reach the commands that the buttons use. tst_slideeditormenus tests the menus on
-// Edit's canvas, tst_textmenu the menu of text, and tst_menutarget what all right-click menus share.
+// Tests the right-click menus of Theme and Edit (#571). Each place opens its own menu on the press, and the right-click
+// changes nothing. The items reach the commands that the buttons use. tst_slideeditormenus tests the menus on Edit's
+// canvas, tst_textmenu tests the menu of text, and tst_menutarget tests what all right-click menus share.
 class EditorMenusTest : public TemplateHarness
 {
     Q_OBJECT
@@ -141,7 +141,7 @@ private slots:
         }
     }
 
-    // A lyrics template's boxes have menus too, and the top one gets the click. "main" can't be deleted.
+    // A lyrics template's boxes have menus too, and the top box gets the click. "main" can't be deleted.
     void aLyricsTemplatesTopBoxGetsTheClick()
     {
         QVERIFY(openTheme("lyrics"));
@@ -163,7 +163,7 @@ private slots:
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
     }
 
-    // A template's menu is about that template, which opens once an item is chosen.
+    // A template's menu acts on that template, which opens once the user chooses an item.
     void aTemplateOpensItsMenu()
     {
         QVERIFY(openTheme("lyrics"));
@@ -182,7 +182,7 @@ private slots:
         QTRY_VERIFY(at("templateName")->hasActiveFocus());
         QCOMPARE(at("templateName")->property("selectedText").toString(), QStringLiteral("Ours"));
 
-        // Delete asks, as its button does.
+        // Delete asks first, as its button does.
         QCOMPARE(opens("template_" + copy, "templateMenu"), QString());
         QVERIFY(choose("templateMenu", "deleteTemplateItem"));
         QCOMPARE(m_editor->templateId(), copy);
@@ -204,7 +204,7 @@ private slots:
         QCOMPARE(m_editor->kind(), QStringLiteral("title"));
     }
 
-    // Where no box is, the menu has what the template can get. Around the slide, it's about the canvas.
+    // Where there is no box, the menu has what the template can be given. Around the slide, the canvas's menu opens.
     void theCanvasHasAMenuForTheSlideAndOneAroundIt()
     {
         QVERIFY(openTheme("lyrics"));
@@ -241,7 +241,7 @@ private slots:
         QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Box", "-", "Background…", "-", "Duplicate Template"}));
     }
 
-    // A built-in template can't be changed, so its boxes offer only what works.
+    // A built-in template can't be changed, so the menus of its boxes have only the items that work.
     void aBuiltInsBoxOffersOnlyItsStyle()
     {
         QVERIFY(openTheme("lyrics"));

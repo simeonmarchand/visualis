@@ -60,7 +60,7 @@ ColumnLayout {
         panel.backgroundPickRequested(group.backgroundId, id => panel.session.setGroupBackground(group.id, id))
     }
 
-    // The field with a group's name, in its row.
+    // The field in a group's row that has the group's name.
     function groupField(groupId: string): TextField {
         panel.groupsExpanded = true
         groupList.forceLayout()

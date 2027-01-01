@@ -52,7 +52,7 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
         onClicked: root.resetRequested()
 
-        // The row's right-click menu (#571). It's in the button because a child of the row would be laid out as a
+        // The row's right-click menu (#571). It is in the button because the row would lay out its own child as a
         // control, and because the row has the menu only while it has the button.
         MenuTarget {
             x: -parent.x

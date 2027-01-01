@@ -20,8 +20,8 @@ Rectangle {
     // The live slide's index in the session's previewSlides, or -1 (#578).
     property int liveRow: -1
 
-    // What a group's heading can do to its group: {rename, color, background, remove}, functions that take the
-    // group's id. Null for a document whose groups can't be changed.
+    // What a group's heading can do to its group, as {rename, color, background, remove}. Each is a function that takes
+    // the group's id. This is null for a document whose groups can't be changed.
     property var groupActions: null
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor

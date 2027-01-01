@@ -45,7 +45,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
     // as "current_slide", or "" for a source this version doesn't know. `style` is the RegionStyle
     // that StageView draws with.
-    // `removable` is what regionRemovable says once the box is selected.
+    // `removable` is what regionRemovable returns once the box is selected.
     // `caption` labels a stage box on the canvas (#522). It has the box's name, what the box shows
     // when the name doesn't say, and "hidden" for a hidden box.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)

@@ -1,8 +1,8 @@
 import QtQuick
 import Visualis.Ui
 
-// The right-click menu of a box in Edit (#571), on the canvas and in the Objects list. Its box needn't be the selected
-// one, so each item picks the box before it acts. Like the Box and Text tabs, it changes every selected slide.
+// The right-click menu of a box in Edit (#571), on the canvas and in the Objects list. The box needn't be the selected
+// one, so each item selects the box before it acts. Like the Box and Text tabs, the menu changes every selected slide.
 VMenu {
     id: root
 

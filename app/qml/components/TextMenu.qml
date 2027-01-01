@@ -1,8 +1,8 @@
 import QtQuick
 import Visualis.Ui
 
-// The right-click menu of a text editor (#571): a TextEdit, TextArea, TextInput or TextField. Items declared in a
-// TextMenu go after these. TextMenuTarget opens it.
+// The right-click menu of a text editor (#571), which is a TextEdit, TextArea, TextInput or TextField. Items declared
+// in a TextMenu come after the items here. TextMenuTarget opens the menu.
 VMenu {
     id: root
 
@@ -13,8 +13,8 @@ VMenu {
     // A password can't be copied.
     readonly property bool readable: (editor.echoMode ?? TextInput.Normal) === TextInput.Normal
 
-    // The menu has the focus while it's open. Editors save what was typed when they lose the focus, so the editor has
-    // it back before the text changes.
+    // The menu has the focus while it is open. An editor saves what was typed when it loses the focus, so the editor
+    // gets the focus back before the text changes.
     function edit(change: var) {
         root.editor.forceActiveFocus(Qt.PopupFocusReason)
         change()

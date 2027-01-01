@@ -37,7 +37,7 @@ Rectangle {
 
     color: Theme.bgWindow
 
-    // Opens the name of a box for typing, in its row.
+    // Opens a box's name for typing, in the box's row.
     function startRename(id: string) {
         const index = list.regions.findIndex(r => r.id === id)
         rows.positionViewAtIndex(index, ListView.Contain)

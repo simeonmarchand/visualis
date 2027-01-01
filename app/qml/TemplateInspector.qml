@@ -44,14 +44,14 @@ InspectorFrame {
             inspector.tab = inspector._lastBoxTab
     }
 
-    // Selects the name for typing.
+    // Selects the name so that the user can type a new one.
     function editName() {
         inspector.openTab("template")
         nameField.forceActiveFocus()
         nameField.selectAll()
     }
 
-    // Opens what the Template tab's Background control opens.
+    // Opens the same thing as the Template tab's Background control.
     function pickBackground() {
         if (inspector.stageKind) {
             stageBackgroundDialog.selectedColor = inspector.editor.backgroundColor

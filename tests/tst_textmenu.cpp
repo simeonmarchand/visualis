@@ -13,8 +13,8 @@
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
-// The right-click menu of text that's being edited (#571): TextMenuTarget and its TextMenu. tst_menutarget tests what
-// it shares with every other right-click menu.
+// Tests the right-click menu of text being edited (#571), which is TextMenuTarget and its TextMenu. tst_menutarget
+// tests what it shares with every other right-click menu.
 class TextMenuTest : public QObject
 {
     Q_OBJECT
@@ -123,7 +123,7 @@ private slots:
         QCOMPARE(selection(text).first, selection(text).second);
     }
 
-    // The editor has the focus again when the item acts, so what follows from losing it can't undo the edit.
+    // The editor has the focus again when the item acts, so the effects of losing the focus can't undo the edit.
     void theItemsEditTheText_data() { kinds(); }
     void theItemsEditTheText()
     {
@@ -178,7 +178,7 @@ private slots:
         QVERIFY(!enabled("empty", "textMenuSelectAll") && enabled("empty", "textMenuPaste"));
     }
 
-    // Qt Quick Controls gives its text fields a menu of its own.
+    // Qt Quick Controls gives its text fields their own menu.
     void qtsOwnMenuStaysClosed()
     {
         rightClick(at(editor("area"), 3));

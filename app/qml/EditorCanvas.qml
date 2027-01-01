@@ -30,7 +30,8 @@ Item {
     // False while a drag or a text edit needs the mouse, so the zoomed canvas doesn't pan.
     property bool panEnabled: true
 
-    // The right-click menu of the slide where no box is, or null to open the menu of the space around it.
+    // The right-click menu of the slide where there is no box. If this is null, the menu of the space around the slide
+    // opens instead.
     property VMenu surfaceMenu: null
 
     // What the editor draws on the screen. It is under the guides and clipped to the screen's edge.
@@ -79,7 +80,7 @@ Item {
         onTriggered: canvas.zoomScale = zoom
     }
 
-    // What the status bar's buttons do, for a right-click around the slide (#571).
+    // The commands of the status bar's buttons, for a right-click around the slide (#571).
     VMenu {
         id: viewMenu
         objectName: "canvasViewMenu"
@@ -366,7 +367,7 @@ Item {
                             }
                         }
 
-                        // Over the slide, so its picture doesn't cover the mark, and under the boxes.
+                        // This is over the slide, so the slide's picture doesn't cover the mark. It is under the boxes.
                         MenuTarget {
                             objectName: "canvasSurface"
                             anchors.fill: parent

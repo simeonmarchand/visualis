@@ -76,7 +76,7 @@ FocusScope {
         shell.session.flush()
     }
 
-    // Selects a box for the canvas and the inspector, and the slide on the canvas if none is selected.
+    // Selects a box for the canvas and the inspector. If no slide is selected, it also selects the slide on the canvas.
     function pickBox(regionId: string) {
         if (shell.session.activeSlideKey === "")
             return
@@ -90,7 +90,7 @@ FocusScope {
         stageCanvas.forceActiveFocus()
     }
 
-    // Selects the slide on the canvas if none is selected.
+    // Selects the slide on the canvas if no slide is selected.
     function pickShownSlide() {
         stageCanvas.commitInlineEdit()
         if (shell.session.selectedKeys.length === 0) {
@@ -118,7 +118,7 @@ FocusScope {
         onTextEditRequested: stageCanvas.startInlineEdit()
     }
 
-    // Shows the document tab, and puts the focus in one of its fields.
+    // Shows the document tab and puts the focus in one of its fields.
     function editInDocument(field: TextField) {
         shell.objectSelected = false
         inspector.editInDocument(field)
@@ -224,7 +224,7 @@ FocusScope {
             live: liveDocument.live
             emptyContent: shell.emptyContent
             boxMenuFor: id => boxMenu.forBox(id)
-            // A reading's slides can't be changed, so a right-click there is about the canvas.
+            // A reading's slides can't be changed, so a right-click there opens the canvas's menu.
             surfaceMenu: shell.activeSlide && shell.session.slidesEditable ? slideMenu : null
             onBeforeMutate: inspector.applyPendingFields()
             onObjectPicked: regionId => {

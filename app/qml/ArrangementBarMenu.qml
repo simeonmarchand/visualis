@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// The right-click menu of the Arrangements bar (#571). Only an arrangement with a name can be changed here.
+// The right-click menu of the Arrangements bar (#571). It can change only an arrangement that has a name.
 VMenu {
     id: root
 
