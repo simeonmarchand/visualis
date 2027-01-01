@@ -181,6 +181,9 @@ private slots:
         CopiedBox unknown = main;
         unknown.region.id = QStringLiteral("chords");
         QCOMPARE(copyRefusal(lyrics, unknown), QString());
+        Template newer = lyrics;
+        newer.regions << unknown.region;
+        QVERIFY(copyRefusal(newer, unknown).contains("only one"));   // a song would fill in only the first
         QVERIFY(copyRefusal(scripture, unknown).contains("can't show"));
         QVERIFY(copyRefusal(stage, unknown).contains("can't show"));
         Template without = scripture;

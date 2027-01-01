@@ -82,11 +82,9 @@ QString copyRefusal(const Template &tmpl, const CopiedBox &box)
     // On a stage, the main box shows the current slide. The others, such as a reading's reference, have no source there.
     if (tmpl.kind == TemplateKind::Stage && region.id == kMainRegionId)
         return {};
-    if (!fillsRegion(tmpl.kind, region.id)) {
-        if (box.kind == tmpl.kind)
-            return {};   // only a later version can have put it there, and its own kind of template can take it back
+    // A box of the same kind that this version doesn't know is from a later version, so the template can take it back.
+    if (box.kind != tmpl.kind && !fillsRegion(tmpl.kind, region.id))
         return QStringLiteral("This kind of template can't show \"%1\".").arg(region.name);
-    }
     if (tmpl.region(region.id))
         return QStringLiteral("A template can have only one box that shows what \"%1\" does.").arg(region.name);
     return {};
