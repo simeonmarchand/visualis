@@ -776,7 +776,7 @@ ApplicationWindow {
             onModeRequested: m => root.setMode(m)
             onEditStageRequested: root.editStage()
             onOutputToggleRequested: role => outputOffDialog.toggle(role)
-            onOutputsRequested: settings.bringToFront("Displays")
+            onSettingsRequested: tab => settings.bringToFront(tab)
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()
             onSongEditRequested: songId => root.editSong(songId)

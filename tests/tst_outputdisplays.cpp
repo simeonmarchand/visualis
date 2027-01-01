@@ -474,6 +474,36 @@ private slots:
                      qPrintable(tip->property("text").toString()));
     }
 
+    // The pill's right-click menu moves the output to another display, as the Displays page does (#572).
+    void theToolbarPillsMenuMovesTheOutput()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *controller = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        QCOMPARE(window->findChild<QQuickWindow *>("audienceOutput")->screen()->name(), QStringLiteral("Fake B"));
+        auto *menu = window->findChild<QObject *>("audienceOutputMenu");
+        auto *displays = window->findChild<QObject *>("audienceOutputDisplays");
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "audienceOutputToggle")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, submenuItem(menu, displays)));
+        QTRY_VERIFY(displays->property("opened").toBool());
+        QVERIFY(popupItem(displays, "audienceOutputDisplay0")->property("chosen").toBool());
+        QVERIFY(!popupItem(displays, "audienceOutputDisplay1")->property("chosen").toBool());
+        QVERIFY(clickCentre(window, popupItem(displays, "audienceOutputDisplay1")));
+        QTRY_COMPARE(window->findChild<QQuickWindow *>("audienceOutput")->screen()->name(), QStringLiteral("Fake C"));
+        QVERIFY(controller->chosen().contains("audience"));
+
+        // Turn Off asks, as the pill does, because something is live (#580).
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "audienceOutputToggle")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "audienceOutputTurn")));
+        QTRY_VERIFY(window->findChild<QObject *>("audienceOffDialog")->property("opened").toBool());
+        QCOMPARE(controller->turnedOff(), QStringList());
+
+        // The livestream is used only once it has a display, so its menu offers None.
+        QCOMPARE(window->findChild<QObject *>("livestreamOutputDisplays")->property("count").toInt(), 3);
+    }
+
     // On the Displays page, an output that is off and on a stand-in display shows black. Its
     // picker still offers to choose a display, because the operator screen can't be chosen.
     // See #456.

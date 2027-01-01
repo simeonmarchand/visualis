@@ -1,6 +1,7 @@
 #include "operatorharness.h"
 #include "testbibles.h"
 #include "testbuild.h"
+#include "input/inputmappings.h"
 #include "library/churchlogo.h"
 #include "library/showselection.h"
 #include "library/songeditor.h"
@@ -970,6 +971,66 @@ private slots:
             QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, name)));
             QVERIFY2(!dialogOpen(window) && marks(window).isEmpty() && onScreen() == before, name);
         }
+    }
+
+    void anOutputPillsMenuTurnsTheOutputOff()
+    {
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *pill = item(window, "audienceOutputToggle");
+        QCOMPARE(opens(window, pill, "audienceOutputMenu"), QString());
+        QStringList entries = listed(window, "audienceOutputMenu");
+        QCOMPARE(entries.mid(1), (QStringList{"Displays Settings…", "-", "Turn Off"}));
+        QCOMPARE(menuEntry(window, "audienceOutputMenu", "audienceOutputTurn")->property("shortcutText").toString(), "⇧⌘1");
+        QVERIFY(clickOutsideOnlyCloses(window, pill, "audienceOutputMenu", serviceTile(window, 1, 0)));
+
+        QCOMPARE(opens(window, item(window, "stageOutputToggle"), "stageOutputMenu"), QString());
+        QVERIFY(choose(window, "stageOutputMenu", "stageOutputTurn"));
+        QCOMPARE(outputs()->turnedOff(), QStringList{"stage"});
+        QCOMPARE(opens(window, item(window, "stageOutputToggle"), "stageOutputMenu"), QString());
+        QVERIFY(listed(window, "stageOutputMenu").contains("Turn On"));
+        QVERIFY(choose(window, "stageOutputMenu", "stageOutputSettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QTRY_VERIFY(settings->isVisible() && findItem(settings->contentItem(), "displaysPane")->isVisible());
+    }
+
+    void theMidiPillsMenuTurnsMidiOffAndOpensItsSettings()
+    {
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *pill = item(window, "midiActivityLight");
+        if (!pill->isVisible())
+            QSKIP("no MIDI on this platform");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QCOMPARE(opens(window, pill, "midiMenu"), QString());
+        QCOMPARE(listed(window, "midiMenu"), (QStringList{"MIDI Settings…", "Mappings…", "-", "Turn Off"}));
+        QVERIFY(mappings->midiEnabled());
+        QVERIFY(choose(window, "midiMenu", "midiTurn"));
+        QVERIFY(!mappings->midiEnabled());
+        QCOMPARE(opens(window, pill, "midiMenu"), QString());
+        QVERIFY(choose(window, "midiMenu", "midiTurn"));
+        QVERIFY(mappings->midiEnabled());
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        for (const auto &[entry, pane] : {std::pair{"midiSettings", "midiPane"}, {"midiMappings", "mappingsPane"}}) {
+            QCOMPARE(opens(window, pill, "midiMenu"), QString());
+            QVERIFY(choose(window, "midiMenu", QLatin1String(entry)));
+            QTRY_VERIFY(settings->isVisible() && findItem(settings->contentItem(), QLatin1String(pane))->isVisible());
+            settings->close();
+            window->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(window));
+        }
+    }
+
+    void theToolbarsEmptySpaceHidesTheRail()
+    {
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *title = item(window, "toolbarTitle");
+        QCOMPARE(opens(window, title, "toolbarMenu"), QString());
+        QCOMPARE(listed(window, "toolbarMenu"), QStringList{"Hide Preview & Outputs"});
+        QVERIFY(choose(window, "toolbarMenu", "toolbarRail"));
+        QVERIFY(!window->property("rightRailVisible").toBool());
+
+        // The search field isn't empty space.
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "globalSearchField")));
+        QVERIFY(!window->findChild<QObject *>("toolbarMenu")->property("visible").toBool());
     }
 };
 

@@ -23,7 +23,7 @@ Rectangle {
 
     signal modeRequested(string mode)
     signal editStageRequested()
-    signal outputsRequested()
+    signal settingsRequested(string tab)
     signal outputToggleRequested(string role)
     signal rightRailToggled()
     signal searchLeft()
@@ -74,6 +74,7 @@ Rectangle {
         property bool tinted: false
         property bool framed: false
         property bool captionShown: true
+        required property VMenu menu   // for a right-click (#572)
         // The pill's width with its caption, whether or not the caption is shown.
         readonly property real captionedWidth: dot.width + dotRow.spacing + Math.ceil(caption.implicitWidth)
                                                + Theme.sm * 2
@@ -83,6 +84,14 @@ Rectangle {
         implicitWidth: dotRow.implicitWidth + Theme.sm * 2
         implicitHeight: 24
         padding: 0
+
+        MenuTarget {
+            anchors.fill: parent
+            key: "pill:" + dotPill.objectName
+            markInset: 1   // the pill's outline shows its state
+            markRadius: height / 2
+            menuFor: () => dotPill.menu
+        }
 
         contentItem: Item {
             implicitWidth: dotRow.implicitWidth
@@ -152,6 +161,50 @@ Rectangle {
         labelColor: waiting && hovered ? Theme.textPrimary : tone
         onClicked: toolbar.outputToggleRequested(role)
 
+        // Turn Off comes last, because it changes what people see.
+        menu: VMenu {
+            id: outputMenu
+            objectName: pill.role + "OutputMenu"
+
+            VMenu {
+                objectName: pill.role + "OutputDisplays"
+                title: "Display"
+                enabled: displays.count > 0
+                // The choices of the output's menu on the Displays page (OutputDisplayChoice).
+                Repeater {
+                    id: displays
+                    model: (pill.info.takesFreeDisplay ? [] : [{ ref: "", label: "None" }]).concat(OutputController.displays)
+                    delegate: VMenuItem {
+                        required property var modelData
+                        required property int index
+                        objectName: pill.role + "OutputDisplay" + index
+                        text: modelData.label
+                        inChoiceList: true
+                        chosen: modelData.ref === "" ? !OutputController.chosen.includes(pill.role)
+                                                     : modelData.ref === OutputController.assignments[pill.role]
+                        onTriggered: {
+                            if (modelData.ref === "")
+                                OutputController.unassign(pill.role)
+                            else
+                                OutputController.assign(pill.role, modelData.ref)
+                        }
+                    }
+                }
+            }
+            VMenuItem {
+                objectName: pill.role + "OutputSettings"
+                text: "Displays Settings…"
+                onTriggered: toolbar.settingsRequested("Displays")
+            }
+            VMenuSeparator {}
+            ButtonItem {
+                objectName: pill.role + "OutputTurn"
+                button: pill
+                text: pill.off ? "Turn On" : "Turn Off"
+                shortcutText: pill.shortcutText
+            }
+        }
+
         VTooltip {
             objectName: pill.role + "OutputTip"
             visible: pill.hovered
@@ -175,6 +228,18 @@ Rectangle {
         onLeaveRequested: toolbar.searchLeft()
         onSongEditRequested: songId => toolbar.songEditRequested(songId)
         onShowRequested: toolbar.showRequested()
+    }
+
+    // Under the toolbar's controls, so it gets a right-click only where no control has a menu of its own (#572).
+    MenuTarget {
+        anchors.fill: parent
+        key: "toolbar"
+        menuFor: () => toolbar.rightRailAvailable ? toolbarMenu : null
+    }
+    VMenu {
+        id: toolbarMenu
+        objectName: "toolbarMenu"
+        ButtonItem { objectName: "toolbarRail"; button: railToggle; text: railToggle.tooltipText }
     }
 
     RowLayout {
@@ -333,6 +398,26 @@ Rectangle {
                 labelColor: off ? Theme.warning : (hovered ? Theme.textPrimary : Theme.textSecondary)
                 onClicked: InputMappings.midiEnabled = !InputMappings.midiEnabled
 
+                menu: VMenu {
+                    objectName: "midiMenu"
+                    VMenuItem {
+                        objectName: "midiSettings"
+                        text: "MIDI Settings…"
+                        onTriggered: toolbar.settingsRequested("MIDI")
+                    }
+                    VMenuItem {
+                        objectName: "midiMappings"
+                        text: "Mappings…"
+                        onTriggered: toolbar.settingsRequested("Mappings")
+                    }
+                    VMenuSeparator {}
+                    ButtonItem {
+                        objectName: "midiTurn"
+                        button: midiLight
+                        text: midiLight.off ? "Turn On" : "Turn Off"
+                    }
+                }
+
                 VTooltip {
                     visible: midiLight.hovered
                     text: {
@@ -370,10 +455,11 @@ Rectangle {
                 compact: true
                 focusPolicy: Qt.NoFocus
                 tooltipText: "Settings \u2192 Displays"
-                onClicked: toolbar.outputsRequested()
+                onClicked: toolbar.settingsRequested("Displays")
             }
 
             VIconButton {
+                id: railToggle
                 objectName: "toggleRightRail"
                 visible: toolbar.rightRailAvailable
                 iconName: "sidebar-right"
