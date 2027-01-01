@@ -410,6 +410,46 @@ private slots:
         QCOMPARE(server.paths().value(1), path("JHN.4"));
     }
 
+    void aReadingAddedDuringAFailingRequestIsTriedToo()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {429, "{}", {}, true});
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        app.api.setFirstWaitMs(60'000);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(server.requests.size(), 1);
+        app.addService(m_today, {"John 4:1"});
+        app.services.createService("And another");
+        QTRY_COMPARE(app.api.outlook("NXT", parseReference("John 4:1").ranges).kind, ApiBibles::Outlook::OnTheWay);
+        server.release();
+        QTRY_COMPARE(app.text("John 4:1"), "Four.");
+        QCOMPARE(server.paths().value(1), path("JHN.4"));
+    }
+
+    // Another program has the file at launch, without a connection. Then the file turns out to have the chapter.
+    void aConnectionErrorEndsWhenTheTextIsInTheFile()
+    {
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Three.", 1)}});
+        FakeApiBible server;
+        server.on(path("JHN.3"), {200, "{", {}, false, true});
+        QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other");
+        other.setDatabaseName(apiBiblesPath(m_folder));
+        QVERIFY(other.open() && QSqlQuery(other).exec("BEGIN EXCLUSIVE"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_VERIFY_WITH_TIMEOUT(!app.api.problem().isEmpty(), 20'000);
+        other.close();
+        other = {};
+        QSqlDatabase::removeDatabase("other");
+        QTRY_COMPARE(app.text("John 3:1"), "Three.");
+        QTRY_COMPARE(app.api.problem(), "");
+        QVERIFY(!app.api.fetching());
+    }
+
     // A Mac left running would use up the key's requests for the month.
     void doesntTryAgainWhatCantWork_data()
     {
@@ -498,6 +538,7 @@ private slots:
         QVERIFY(!app.api.outlook({reading("John 4:1"), reading("John 3:1")}).why.isEmpty());
         QCOMPARE(app.api.outlook({reading("John 4:1")}).kind, Outlook::OnTheWay);
         QCOMPARE(app.api.outlook({reading("John 3:1", "1 Pasted.")}).kind, Outlook::NotMissing);
+        QTRY_COMPARE(server.requests.size(), 2);   // release() only answers what has arrived
         server.release();
         QTRY_COMPARE(app.api.outlook({reading("John 4:1")}).kind, Outlook::NotMissing);
     }

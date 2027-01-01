@@ -105,7 +105,7 @@ private:
     QList<visualis::ChapterId> chaptersOf(const QString &abbrev, const QString &reference) const;
     bool needed(const visualis::ChapterId &id) const;
     void enqueue(const QList<visualis::ChapterId> &ids, bool first = false);
-    // Drops the chapters that `which` picks from the queue, with their errors.
+    // Drops the chapters that `which` picks: their requests and errors, and the wait if nothing is left to fetch.
     void forget(const std::function<bool(const visualis::ChapterId &)> &which);
     bool waits(const visualis::ChapterId &id) const;   // after its own error
     void waitWithAll(ApiBibleError::Kind kind, const QString &why);
@@ -147,6 +147,7 @@ private:
 
     QList<visualis::ChapterId> m_queue;
     std::optional<visualis::ChapterId> m_inFlight;
+    QList<visualis::ChapterId> m_added;   // queued since that request started
     // The reasons why chapters can't be fetched. Each one is empty when it doesn't apply.
     QString m_stopped;                                // nothing can be: no key, or a bad one
     QString m_waitsAfter;                             // no connection, or no requests left: m_wait holds up every chapter

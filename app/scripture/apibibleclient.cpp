@@ -33,7 +33,7 @@ ApiBibleError errorFor(int status, ApiBibleError::Kind forbidden, const QByteArr
     };
     if (status == 429 || (status == 403 && saysUsedUp(body)))
         return error(ApiBibleError::Busy, QStringLiteral("API.Bible isn't sending more text to this key now. Its requests for "
-                                                         "this month may be used up. Visualis tries again every few hours."));
+                                                         "this month may be used up. Visualis keeps trying."));
     if (status == 401 || (status == 403 && forbidden == ApiBibleError::BadKey))
         return error(ApiBibleError::BadKey, QStringLiteral("API.Bible rejected the key."));
     if (status == 403)

@@ -320,6 +320,8 @@ void ApiBibles::enqueue(const QList<ChapterId> &ids, bool first)
             m_queue.removeAt(was);
         } else if (waiting) {
             m_wait.stop();
+        } else if (m_inFlight) {
+            m_added << id;
         }
         m_queue.insert(at++, id);
     }
@@ -331,6 +333,12 @@ void ApiBibles::forget(const std::function<bool(const ChapterId &)> &which)
 {
     m_queue.removeIf(which);
     m_retries.removeIf([&which](const auto &it) { return which(it.key()); });
+    if (m_inFlight && which(*m_inFlight)) {
+        m_client.reset();
+        m_inFlight.reset();
+    }
+    if (m_queue.isEmpty() && !m_inFlight)
+        endWait();
 }
 
 bool ApiBibles::waits(const ChapterId &id) const
@@ -384,6 +392,7 @@ void ApiBibles::fetchNext()
         m_client = std::make_unique<ApiBibleClient>(&m_network, m_baseUrl, *m_key);
     const ChapterId id = m_queue.takeAt(next - m_queue.begin());
     m_inFlight = id;
+    m_added.clear();
     // Opening another library or changing the key destroys the client, and then this callback never runs.
     m_client->chapter(id.bibleId, id.book, id.chapter, [this, id](const ApiBibleChapter &chapter, const ApiBibleError &error) {
         m_inFlight.reset();
@@ -470,10 +479,15 @@ void ApiBibles::answered(const ChapterId &id, const ApiBibleChapter &chapter, co
         m_unusable.insert(id, why);
         break;
     case ApiBibleError::Busy:
-    case ApiBibleError::Offline:
+    case ApiBibleError::Offline: {
         m_queue << id;
         waitWithAll(error.kind, why);
+        // Queue what was added meanwhile again, now that every chapter waits, so that it's tried at once too.
+        QList<ChapterId> added = std::exchange(m_added, {});
+        added.removeIf([this](const ChapterId &other) { return !m_queue.removeOne(other); });
+        enqueue(added);
         break;
+    }
     case ApiBibleError::Server: {
         m_queue << id;
         Retry &retry = m_retries[id];
@@ -544,12 +558,6 @@ void ApiBibles::removeBible(const QString &bibleId)
     m_refreshing.removeIf(isOfIt);
     m_notAllowed.remove(bibleId);
     m_unusable.removeIf([&isOfIt](const auto &it) { return isOfIt(it.key()); });
-    if (m_inFlight && isOfIt(*m_inFlight)) {
-        m_client.reset();
-        m_inFlight.reset();
-    }
-    if (m_queue.isEmpty() && !m_inFlight)   // nothing waits any more
-        endWait();
     m_store.remove(bibleId);
     publish();
     fetchNext();
