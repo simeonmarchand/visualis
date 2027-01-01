@@ -50,6 +50,13 @@ private:
     }
     static QStringList listed(const QQuickWindow *window) { return menuTexts(openMenu(window)); }
 
+    // Where the open menu's corner is in the window. It's a pixel away from the click, so the pointer isn't on the menu.
+    static QPoint cornerOf(QQuickWindow *window)
+    {
+        const auto *list = openMenu(window)->property("contentItem").value<QQuickItem *>();
+        return list->parentItem()->mapToScene(QPointF()).toPoint();
+    }
+
     bool pick(QQuickWindow *window, const QString &entry) { return chooseFromMenu(window, openMenu(window), entry); }
 
 private slots:
@@ -158,6 +165,7 @@ private slots:
         const QPoint midi = centreOf(*item(settings, "mappingSource1"));
         QCOMPARE(rightClickOpens(settings, midi, settings, "mappingMenu", state), QString());
         QCOMPARE(listed(settings), QStringList({"Learn", "-", "Remove"}));
+        QCOMPARE(cornerOf(settings), midi + QPoint(1, 1));
         snapshot(settings, "mapping");
         QVERIFY(pick(settings, "learnMappingItem"));
         QCOMPARE(mappings->learningRow(), 1);
@@ -315,6 +323,7 @@ private slots:
         QCOMPARE(rightClickOpens(window, centreOf(*placedItem(plans, 1)), window, "planMenu",
                                  [&] { return QVariantList{plans->property("currentIndex")}; }), QString());
         QCOMPARE(listed(window), QStringList({"Import", "Open in Planning Center"}));
+        QCOMPARE(cornerOf(window), centreOf(*placedItem(plans, 1)) + QPoint(1, 1));
         const QString second = importer->plans()[1].toMap()["id"].toString();
         QCOMPARE(window->findChild<QObject *>("planMenu")->property("plan").toMap()["id"].toString(), second);
         QVERIFY(pick(window, "importPlanItem"));
