@@ -20,10 +20,9 @@ Rectangle {
     // The live slide's index in the session's previewSlides, or -1 (#578).
     property int liveRow: -1
 
-    // Whether the document's groups can be renamed, colored and so on. The adapter then does groupCommandRequested.
-    property bool groupsEditable: false
-    // `command` is "rename", "color", "background" or "remove".
-    signal groupCommandRequested(string command, string groupId)
+    // What a group's heading can do to its group: {rename, color, background, remove}, functions that take the
+    // group's id. Null for a document whose groups can't be changed.
+    property var groupActions: null
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
 
@@ -201,15 +200,12 @@ Rectangle {
         objectName: "stripGroupMenu"
         property string groupId: ""
         property string sectionKey: ""
-        readonly property bool editable: strip.groupsEditable && strip.session.slidesEditable
         component GroupItem: VMenuItem {
-            required property string command
-            objectName: command + "GroupItem"
-            offered: groupMenu.editable
-            onTriggered: {
-                strip.beforeMutate()
-                strip.groupCommandRequested(command, groupMenu.groupId)
-            }
+            offered: strip.groupActions !== null
+        }
+        function run(action: var) {
+            strip.beforeMutate()
+            action(groupMenu.groupId)
         }
 
         VMenuItem {
@@ -221,10 +217,22 @@ Rectangle {
                 strip.session.addSlide(groupMenu.groupId)
             }
         }
-        GroupItem { command: "rename"; text: "Rename…" }
+        GroupItem {
+            objectName: "renameGroupItem"
+            text: "Rename…"
+            onTriggered: groupMenu.run(strip.groupActions.rename)
+        }
         VMenuSeparator {}
-        GroupItem { command: "color"; text: "Color…" }
-        GroupItem { command: "background"; text: "Background…" }
+        GroupItem {
+            objectName: "colorGroupItem"
+            text: "Color…"
+            onTriggered: groupMenu.run(strip.groupActions.color)
+        }
+        GroupItem {
+            objectName: "backgroundGroupItem"
+            text: "Background…"
+            onTriggered: groupMenu.run(strip.groupActions.background)
+        }
         VMenuSeparator {}
         VMenuItem {
             objectName: "foldGroupItem"
@@ -232,7 +240,11 @@ Rectangle {
             onTriggered: strip.toggleSection(groupMenu.sectionKey)
         }
         VMenuSeparator {}
-        GroupItem { command: "remove"; text: "Remove Group" }
+        GroupItem {
+            objectName: "removeGroupItem"
+            text: "Remove Group"
+            onTriggered: groupMenu.run(strip.groupActions.remove)
+        }
     }
 
     VMenu {
