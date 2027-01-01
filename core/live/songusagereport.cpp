@@ -9,6 +9,8 @@ namespace visualis {
 
 namespace {
 
+QString text(const char *s) { return QCoreApplication::translate("SongUsageReport", s); }
+
 QString csvField(QString s)
 {
     if (!s.isEmpty() && QStringLiteral("=+-@\t\r").contains(s.front()))
@@ -66,15 +68,19 @@ QStringList usageDates(const SongUsageRow &row, const std::function<QString(cons
     return dates;
 }
 
+QStringList songUsageColumns(const SongUsageRow &row)
+{
+    return {row.title, row.authors, row.ccliNumber.isEmpty() ? text("No CCLI number") : row.ccliNumber,
+            QString::number(row.uses.size())};
+}
+
 QByteArray songUsageCsv(const QList<SongUsageRow> &rows)
 {
-    const auto tr = [](const char *s) { return QCoreApplication::translate("SongUsageReport", s); };
     QString csv = QChar(QChar::ByteOrderMark)
-                  + csvLine({tr("Title"), tr("Authors"), tr("CCLI song number"), tr("Times used"), tr("Dates")});
+                  + csvLine({text("Title"), text("Authors"), text("CCLI song number"), text("Times used"), text("Dates")});
     for (const SongUsageRow &row : rows) {
-        csv += csvLine({row.title, row.authors, row.ccliNumber.isEmpty() ? tr("No CCLI number") : row.ccliNumber,
-                        QString::number(row.uses.size()),
-                        usageDates(row, [](const QDate &d) { return d.toString(Qt::ISODate); }).join(QStringLiteral("; "))});
+        csv += csvLine(songUsageColumns(row)
+                       << usageDates(row, [](const QDate &d) { return d.toString(Qt::ISODate); }).join(QStringLiteral("; ")));
     }
     return csv.toUtf8();
 }

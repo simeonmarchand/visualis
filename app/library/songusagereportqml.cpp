@@ -125,12 +125,10 @@ QString SongUsageReport::rowText(int row) const
 {
     if (row < 0 || row >= m_rows.size())
         return {};
-    const SongUsageRow &song = m_rows[row];
-    // A tab or a new line in a name would start another column or row.
-    return QStringList{song.title.simplified(), song.authors.simplified(),
-                       song.ccliNumber.isEmpty() ? tr("No CCLI number") : song.ccliNumber.simplified(),
-                       QString::number(song.uses.size())}
-        .join(u'\t');
+    QStringList columns = songUsageColumns(m_rows[row]);
+    for (QString &column : columns)
+        column = column.simplified();   // a tab or a new line in a name would start another column or row
+    return columns.join(u'\t');
 }
 
 QString SongUsageReport::allText() const
