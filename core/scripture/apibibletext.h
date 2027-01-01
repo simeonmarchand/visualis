@@ -40,6 +40,10 @@ constexpr int kTextDueDays = 14;
 constexpr int kTextExpiredDays = 30;
 TextAge textAge(const QDateTime &fetchedAt, const QDateTime &now);
 
+// Deletes the text that is too old to show. The record that a chapter was here once stays for a while, so that a
+// reading can say its text is too old. Returns whether any text was deleted.
+bool deleteOldText(FetchedChapters &chapters, const QDateTime &now);
+
 // A registered API.Bible translation.
 struct ApiText {
     QString abbrev;
@@ -75,13 +79,9 @@ struct ApiBiblesFile {
 };
 ApiBiblesFile readApiBibles(const QString &path);
 
-struct ApiBiblesChange {
-    FetchedChapters save;
-    QStringList removeBibles;   // every chapter of these Bibles
-};
-// Changes the file, all or nothing, and deletes every text in it that is too old to show. It replaces a damaged file,
-// since everything in it can be fetched again. Returns an error, or empty. Both functions can wait for another
-// program's lock, so call them off the GUI thread.
-QString changeApiBibles(const QString &path, const ApiBiblesChange &change, const QDateTime &now);
+// Makes `chapters` the file's whole contents, all or nothing, without the text in them that is too old to show. It
+// replaces a damaged file, since everything in it can be fetched again, and makes no file for no chapters. Returns
+// an error, or empty. Both functions can wait for another program's lock, so call them off the GUI thread.
+QString writeApiBibles(const QString &path, const FetchedChapters &chapters, const QDateTime &now);
 
 } // namespace visualis

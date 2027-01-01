@@ -63,6 +63,12 @@ public:
     Q_INVOKABLE bool addToService();
 
     QVariantList history() const;
+    // A passage in the saved history. `translation` is empty for one that follows the church's default.
+    struct Saved {
+        QString query;
+        QString translation;
+    };
+    static QList<Saved> saved();
     bool shown() const;
     QString title() const;
     QVariantList slides() const;

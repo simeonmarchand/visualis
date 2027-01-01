@@ -4,7 +4,6 @@
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QPointer>
 #include <QUrlQuery>
 
 using namespace visualis;
@@ -58,7 +57,12 @@ ApiBibleClient::ApiBibleClient(QNetworkAccessManager *network, const QUrl &baseU
 void ApiBibleClient::bibles(Done<ApiBibleList> done)
 {
     send({endpoint({"bibles"}, {{"language", "eng"}, {"include-full-details", "true"}}), ApiBibleError::BadKey,
-          parsed<ApiBibleList>(std::move(done), &parseApiBibleList)});
+          parsed<ApiBibleList>(std::move(done), [](const QByteArray &body) {
+              const ApiBibleList list = parseApiBibleList(body);
+              if (list.skipped > 0)
+                  qCInfo(lcApiBible) << "the list of Bibles has" << list.skipped << "entries that can't be used";
+              return list;
+          })});
 }
 
 void ApiBibleClient::chapter(const QString &bibleId, const QString &book, int chapter, Done<ApiBibleChapter> done)
@@ -67,7 +71,11 @@ void ApiBibleClient::chapter(const QString &bibleId, const QString &book, int ch
                               {{"content-type", "json"}, {"include-notes", "false"}, {"include-titles", "false"},
                                {"include-chapter-numbers", "false"}, {"include-verse-numbers", "true"}});
     send({url, ApiBibleError::NotAllowed, parsed<ApiBibleChapter>(std::move(done), [book, chapter](const QByteArray &body) {
-        return parseApiBibleChapter(body, book, chapter);
+        const ApiBibleChapter read = parseApiBibleChapter(body, book, chapter);
+        // What the API counts isn't documented. A higher count could mean that the end is missing (#208).
+        if (read.ok() && read.verseCount > read.verses.last().verseEnd)
+            qCInfo(lcApiBible) << book << chapter << "has verse count" << read.verseCount << "and last verse" << read.verses.last().verseEnd;
+        return read;
     })});
 }
 
@@ -84,17 +92,8 @@ QUrl ApiBibleClient::endpoint(const QStringList &segments, const QList<std::pair
     return url;
 }
 
-void ApiBibleClient::send(Request request)
+void ApiBibleClient::send(const Request &next)
 {
-    m_waiting.enqueue(std::move(request));
-    sendNext();
-}
-
-void ApiBibleClient::sendNext()
-{
-    if (m_reply || m_waiting.isEmpty())
-        return;
-    const Request next = m_waiting.dequeue();
     QNetworkRequest request(next.url);
     request.setRawHeader("api-key", m_key);
     request.setRawHeader("Accept", "application/json");
@@ -103,13 +102,15 @@ void ApiBibleClient::sendNext()
     request.setTransferTimeout(m_timeoutMs);
     // Qt would send the key to wherever a redirect points.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    m_reply = m_network->get(request);
-    m_reply->setParent(this);   // destroying the client ends it
-    connect(m_reply, &QNetworkReply::finished, this, [this, next] { finished(std::exchange(m_reply, nullptr), next); });
+    QNetworkReply *reply = m_network->get(request);
+    reply->setParent(this);   // destroying the client ends it
+    connect(reply, &QNetworkReply::finished, this, [this, reply, next] { finished(reply, next); });
 }
 
 void ApiBibleClient::finished(QNetworkReply *reply, const Request &request)
 {
+    // The answer may destroy this client, and a reply must outlive its own signal.
+    reply->setParent(nullptr);
     reply->deleteLater();
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const bool failed = reply->error() != QNetworkReply::NoError;
@@ -121,8 +122,5 @@ void ApiBibleClient::finished(QNetworkReply *reply, const Request &request)
                  QStringLiteral("The connection to API.Bible dropped. Check the internet connection.")};
     if (error)
         qCWarning(lcApiBible) << "HTTP" << status << reply->error() << request.url.path();   // never the key
-    const QPointer<ApiBibleClient> self = this;
     request.answered(error ? QByteArray() : reply->readAll(), error);
-    if (self)
-        sendNext();
 }

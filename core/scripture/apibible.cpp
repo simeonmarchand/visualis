@@ -165,7 +165,6 @@ public:
     }
 
     // How many verse numbers the chapter showed, with each part of a verse counted.
-    int numbersSeen() const { return m_numbersSeen; }
 
 private:
     struct Row {
@@ -323,7 +322,7 @@ ApiBibleChapter parseApiBibleChapter(const QByteArray &json, const QString &book
 {
     const QString name = formatReference({VerseRange{book, chapter, {}, chapter, {}}});
     const auto failed = [&name](const QString &why) {
-        return ApiBibleChapter{{}, {}, QStringLiteral("API.Bible's answer for %1 %2.").arg(name, why)};
+        return ApiBibleChapter{{}, 0, QStringLiteral("API.Bible's answer for %1 %2.").arg(name, why)};
     };
     const QJsonObject data = QJsonDocument::fromJson(json).object()[QLatin1String("data")].toObject();
     if (!data[QLatin1String("content")].isArray())
@@ -334,11 +333,7 @@ ApiBibleChapter parseApiBibleChapter(const QByteArray &json, const QString &book
     const QList<Verse> verses = reader.read(data[QLatin1String("content")].toArray());
     if (verses.isEmpty() || verses.last().verse == 0)
         return failed(QStringLiteral("has no verses that can be read"));
-    // A translation that skips or merges verses has fewer than its last number, and one with verses in parts may
-    // count each part. More than both means that the end is missing.
-    if (data[QLatin1String("verseCount")].toInt() > qMax(verses.last().verseEnd, reader.numbersSeen()))
-        return failed(QStringLiteral("stops before the chapter's end"));
-    return {verses, data[QLatin1String("copyright")].toString().trimmed(), {}};
+    return {verses, data[QLatin1String("verseCount")].toInt(), {}};
 }
 
 } // namespace visualis

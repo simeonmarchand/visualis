@@ -126,7 +126,7 @@ class ApiBiblesTest : public QObject
     void store(const FetchedChapters &chapters)
     {
         QVERIFY(QDir().mkpath(m_folder));
-        QCOMPARE(changeApiBibles(apiBiblesPath(m_folder), {chapters, {}}, QDateTime::currentDateTimeUtc()), "");
+        QCOMPARE(writeApiBibles(apiBiblesPath(m_folder), chapters, QDateTime::currentDateTimeUtc()), "");
     }
     static FetchedChapter stored(const QString &book, int chapter, const QString &text, int daysAgo)
     {

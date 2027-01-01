@@ -101,17 +101,16 @@ private slots:
     void keepsChaptersInTheFile()
     {
         QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);   // no file yet
+        QCOMPARE(writeApiBibles(m_path, {}, kNow), "");
         QVERIFY(!QFileInfo::exists(m_path));
         const FetchedChapters first{{{kBible, "ACT", 8}, chapter("ACT", 8, {"One \u201cquoted\u201d.", "", "Three."})},
                                     {{kBible, "ACT", 29}, {kNow, true, {}}}};
-        QCOMPARE(changeApiBibles(m_path, {first, {}}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, first, kNow), "");
         const FetchedChapters newer{{{kBible, "ACT", 8}, chapter("ACT", 8, {"One, changed."}, kNow.addDays(15))}};
         QCOMPARE(readApiBibles(m_path).chapters, first);
-        QCOMPARE(changeApiBibles(m_path, {newer, {}}, kNow.addDays(15)), "");
-        const ApiBiblesFile read = readApiBibles(m_path);
-        QCOMPARE(read.state, ApiBiblesFile::State::Ok);
-        QCOMPARE(read.chapters.size(), 2);
-        QCOMPARE(read.chapters.value({kBible, "ACT", 8}), newer.value({kBible, "ACT", 8}));
+        QCOMPARE(writeApiBibles(m_path, newer, kNow.addDays(15)), "");
+        QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);
+        QCOMPARE(readApiBibles(m_path).chapters, newer);   // the whole contents
     }
 
     // API.Bible's terms, section 12, and Decision 14.
@@ -121,22 +120,20 @@ private slots:
         QSKIP("Windows has no such permissions");
 #endif
         const QFile::Permissions others = QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther;
-        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QVERIFY(!(QFile::permissions(m_path) & others));
         // A file that lost its permissions, such as a copied one, gets them back.
         QVERIFY(QFile::setPermissions(m_path, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther));
-        QCOMPARE(changeApiBibles(m_path, {}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QVERIFY(!(QFile::permissions(m_path) & others));
     }
 
-    void deletesABiblesText()
+    void deletesTextThatIsLeftOut()
     {
-        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})},
-                                           {{"other-01", "JHN", 3}, chapter("JHN", 3, {"Other words."})}}, {}}, kNow), "");
-        QCOMPARE(changeApiBibles(m_path, {{}, {kBible}}, kNow), "");
-        const ApiBiblesFile read = readApiBibles(m_path);
-        QCOMPARE(read.chapters.size(), 1);
-        QVERIFY(read.chapters.contains({"other-01", "JHN", 3}));
+        const std::pair other{ChapterId{"other-01", "JHN", 3}, chapter("JHN", 3, {"Other words."})};
+        QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})}, other}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, {other}, kNow), "");
+        QCOMPARE(readApiBibles(m_path).chapters, FetchedChapters{other});
         // It's gone from the file, not only from its tables.
         QFile file(m_path);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -148,19 +145,24 @@ private slots:
     // The record of when it was fetched stays for a while, so a reading can say that its text is too old.
     void deletesTextThatIsTooOldToShow()
     {
-        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})},
-                                           {{kBible, "JHN", 4}, chapter("JHN", 4, {"Newer."}, kNow.addDays(20))}}, {}}, kNow), "");
-        QCOMPARE(changeApiBibles(m_path, {}, kNow.addDays(30)), "");
-        const FetchedChapters read = readApiBibles(m_path).chapters;
-        QVERIFY(read.value({kBible, "JHN", 3}).verses.isEmpty());
-        QCOMPARE(read.value({kBible, "JHN", 3}).fetchedAt, kNow);
-        QCOMPARE(read.value({kBible, "JHN", 4}).verses.size(), 1);
+        const FetchedChapters chapters{{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})},
+                                       {{kBible, "JHN", 4}, chapter("JHN", 4, {"Newer."}, kNow.addDays(20))}};
+        FetchedChapters old = chapters;
+        QVERIFY(!deleteOldText(old, kNow.addDays(29)));
+        QCOMPARE(old, chapters);
+        QVERIFY(deleteOldText(old, kNow.addDays(30)));
+        QVERIFY(old.value({kBible, "JHN", 3}).verses.isEmpty());
+        QCOMPARE(old.value({kBible, "JHN", 3}).fetchedAt, kNow);
+        QCOMPARE(old.value({kBible, "JHN", 4}).verses.size(), 1);
+        QVERIFY(!deleteOldText(old, kNow.addDays(30)));
+        deleteOldText(old, kNow.addDays(120));
+        QVERIFY(old.isEmpty());
+
+        QCOMPARE(writeApiBibles(m_path, chapters, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, chapters, kNow.addDays(30)), "");
         QFile file(m_path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(!file.readAll().contains("Zebedee"));
-
-        QCOMPARE(changeApiBibles(m_path, {}, kNow.addDays(120)), "");
-        QVERIFY(readApiBibles(m_path).chapters.isEmpty());
     }
 
     void replacesADamagedFile()
@@ -170,19 +172,19 @@ private slots:
         file.write(QByteArray(8192, 'x'));
         file.close();
         QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Damaged);
-        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);
         QCOMPARE(readApiBibles(m_path).chapters.size(), 1);
     }
 
     void leavesANewerVisualissFileAlone()
     {
-        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QCOMPARE(withConnection(m_path, {}, [](QSqlDatabase &db) {
             return QSqlQuery(db).exec("PRAGMA user_version = 99") ? QString() : QStringLiteral("no");
         }), "");
         QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::TooNew);
-        QVERIFY(!changeApiBibles(m_path, {{}, {kBible}}, kNow).isEmpty());
+        QVERIFY(!writeApiBibles(m_path, {}, kNow).isEmpty());
         QCOMPARE(withConnection(m_path, {}, [](QSqlDatabase &db) {
             QSqlQuery q(db);
             return q.exec("SELECT count(*) FROM chapter") && q.next() ? q.value(0).toString() : QStringLiteral("no");
@@ -192,13 +194,14 @@ private slots:
     // Another library window, or a look at the file, can read it while it's being written.
     void canBeReadWhileItsWritten()
     {
-        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 1}, chapter("JHN", 1, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 1}, chapter("JHN", 1, {"One."})}}, kNow), "");
         QStringList errors;
         std::atomic_bool done = false;
         std::thread writer([&] {
+            FetchedChapters all;
             for (int i = 0; i < 300; ++i) {
-                const FetchedChapters save{{{kBible, "JHN", i % 21 + 1}, chapter("JHN", i % 21 + 1, QStringList(40, "Words."))}};
-                if (const QString error = changeApiBibles(m_path, {save, {}}, kNow); !error.isEmpty())
+                all.insert({kBible, "JHN", i % 21 + 1}, chapter("JHN", i % 21 + 1, QStringList(40, "Words.")));
+                if (const QString error = writeApiBibles(m_path, all, kNow); !error.isEmpty())
                     errors << error;
             }
             done = true;
@@ -218,13 +221,13 @@ private slots:
 
     void aLockedFileIsntDamaged()
     {
-        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QCOMPARE(withConnection(m_path, {}, [this](QSqlDatabase &db) {
             if (!QSqlQuery(db).exec("BEGIN EXCLUSIVE"))
                 return QStringLiteral("couldn't lock it");
             if (readApiBibles(m_path).state != ApiBiblesFile::State::Unreadable)
                 return QStringLiteral("it was read");
-            return changeApiBibles(m_path, {{}, {kBible}}, kNow).isEmpty() ? QStringLiteral("it was changed") : QString();
+            return writeApiBibles(m_path, {}, kNow).isEmpty() ? QStringLiteral("it was changed") : QString();
         }), "");
         QCOMPARE(readApiBibles(m_path).chapters.size(), 1);
     }

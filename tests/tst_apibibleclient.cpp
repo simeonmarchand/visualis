@@ -161,24 +161,6 @@ private slots:
         QCOMPARE(chapter.error.kind, Kind::Offline);
     }
 
-    void sendsOneRequestAtATimeInOrder()
-    {
-        FakeApiBible server;
-        server.on(kJohn3, {200, FakeApiBible::chapter("JHN", 3, {"One."}), {}, true});
-        server.on(kJohn4, {200, FakeApiBible::chapter("JHN", 4, {"One."})});
-        const auto api = client(server);
-        Answer<ApiBibleChapter> third, fourth;
-        api->chapter(kBible, "JHN", 3, third.done());
-        api->chapter(kBible, "JHN", 4, fourth.done());
-        QTRY_COMPARE(server.requests.size(), 1);
-        QTest::qWait(50);   // the second isn't sent meanwhile
-        QCOMPARE(server.paths(), QList<QByteArray>{kJohn3});
-        server.release();
-        QVERIFY(fourth.wait());
-        QVERIFY(third.value);
-        QCOMPARE(server.paths(), (QList<QByteArray>{kJohn3, kJohn4}));
-    }
-
     void endsQuietlyWhenDestroyed()
     {
         FakeApiBible server;
@@ -187,29 +169,25 @@ private slots:
         int answers = 0;
         const auto count = [&answers](const ApiBibleChapter &, const ApiBibleError &) { ++answers; };
         api->chapter(kBible, "JHN", 3, count);
-        api->chapter(kBible, "JHN", 4, count);
         QTRY_COMPARE(server.requests.size(), 1);
         api.reset();
         server.release();
         QTest::qWait(50);
         QCOMPARE(answers, 0);
-        QCOMPARE(server.requests.size(), 1);
     }
 
     void canBeDestroyedByItsOwnAnswer()
     {
         FakeApiBible server;
-        server.on(kJohn3, {200, FakeApiBible::chapter("JHN", 3, {"One."})});
+        server.on(kJohn3, {401, "{}"});
         auto api = client(server);
         bool answered = false;
         api->chapter(kBible, "JHN", 3, [&](const ApiBibleChapter &, const ApiBibleError &) {
-            api.reset();
+            api.reset();   // as a bad key does
             answered = true;
         });
-        api->chapter(kBible, "JHN", 4, [](const ApiBibleChapter &, const ApiBibleError &) { QFAIL("it was destroyed"); });
         QTRY_VERIFY(answered);
         QTest::qWait(50);
-        QCOMPARE(server.requests.size(), 1);
     }
 
     // A redirect could send the key to another server.

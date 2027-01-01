@@ -1,15 +1,15 @@
 #pragma once
 
+#include "pco/poolcall.h"
+
 #include <QFuture>
 #include <QList>
-#include <QPromise>
 #include <QString>
 #include <QThreadPool>
 
 #include <atomic>
 #include <chrono>
 #include <memory>
-#include <type_traits>
 #include <utility>
 
 class QObject;
@@ -56,24 +56,10 @@ private:
         QFuture<void> call;
     };
 
-    // The Keychain thread calls `wanted()` just before it runs the work.
     template<typename Wanted, typename Work, typename Done>
     auto start(Wanted wanted, Work work, Done done)
     {
-        using Result = std::invoke_result_t<Work>;
-        auto promise = std::make_shared<QPromise<Result>>();
-        QFuture<Result> call = promise->future();
-        // Safe even if the owner is destroyed just as the call ends, because Qt synchronizes the two.
-        call.then(m_owner, [done = std::move(done)](const Result &result) { done(result); });
-        // Work that never runs destroys the promise, which cancels the call.
-        m_pool->start([promise, wanted = std::move(wanted), work = std::move(work)] {
-            if (!wanted())
-                return;
-            promise->start();
-            promise->addResult(work());
-            promise->finish();
-        });
-        return call;
+        return callOnPool(*m_pool, m_owner, std::move(work), std::move(done), std::move(wanted));
     }
 
     QObject *m_owner;

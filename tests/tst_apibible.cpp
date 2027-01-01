@@ -69,7 +69,7 @@ private slots:
                    2),
             "JHN", 11);
         QVERIFY2(read.ok(), qPrintable(read.error));
-        QCOMPARE(read.copyright, "PUBLIC DOMAIN");
+        QCOMPARE(read.verseCount, 2);
         const QList<Verse> expected{
             {"JHN", 11, 35, 35, true, "Jesus wept.", "Jesus wept."},
             {"JHN", 11, 36, 36, false, "Then said the Jews, Behold how he loved him!",
@@ -191,6 +191,16 @@ private slots:
         QCOMPARE(verse(read.verses, 40).missing, false);
     }
 
+    // Nobody has seen what the API counts (#208), so a count doesn't refuse a chapter.
+    void acceptsAnotherVerseCount()
+    {
+        const QJsonArray one{para("p", {number("1", "JHN 3:1"), text("There was a man", "JHN.3.1")})};
+        const ApiBibleChapter read = parseApiBibleChapter(answer("JHN.3", one, 36), "JHN", 3);
+        QVERIFY2(read.ok(), qPrintable(read.error));
+        QCOMPARE(read.verses.size(), 1);
+        QCOMPARE(read.verseCount, 36);
+    }
+
     void refusesAnAnswerItCantUse_data()
     {
         QTest::addColumn<QByteArray>("json");
@@ -202,7 +212,6 @@ private slots:
         QTest::newRow("no verses") << answer("JHN.3", {}, 0);
         QTest::newRow("only a heading") << answer("JHN.3", {para("s", {text("Heading")})}, 0);
         QTest::newRow("another chapter") << answer("JHN.4", whole, 1);
-        QTest::newRow("cut short") << answer("JHN.3", whole, 36);
         QTest::newRow("a wrong verse number")
             << answer("JHN.3", {para("p", {number("x", "JHN 3:x"), text("There was a man")})}, 1);
         QTest::newRow("a huge verse number")

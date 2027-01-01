@@ -210,6 +210,14 @@ QVariantList PassageLookup::history() const
     return listed;
 }
 
+QList<PassageLookup::Saved> PassageLookup::saved()
+{
+    QList<Saved> out;
+    for (const QVariantMap &entry : storedHistory())
+        out << Saved{entry.value("query").toString(), entry.value("translation").toString()};
+    return out;
+}
+
 bool PassageLookup::shown() const
 {
     return m_services && m_services->showSource() == ServiceList::ShowSource::Passage && !m_item.id.isNull();

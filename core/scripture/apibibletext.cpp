@@ -10,8 +10,8 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMutex>
 #include <QMutexLocker>
-#include <QRecursiveMutex>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTimeZone>
@@ -29,9 +29,9 @@ constexpr char kBusyTimeout[] = "QSQLITE_BUSY_TIMEOUT=1000";   // for another pr
 
 // Held while the file is open. On macOS, SQLite gives an I/O error instead of waiting when another thread of this
 // program has the file locked.
-QRecursiveMutex *fileMutex()
+QMutex *fileMutex()
 {
-    static QRecursiveMutex mutex;
+    static QMutex mutex;
     return &mutex;
 }
 
@@ -75,33 +75,26 @@ ApiBiblesFile::State readVersion(QSqlQuery &q)
     return version > kVersion ? ApiBiblesFile::State::TooNew : ApiBiblesFile::State::Ok;
 }
 
-QString applyChange(QSqlDatabase &db, const ApiBiblesChange &change, const QDateTime &now)
+QString replaceChapters(QSqlDatabase &db, const FetchedChapters &chapters)
 {
     QSqlQuery q(db);
-    const auto run = [&q](const char *sql, const QVariantList &values) {
-        if (!q.prepare(QString::fromLatin1(sql)))
-            return false;
-        for (const QVariant &value : values)
-            q.addBindValue(value);
-        return q.exec();
-    };
     if (!q.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS chapter (bible_id TEXT NOT NULL, book TEXT NOT NULL, "
                                "chapter INTEGER NOT NULL, fetched_at INTEGER NOT NULL, absent INTEGER NOT NULL, "
                                "verses BLOB, PRIMARY KEY (bible_id, book, chapter))"))
-        || !q.exec(QStringLiteral("PRAGMA user_version = %1").arg(kVersion)))
+        || !q.exec(QStringLiteral("PRAGMA user_version = %1").arg(kVersion))
+        || !q.exec(QStringLiteral("DELETE FROM chapter"))
+        || !q.prepare(QStringLiteral("INSERT INTO chapter (bible_id, book, chapter, fetched_at, absent, verses) "
+                                     "VALUES (?, ?, ?, ?, ?, ?)")))
         return q.lastError().text();
-    for (const QString &bible : change.removeBibles)
-        if (!run("DELETE FROM chapter WHERE bible_id = ?", {bible}))
+    for (auto it = chapters.cbegin(); it != chapters.cend(); ++it) {
+        const QVariant verses = it->verses.isEmpty() ? QVariant(QMetaType(QMetaType::QByteArray)) : QVariant(toJson(it->verses));
+        const QVariantList values{it.key().bibleId, it.key().book, it.key().chapter, it->fetchedAt.toSecsSinceEpoch(),
+                                  it->absent ? 1 : 0, verses};
+        for (qsizetype i = 0; i < values.size(); ++i)
+            q.bindValue(int(i), values[i]);
+        if (!q.exec())
             return q.lastError().text();
-    for (auto it = change.save.cbegin(); it != change.save.cend(); ++it)
-        if (!run("INSERT OR REPLACE INTO chapter (bible_id, book, chapter, fetched_at, absent, verses) VALUES (?, ?, ?, ?, ?, ?)",
-                 {it.key().bibleId, it.key().book, it.key().chapter, it->fetchedAt.toSecsSinceEpoch(), it->absent ? 1 : 0,
-                  it->verses.isEmpty() ? QVariant(QMetaType(QMetaType::QByteArray)) : QVariant(toJson(it->verses))}))
-            return q.lastError().text();
-    if (!run("UPDATE chapter SET verses = NULL WHERE fetched_at <= ? AND verses IS NOT NULL",
-             {now.addDays(-kTextExpiredDays).toSecsSinceEpoch()})
-        || !run("DELETE FROM chapter WHERE fetched_at <= ?", {now.addDays(-kRecordDays).toSecsSinceEpoch()}))
-        return q.lastError().text();
+    }
     return {};
 }
 
@@ -113,6 +106,19 @@ TextAge textAge(const QDateTime &fetchedAt, const QDateTime &now)
         return TextAge::Expired;
     // A time in the future means that the clock was wrong, so the text may be older than it looks.
     return fetchedAt.addDays(kTextDueDays) <= now || fetchedAt > now.addDays(1) ? TextAge::Due : TextAge::Fresh;
+}
+
+bool deleteOldText(FetchedChapters &chapters, const QDateTime &now)
+{
+    bool deleted = false;
+    for (FetchedChapter &chapter : chapters) {
+        if (!chapter.verses.isEmpty() && textAge(chapter.fetchedAt, now) == TextAge::Expired) {
+            chapter.verses.clear();
+            deleted = true;
+        }
+    }
+    chapters.removeIf([&now](const auto &it) { return !it->fetchedAt.isValid() || it->fetchedAt.addDays(kRecordDays) <= now; });
+    return deleted;
 }
 
 const ApiText *findApiText(const QList<ApiText> &texts, const QString &abbrev)
@@ -230,46 +236,51 @@ ApiBiblesFile readApiBibles(const QString &path)
     return out;
 }
 
-QString changeApiBibles(const QString &path, const ApiBiblesChange &change, const QDateTime &now)
+QString writeApiBibles(const QString &path, const FetchedChapters &chapters, const QDateTime &now)
 {
-    const QMutexLocker lock(fileMutex());   // recursive, because this reads the file first
+    const QMutexLocker lock(fileMutex());
     constexpr QFile::Permissions onlyThisUser = QFile::ReadOwner | QFile::WriteOwner;
     const auto failed = [](const QString &why) {
         return QStringLiteral("The fetched Bible text couldn't be saved: %1").arg(why);
     };
-    switch (readApiBibles(path).state) {
-    case ApiBiblesFile::State::Ok:
-        break;
-    case ApiBiblesFile::State::Damaged:
-        if (!QFile::remove(path))
-            return failed(QStringLiteral("its file is damaged and can't be replaced"));
-        QFile::remove(path + QStringLiteral("-journal"));
-        break;
-    case ApiBiblesFile::State::TooNew:
-        return failed(QStringLiteral("a newer Visualis wrote its file"));
-    case ApiBiblesFile::State::Unreadable:
-        return failed(QStringLiteral("another program may be using its file"));
-    }
-    // Made here, because SQLite would let other users read it. Its journal gets the same permissions.
-    if (QFile file(path); !file.exists() && !file.open(QIODevice::WriteOnly | QIODevice::NewOnly, onlyThisUser))
-        return failed(file.errorString());
-    if (!QFile::setPermissions(path, onlyThisUser))
-        return failed(QStringLiteral("its file can't be kept private"));
-    const QString error = withConnection(path, QString::fromLatin1(kBusyTimeout), [&](QSqlDatabase &db) {
-        // Writes zeros over what is deleted.
-        if (QSqlQuery q(db); !q.exec(QStringLiteral("PRAGMA secure_delete = ON")))
-            return q.lastError().text();
-        if (QSqlQuery q(db); !q.exec(QStringLiteral("BEGIN IMMEDIATE")))
-            return q.lastError().text();
-        const QString refused = applyChange(db, change, now);
+    FetchedChapters kept = chapters;
+    deleteOldText(kept, now);
+    if (kept.isEmpty() && !QFileInfo::exists(path))
+        return {};
+    ApiBiblesFile::State state = ApiBiblesFile::State::Ok;
+    const auto write = [&](QSqlDatabase &db) -> QString {
         QSqlQuery q(db);
+        state = readVersion(q);
+        if (state == ApiBiblesFile::State::TooNew)
+            return QStringLiteral("a newer Visualis wrote its file");
+        // secure_delete writes zeros over what is deleted.
+        if (state != ApiBiblesFile::State::Ok || !q.exec(QStringLiteral("PRAGMA secure_delete = ON"))
+            || !q.exec(QStringLiteral("BEGIN IMMEDIATE")))
+            return q.lastError().text();
+        q.finish();
+        const QString refused = replaceChapters(db, kept);
         if (!refused.isEmpty() || !q.exec(QStringLiteral("COMMIT"))) {
             const QString why = refused.isEmpty() ? q.lastError().text() : refused;
             q.exec(QStringLiteral("ROLLBACK"));
             return why;
         }
-        return QString();
-    });
+        return {};
+    };
+    const auto tryIt = [&]() -> QString {
+        // Made here, because SQLite would let other users read it. Its journal gets the same permissions.
+        if (QFile file(path); !file.exists() && !file.open(QIODevice::WriteOnly | QIODevice::NewOnly, onlyThisUser))
+            return file.errorString();
+        if (!QFile::setPermissions(path, onlyThisUser))
+            return QStringLiteral("its file can't be kept private");
+        return withConnection(path, QString::fromLatin1(kBusyTimeout), write);
+    };
+    QString error = tryIt();
+    if (state == ApiBiblesFile::State::Damaged) {
+        if (!QFile::remove(path))
+            return failed(QStringLiteral("its file is damaged and can't be replaced"));
+        QFile::remove(path + QStringLiteral("-journal"));
+        error = tryIt();
+    }
     return error.isEmpty() ? QString() : failed(error);
 }
 

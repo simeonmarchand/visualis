@@ -22,8 +22,6 @@ ApiBibleChooser::ApiBibleChooser(SongLibrary *songs, BibleLibrary *bibles, ApiBi
         connect(m_songs, &SongLibrary::libraryChanged, this, &ApiBibleChooser::cancel);
 }
 
-ApiBibleChooser::~ApiBibleChooser() = default;
-
 ApiBibleChooser *ApiBibleChooser::create(QQmlEngine *qml, QJSEngine *)
 {
     return new ApiBibleChooser(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
@@ -38,17 +36,12 @@ void ApiBibleChooser::load()
         return fail(tr("The library isn't open."));
     m_loading = true;
     emit changed();
-    m_api->withKey(this, [this, load = m_load](const QByteArray &key, const QString &problem) {
+    m_api->listBibles(this, [this, load = m_load](const ApiBibleList &list, const ApiBibleError &error) {
         if (load != m_load)
             return;
-        if (key.isEmpty())
-            return fail(problem);
-        m_client = std::make_unique<ApiBibleClient>(&m_network, m_api->baseUrl(), key);
-        m_client->bibles([this](const ApiBibleList &list, const ApiBibleError &error) {
-            if (error)
-                return fail(error.message);
-            arrived(list);
-        });
+        if (error)
+            return fail(error.message);
+        arrived(list);
     });
 }
 
@@ -75,7 +68,6 @@ void ApiBibleChooser::arrived(const ApiBibleList &list)
 void ApiBibleChooser::cancel()
 {
     ++m_load;
-    m_client.reset();
     m_list.clear();
     m_registered.clear();
     m_chosen.clear();

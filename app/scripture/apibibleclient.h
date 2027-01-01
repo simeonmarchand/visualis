@@ -4,7 +4,6 @@
 
 #include <QByteArray>
 #include <QObject>
-#include <QQueue>
 #include <QString>
 #include <QUrl>
 
@@ -34,8 +33,8 @@ struct ApiBibleError {
 
 // Asks API.Bible for the Bibles a key can use and for their chapters (#208, https://docs.api.bible).
 //
-// Every call returns at once and answers later through its callback. Requests go out one at a time, in the order
-// asked. Destroying the client ends the request in flight, and no callback runs after that.
+// Every call returns at once and answers later through its callback. Destroying the client ends its requests, and no
+// callback runs after that.
 class ApiBibleClient : public QObject
 {
     Q_OBJECT
@@ -65,14 +64,11 @@ private:
     };
 
     QUrl endpoint(const QStringList &segments, const QList<std::pair<QString, QString>> &query) const;
-    void send(Request request);
-    void sendNext();
+    void send(const Request &request);
     void finished(QNetworkReply *reply, const Request &request);
 
     QNetworkAccessManager *m_network;
     const QUrl m_baseUrl;
     const QByteArray m_key;
     int m_timeoutMs = 15000;
-    QQueue<Request> m_waiting;
-    QNetworkReply *m_reply = nullptr;   // the request in flight
 };

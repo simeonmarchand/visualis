@@ -31,7 +31,7 @@ struct ApiBibleList {
 
 struct ApiBibleChapter {
     QList<Verse> verses;   // in verse order, as BundledSource gives them
-    QString copyright;
+    int verseCount = 0;   // the number that the answer gives, which may not match `verses`
     QString error;   // why the answer can't be used; `verses` is then empty
 
     bool ok() const { return error.isEmpty(); }
@@ -44,8 +44,7 @@ ApiBibleList parseApiBibleList(const QByteArray &json);
 //
 // The words and punctuation stay exactly as sent, as the terms require. Only the tags, and the spaces and line
 // ends between words, are Visualis's. Headings, notes and numbers are left out. A style that Visualis doesn't
-// know loses its style and keeps its words. An answer for another chapter, or one that stops before the
-// chapter's end, is an error.
+// know loses its style and keeps its words. An answer for another chapter, or one without verses, is an error.
 ApiBibleChapter parseApiBibleChapter(const QByteArray &json, const QString &book, int chapter);
 
 } // namespace visualis
