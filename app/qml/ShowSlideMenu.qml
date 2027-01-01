@@ -85,6 +85,8 @@ Item {
     // open them when no menu is open over the slide (#557).
     readonly property string firstLine: root.slideText.trim().split("\n")[0]
     readonly property string messageStart: firstLine !== "" ? "\"" + firstLine + "\" is" : "It's"
+    // The slides, for the dialogs' titles. Once the menu closes, nothing else says which slides they're for.
+    readonly property string slidesName: count > 1 ? countText : firstLine !== "" ? "\"" + firstLine + "\"" : "this slide"
     // Whether the Delete key and the Edit menu's keys act on this slide, so the menu can show them.
     readonly property bool keysActHere: slideKey !== "" && DeleteKey.picked === SlidePicks.inShow(songId, slideKey)
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
@@ -366,7 +368,7 @@ Item {
     VDialog {
         id: transitionDialog
         objectName: "showSlideTransitionDialog"
-        title: "Slide transition"
+        title: "Transition of " + root.slidesName
         iconName: "sparkles"
         preferredWidth: 380
 
@@ -420,7 +422,7 @@ Item {
     VDialog {
         id: hotKeyDialog
         objectName: "showSlideHotKeyDialog"
-        title: "Hot key"
+        title: "Hot key for " + root.slidesName
         preferredWidth: 380
 
         // Reading keyRows first makes the binding re-evaluate when the profile changes.
@@ -480,6 +482,7 @@ Item {
     BackgroundPicker {
         id: backgroundPicker
         objectName: "showSlideMenuBackgroundPicker"
+        title: "Background of " + root.slidesName
     }
 
     // A song slide belongs to the song in every service that uses it, as in Edit.
