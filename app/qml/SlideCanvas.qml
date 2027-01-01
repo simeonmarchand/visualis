@@ -24,7 +24,7 @@ FocusScope {
     property slideContent emptyContent
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
-    // The right-click menu of the slide where no box is, or null if it has none.
+    // The right-click menu of the slide where there is no box, or null if the slide has no menu.
     required property VMenu surfaceMenu
 
     readonly property bool editingText: _editingKey !== ""
@@ -255,7 +255,7 @@ FocusScope {
             }
         ]
 
-        // Under the frame, so the text being edited keeps its own menu.
+        // This is under the frame, so the text being edited keeps its own menu.
         CanvasBoxMenus {
             anchors.fill: parent
             enabled: canvas.session.slidesEditable
@@ -319,10 +319,16 @@ FocusScope {
                                Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                     : 0
 
-                // The text's own menu has the focus while it's open, and the edit goes on (#571).
+                // An open right-click menu has the focus, and the edit continues, because a right-click alone must not
+                // put half-typed text on the screen (#571).
                 function endEditWithoutFocus() {
-                    if (!inlineEditor.activeFocus && !inlineMenu.visible && canvas.editingText)
+                    if (!inlineEditor.activeFocus && !RightClick.isOpen() && canvas.editingText)
                         canvas.commitInlineEdit()
+                }
+
+                Connections {
+                    target: RightClick
+                    function onKeyChanged() { inlineContainer.endEditWithoutFocus() }
                 }
 
                 TypedListMarkers {
@@ -379,8 +385,6 @@ FocusScope {
                         id: inlineMenu
                         objectName: "canvasTextMenu"
                         editor: inlineEditor
-                        onClosed: inlineContainer.endEditWithoutFocus()
-
                         VMenuSeparator {}
                         VMenuItem {
                             objectName: "splitSlideHere"

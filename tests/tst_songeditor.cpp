@@ -4461,6 +4461,31 @@ private slots:
         QTRY_VERIFY(edit->findChild<QObject *>("slideEditorBackgroundPicker")->property("opened").toBool());
     }
 
+    // The strip's menu can delete the live slide while its text is being typed (#571). The question is about the slide
+    // with the typed text, so the answer deletes it.
+    void deletingTheSlideBeingTypedAsksAndDeletesIt()
+    {
+        QVERIFY(m_songs->createFromPaste("Typed", "Verse 1\nOne\n\nTwo\n\nThree\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        QCOMPARE(slides(), (QStringList{"One", "Two", "Three"}));
+        QVERIFY(m_songs->goLive(0));
+        QVERIFY(QMetaObject::invokeMethod(findItem(edit, "editStagePreview"), "startInlineEdit"));
+        QTRY_VERIFY(findItem(edit, "inlineSlideEditor")->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_X);
+        main->grabWindow();   // lays the strip out
+
+        QCOMPARE(rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu"), QString());
+        QVERIFY(chooseFromMenu(main, strip->findChild<QObject *>("slideContextMenu"), "deleteSlideItem"));
+        auto *dialog = strip->findChild<QObject *>("deleteLiveSlideDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+    }
+
     // The Song tab asks before it removes the live slide's group from the song or the order. It also asks
     // before it deletes an arrangement (#580).
     void takingTheLiveGroupOffAsksFirst()

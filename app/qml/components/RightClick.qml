@@ -28,6 +28,12 @@ QtObject {
         menu.popup(parent, at.x + 1, at.y + 1)
     }
 
+    // Whether a menu is open. An opening menu takes the focus before `key` changes, so a field that loses the focus
+    // asks this.
+    function isOpen(): bool {
+        return _menu?.visible ?? false
+    }
+
     // The pointer moved over the menu, and the operator still holds the button that opened it.
     function dragTo(scenePosition: point) {
         if (_menu)

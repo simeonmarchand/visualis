@@ -7,8 +7,8 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// The right-click menus of SlideEditorShell (#571): a box's, the slide's, an inspector row's, and the menu of the text
-// being edited on the canvas. tst_editormenus tests Theme's menus.
+// Tests the right-click menus of SlideEditorShell (#571). These are the menus of a box, the slide, an inspector row and
+// the text being edited on the canvas. tst_editormenus tests Theme's menus.
 class SlideEditorMenusTest : public SlideEditorShellHarness
 {
     Q_OBJECT
@@ -17,11 +17,12 @@ private slots:
     void init() { QVERIFY(openShell()); }
     void cleanup() { closeShell(); }
 
-    // A right-click on the canvas is about the top box under it, whichever is selected, and selects nothing (#571).
+    // A right-click on the canvas opens the menu of the top box at that point, whichever box is selected. It selects
+    // nothing (#571).
     void aBoxsMenuIsAboutTheBoxUnderThePointer()
     {
         m_session->resets = {{"box", true}, {"text", true}};
-        // The label lies over the lyrics, which are selected.
+        // The label overlaps the lyrics, which are selected.
         m_session->placeRegion(QStringLiteral("label"), QRectF(0.4, 0.3, 0.2, 0.1));
         QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
         click(m_window.get(), findItem(m_shell, "slideObject_main"));
@@ -50,14 +51,14 @@ private slots:
         QTest::keyClick(m_window.get(), Qt::Key_Escape);
         QTRY_VERIFY(!menu->property("visible").toBool());
 
-        // The rest of the lyrics' box is the lyrics'.
+        // A right-click on the rest of the lyrics' box opens the lyrics' menu.
         QCOMPARE(open(findItem(m_shell, "boxMenuTarget_main")->mapToScene(QPointF(20, 20)).toPoint()), QString());
         QCOMPARE(menu->property("boxId").toString(), QStringLiteral("main"));
         QCOMPARE(m_session->regionId(), QStringLiteral("label"));
         QVERIFY(choose("copyBoxStyle"));
         QCOMPARE(m_session->boxEdits.last(), QStringLiteral("main: copy"));
 
-        // Its text opens for typing. The Objects list has the same menu, also for a box without text of its own.
+        // The box's text opens for typing. The Objects list has the same menu, even for a box without its own text.
         QCOMPARE(open(centreOf(*label)), QString());
         QVERIFY(choose("editBoxText"));
         QQuickItem *stage = findItem(m_shell, "editStagePreview");
@@ -69,7 +70,79 @@ private slots:
         QVERIFY(!popupItem(menu, "editBoxText")->isVisible());
     }
 
-    // Where no box is, the slide has its own menu, which works on the slide shown when none is selected (#571).
+    // The slide's own template can lack a box that the Objects list shows (#531). The session then refuses the box, and
+    // the item must not act on the box that stays selected.
+    void aBoxThatCantBeSelectedIsLeftAlone()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_reference"));
+        m_session->refused = QStringLiteral("reference");
+        m_window->grabWindow();   // lays the list out
+        QCOMPARE(rightClickOpens(m_window.get(), centreOf(*findItem(m_shell, "slideObject_reference")), m_window.get(), "slideBoxMenu"),
+                 QString());
+        auto *menu = m_window->findChild<QObject *>("slideBoxMenu");
+        QVERIFY(QMetaObject::invokeMethod(menu->findChild<QObject *>("alignMenu_left"), "triggered"));
+        QCOMPARE(m_session->boxEdits, QStringList());
+        QVERIFY(chooseFromMenu(m_window.get(), menu, "pasteBoxStyle"));
+        QCOMPARE(m_session->boxEdits, QStringList());
+        QCOMPARE(m_session->regionId(), QStringLiteral("main"));
+    }
+
+    // The same for a slide's menu in the strip.
+    void aSlideThatCantBeSelectedIsLeftAlone()
+    {
+        const QString first = m_session->previewSlides()[0].toMap().value("key").toString();
+        const QString second = m_session->previewSlides()[1].toMap().value("key").toString();
+        m_session->selectSlide(first, false);
+        m_window->grabWindow();   // lays the strip out
+        QQuickItem *tile = findItem(m_shell, "previewTile1");
+        QVERIFY(tile);
+        QCOMPARE(rightClickOpens(m_window.get(), centreOf(*tile), m_window.get(), "slideContextMenu"), QString());
+        m_session->refused = second;
+        QVERIFY(chooseFromMenu(m_window.get(), m_window->findChild<QObject *>("slideContextMenu"), "pasteSlideStyleItem"));
+        QCOMPARE(m_session->boxEdits, QStringList());
+        QCOMPARE(m_session->selectedKeys(), QStringList{first});
+    }
+
+    // A right-click elsewhere on the canvas or on a box in the list leaves the text open too (#571). The edit ends when
+    // an item acts on another box.
+    void aMenuElsewhereKeepsTheEditGoing()
+    {
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
+        QTRY_VERIFY(findItem(m_shell, "slideObject_reference") && artboard->width() > 100);
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QMetaObject::invokeMethod(stage, "startInlineEdit");
+        QQuickItem *editor = findItem(m_shell, "inlineSlideEditor");
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window.get(), Qt::Key_X);
+        const QString typed = editor->property("text").toString();
+        m_window->grabWindow();   // lays the lists out
+        const auto state = [&] { return QVariantList{stage->property("editingText"), editor->property("text"), m_session->textWrites}; };
+        const auto corner = artboard->mapToScene(QPointF(artboard->width() - 6, artboard->height() - 6)).toPoint();
+        const QList<std::pair<QPoint, QString>> menus{
+            {centreOf(*findItem(m_shell, "slideObject_reference")), "slideBoxMenu"},
+            {corner, "slideSurfaceMenu"},
+        };
+        for (const auto &[at, name] : menus) {
+            QCOMPARE(rightClickOpens(m_window.get(), at, m_window.get(), name, state), QString());
+            QTest::keyClick(m_window.get(), Qt::Key_Escape);
+            auto *menu = m_window->findChild<QObject *>(name);
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            QVERIFY2(editor->hasActiveFocus(), qPrintable(name));
+            QVERIFY(stage->property("editingText").toBool());
+            QCOMPARE(m_session->textWrites, QStringList());
+        }
+
+        // The typed text is applied before the item acts on the other box.
+        QCOMPARE(rightClickOpens(m_window.get(), menus[0].first, m_window.get(), "slideBoxMenu", state), QString());
+        QVERIFY(chooseFromMenu(m_window.get(), m_window->findChild<QObject *>("slideBoxMenu"), "copyBoxStyle"));
+        QVERIFY(!stage->property("editingText").toBool());
+        QCOMPARE(m_session->textWrites, QStringList{m_session->documentId() + ": " + typed});
+        QCOMPARE(m_session->boxEdits, QStringList{"reference: copy"});
+    }
+
+    // Where there is no box, the slide has its own menu. The menu acts on the slide shown when no slide is selected
+    // (#571).
     void theSlidesMenuActsOnTheSlideShown()
     {
         m_session->shownResettable = true;
@@ -95,7 +168,7 @@ private slots:
         QTRY_VERIFY(picker->property("opened").toBool());
     }
 
-    // An inspector row that differs from the template has its reset button's command in a menu (#571).
+    // An inspector row that differs from the template has a menu with its reset button's command (#571).
     void anOverriddenRowsMenuResetsIt()
     {
         m_session->overridden = {"weight"};
@@ -116,7 +189,7 @@ private slots:
         QCOMPARE(m_session->resetPaths, QStringList{"weight"});
     }
 
-    // The open menu takes the focus from the text, and the edit goes on all the same (#571).
+    // The open menu takes the focus from the text, but the edit continues (#571).
     void theTextsMenuKeepsTheEditGoing()
     {
         QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
@@ -155,7 +228,7 @@ private slots:
         QCOMPARE(m_session->textWrites, QStringList());
     }
 
-    // A box that isn't the lyrics can't be split.
+    // Only the lyrics box can be split.
     void onlyTheLyricsOfferTheSplit()
     {
         QVERIFY(QMetaObject::invokeMethod(m_shell, "pickBox", Q_ARG(QString, "label")));
