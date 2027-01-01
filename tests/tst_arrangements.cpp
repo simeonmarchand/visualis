@@ -701,6 +701,54 @@ private slots:
         QCOMPARE(editor.arrangements().size(), 1);   // nothing is deleted before the answer
     }
 
+    // A question ends the naming. The hidden name field must not get the focus back after it, because the live keys would
+    // then do nothing (#573).
+    void theKeysWorkAfterAQuestionEndsTheNaming_data()
+    {
+        QTest::addColumn<bool>("fromTheMenu");
+        QTest::newRow("Delete in the bar's menu") << true;
+        QTest::newRow("a step's x button") << false;
+    }
+    void theKeysWorkAfterAQuestionEndsTheNaming()
+    {
+        QFETCH(const bool, fromTheMenu);
+        const QString songId = createMultiGroupSong(QStringLiteral("Keys Song"));
+        ArrangementEditor editor;
+        openEditor(editor, songId);
+        QVERIFY(!editor.createArrangement(QStringLiteral("Full")).isEmpty());
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->resize(1280, 800);
+        m_services->showLibrarySong();
+        m_songs->select(songId);
+        QVERIFY(m_songs->goLive(1));   // the chorus
+        QTRY_VERIFY(findItem(window->contentItem(), "libraryArrangementsToggle")->isVisible());
+        click(window, findItem(window->contentItem(), "libraryArrangementsToggle"));
+        QQuickItem *bar = findItem(window->contentItem(), "libraryArrangementBar");
+        QTRY_VERIFY(findItem(bar, "sequenceStepChip_2"));
+        QMetaObject::invokeMethod(bar, "beginRename");
+        QTRY_VERIFY(findItem(bar, "arrangementNameInput")->hasActiveFocus());
+        window->grabWindow();
+
+        if (fromTheMenu) {
+            QTest::mouseClick(window, Qt::RightButton, {}, bar->mapToScene(QPointF(bar->width() - 4, 4)).toPoint());
+            QVERIFY(openMenu(window));
+            QVERIFY(chooseFromMenu(window, openMenu(window), "deleteArrangementItem"));
+        } else {
+            click(window, findItem(bar, "removeStepButton_1"));   // the live step
+        }
+        const QString dialog = fromTheMenu ? "arrangementDeleteDialog" : "arrangementOrderDialog";
+        QObject *question = nullptr;
+        QTRY_VERIFY((question = bar->findChild<QObject *>(dialog)) && question->property("opened").toBool());
+        QTRY_COMPARE(bar->property("nameMode").toString(), QString());
+        QVERIFY(QMetaObject::invokeMethod(question, "reject"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QTRY_VERIFY(window->property("liveKeysEnabled").toBool());
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
     // A bar's menus close when the bar is reused for another item or its order changes (#571). The service here has the
     // same song twice, so a step's group is the same in both items.
     void aBarsMenuNeverActsOnAnotherItem()

@@ -560,6 +560,12 @@ Rectangle {
                         if (!FieldFocus.active && bar.nameMode !== "")
                             focusCancelTimer.restart()
                     }
+                    // If a question ended the naming, Qt gives the focus back to this field when the question closes,
+                    // although it's hidden. The live keys would then do nothing.
+                    onActiveFocusChanged: {
+                        if (activeFocus && bar.nameMode === "")
+                            focus = false
+                    }
                 }
 
                 VButton {
