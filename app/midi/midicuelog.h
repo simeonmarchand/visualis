@@ -40,6 +40,7 @@ public:
         MessageRole,                   // midiText(message)
         ResultRole,                    // what it did, as the operator reads it
         OutcomeRole,                   // Outcome
+        SerialRole,                    // names the entry, whose row changes as cues come in
     };
 
     // A service sends a few hundred cues, each usually followed by a Note Off.
@@ -82,6 +83,7 @@ private:
         QString inputKey;
         visualis::MidiMessage::Kind kind;
         int channel = 0;
+        int serial = 0;
         int count = 1;
     };
 
@@ -90,5 +92,6 @@ private:
 
     QPointer<MidiInputs> m_inputs;
     QList<Entry> m_entries;   // newest first
+    int m_lastSerial = 0;
     std::function<QDateTime()> m_clock = [] { return QDateTime::currentDateTime(); };
 };

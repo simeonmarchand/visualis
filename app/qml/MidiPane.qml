@@ -155,6 +155,7 @@ ScrollView {
                 required property string message
                 required property string result
                 required property int outcome
+                required property int serial
                 objectName: "midiCueLogEntry" + index
                 width: ListView.view.width
                 height: columns.implicitHeight
@@ -198,7 +199,7 @@ ScrollView {
 
                 MenuTarget {
                     anchors.fill: parent
-                    key: "cue:" + entry.index
+                    key: "cue:" + entry.serial
                     menuFor: () => {
                         // The text now, because a new cue moves the rows down.
                         cueMenu.copied = MidiCueLog.rowText(entry.index)

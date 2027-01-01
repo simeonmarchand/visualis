@@ -86,6 +86,18 @@ private slots:
         QCOMPARE(log.rowText(2), QString());
     }
 
+    // A cue's serial stays the same as later cues move its row, and no other cue has it. The mark of an open menu uses it.
+    void aCueKeepsItsSerial()
+    {
+        MidiCueLog log(m_midi.get());
+        log.add(noteOn(60), MidiCueLog::Outcome::Ran, "Next Slide");
+        const QVariant first = roleData(log, 0, "serial");
+        QVERIFY(first.isValid());
+        log.add(noteOn(61), MidiCueLog::Outcome::Ran, "Clear Text");
+        QCOMPARE(roleData(log, 1, "serial"), first);
+        QVERIFY(roleData(log, 0, "serial") != first);
+    }
+
     // A message from an input MidiInputs doesn't list shows the input's key.
     void anUnlistedInputShowsItsKey()
     {

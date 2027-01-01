@@ -258,7 +258,11 @@ private slots:
             return rightClickOpens(settings, centreOf(*item(settings, "midiCueLogEntry0")), settings, "midiCueMenu");
         };
         QCOMPARE(openCue(), QString());
+        QCOMPARE(marks(item(settings, "midiCueLogEntry0")).size(), 1);
         log->add(note, MidiCueLog::Outcome::Ran, "Previous Slide");   // moves the row down
+        settings->grabWindow();
+        QCOMPARE(marks(item(settings, "midiCueLogEntry0")), QStringList());
+        QCOMPARE(marks(item(settings, "midiCueLogEntry1")).size(), 1);
         QVERIFY(pick(settings, "copyCueItem"));
         QCOMPARE(QGuiApplication::clipboard()->text(), line);
         settings->grabWindow();
