@@ -1,5 +1,7 @@
 #include "fieldfocus.h"
 
+#include "textfieldclicks.h"
+
 #include <QCoreApplication>
 #include <QFocusEvent>
 #include <QQuickWindow>
@@ -37,7 +39,7 @@ void FieldFocusHold::hold(QQuickItem *item)
 {
     QQuickItem *focused = item && item->window() ? item->window()->activeFocusItem() : nullptr;
     // One menu can open while another is still open. The focus is then in the first menu, and the edit goes on.
-    if (!focused || !(focused->inherits("QQuickTextInput") || focused->inherits("QQuickTextEdit")))
+    if (!focused || !TextFieldClicks::isTextEditor(focused))
         return;
     if (focused != s_held) {
         release();

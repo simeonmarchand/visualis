@@ -18,6 +18,8 @@ class TextFieldClicks : public QObject
 public:
     explicit TextFieldClicks(QObject *parent = nullptr);
 
+    // Whether `object` is a text field or a text area, of Qt Quick Controls or a bare one.
+    static bool isTextEditor(const QObject *object);
     // Qt delivers a right-click only to the text fields of Qt Quick Controls. A bare TextInput or TextEdit that wants the
     // menu calls this once.
     Q_INVOKABLE static void acceptRightClicks(QQuickItem *editor);

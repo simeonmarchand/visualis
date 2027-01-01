@@ -3,17 +3,15 @@
 #include <QCoreApplication>
 #include <QMouseEvent>
 
-namespace {
-bool isTextEditor(const QObject *object)
-{
-    return object->inherits("QQuickTextInput") || object->inherits("QQuickTextEdit");
-}
-}   // namespace
-
 TextFieldClicks::TextFieldClicks(QObject *parent)
     : QObject(parent)
 {
     qApp->installEventFilter(this);
+}
+
+bool TextFieldClicks::isTextEditor(const QObject *object)
+{
+    return object->inherits("QQuickTextInput") || object->inherits("QQuickTextEdit");
 }
 
 void TextFieldClicks::acceptRightClicks(QQuickItem *editor)
