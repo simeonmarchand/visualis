@@ -37,6 +37,7 @@ qt_add_library(visualis_core STATIC
     song/songstore.h song/songstore.cpp
     template/overrides.h template/overrides.cpp
     template/boxgeometry.h template/boxgeometry.cpp
+    template/boxcopy.h template/boxcopy.cpp
     template/template.h template/template.cpp
     template/templatejson.h template/templatejson.cpp
     template/templatestore.h template/templatestore.cpp

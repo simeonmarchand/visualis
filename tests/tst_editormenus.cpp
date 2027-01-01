@@ -89,7 +89,8 @@ private slots:
         QVERIFY(boxes.size() > 2);
         const QString box = boxes[1];
         QVERIFY(m_editor->regionId() != box);
-        const QStringList items{"Rename…", "Hide on the Stage", "-", "Bring Forward", "Send Backward", "Align", "-",
+        const QStringList items{"Rename…", "Hide on the Stage", "-", "Bring to Front", "Bring Forward", "Send Backward",
+                                "Send to Back", "Align", "-", "Cut Box", "Copy Box", "(Paste Box)", "Duplicate Box", "-",
                                 "Copy Text Style", "(Paste Text Style)", "-", "Delete Box"};
         for (const QString &place : {"boxMenuTarget_" + box, "templateObject_" + box}) {
             QCOMPARE(opens(place, "templateBoxMenu"), QString());
@@ -151,7 +152,8 @@ private slots:
         m_editor->removeRegion();
         QVERIFY(m_editor->regionId() != box);
         const QVariantList left = m_editor->regions();
-        for (const char *entry : {"deleteBox", "toggleBoxHidden", "sendBoxBackward", "bringBoxForward", "alignMenu_right"}) {
+        for (const char *entry : {"deleteBox", "toggleBoxHidden", "sendBoxBackward", "bringBoxForward", "sendBoxToBack",
+                                  "bringBoxToFront", "cutBox", "duplicateBox", "alignMenu_right"}) {
             QVERIFY(QMetaObject::invokeMethod(menu("templateBoxMenu")->findChild<QObject *>(entry), "triggered"));
             QVERIFY2(m_editor->regions() == left, entry);
         }
@@ -167,8 +169,9 @@ private slots:
         layOut();
         QCOMPARE(opens("boxMenuTarget_text", "templateBoxMenu"), QString());
         QCOMPARE(menu("templateBoxMenu")->property("boxId").toString(), QStringLiteral("text"));
-        QCOMPARE(listed("templateBoxMenu"), (QStringList{"Rename…", "-", "(Bring Forward)", "Send Backward", "Align", "-",
-                                                         "Copy Text Style", "(Paste Text Style)", "-", "Delete Box"}));
+        QCOMPARE(listed("templateBoxMenu"), (QStringList{"Rename…", "-", "(Bring to Front)", "(Bring Forward)", "Send Backward",
+                                                         "Send to Back", "Align", "-", "Cut Box", "Copy Box", "(Paste Box)",
+                                                         "Duplicate Box", "-", "Copy Text Style", "(Paste Text Style)", "-", "Delete Box"}));
         QVERIFY(choose("templateBoxMenu", "copyTemplateBoxStyle"));
         QVERIFY(m_editor->hasCopiedStyle());
         QCOMPARE(m_editor->regionId(), QStringLiteral("text"));
@@ -226,7 +229,7 @@ private slots:
         QVERIFY(openTheme("lyrics"));
         const QPoint corner = at("editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint();
         QCOMPARE(opens(corner, "templateSurfaceMenu"), QString());
-        QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Text Box", "-", "Background…", "(Clear Background)", "-",
+        QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Text Box", "(Paste Box)", "-", "Background…", "(Clear Background)", "-",
                                                              "Duplicate Template"}));
         QVERIFY(choose("templateSurfaceMenu", "addTextBoxItem"));
         QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text"}));
@@ -254,21 +257,92 @@ private slots:
             m_editor->removeRegion();
         layOut();
         QCOMPARE(opens(boxes->mapToScene(QPointF(60, boxes->height() - 6)).toPoint(), "templateSurfaceMenu"), QString());
-        QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Box", "-", "Background…", "-", "Duplicate Template"}));
+        QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Box", "(Paste Box)", "-", "Background…", "-", "Duplicate Template"}));
     }
 
-    // A built-in template can't be changed, so the menus of its boxes have only the items that work.
-    void aBuiltInsBoxOffersOnlyItsStyle()
+    // #642. Each item runs its command on the box that was right-clicked.
+    void aBoxIsCutCopiedPastedDuplicatedAndOrdered()
+    {
+        QVERIFY(openTheme("lyrics"));
+        m_editor->addRegion("fixed_text");
+        m_editor->selectRegion("main");
+        const auto chooses = [this](const QString &box, const QString &entry) {
+            layOut();
+            const QString problem = opens("templateObject_" + box, "templateBoxMenu");
+            return problem.isEmpty() && choose("templateBoxMenu", entry);
+        };
+        QVERIFY(chooses("text", "duplicateBox"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text", "text2"}));
+        QCOMPARE(m_editor->regionId(), QStringLiteral("text2"));
+        QVERIFY(chooses("text", "bringBoxToFront"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text2", "text"}));
+        QVERIFY(chooses("text", "sendBoxToBack"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"text", "main", "text2"}));
+        QVERIFY(chooses("text", "cutBox"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text2"}));
+        QVERIFY(chooses("main", "pasteBox"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text2", "text"}));
+        QVERIFY(chooses("text2", "copyBox"));
+        layOut();
+        QCOMPARE(opens(at("editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint(), "templateSurfaceMenu"), QString());
+        QVERIFY(choose("templateSurfaceMenu", "pasteBoxItem"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text2", "text", "text3"}));
+    }
+
+    // The menu shows a key only for the picked box, and only if the key would act on it. A disabled item says why.
+    void aBoxsMenuShowsItsKeysAndWhatStopsAnItem()
+    {
+        QVERIFY(openTheme("lyrics"));
+        m_editor->addRegion("fixed_text");
+        layOut();
+        const auto keys = [this](const QString &box) {
+            QStringList out{opens("templateObject_" + box, "templateBoxMenu")};
+            for (const char *entry : {"cutBox", "copyBox", "pasteBox", "duplicateBox", "deleteBox"})
+                out << menu("templateBoxMenu")->findChild<QObject *>(entry)->property("shortcutText").toString();
+            return out.join(QString()) + (close("templateBoxMenu") ? QString() : QStringLiteral(" stays open"));
+        };
+        const QString all = QStringLiteral("⌘X⌘C⌘V⌘D⌫");
+        QCOMPARE(keys("text"), QStringLiteral("⌘V"));   // selected, but not picked; Paste needs no box
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, centreOf(*at("templateObject_text")));
+        QCOMPARE(keys("text"), all);
+        QCOMPARE(keys("main"), QStringLiteral("⌘V"));
+        at("templateObjectsList")->forceActiveFocus();
+        QCOMPARE(keys("text"), QStringLiteral("⌘C⌘V⌘D"));
+        at("templateInspector")->setProperty("tab", "box");   // a hidden field can't keep the focus
+        at("regionName")->forceActiveFocus();
+        QVERIFY(at("regionName")->isVisible() && at("regionName")->hasActiveFocus());
+        QCOMPARE(keys("text"), QString());
+        // While a menu is open over a name being typed, the user is still typing (#573).
+        QCOMPARE(opens("templateObject_text", "templateBoxMenu"), QString());
+        QVERIFY(!at("themeView")->property("copyKeyMeansBox").toBool());
+        QVERIFY(close("templateBoxMenu"));
+        QVERIFY(at("regionName")->hasActiveFocus());
+        at("templateObjectsList")->forceActiveFocus();
+        QVERIFY(at("themeView")->property("copyKeyMeansBox").toBool());
+
+        const auto reason = [this](const char *entry) {
+            return menu("templateBoxMenu")->findChild<QObject *>(entry)->property("toolTip").toString();
+        };
+        QCOMPARE(opens("templateObject_main", "templateBoxMenu"), QString());
+        QVERIFY(reason("cutBox").contains("can't be deleted"));
+        QVERIFY(reason("duplicateBox").contains("only one"));
+        QCOMPARE(reason("pasteBox"), QStringLiteral("Copy a box first."));
+    }
+
+    // A built-in template can't be changed, so its boxes can only be copied.
+    void aBuiltInsBoxCanOnlyBeCopied()
     {
         QVERIFY(openTheme("lyrics"));
         m_editor->select(idText(builtInLyricsTemplate().id));
         QVERIFY(m_editor->builtIn());
         layOut();
         QCOMPARE(opens("boxMenuTarget_main", "templateBoxMenu"), QString());
-        QCOMPARE(listed("templateBoxMenu"), QStringList{"Copy Text Style"});
-        QVERIFY(close("templateBoxMenu"));
+        QCOMPARE(listed("templateBoxMenu"), (QStringList{"(Cut Box)", "Copy Box", "(Paste Box)", "(Duplicate Box)", "-",
+                                                         "Copy Text Style"}));
+        QVERIFY(choose("templateBoxMenu", "copyBox"));
         QCOMPARE(opens(at("editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint(), "templateSurfaceMenu"), QString());
-        QCOMPARE(listed("templateSurfaceMenu"), QStringList{"Duplicate Template"});
+        QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"(Paste Box)", "-", "Duplicate Template"}));
+        QVERIFY(menu("templateSurfaceMenu")->findChild<QObject *>("pasteBoxItem")->property("toolTip").toString().contains("built in"));
     }
 };
 

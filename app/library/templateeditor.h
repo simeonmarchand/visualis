@@ -3,6 +3,7 @@
 #include "library/edithistory.h"
 #include "live/airguard.h"
 #include "live/liveitem.h"
+#include "template/boxcopy.h"
 #include "template/boxgeometry.h"
 #include "template/template.h"
 
@@ -45,7 +46,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
     // as "current_slide", or "" for a source this version doesn't know. `style` is the RegionStyle
     // that StageView draws with.
-    // `removable` is what regionRemovable returns once the box is selected.
+    // `removeRefusal` says why the box can't be deleted or cut. `duplicateRefusal` says why it can't be duplicated
+    // (#642). Each is "" when nothing prevents the action.
     // `caption` labels a stage box on the canvas (#522). It has the box's name, what the box shows
     // when the name doesn't say, and "hidden" for a hidden box.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
@@ -122,6 +124,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString error READ error NOTIFY problemsChanged)
     // True when Copy Style holds a look that Paste Style can apply (#390).
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
+    // Says why Paste can't add the copied box to this template (#642), or "" when it can.
+    Q_PROPERTY(QString pasteRefusal READ pasteRefusal NOTIFY pasteRefusalChanged)
     // Edit > Undo and Redo (#404) step through the template's edits since it was selected.
     // Selecting another template, or a change to this one outside the editor, resets the history.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
@@ -183,6 +187,7 @@ public:
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
     bool hasCopiedStyle() const { return m_copiedStyle.has_value(); }
+    QString pasteRefusal() const;
 
     // Creates a template that copies the built-in one of `kind`, then saves and selects it.
     // `kind` is "lyrics", "scripture", "title" or "stage". A new "scripture" template copies the
@@ -232,14 +237,29 @@ public:
     // A stage template's last box stays, with a warning, because a template that draws nothing
     // shows Default instead. Other kinds keep "main", the region songs draw their text in, with a
     // warning. Removing the credit region turns the credit off. Slide overrides for a removed box
-    // stay stored, so a box added back with the same id gets them again.
-    Q_INVOKABLE void removeRegion();
+    // stay stored, so a box added back with the same id gets them again. Returns false if the box stays.
+    Q_INVOKABLE bool removeRegion();
+    // Duplicate (#642) adds a copy of the selected box just above it and selects the copy. The copy is offset a little
+    // so that both boxes can be seen. Like an added box, it gets an id and a name that no other box has. Returns the
+    // copy's id. If the editor refuses, it warns and returns "", and `duplicateRefusal` in `regions` gives the reason.
+    Q_INVOKABLE QString duplicateRegion();
+    // Cut, Copy and Paste (#642) keep one box here, not on the Mac's clipboard. It is kept until another box is copied
+    // or another library opens. A built-in template's box can be copied. Cut removes the box as removeRegion does and
+    // keeps it. If the box can't be removed, Cut returns false and the box copied before is still kept. Paste adds the
+    // box on top and selects it. The box goes in its old place, or beside the box that is exactly there. Paste works in
+    // any template that can show the box (`pasteRefusal`). It returns the same values as duplicateRegion.
+    Q_INVOKABLE void copyRegion();
+    Q_INVOKABLE bool cutRegion();
+    Q_INVOKABLE QString pasteRegion();
     // Names the selected box (#397). The id stays the same, so slide overrides still apply to the
     // box. A blank name keeps the old one. A name too long to save is refused with a warning.
     Q_INVOKABLE void renameRegion(const QString &name);
     // Moves the selected box `by` places in the list. The list order is the drawing order, and
     // later boxes draw on top (#397). A move past either end is refused with a warning.
     Q_INVOKABLE void moveRegion(int by);
+    // Bring to Front and Send to Back (#642) move the selected box to the end or the start of the list.
+    Q_INVOKABLE void bringRegionToFront();
+    Q_INVOKABLE void sendRegionToBack();
     // Sets what the selected box shows, by source name. Only stage templates allow this (#161).
     // Other kinds refuse it and set `error`. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
@@ -297,12 +317,16 @@ signals:
     void previewChanged();
     void problemsChanged();
     void styleClipboardChanged();
+    void pasteRefusalChanged();
     void historyChanged();
 
 private:
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
-    bool isRemovable(const QString &regionId) const;
+    QString builtInRefusal() const;   // "" for a template that can be changed
+    QString removeRefusal(const QString &regionId) const;
+    QString duplicateRefusal(const QString &regionId) const;
+    QString regionAdded(const QString &id);   // selects the box just added to m_tmpl, records the edit and returns `id`
     bool requireEditable();        // false, with `error` set, for a built-in
     qsizetype selectedIndex() const;   // the selected box's place in the list, or -1
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
@@ -316,6 +340,8 @@ private:
     void edited(const QString &mergeKey = {}, const std::optional<QString> &regionBefore = {});
     // The merge key for a style edit combines the box with the property keys in `style`.
     QString styleMergeKey(const QStringList &properties) const;
+
+    void setCopiedBox(std::optional<visualis::CopiedBox> box);
 
     using History = visualis::EditHistory<visualis::Template, QString>;
     void resetHistory();   // another template, or another copy of this one
@@ -339,6 +365,7 @@ private:
     QString m_shownRegionName;
     QString m_sampleText;
     std::optional<visualis::RegionStyle> m_copiedStyle;
+    std::optional<visualis::CopiedBox> m_copiedBox;
     QStringList m_warnings;
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved

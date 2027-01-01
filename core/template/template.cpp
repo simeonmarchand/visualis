@@ -271,6 +271,19 @@ bool isRequiredRegion(const Template &tmpl, const QString &id)
     return tmpl.kind != TemplateKind::Stage && id == kMainRegionId;
 }
 
+bool fillsRegion(TemplateKind kind, const QString &id)
+{
+    if (kind == TemplateKind::Stage)
+        return false;
+    if (id == kMainRegionId)
+        return true;
+    if (kind == TemplateKind::Lyrics)
+        return id == kCreditRegionId;
+    return kind == TemplateKind::Scripture
+        && (id == kReferenceRegionId || id == kAttributionRegionId || id == kSecondPassageRegionId
+            || id == kSecondAttributionRegionId);
+}
+
 namespace {
 
 // Whether `locale`'s short time format puts its AM/PM marker before the hour, as in "AP h:mm".

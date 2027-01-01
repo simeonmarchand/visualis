@@ -205,6 +205,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideSurfaceMenu.qml
         qml/TemplateSurfaceMenu.qml
         qml/AddBoxMenu.qml
+        qml/PasteBoxItem.qml
         qml/BoxStylePanel.qml
         qml/CollapsibleHeader.qml
         qml/ShadowSection.qml
@@ -231,7 +232,9 @@ qt_add_qml_module(visualis_ui
         qml/SlideStrip.qml
         qml/SlideTile.qml
         qml/ShowSlideMenu.qml
+        qml/EditTarget.qml
         qml/PickedSlide.qml
+        qml/PickedBox.qml
         qml/QuickEditPopup.qml
         qml/ThumbnailSizeControl.qml
         qml/ThumbnailSizeItem.qml

@@ -25,8 +25,7 @@ MenuBar {
     property bool liveKeysEnabled: false
 
     // What the Edit menu acts on while the operator isn't typing (#558).
-    required property PickedSlide pickedSlide
-    property bool canDuplicateTemplate: false
+    required property EditTarget editTarget
     property bool canSelectAllSlides: false
     // Whether Theme mode has one of the library's own templates open, for File > Export Template…
     property bool canExportTemplate: false
@@ -35,8 +34,6 @@ MenuBar {
     property bool canPrint: false
 
     signal aboutRequested()
-    signal slideCommandRequested(string command)   // on pickedSlide: "cut", "copy", "paste" or "duplicate"
-    signal duplicateTemplateRequested()
     signal selectAllSlidesRequested()
     signal newServiceRequested()
     signal newSongRequested()
@@ -204,34 +201,34 @@ MenuBar {
             onTriggered: bar._textRedoes ? bar.focusedText.redo() : bar.redoRequested()
         }
         MenuSeparator {}
-        // These four act on the text while the operator types, and on slides otherwise (#558).
+        // These four act on the text while the operator types, and on editTarget otherwise (#558, #642).
         Action {
             objectName: "cutAction"
-            text: "Cut"
+            text: bar.focusedText ? "Cut" : bar.editTarget.cutText
             shortcut: StandardKey.Cut
-            enabled: bar.focusedText !== null || bar.pickedSlide.canCut
-            onTriggered: bar.focusedText ? bar.focusedText.cut() : bar.slideCommandRequested("cut")
+            enabled: bar.focusedText !== null || bar.editTarget.canCut
+            onTriggered: bar.focusedText ? bar.focusedText.cut() : bar.editTarget.commandRequested("cut")
         }
         Action {
             objectName: "copyAction"
-            text: "Copy"
+            text: bar.focusedText ? "Copy" : bar.editTarget.copyText
             shortcut: StandardKey.Copy
-            enabled: bar.focusedText !== null || bar.pickedSlide.canCopy
-            onTriggered: bar.focusedText ? bar.focusedText.copy() : bar.slideCommandRequested("copy")
+            enabled: bar.focusedText !== null || bar.editTarget.canCopy
+            onTriggered: bar.focusedText ? bar.focusedText.copy() : bar.editTarget.commandRequested("copy")
         }
         Action {
             objectName: "pasteAction"
-            text: "Paste"
+            text: bar.focusedText ? "Paste" : bar.editTarget.pasteText
             shortcut: StandardKey.Paste
-            enabled: bar.focusedText?.canPaste ?? bar.pickedSlide.canPaste
-            onTriggered: bar.focusedText ? bar.focusedText.paste() : bar.slideCommandRequested("paste")
+            enabled: bar.focusedText?.canPaste ?? bar.editTarget.canPaste
+            onTriggered: bar.focusedText ? bar.focusedText.paste() : bar.editTarget.commandRequested("paste")
         }
         Action {
             objectName: "duplicateAction"
-            text: "Duplicate"
+            text: bar.editTarget.duplicateText
             shortcut: "Ctrl+D"
-            enabled: bar.focusedText === null && (bar.pickedSlide.canDuplicate || bar.canDuplicateTemplate)
-            onTriggered: bar.canDuplicateTemplate ? bar.duplicateTemplateRequested() : bar.slideCommandRequested("duplicate")
+            enabled: bar.focusedText === null && bar.editTarget.canDuplicate
+            onTriggered: bar.editTarget.commandRequested("duplicate")
         }
         Action {
             objectName: "selectAllAction"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QPointF>
 #include <QRectF>
 #include <QString>
@@ -27,6 +28,11 @@ double largestFrameSize(double position, double rotation);
 bool frameAllowed(const QRectF &frame, double rotation);
 // Returns `frame` moved the least distance that makes frameAllowed true. An allowed frame is unchanged.
 QRectF frameKeptOnOutput(const QRectF &frame, double rotation);
+// Returns the place for a copy of a box at `frame`, when other boxes are at the frames in `taken` (#642). If no box is at
+// `frame`, it returns `frame`. Otherwise it returns the nearest free place in small steps right and down. On an axis
+// without room for that, it steps left or up. The place is always one that framePositions allows. If there is no free
+// place, as for a frame as large as the output, it returns `frame`.
+QRectF freeFrameNear(const QRectF &frame, double rotation, const QList<QRectF> &taken);
 
 // How a box is turned (#401), for the frame functions below. Turning a box keeps its shape in pixels, but
 // not in fractions of the output, so these functions need the output's aspect ratio. An upright box

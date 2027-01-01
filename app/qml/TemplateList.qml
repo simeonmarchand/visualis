@@ -14,8 +14,6 @@ Rectangle {
 
     required property TemplateEditor editor
     property var regions: []   // editor.regions, read once per change
-    // The Delete key acts on the picked box (#553), even after a click on the open template's row.
-    property bool boxArmed: false
 
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
@@ -29,6 +27,7 @@ Rectangle {
     signal deleteRequested(string note)
     signal boxPicked(string regionId)
     signal boxAdded()
+    signal boxUsed()   // a box was added, moved, hidden or shown here, and is now the selected one
     signal boxRemoveRequested()
 
     // Scrolls the list to the selected stage template's row and shows as much of the section above
@@ -72,8 +71,10 @@ Rectangle {
     }
 
     function addBox(source: string) {
-        if (list.editor.addRegion(source) !== "")
+        if (list.editor.addRegion(source) !== "") {
             list.boxAdded()
+            list.boxUsed()
+        }
     }
 
     // A row in the template lists, styled like the sidebar's.
@@ -201,8 +202,8 @@ Rectangle {
                     selected: modelData.id === list.editor.templateId
                     onClicked: {
                         list.templatePicked(modelData.id)
-                        if (!list.boxArmed)
-                            DeleteKey.pick(deleteTarget)
+                        // Delete is for the last thing clicked, so it's for the template, even if a box was picked (#642).
+                        DeleteKey.pick(deleteTarget)
                     }
 
                     DeleteTarget {
@@ -335,11 +336,13 @@ Rectangle {
                 list.beforeMutate()
                 list.editor.regionId = id
                 list.editor.moveRegion(by)
+                list.boxUsed()
             }
             onHiddenToggled: (id, hidden) => {
                 list.beforeMutate()
                 list.editor.regionId = id
                 list.editor.regionHidden = hidden
+                list.boxUsed()
             }
 
             // These buttons add, order and remove boxes (#397). They don't take focus, so each one
@@ -367,14 +370,14 @@ Rectangle {
                     iconName: "chevron-up"
                     tooltipText: "Draw under the box before"
                     enabled: list.editor.canMoveUp
-                    onClicked: { list.beforeMutate(); list.editor.moveRegion(-1) }
+                    onClicked: { list.beforeMutate(); list.editor.moveRegion(-1); list.boxUsed() }
                 },
                 HeaderButton {
                     objectName: "moveBoxDown"
                     iconName: "chevron-down"
                     tooltipText: "Draw over the box after"
                     enabled: list.editor.canMoveDown
-                    onClicked: { list.beforeMutate(); list.editor.moveRegion(1) }
+                    onClicked: { list.beforeMutate(); list.editor.moveRegion(1); list.boxUsed() }
                 },
                 HeaderButton {
                     objectName: "removeBox"
