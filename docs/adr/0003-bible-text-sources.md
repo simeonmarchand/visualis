@@ -18,8 +18,7 @@ Simeon checked what is available on 2026-12-01:
   | Translation | API | Terms |
   |---|---|---|
   | ESV | Crossway's api.esv.org | Non-commercial. At most 500 verses cached. |
-  | NLT | Tyndale's api.nlt.to | |
-  | NKJV, CSB | API.Bible's free plan | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text refreshed every 30 days. No modifying the text. |
+  | NLT, NKJV, CSB | API.Bible's free plan | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text must be refreshed at least every 30 days. The text must not be modified. |
 
   None of these APIs allows downloading a whole Bible.
 - **Publisher distribution licenses**, like the ones ProPresenter has, are a separate agreement with each publisher. They require per-install licensing and encrypted text on disk.
@@ -32,7 +31,7 @@ Simeon checked what is available on 2026-12-01:
    - A build step turns the eBible.org USFX files into a read-only `bibles.sqlite` in the bundle.
    - Lookups work offline from first launch.
    - BSB is the default fallback, because it's modern and readable.
-2. **Each church enters its own free API keys** for ESV, NLT, and API.Bible (NKJV, CSB).
+2. **Each church enters its own free API keys** for ESV and API.Bible (CSB, NLT, NKJV).
    - The project never holds a key (plan 7.5).
    - The app fetches only the passages a service uses, when the plan is imported and when an item changes.
    - The app caches text within each provider's limits.

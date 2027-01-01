@@ -140,7 +140,8 @@ void addReadingVerses(QList<ReadingVerse> &out, const Passage &passage, const Pa
     for (int v = 0; v < slide.verses.size(); ++v) {
         const SlideVerse &sv = slide.verses[v];
         const Verse &verse = passage.verses[sv.index];
-        out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, group, v == 0, sv.continued};
+        out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, group, v == 0, sv.continued,
+                            VerseRange{verse.book, verse.chapter, verse.verse, verse.chapter, verse.verseEnd}};
     }
 }
 
@@ -337,6 +338,7 @@ struct Column {
     ScriptureTranslation translation;
     RangedVerses verses;
     qsizetype picked = 0;   // the entry of `shown` it shows for
+    bool fromApiBible = false;
 };
 
 // Each translation shown: the first of its choices that has every range (one already shown
@@ -368,6 +370,7 @@ QList<Column> lookUpColumns(const QList<QList<ScriptureTranslation>> &shown, con
                     break;
                 }
                 c.verses.ranges << r.passage.verses;
+                c.fromApiBible = r.passage.fromApiBible;
             }
             if (error.isEmpty()) {
                 found = c;
@@ -627,6 +630,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         out.translations[c.picked] = c.translation.abbrev;
     out.verses = b.verses;
     out.attribution = columns[0].translation.attribution;
+    out.fromApiBible = columns[0].fromApiBible;
     return out;
 }
 

@@ -243,6 +243,36 @@ private slots:
         QCOMPARE(m_services->list().size(), 2);
     }
 
+    // Finds what must be fetched before the coming services (#208), without loading every service.
+    void readingsOfADateRange()
+    {
+        const QDate first(2026, 11, 22);
+        for (const auto &[date, reference] : {std::pair{first.addDays(-1), "John 1"}, std::pair{first, "John 2"},
+                                              std::pair{first.addDays(7), "John 3"}, std::pair{first.addDays(8), "John 4"},
+                                              std::pair{QDate(), "John 5"}}) {
+            Service s;
+            s.title = reference;
+            s.date = date;
+            ServiceItem reading = item(Kind::Scripture, "Reading");
+            reading.body = reference;
+            itempassage::setTranslations(reading.passage, {"KJV"});
+            s.items = {item(Kind::Header, "Welcome"), reading};
+            QVERIFY(m_services->save(s).ok);
+        }
+        const auto found = m_services->readings(first, first.addDays(7));
+        QVERIFY(found);
+        QCOMPARE(found->size(), 2);
+        QCOMPARE(found->at(0).body, "John 2");
+        QCOMPARE(found->at(1).body, "John 3");
+        QCOMPARE(itempassage::translations(found->at(0).passage), QStringList{"KJV"});
+        QVERIFY(found->at(0).kind == Kind::Scripture);
+
+        UnreadableTable items(m_library->database(), "service_item");
+        QVERIFY(items.hide());
+        QVERIFY(!m_services->readings(first, first));
+        QVERIFY(items.restore());
+    }
+
     // A sidebar row's menu needs these without loading the service (#466).
     void summariesSayWhetherAServiceWasImportedAndItsDefaultBackground()
     {

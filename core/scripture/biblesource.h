@@ -1,5 +1,6 @@
 #pragma once
 
+#include "scripture/apibibletext.h"
 #include "scripture/bundledsource.h"
 #include "scripture/versesource.h"
 
@@ -20,7 +21,7 @@ enum class TextState {
     TooNew,       // a newer Visualis installed it
     Unreadable,   // another program holds the file, or it isn't permitted
 };
-// Why `abbrev` can't be shown, as a sentence for the operator. Empty when it can.
+// Why the translation `abbrev` can't be shown, as a sentence for the operator. Empty when it can.
 QString missingText(const QString &abbrev, TextState state);
 
 struct InstalledText {
@@ -32,18 +33,20 @@ struct InstalledText {
 };
 
 // Where this library's Bible text is, for the bundled translations and the ones the church installed
-// (#418). When none are installed, only `bundledPath` is set.
+// (#418) or gets from API.Bible (#208). When there are none of those, only `bundledPath` is set.
 struct BibleTexts {
     QString bundledPath;
     QString installedPath;
     QList<InstalledText> installed;   // the registered installed translations
     int revision = 0;        // changes when an installed text does, so what was made from the old one is dropped
+    QList<ApiText> api;      // the registered API.Bible translations (#208)
+    std::shared_ptr<const FetchedChapters> fetched;   // their text; another object whenever a chapter changes
 
     bool operator==(const BibleTexts &) const = default;
 };
 
-// Reads verses from the installed text for an installed translation, and from the bundled Bibles for
-// any other. Everything that shows Bible text reads it through this class. Like BundledSource, use it
+// Reads an installed translation from its installed text, an API.Bible translation from memory, and any other from
+// the bundled Bibles. Everything that shows Bible text reads it through this class. Like BundledSource, use it
 // on the thread that made it.
 //
 // When another program locks the file, verses() returns what it read before the lock. So a lock can delay a

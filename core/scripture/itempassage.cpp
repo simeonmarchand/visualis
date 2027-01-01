@@ -196,6 +196,11 @@ QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString
     return {};
 }
 
+bool showsPasted(const QJsonObject &passage, const QString &abbrev)
+{
+    return !pastedText(passage, abbrev).isEmpty();
+}
+
 QString pastedFor(const QJsonObject &passage, const QString &abbrev)
 {
     const QJsonObject pasted = passage.value(kPasted).toObject();

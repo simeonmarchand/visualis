@@ -24,6 +24,7 @@ struct Passage {
     QString translation;   // abbreviation: "KJV"
     QList<VerseRange> ranges;
     QList<Verse> verses;   // in reading order
+    bool fromApiBible = false;   // the verses were fetched from API.Bible, not pasted or on this Mac (#208)
 };
 
 struct PassageResult {

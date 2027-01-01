@@ -38,6 +38,7 @@ ScrollView {
     }
     InstallTranslationDialog { id: installDialog }
     RemoveTranslationDialog { id: removeDialog }
+    ChooseBiblesDialog { id: chooseDialog }
 
     ColumnLayout {
         width: pane.availableWidth
@@ -100,6 +101,29 @@ ScrollView {
                     font: Theme.fontCaption
                     color: Theme.warning
                     wrapMode: Text.WordWrap
+                }
+                // API.Bible's terms require the whole notice, the publisher's site and a link to API.Bible.
+                Label {
+                    objectName: "translationCopyright" + row.modelData.abbrev
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: row.modelData.copyright
+                    textFormat: Text.PlainText
+                    font: Theme.fontCaption
+                    color: Theme.textTertiary
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    objectName: "translationLinks" + row.modelData.abbrev
+                    readonly property string publisher: row.modelData.publisher.toString()
+                    visible: row.modelData.fromApi
+                    text: (publisher !== "" ? "<a href=\"" + encodeURI(publisher) + "\">Publisher's site</a>  ·  " : "")
+                          + "Text from <a href=\"https://api.bible\">API.Bible</a>"
+                    textFormat: Text.StyledText
+                    font: Theme.fontCaption
+                    color: Theme.textTertiary
+                    linkColor: Theme.accent
+                    onLinkActivated: link => Qt.openUrlExternally(link)
                 }
             }
         }
@@ -170,8 +194,21 @@ ScrollView {
                 displayText: currentIndex < 0 ? BibleLibrary.defaultTranslation : currentText
                 onActivated: idx => BibleLibrary.setDefaultTranslation(pane.enabledAbbrevs[idx])
             }
+            Label {
+                objectName: "defaultTranslationNote"
+                Layout.column: 1
+                Layout.row: 1
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: BibleLibrary.defaultNote
+                font: Theme.fontCaption
+                color: Theme.textTertiary
+                wrapMode: Text.WordWrap
+            }
 
             Label {
+                Layout.column: 0
+                Layout.row: 2
                 text: "Fallback translation"
                 font: Theme.fontBody
                 color: Theme.textSecondary
@@ -179,6 +216,8 @@ ScrollView {
             VComboBox {
                 id: fallbackChoice
                 objectName: "fallbackTranslationChoice"
+                Layout.column: 1
+                Layout.row: 2
                 Layout.fillWidth: true
                 focusPolicy: Qt.NoFocus
                 model: pane.bundledAbbrevs
@@ -243,6 +282,15 @@ ScrollView {
                         tone: providerRow.modelData.hasKey ? "success" : "neutral"
                         showDot: providerRow.modelData.hasKey
                     }
+                }
+
+                Label {
+                    objectName: providerRow.modelData.id + "About"
+                    Layout.fillWidth: true
+                    text: providerRow.modelData.about
+                    font: Theme.fontCaption
+                    color: Theme.textTertiary
+                    wrapMode: Text.WordWrap
                 }
 
                 RowLayout {
@@ -312,6 +360,64 @@ ScrollView {
                     color: Theme.textSecondary
                     wrapMode: Text.WordWrap
                 }
+
+                RowLayout {
+                    visible: providerRow.modelData.hasBibles
+                    Layout.fillWidth: true
+                    spacing: Theme.md
+
+                    VButton {
+                        objectName: providerRow.modelData.id + "Choose"
+                        text: "Choose translations…"
+                        variant: "secondary"
+                        compact: true
+                        // Also without a key, so that the church's translations can be removed.
+                        enabled: !BibleKeys.busy && (providerRow.modelData.hasKey || ApiBibles.available)
+                                 && BibleLibrary.translations.length > 0
+                        onClicked: chooseDialog.open()
+                    }
+                    Label {
+                        objectName: providerRow.modelData.id + "Link"
+                        text: "<a href=\"" + providerRow.modelData.site + "\">api.bible</a>"
+                        textFormat: Text.StyledText
+                        font: Theme.fontCaption
+                        linkColor: Theme.accent
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+                Label {
+                    objectName: providerRow.modelData.id + "Problem"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: providerRow.modelData.hasBibles ? ApiBibles.problem : ""
+                    font: Theme.fontCaption
+                    color: Theme.warning
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        RowLayout {
+            objectName: "oldNltKey"
+            Layout.fillWidth: true
+            visible: BibleKeys.oldNltKey
+            spacing: Theme.md
+
+            Label {
+                Layout.fillWidth: true
+                text: "Tyndale's own NLT service has closed, so its saved key no longer does anything. NLT now comes from API.Bible."
+                font: Theme.fontCaption
+                color: Theme.textTertiary
+                wrapMode: Text.WordWrap
+            }
+            VButton {
+                objectName: "removeOldNltKey"
+                text: "Remove Key"
+                variant: "ghost"
+                compact: true
+                enabled: !BibleKeys.busy
+                onClicked: BibleKeys.removeKey("nlt")
             }
         }
     }

@@ -4,6 +4,7 @@
 #include "songlibrary.h"
 
 #include "library/searchtext.h"
+#include "scripture/apibibles.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/biblesource.h"
 #include "scripture/reference.h"
@@ -93,9 +94,11 @@ bool GlobalSearch::searchesDifferently(const Song &song) const
 
 GlobalSearch *GlobalSearch::create(QQmlEngine *qml, QJSEngine *)
 {
-    return new GlobalSearch(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                            qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"),
-                            qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
+    auto *search = new GlobalSearch(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
+                                    qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"),
+                                    qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
+    search->m_passage.setFetcher(qml->singletonInstance<ApiBibles *>("Visualis.Ui", "ApiBibles"));
+    return search;
 }
 
 void GlobalSearch::setQuery(const QString &query)
@@ -298,19 +301,25 @@ void GlobalSearch::findVerses()
 {
     // A song or media change runs the search again, but can't change the verses: skip the find,
     // which holds the GUI thread.
-    const QStringList searchedFor = m_bibles ? QStringList{m_query, m_bibles->defaultTranslation()} : QStringList{m_query};
-    const bool sameTexts = !m_verseSource || (m_bibles && m_verseSource->texts() == m_bibles->texts());
+    BibleTexts texts = m_bibles ? m_bibles->texts() : BibleTexts{};
+    texts.fetched.reset();   // it isn't searched, and chapters can arrive at any time
+    // For an API.Bible translation, this Mac has only the chapters that readings name, so a search would mislead.
+    const QString translation = !m_bibles ? QString()
+                                : findApiText(texts.api, m_bibles->defaultTranslation()) ? m_bibles->fallbackTranslation()
+                                                                                         : m_bibles->defaultTranslation();
+    const QStringList searchedFor{m_query, translation};
+    const bool sameTexts = !m_verseSource || (m_bibles && m_verseSource->texts() == texts);
     if (searchedFor == m_versesFor && sameTexts)
         return;
     m_versesFor = searchedFor;
     m_results.verses.clear();
+    m_results.versesInstead = m_bibles && translation != m_bibles->defaultTranslation() ? translation : QString();
     int total = 0;
     const qsizetype letters = std::count_if(m_query.cbegin(), m_query.cend(), [](QChar c) { return c.isLetter(); });
     if (m_bibles && letters >= kVerseMinLetters) {
         // The index is opened again only for other texts, so a missing one is reported once.
         if (!m_verseSource || !sameTexts)
-            m_verseSource = std::make_unique<BibleSource>(m_bibles->texts());
-        const QString translation = m_bibles->defaultTranslation();
+            m_verseSource = std::make_unique<BibleSource>(texts);
         // As typed: a space after the last word means it's finished.
         const VerseMatches found = m_verseSource->findVerses(translation, m_query, kGroupLimit);
         if (m_verseSource->takeUnreadable())

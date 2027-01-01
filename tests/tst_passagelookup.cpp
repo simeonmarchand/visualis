@@ -635,6 +635,62 @@ private slots:
         QCOMPARE(kept.first(), QStringLiteral("Psalm 1:1"));
         QCOMPARE(kept.last(), QStringLiteral("Acts 8:36–37"));   // "Acts 8:36" dropped
     }
+
+    // #208: search offers the default translation from API.Bible by its name. Showing the fallback just before the
+    // text arrives would show a different translation than the row named.
+    void aPassageThatApiBibleHasntSentIsRefused()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", "Notice", true};
+        QVERIFY(TranslationStore(*app.songs.library()).save(t).ok);
+        app.bibles.registryChanged();
+        QVERIFY(app.bibles.setDefaultTranslation("NXT"));
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
+        QVERIFY(!app.lookup.show("Acts 8:36", "NXT"));
+        QVERIFY(!app.live.hasSlide());
+        QCOMPARE(reported.takeFirst().first().toString(),
+                 QStringLiteral("Nothing was shown: Acts 8 in NXT hasn't been fetched from API.Bible yet."));
+
+        const Verse verse{"ACT", 8, 36, 36, true, "Fetched.", "Fetched."};
+        app.bibles.setFetched(std::make_shared<const FetchedChapters>(
+            FetchedChapters{{{"nxt-01", "ACT", 8}, {QDateTime::currentDateTimeUtc(), false, {verse}}}}));
+        QVERIFY(!app.live.hasSlide());   // arriving text changes nothing on screen
+        QVERIFY(app.lookup.show("Acts 8:36", "NXT"));
+        QVERIFY(app.live.content().regions.value("main").text.contains("Fetched."));
+    }
+
+    // #208: the grid starts from the top when its slides are announced, and API.Bible's chapters arrive at any time.
+    void anotherPassagesTextDoesntAnnounceTheSlides()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", "Notice", true};
+        QVERIFY(TranslationStore(*app.songs.library()).save(t).ok);
+        app.bibles.registryChanged();
+        const auto chapter = [](int number, const QString &text) {
+            return std::pair{ChapterId{"nxt-01", "ACT", number},
+                             FetchedChapter{QDateTime::currentDateTimeUtc(), false, {Verse{"ACT", number, 1, 1, true, text, text}}}};
+        };
+        const auto fetch = [&app](const FetchedChapters &chapters) {
+            app.bibles.setFetched(std::make_shared<const FetchedChapters>(chapters));
+        };
+        fetch({chapter(8, "Eight.")});
+        // As in the app, ServiceList hears of the new text first.
+        PassageLookup lookup(&app.services, &app.live, &app.bibles);
+        QVERIFY(lookup.show("Acts 8:1", "NXT"));
+        QVERIFY(app.services.createService(QStringLiteral("Sunday")));
+        QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY(app.services.goLive(0));   // the passage is listed now, and not live
+        app.services.showPassage();
+        QVERIFY(lookup.shown());
+        QVERIFY(app.live.itemIdString() != lookup.itemId());
+        QSignalSpy changed(&lookup, &PassageLookup::changed);
+        fetch({chapter(8, "Eight."), chapter(9, "Nine.")});
+        QCOMPARE(changed.size(), 0);
+        fetch({chapter(8, "Eight, revised.")});
+        QCOMPARE(changed.size(), 1);
+    }
 };
 
 QTEST_MAIN(PassageLookupTest)

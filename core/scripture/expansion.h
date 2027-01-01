@@ -88,6 +88,7 @@ struct ReadingVerse {
     int slide = 0;            // the song group it's on (in alternating, its first translation's)
     bool startsSlide = false; // the first on that slide
     bool continued = false;   // a later part of a cut verse: no break can be moved before it
+    VerseRange range;         // the verse or the merged verses it is; verse 0 for a psalm title
 
     bool operator==(const ReadingVerse &) const = default;
 };
@@ -101,6 +102,7 @@ struct ScriptureExpansion {
     QStringList translations;
     QList<ReadingVerse> verses; // the first translation's, in reading order, slide by slide
     QString attribution;        // the first translation's, as plain text; the song's regionText has it escaped
+    bool fromApiBible = false;  // `verses` are text fetched from API.Bible, which limits how much is printed (#208)
 };
 
 // The Song a scripture item shows: its reference (`body`, else its title) looked up in the

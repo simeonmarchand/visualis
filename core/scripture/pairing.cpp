@@ -96,7 +96,7 @@ PassageResult pairableVerses(VerseSource &source, const QString &translation, co
         if (!probe.ok() || probe.passage.verses.isEmpty() || probe.passage.verses[0].missing)
             continue;
 
-        PassageResult out{Passage{translation, {range}, {}}, {}};
+        PassageResult out{Passage{translation, {range}, {}, probe.passage.fromApiBible}, {}};
         // The rest of the range, short of where the moved verses would be: the translation
         // has no verses there, or an empty one.
         VerseRange rest = range;
