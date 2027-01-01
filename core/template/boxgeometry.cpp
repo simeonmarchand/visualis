@@ -376,6 +376,21 @@ bool isHorizontal(FrameAlign align)
     return align == FrameAlign::Left || align == FrameAlign::CenterH || align == FrameAlign::Right;
 }
 
+QRectF nudgedFrame(const QRectF &frame, double rotation)
+{
+    constexpr double kNudge = 0.02;   // about 38 px across and 22 px down at 1920x1080
+    const auto nudged = [rotation](double position, double size) {
+        const FrameRange range = framePositions(size, rotation);
+        double to = range.max - position > position - range.min ? range.max : range.min;
+        if (position + kNudge <= range.max + kSlack)
+            to = position + kNudge;
+        else if (position - kNudge >= range.min - kSlack)
+            to = position - kNudge;
+        return std::clamp(round5(to), range.min, range.max);
+    };
+    return QRectF(nudged(frame.x(), frame.width()), nudged(frame.y(), frame.height()), frame.width(), frame.height());
+}
+
 QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY, const BoxTurn &turn)
 {
     if (!usable(turn))

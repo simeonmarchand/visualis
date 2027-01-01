@@ -495,6 +495,10 @@ bool showsPlainText(const Template &tmpl, const TextRegion &region);
 // songs, readings and text items draw their text. Without "main", chooseTemplate falls back to
 // the built-in template.
 bool isRequiredRegion(const Template &tmpl, const QString &id);
+// Whether a song, reading or text item puts its own text in region `id` of a template of `kind`, such as "main" or a
+// reading's "reference". It finds the region by its id, so a template can have only one of each. A stage box shows
+// its source instead.
+bool fillsRegion(TemplateKind kind, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

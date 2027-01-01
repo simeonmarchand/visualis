@@ -27,6 +27,9 @@ double largestFrameSize(double position, double rotation);
 bool frameAllowed(const QRectF &frame, double rotation);
 // Returns `frame` moved the least distance that makes frameAllowed true. An allowed frame is unchanged.
 QRectF frameKeptOnOutput(const QRectF &frame, double rotation);
+// Returns `frame` moved a little right and down, for a copy of a box (#642). On an axis without room for that, it
+// moves left or up instead. It stays where framePositions allows, so a frame as large as the output doesn't move.
+QRectF nudgedFrame(const QRectF &frame, double rotation);
 
 // How a box is turned (#401), for the frame functions below. Turning a box keeps its shape in pixels, but
 // not in fractions of the output, so these functions need the output's aspect ratio. An upright box
