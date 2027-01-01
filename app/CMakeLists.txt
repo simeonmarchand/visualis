@@ -134,6 +134,8 @@ qt_add_qml_module(visualis_ui
         qml/ResolveMenu.qml
         qml/HeaderMenu.qml
         qml/AddItemMenu.qml
+        qml/NewServiceMenu.qml
+        qml/OpenServiceMenu.qml
         qml/ItemTemplateMenu.qml
         qml/ItemReferenceMenu.qml
         qml/LengthDialog.qml

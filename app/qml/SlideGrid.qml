@@ -34,6 +34,9 @@ Rectangle {
     signal tileClicked(int index)
     // As ServiceGridView's.
     required property var slideMenuFor   // without the item index
+    required property ItemMenus itemMenus
+    // The menu of the song or passage shown, for the empty space and for a passage's slides (#570).
+    readonly property alias spaceMenu: spaceMenu
     property bool selectionMenuOpen: false
     signal slideDeleteRequested(var slide, Item source)   // the Delete key (#557)
     signal editRequested(string songId)
@@ -52,6 +55,54 @@ Rectangle {
     onSongIdChanged: {
         if (songId === "")
             arrangementsOpen = false
+    }
+
+    ServiceMenu {
+        id: spaceMenu
+        objectName: "slideGridMenu"
+        VMenuItem {
+            objectName: "slideGridEdit"
+            text: "Edit…"
+            offered: pane.songId !== ""
+            onTriggered: pane.editRequested(pane.songId)
+        }
+        VMenuItem {
+            objectName: "slideGridArrangements"
+            text: "Arrangements"
+            offered: pane.songId !== ""
+            onTriggered: pane.arrangementsOpen = !pane.arrangementsOpen
+        }
+        VMenuItem {
+            objectName: "slideGridAdd"
+            text: pane.spaceMenu.addToServiceText
+            enabled: pane.spaceMenu.serviceId !== ""
+            onTriggered: {
+                if (pane.addable)
+                    pane.addRequested()
+                else
+                    ServiceList.addSong(pane.songId, -1)
+            }
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            text: "New service…"
+            shortcutText: "\u2318N"
+            offered: pane.spaceMenu.serviceId === ""
+            enabled: SongLibrary.error === ""
+            onTriggered: pane.itemMenus.newServiceMenu.newServiceRequested()
+        }
+        OpenServiceMenu { offered: pane.spaceMenu.serviceId === "" && hasServices }
+        VMenuSeparator {}
+        VMenuItem {
+            text: "Smaller thumbnails"
+            enabled: zoomControls.smaller < zoomControls.value
+            onTriggered: zoomControls.moved(zoomControls.smaller)
+        }
+        VMenuItem {
+            text: "Larger thumbnails"
+            enabled: zoomControls.larger > zoomControls.value
+            onTriggered: zoomControls.moved(zoomControls.larger)
+        }
     }
 
     implicitWidth: contentLayout.implicitWidth
@@ -199,6 +250,17 @@ Rectangle {
                 cellHeight: Math.round(Math.max(1, cellWidth - gutter) * 9 / 16) + 28 + gutter
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: VScrollBar {}
+
+                // Behind the tiles, so this is the empty space. With nothing listed and a service open, there's
+                // nothing to offer.
+                MenuTarget {
+                    parent: grid
+                    anchors.fill: parent
+                    z: -1
+                    key: "space:slides"
+                    menu: () => pane.songId !== "" || pane.addable ? pane.spaceMenu
+                        : ServiceList.openId === "" ? pane.itemMenus.menuForSpace(true) : null
+                }
 
                 delegate: SlideTile {
                     id: tile

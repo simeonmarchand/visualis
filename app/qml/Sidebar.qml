@@ -242,6 +242,7 @@ ColumnLayout {
 
                     PresentationsPane {
                         id: presentationsPane
+                        actions: leftRail.itemMenus.actions
                         anchors.fill: parent
                         visible: leftRail.mediaKind === "presentations" || dragging
                         onExportRequested: (presentationId, title) =>
@@ -268,7 +269,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     menuFor: serviceId => servicePane.serviceMenuFor(serviceId)
-                    onNewServiceRequested: servicePane.popupNewServiceMenu()
+                    itemMenus: leftRail.itemMenus
                     onServiceClicked: serviceId => leftRail.showService(serviceId)
                     onServiceDeleteRequested: (serviceId, title) => servicePane.askDeleteService(serviceId, title)
                 }

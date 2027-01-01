@@ -182,6 +182,14 @@ Rectangle {
         }
     }
 
+    // What the menu of the grid's empty space does to the grid (#570).
+    Connections {
+        target: view.itemMenus.addMenu
+        function onSmallerRequested() { sizeControl.moved(sizeControl.smaller) }
+        function onLargerRequested() { sizeControl.moved(sizeControl.larger) }
+        function onViewRequested(shown) { serviceGrid.showView(shown) }
+    }
+
     // Runs the Edit menu's command on a song slide that Show lists (#558). If the slide was scrolled out
     // of view after it was picked, this scrolls it back first.
     function runOnSlide(command: string, songId: string, slideKey: string) {
@@ -425,6 +433,7 @@ Rectangle {
             spacing: Theme.sm
 
             ThumbnailSizeControl {
+                id: sizeControl
                 namePrefix: "service"
                 visible: serviceGrid.gridView
                 from: ServiceGridSettings.minTileWidth
@@ -457,6 +466,7 @@ Rectangle {
         id: slideGrid
         color: view.color
         selection: slideSelection
+        itemMenus: view.itemMenus
         readonly property bool passage: ServiceList.showSource === ServiceList.Passage
         visible: !view.showsService
         anchors.left: parent.left
@@ -483,7 +493,7 @@ Rectangle {
             else
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }
-        slideMenuFor: (slide, source) => slideGrid.passage ? null
+        slideMenuFor: (slide, source) => slideGrid.passage ? slideGrid.spaceMenu
             : view.selectionMenu(slide, -1) ?? slideMenu.menuFor(menuSlide(slide, source))
         selectionMenuOpen: slideMenu.openForSelection
         onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))

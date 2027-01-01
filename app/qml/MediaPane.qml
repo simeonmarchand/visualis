@@ -81,6 +81,7 @@ ColumnLayout {
         spacing: Theme.sm
 
         ThumbnailSizeControl {
+            id: sizeControl
             // The sizes at which the grid has one more column and one fewer column.
             readonly property int forMoreColumns: Math.floor(grid.width / (grid.columns + 1))
             readonly property int forFewerColumns: Math.floor(grid.width / grid.columns) + 1
@@ -183,6 +184,18 @@ ColumnLayout {
             onMoveRequested: (assetId, to) => Qt.callLater(pane.moveInPlaylist, assetId, to)
         }
 
+        // Behind the rows, so this is the empty space.
+        MenuTarget {
+            parent: grid
+            anchors.fill: parent
+            z: -1
+            key: "space:media"
+            menu: () => {
+                pane.forceActiveFocus()
+                return spaceMenu
+            }
+        }
+
         LibraryEmptyState {
             anchors.centerIn: parent
             width: Math.max(0, parent.width - Theme.xl)
@@ -256,13 +269,55 @@ ColumnLayout {
         }
     }
 
-    VMenu {
-        id: importMenu
-        objectName: "mediaImportMenu"
+    component ImportMenu: VMenu {
+        title: "Import"
+        enabled: importButton.enabled
         minimumWidth: 200
 
         VMenuItem { text: "Images and videos…"; onTriggered: filesDialog.open() }
         VMenuItem { text: "Folder…"; onTriggered: folderDialog.open() }
+    }
+    ImportMenu {
+        id: importMenu
+        objectName: "mediaImportMenu"
+    }
+    VMenu {
+        id: spaceMenu
+        objectName: "mediaSpaceMenu"
+
+        ImportMenu {}
+        VMenuItem {
+            objectName: "spaceNewPlaylist"
+            text: "New Playlist…"
+            enabled: playlistBar.enabled
+            onTriggered: playlistBar.askNew([])
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            text: "Smaller thumbnails"
+            offered: !grid.listView
+            enabled: sizeControl.smaller < sizeControl.value
+            onTriggered: sizeControl.moved(sizeControl.smaller)
+        }
+        VMenuItem {
+            text: "Larger thumbnails"
+            offered: !grid.listView
+            enabled: sizeControl.larger > sizeControl.value
+            onTriggered: sizeControl.moved(sizeControl.larger)
+        }
+        VMenu {
+            title: "View"
+            minimumWidth: 120
+
+            component ViewItem: VMenuItem {
+                required property int view
+                inChoiceList: true
+                chosen: MediaPaneSettings.view === view
+                onTriggered: grid.keepPlace(() => MediaPaneSettings.view = view)
+            }
+            ViewItem { text: "Grid"; view: MediaPaneSettings.Grid }
+            ViewItem { objectName: "spaceMediaList"; text: "List"; view: MediaPaneSettings.List }
+        }
     }
 
     MediaTileMenu {

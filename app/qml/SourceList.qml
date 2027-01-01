@@ -17,7 +17,7 @@ Rectangle {
 
     // ServicePane.serviceMenuFor.
     required property var menuFor
-    signal newServiceRequested()
+    required property ItemMenus itemMenus
     signal serviceClicked(string serviceId)
     signal serviceDeleteRequested(string serviceId, string title)
 
@@ -99,7 +99,7 @@ Rectangle {
                 focusPolicy: Qt.NoFocus
                 enabled: SongLibrary.error === ""
                 tooltipText: "New or imported service"
-                onClicked: sources.newServiceRequested()
+                onClicked: sources.itemMenus.newServiceMenu.popup()
             }
         }
 
@@ -162,6 +162,18 @@ Rectangle {
                     implicitHeight: 20
                     tooltipText: "Service options"
                     onClicked: sources.serviceMenu(serviceRow.serviceId).popup()
+                }
+            }
+
+            // Behind the rows, so this is the empty space.
+            MenuTarget {
+                parent: serviceList
+                anchors.fill: parent
+                z: -1
+                key: "space:services"
+                menu: () => {
+                    sources.forceActiveFocus()
+                    return sources.itemMenus.newServiceMenu
                 }
             }
 

@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The menus for the items of the open service (#570). Main has one of these, and the sidebar and Show both open it,
-// so an item has the same menu in both places.
+// The menus for the open service's items, and the menus that add an item or a service (#570). Main has one of these,
+// and the sidebar and Show both open it, so an item has the same menu in both places.
 Item {
     id: menus
 
@@ -12,6 +12,7 @@ Item {
     readonly property alias resolveMenu: resolveMenu
     readonly property alias headerMenu: headerMenu
     readonly property alias addMenu: addMenu
+    readonly property alias newServiceMenu: newServiceMenu
 
     // Returns the menu for `item`, which the sidebar has just selected.
     function menuForSelected(item: var): VMenu {
@@ -25,6 +26,17 @@ Item {
         if (menu === menus.itemMenu)
             menus.itemMenu.gridHeader = gridHeader
         return menu
+    }
+
+    // Returns the menu for the empty space around the open service's items, in Show or in the sidebar.
+    function menuForSpace(inShow: bool): VMenu {
+        if (ServiceList.openId === "") {
+            menus.newServiceMenu.offersOpening = true
+            return menus.newServiceMenu
+        }
+        menus.addMenu.forSpace = true
+        menus.addMenu.inShow = inShow
+        return menus.addMenu
     }
 
     ItemActions { id: itemActions }
@@ -42,7 +54,7 @@ Item {
     }
     AddItemMenu {
         id: addMenu
-        objectName: "addMenu"
         actions: itemActions
     }
+    NewServiceMenu { id: newServiceMenu }
 }

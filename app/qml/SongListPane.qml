@@ -102,6 +102,18 @@ ColumnLayout {
             }
         }
 
+        // Behind the rows, so this is the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:songs"
+            menu: () => {
+                pane.forceActiveFocus()
+                return spaceMenu
+            }
+        }
+
         ColumnLayout {
             anchors.centerIn: parent
             width: Math.max(0, parent.width - Theme.xl)
@@ -174,13 +186,30 @@ ColumnLayout {
         onClosed: SongLibrary.clearReport()
     }
 
-    VMenu {
-        id: importMenu
-        objectName: "songImportMenu"
+    component ImportMenu: VMenu {
+        title: "Import"
+        enabled: SongLibrary.error === "" && !SongLibrary.importing
         minimumWidth: 240
 
         VMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
         VMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
+    }
+    ImportMenu {
+        id: importMenu
+        objectName: "songImportMenu"
+    }
+    VMenu {
+        id: spaceMenu
+        objectName: "songSpaceMenu"
+
+        VMenuItem {
+            objectName: "spaceNewSong"
+            text: "New song…"
+            shortcutText: "\u21E7\u2318N"
+            enabled: SongLibrary.error === ""
+            onTriggered: pane.newSong()
+        }
+        ImportMenu {}
     }
 
     ServiceMenu {

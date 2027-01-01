@@ -354,6 +354,15 @@ ListView {
         onChosen: (name, body) => ServiceList.editText(serviceId, itemId, name, body)
     }
 
+    // Behind the rows, so this is the empty space.
+    MenuTarget {
+        parent: list
+        anchors.fill: parent
+        z: -1
+        key: "space:show"
+        menu: () => list.itemMenus.menuForSpace(true)
+    }
+
     model: ServiceGridModel {
         id: gridModel
         services: ServiceList

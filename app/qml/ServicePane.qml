@@ -377,6 +377,18 @@ ColumnLayout {
             }
         }
 
+        // Behind the rows, so this is the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:service"
+            menu: () => {
+                pane.forceActiveFocus()
+                return pane.itemMenus.menuForSpace(false)
+            }
+        }
+
         // Clean 2px accent insertion line with end-cap dot for drag reorder.
         Item {
             parent: list.contentItem
@@ -581,27 +593,11 @@ ColumnLayout {
         })
     }
 
-    // The sidebar's Services + (#262): a blank service or a Planning Center import.
-    function popupNewServiceMenu() {
-        newServiceMenu.popup()
-    }
-
-    ServiceMenu {
-        id: newServiceMenu
-        objectName: "newServiceMenu"
-        VMenuItem {
-            objectName: "newServiceItem"
-            text: "New service…"
-            shortcutText: "\u2318N"
-            onTriggered: pane.newService()
-        }
-        VMenuItem {
-            objectName: "newServiceImport"
-            text: "Import from Planning Center…"
-            shortcutText: "\u21E7\u2318I"
-            enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
-            onTriggered: pane.importFromPlanningCenter()
-        }
+    // The sidebar's Services + and its empty space (#262): a blank service or a Planning Center import.
+    Connections {
+        target: pane.itemMenus.newServiceMenu
+        function onNewServiceRequested() { pane.newService() }
+        function onImportRequested() { pane.importFromPlanningCenter() }
     }
 
     ServiceMenu {

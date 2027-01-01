@@ -47,10 +47,11 @@ private:
     // as soon as the button was down and stayed open, the target was marked, and nothing on screen changed.
     [[nodiscard]] QString opens(QQuickWindow *window, QQuickItem *item, const QString &menuName)
     {
-        if (!item)
-            return QStringLiteral("no such item");
+        return item ? opensAt(window, centreOf(*item), menuName) : QStringLiteral("no such item");
+    }
+    [[nodiscard]] QString opensAt(QQuickWindow *window, QPoint at, const QString &menuName)
+    {
         const QVariantList before = onScreen();
-        const QPoint at = centreOf(*item);
         QTest::mousePress(window, Qt::RightButton, {}, at);
         auto *menu = window->findChild<QObject *>(menuName);
         const bool onPress = menu && menu->property("visible").toBool();
@@ -105,6 +106,12 @@ private:
     {
         const QPoint before = std::exchange(last, centreOf(*item));
         return !last.isNull() && last == before;
+    }
+
+    // A point near the bottom of `list`, below its rows.
+    static QPoint below(const QQuickItem *list)
+    {
+        return list->mapToScene(QPointF(list->width() / 2, list->height() - 6)).toPoint();
     }
 
     static bool closeMenu(QQuickWindow *window, const QString &menuName)
@@ -285,6 +292,122 @@ private slots:
         QQuickWindow *window = activeOperatorWindow();
         QCOMPARE(opens(window, serviceTile(window, 0, 0), "showSlideMenu"), QString());
         QCOMPARE(listed(window, "showSlideMenu"), items);
+    }
+
+    void emptySpaceInTheSidebarOffersWhatCanBeMadeThere()
+    {
+        importImage("Sunrise");
+        storeDeck("Announcements");
+        QQuickWindow *window = serviceOperatorWindow();
+        const QStringList add{"Add song", "Header…", "Text…", "Scripture…", "Blank slide", "Presentation…",
+                              "Folder of slide images…"};
+        QCOMPARE(opensAt(window, below(item(window, "serviceItems")), "addMenu"), QString());
+        QCOMPARE(listed(window, "addMenu"), add);
+        QCOMPARE(m_services->selectedIndex(), 0);
+        QVERIFY(closeMenu(window, "addMenu"));
+
+        click(window, "drillBack");
+        QCOMPARE(opensAt(window, below(item(window, "serviceRows")), "newServiceMenu"), QString());
+        QCOMPARE(listed(window, "newServiceMenu"), (QStringList{"New service…", "Import from Planning Center…"}));
+        QVERIFY(closeMenu(window, "newServiceMenu"));
+        click(window, "songsTab");
+        QCOMPARE(opensAt(window, below(item(window, "songList")), "songSpaceMenu"), QString());
+        QCOMPARE(listed(window, "songSpaceMenu"), (QStringList{"New song…", "Import"}));
+        QVERIFY(closeMenu(window, "songSpaceMenu"));
+        click(window, "mediaTab");
+        QCOMPARE(opensAt(window, below(item(window, "mediaGrid")), "mediaSpaceMenu"), QString());
+        QCOMPARE(listed(window, "mediaSpaceMenu"),
+                 (QStringList{"Import", "New Playlist…", "-", "Smaller thumbnails", "Larger thumbnails", "View"}));
+        QVERIFY(choose(window, "mediaSpaceMenu", "spaceNewPlaylist"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        click(window, "mediaKindPresentations");
+        QCOMPARE(opensAt(window, below(item(window, "presentationGrid")), "presentationSpaceMenu"), QString());
+        QCOMPARE(listed(window, "presentationSpaceMenu"),
+                 (QStringList{"Presentation…", "Folder of slide images…", "-", "Delete unused (1)…"}));
+    }
+
+    // The gap between two slides is empty space too.
+    void emptySpaceInShowAddsAnItemOrChangesTheView()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 0, 1));
+        const auto gap = [&] {
+            const QQuickItem *tile = serviceTile(window, 0, 0);
+            return tile->mapToScene(QPointF(tile->width() + 5, tile->height() / 2)).toPoint();
+        };
+        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
+        QCOMPARE(listed(window, "addMenu"),
+                 (QStringList{"Add song", "Header…", "Text…", "Scripture…", "Blank slide", "Presentation…",
+                              "Folder of slide images…", "-", "Smaller thumbnails", "Larger thumbnails", "View"}));
+        const qsizetype items = m_services->items().size();
+        QVERIFY(choose(window, "addMenu", "addBlank"));
+        QCOMPARE(m_services->items().size(), items + 1);
+
+        const int width = item(window, "serviceGrid")->property("minTileWidth").toInt();
+        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
+        QVERIFY(choose(window, "addMenu", "spaceLarger"));
+        QTRY_VERIFY(item(window, "serviceGrid")->property("minTileWidth").toInt() > width);
+
+        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
+        auto *views = window->findChild<QObject *>("spaceViewMenu");
+        QVERIFY(clickCentre(window, submenuItem(window->findChild<QObject *>("addMenu"), views)));
+        QTRY_VERIFY(views->property("opened").toBool());
+        QVERIFY(popupItem(views, "spaceViewGrid")->property("chosen").toBool());
+        QVERIFY(clickCentre(window, popupItem(views, "spaceViewText")));
+        QVERIFY(serviceTile(window, 0, 0, "serviceTextRow"));
+    }
+
+    // With no service open, Show lists the picked library song, or nothing if the library has no songs.
+    void withNoServiceOpenEmptySpaceInShowMakesOrOpensOne_data()
+    {
+        QTest::addColumn<bool>("hasSong");
+        QTest::addColumn<QString>("menuName");
+        QTest::addColumn<QStringList>("items");
+        QTest::newRow("no songs") << false << "newServiceMenu"
+                                  << QStringList{"New service…", "Import from Planning Center…", "-", "Open service"};
+        QTest::newRow("a library song") << true << "slideGridMenu"
+                                        << QStringList{"Edit…", "Arrangements", "(Add to service (open a service first))", "-",
+                                                       "New service…", "Open service", "-", "Smaller thumbnails",
+                                                       "Larger thumbnails"};
+    }
+    void withNoServiceOpenEmptySpaceInShowMakesOrOpensOne()
+    {
+        QFETCH(bool, hasSong);
+        QFETCH(QString, menuName);
+        QFETCH(QStringList, items);
+        if (hasSong)
+            makeSongs({"Song 1"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->createService("Old"));
+        m_services->removeService(m_services->openId());
+        QCOMPARE(m_services->openId(), QString());
+        QQuickWindow *window = activeOperatorWindow();
+        QCOMPARE(opensAt(window, below(item(window, "slideGrid")), menuName), QString());
+        QCOMPARE(listed(window, menuName), items);
+
+        auto *menu = window->findChild<QObject *>(menuName);
+        QQuickItem *open = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, open),
+                                          Q_ARG(int, menu->property("count").toInt() - (hasSong ? 4 : 1))));
+        auto *services = open->property("subMenu").value<QObject *>();
+        QVERIFY(services && clickCentre(window, open));
+        QTRY_VERIFY(services->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(services, "openService0")));
+        QTRY_COMPARE(m_services->openTitle(), "Sunday");
+    }
+
+    void aLibrarySongsEmptySpaceIsAboutTheSong()
+    {
+        makeSundayService();
+        m_services->showLibrarySong();
+        QQuickWindow *window = activeOperatorWindow();
+        QTRY_VERIFY(item(window, "slideTile0")->isVisible());
+        QCOMPARE(opensAt(window, below(item(window, "slideGrid")), "slideGridMenu"), QString());
+        QCOMPARE(listed(window, "slideGridMenu"),
+                 (QStringList{"Edit…", "Arrangements", "Add to service", "-", "Smaller thumbnails", "Larger thumbnails"}));
+        const qsizetype items = m_services->items().size();
+        QVERIFY(choose(window, "slideGridMenu", "slideGridAdd"));
+        QCOMPARE(m_services->items().size(), items + 1);
     }
 
     void aSlideInEditsStripOpensItsMenu()
