@@ -260,10 +260,15 @@ Rectangle {
         // Whether the keys act on this slide, so the menu can show them.
         readonly property bool keysActHere: DeleteKey.picked === SlidePicks.inEdit(targetKey)
 
-        // For an item that works on the session's selected slides.
-        function selectTarget() {
-            if (!onSelection)
+        // For an item that works on the session's selected slides. If the slide is gone by now, another one stays
+        // selected, and the item does nothing.
+        function onSelected(action: var) {
+            if (!onSelection) {
                 strip.session.selectSlide(targetKey, false)
+                if (!strip.session.selectedKeys.includes(targetKey))
+                    return
+            }
+            action()
         }
         minimumWidth: 170
         VMenuItem {
@@ -289,18 +294,14 @@ Rectangle {
             objectName: "toggleSlideEnabledItem"
             readonly property bool enables: slideContextMenu.target.enabled === false
             text: enables ? "Enable Slide" : "Disable Slide"
-            onTriggered: {
-                slideContextMenu.selectTarget()
-                strip.slideEnabledRequested(enables)
-            }
+            onTriggered: slideContextMenu.onSelected(() => strip.slideEnabledRequested(enables))
         }
         SlideLabelMenu {
             objectName: "slideStripLabelMenu"
             settings: slideContextMenu.onSelection ? strip.session.slideSettings : { label: slideContextMenu.target.label }
             onChose: slideLabel => {
                 strip.beforeMutate()
-                slideContextMenu.selectTarget()
-                strip.session.changeSlides({ label: slideLabel })
+                slideContextMenu.onSelected(() => strip.session.changeSlides({ label: slideLabel }))
             }
             onEditLabelsRequested: strip.labelSettingsRequested()
         }
@@ -312,12 +313,10 @@ Rectangle {
             onTriggered: strip.session.copySlideStyle(slideContextMenu.targetKey)
         }
         VMenuItem {
+            objectName: "pasteSlideStyleItem"
             text: "Paste Text Style"
             enabled: strip.session.hasCopiedStyle
-            onTriggered: {
-                slideContextMenu.selectTarget()
-                strip.session.pasteSlideStyle()
-            }
+            onTriggered: slideContextMenu.onSelected(() => strip.session.pasteSlideStyle())
         }
         VMenuSeparator {}
         VMenuItem {

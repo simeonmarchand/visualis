@@ -26,9 +26,11 @@ VMenu {
         return root
     }
 
+    // The box can be gone by now, and the action would then change the box that stays selected.
     function act(action: var) {
         root.boxPicked(root.boxId)
-        action()
+        if (root.editor.regionId === root.boxId)
+            action()
     }
 
     VMenuItem {

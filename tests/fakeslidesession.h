@@ -60,6 +60,7 @@ public:
     QStringList overridden;         // what overriddenProperties says
     QVariantMap resets;             // what boxResets says
     bool shownResettable = false;   // what shownSlidesResettable says
+    QString refused;                // the region or slide that can't be selected, as when the template or song lacks it
 
     // Opens another document the way SongEditor::setSongId does. It emits leavingDocument while the
     // old one is still open, and then changed.
@@ -144,10 +145,12 @@ public:
     }
     double safeAreaX() const override { return m_template.safeAreaX; }
     double safeAreaY() const override { return m_template.safeAreaY; }
-    bool hasCopiedStyle() const override { return false; }
+    bool hasCopiedStyle() const override { return true; }
     QString regionId() const override { return m_regionId; }
     void selectRegion(const QString &id) override
     {
+        if (id == refused)
+            return;
         m_regionId = id;
         emit selectionChanged();
     }
@@ -236,12 +239,18 @@ public:
         boxEdits << m_regionId + ": copy";
         return true;
     }
-    bool pasteSlideStyle() override { return false; }
+    bool pasteSlideStyle() override
+    {
+        boxEdits << m_regionId + ": paste";
+        return true;
+    }
     void setSlideTextSize(double, bool) override {}
     void setSlideScaling(const QString &) override {}
     void resetSlideScaling() override {}
     void selectSlide(const QString &k, bool extend) override
     {
+        if (k == refused)
+            return;
         if (!extend)
             m_selected.clear();
         if (!m_selected.contains(k))

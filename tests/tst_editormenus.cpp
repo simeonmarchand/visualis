@@ -125,6 +125,22 @@ private slots:
         QVERIFY(!regionIds(*m_editor).contains(box) && regionIds(*m_editor).contains(boxes[0]));
     }
 
+    // The box can be gone when the item is chosen. The item must not act on the box that's selected then.
+    void aBoxThatIsGoneIsLeftAlone()
+    {
+        QVERIFY(openTheme("stage"));
+        const QString box = regionIds(*m_editor)[1];
+        QCOMPARE(opens("templateObject_" + box, "templateBoxMenu"), QString());
+        m_editor->selectRegion(box);
+        m_editor->removeRegion();
+        QVERIFY(m_editor->regionId() != box);
+        const QVariantList left = m_editor->regions();
+        for (const char *entry : {"deleteBox", "toggleBoxHidden", "sendBoxBackward", "bringBoxForward", "alignMenu_right"}) {
+            QVERIFY(QMetaObject::invokeMethod(menu("templateBoxMenu")->findChild<QObject *>(entry), "triggered"));
+            QVERIFY2(m_editor->regions() == left, entry);
+        }
+    }
+
     // A lyrics template's boxes have menus too, and the top one gets the click. "main" can't be deleted.
     void aLyricsTemplatesTopBoxGetsTheClick()
     {

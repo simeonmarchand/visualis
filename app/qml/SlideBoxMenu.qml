@@ -21,9 +21,12 @@ VMenu {
         return root
     }
 
+    // The session refuses a box that the slide's own template lacks (#531). The action would then change the box that
+    // stays selected, which can be live.
     function act(action: var) {
         root.boxPicked(root.boxId)
-        action()
+        if (root.session.regionId === root.boxId)
+            action()
     }
 
     VMenuItem {
