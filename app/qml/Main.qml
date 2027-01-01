@@ -430,9 +430,9 @@ ApplicationWindow {
             else
                 showView.runOnSlide(command, editMenuSlide.songId, editMenuSlide.slideKey)
         }
-        canDuplicateTemplate: root.editCommandsEnabled && root.mode === "theme"
+        themeInFront: root.editCommandsEnabled && root.mode === "theme"
         onDuplicateTemplateRequested: themeView.duplicateTemplate()
-        pickedBox: canDuplicateTemplate ? themeView.keysBox : null
+        pickedBox: themeInFront ? themeView.keysBox : null
         canPasteBox: themeView.templateEditor.pasteRefusal === ""
         onBoxCommandRequested: command => themeView.runOnBox(command)
         canSelectAllSlides: root.editCommandsEnabled

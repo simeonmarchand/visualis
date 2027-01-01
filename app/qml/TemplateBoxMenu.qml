@@ -10,10 +10,12 @@ VMenu {
     required property TemplateEditor editor
     required property var regions   // editor.regions, read once per change
     property string boxId: ""
-    // Whether the Edit menu's keys and Delete act on the selected box. The open menu has the focus, so this is read
-    // before it opens.
+    // Whether Delete and the keys of Cut, Copy and Duplicate act on the selected box, and whether text is being typed,
+    // which Paste's key is then for. The open menu has the focus, so both are read as it opens.
     required property bool keysMeanBox
+    required property bool typing
     property bool _keysMeantBox: false
+    property bool _wasTyping: false
     readonly property bool keysActHere: _keysMeantBox && boxId === editor.regionId
 
     signal boxPicked(string boxId)   // comes before the item's action
@@ -26,10 +28,13 @@ VMenu {
     readonly property bool editable: !editor.builtIn
 
     function forBox(id: string): VMenu {
-        if (!visible)
-            _keysMeantBox = keysMeanBox
         boxId = id
         return root
+    }
+
+    onAboutToShow: {
+        _keysMeantBox = keysMeanBox
+        _wasTyping = typing
     }
 
     // The box can be gone by now, and the action would then change the box that stays selected.
@@ -106,7 +111,7 @@ VMenu {
     VMenuItem {
         objectName: "pasteBox"
         text: "Paste Box"
-        shortcutText: root.keysActHere ? "\u2318V" : ""
+        shortcutText: root._wasTyping ? "" : "\u2318V"
         enabled: toolTip === ""
         toolTip: root.editor.pasteRefusal
         onTriggered: root.commandRequested("paste")

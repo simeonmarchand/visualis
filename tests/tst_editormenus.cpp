@@ -286,11 +286,14 @@ private slots:
             return out.join(QString()) + (close("templateBoxMenu") ? QString() : QStringLiteral(" stays open"));
         };
         const QString all = QStringLiteral("⌘X⌘C⌘V⌘D⌫");
-        QCOMPARE(keys("text"), QString());   // selected, but not picked
+        QCOMPARE(keys("text"), QStringLiteral("⌘V"));   // selected, but not picked; Paste needs no box
         QTest::mouseClick(m_window, Qt::LeftButton, {}, centreOf(*at("templateObject_text")));
         QCOMPARE(keys("text"), all);
-        QCOMPARE(keys("main"), QString());
+        QCOMPARE(keys("main"), QStringLiteral("⌘V"));
         at("templateObjectsList")->forceActiveFocus();
+        QCOMPARE(keys("text"), QStringLiteral("⌘V"));
+        at("regionName")->forceActiveFocus();
+        QVERIFY(at("regionName")->hasActiveFocus());
         QCOMPARE(keys("text"), QString());
 
         const auto reason = [this](const char *entry) {

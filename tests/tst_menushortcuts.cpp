@@ -393,7 +393,8 @@ private slots:
             click(window, "templateObject_" + box);
         };
         const QStringList box{"Cut Box", "Copy Box", "Paste Box", "Duplicate Box"};
-        const QStringList noBox{"(Cut)", "(Copy)", "(Paste)", "Duplicate Template"};
+        const QStringList noBox{"(Cut)", "(Copy)", "(Paste Box)", "Duplicate Template"};
+        const QStringList pasteOnly{"(Cut)", "(Copy)", "Paste Box", "Duplicate Template"};
 
         QCOMPARE(editor->regionId(), QStringLiteral("text"));   // selected, but the user didn't pick it
         QCOMPARE(editItems(window), noBox);
@@ -409,7 +410,7 @@ private slots:
         press(window, Qt::Key_X);
         press(window, Qt::Key_X);   // the box selected next wasn't picked
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text", "text2", "text3"}));
-        QCOMPARE(editItems(window), noBox);
+        QCOMPARE(editItems(window), pasteOnly);
 
         // The keys still mean a picked box that can't be cut or duplicated, so they do nothing.
         pick("main");
@@ -423,14 +424,52 @@ private slots:
         pick("text");
         item(window, "regionName")->forceActiveFocus();
         QVERIFY(!allows(window, "duplicateAction"));
-        QCOMPARE(editItems(window).value(0), QStringLiteral("Cut"));
+        QCOMPARE(editItems(window).first(2), (QStringList{"Cut", "Copy"}));
+        QVERIFY(editItems(window).value(2).contains("Paste") && !editItems(window).value(2).contains("Box"));
         pick("text");
         item(window, "templateObjectsList")->forceActiveFocus();
-        QCOMPARE(editItems(window), noBox);
+        QCOMPARE(editItems(window), pasteOnly);
         pick("text");
         QCOMPARE(editItems(window), box);
         QVERIFY(setMode(window, "show"));
-        QCOMPARE(editItems(window).last(), QStringLiteral("(Duplicate)"));
+        QCOMPARE(editItems(window), (QStringList{"(Cut)", "(Copy)", "(Paste)", "(Duplicate)"}));
+    }
+
+    // #642. Paste needs no picked box, so a box cut from one template goes into the next one opened, or straight back.
+    void aCutBoxIsPastedIntoAnotherTemplateWithTheKeys()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *editor = window->findChild<TemplateEditor *>();
+        const QString other = editor->create("Other");
+        const QString ours = editor->create("Ours");
+        editor->addRegion("fixed_text");
+        editor->setFixedText("Welcome");
+        const auto clickOn = [&](const QString &name) {
+            window->grabWindow();
+            click(window, name);
+        };
+        clickOn("templateObject_text");
+        press(window, Qt::Key_X);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+        press(window, Qt::Key_V);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        press(window, Qt::Key_X);   // the pasted box counts as picked
+
+        clickOn("template_" + other);
+        QTRY_COMPARE(editor->templateId(), other);
+        press(window, Qt::Key_V);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        QCOMPARE(editor->fixedText(), QStringLiteral("Welcome"));
+
+        // A built-in template can't take it.
+        clickOn("template_" + idText(builtInLyricsTemplateId()));
+        QTRY_VERIFY(editor->builtIn());
+        QCOMPARE(editItems(window).value(2), QStringLiteral("(Paste Box)"));
+        press(window, Qt::Key_V);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+        editor->select(ours);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
     }
 
     // #558. In Edit and Show, the slide keys work on a slide that was scrolled out of view after the click.

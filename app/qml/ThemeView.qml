@@ -58,14 +58,17 @@ Item {
     property string boxKeysTarget: ""
     readonly property bool boxArmed: boxKeysTarget === editor.templateId + "|" + editor.regionId
 
-    // Delete and the Edit menu's keys mean the picked box while the view itself has focus (#553, #642). While a control
-    // such as a combo box has it, they don't.
+    // Delete, Cut, Copy and Duplicate mean the picked box while the view itself has focus (#553, #642). While a control
+    // such as a combo box has it, they don't. Paste needs no box, so its key works whenever no text is being typed.
     readonly property bool keysMeanBox: boxArmed && view.Window.activeFocusItem === view
-    // That box, as in TemplateEditor.regions, or null.
+    readonly property bool typing: view.Window.activeFocusItem instanceof TextInput
+                                   || view.Window.activeFocusItem instanceof TextEdit
+    // The picked box, as in TemplateEditor.regions, or null.
     readonly property var keysBox: keysMeanBox ? regions.find(r => r.id === editor.regionId) ?? null : null
 
-    // Runs "cut", "copy", "paste" or "duplicate" on the selected box (#642). Like Delete, these don't ask. The new box
-    // counts as picked, so pressing the key again makes another copy of it.
+    // Runs "cut", "copy" or "duplicate" on the selected box, or "paste" (#642). Like Delete, these don't ask. The new
+    // box counts as picked, so pressing the key again makes another copy of it. After a cut, no box is picked, so a
+    // second Cut can't take the next one.
     function runOnBox(command: string) {
         if (canvas.dragging)
             return
@@ -144,6 +147,7 @@ Item {
         editor: view.templateEditor
         regions: view.regions
         keysMeanBox: view.keysMeanBox
+        typing: view.typing
         onBoxPicked: id => view.focusBoxes(id)
         onRenameRequested: id => templateList.renameBox(id)
         onRemoveRequested: view.removeBox()
@@ -154,6 +158,7 @@ Item {
         id: templateSpaceMenu
         objectName: "templateSurfaceMenu"
         editor: view.templateEditor
+        typing: view.typing
         onBoxAddRequested: source => {
             view.commitPending()
             templateList.addBox(source)

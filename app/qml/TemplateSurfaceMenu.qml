@@ -7,6 +7,10 @@ VMenu {
     id: root
 
     required property TemplateEditor editor
+    // Whether text is being typed, which Paste's key is then for. The open menu has the focus, so it's read as it opens.
+    required property bool typing
+    property bool _wasTyping: false
+    onAboutToShow: _wasTyping = typing
 
     signal boxAddRequested(string source)
     signal boxPasteRequested()
@@ -33,6 +37,7 @@ VMenu {
     VMenuItem {
         objectName: "pasteBoxItem"
         text: "Paste Box"
+        shortcutText: root._wasTyping ? "" : "\u2318V"
         enabled: toolTip === ""
         toolTip: root.editor.pasteRefusal
         onTriggered: root.boxPasteRequested()
