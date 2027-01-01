@@ -500,7 +500,8 @@ private slots:
         QCOMPARE(m_search->passage()->query(), query);
     }
 
-    // #637: a translation after a book alone, which may be a song, or after anything else stays a song search.
+    // #637: a translation after only a book name is still a song search, because the text may be a song title. So is a
+    // translation after anything else that isn't a reference.
     void aTranslationAfterNoChapterStaysASongSearch()
     {
         QVERIFY(useBibles());
@@ -514,8 +515,8 @@ private slots:
         QCOMPARE(m_search->bible().value(0).toMap().value("query").toString(), QStringLiteral("Jude 3"));
     }
 
-    // #637: a pick is for the passage only: verses are still searched in the church's default. Clearing the search
-    // ends it.
+    // #637: a pick applies only to the passage. The verse search still uses the church's default. Clearing the search
+    // clears the pick.
     void aPickLeavesTheVersesInTheDefaultTranslation()
     {
         BibleLibrary *bibles = useBibles();

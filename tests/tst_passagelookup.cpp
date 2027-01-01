@@ -407,7 +407,7 @@ private slots:
         QCOMPARE(changed.size(), 1);
     }
 
-    // #637: a passage goes live in the picked translation, and Add keeps it. The church's default stays.
+    // #637: a passage goes live in the picked translation, and Add keeps it. The church's default doesn't change.
     void aPassageGoesLiveInThePickedTranslation()
     {
         App app(buildBibles({"KJV", "BSB"}));
@@ -422,7 +422,7 @@ private slots:
         QCOMPARE(itempassage::translations(stored.items[0].passage), QStringList{"BSB"});
     }
 
-    // #637: the operator picked that translation, so another one never goes live in its place. What's live stays.
+    // #637: the operator picked that translation, so another one never goes live in its place. The live slide stays.
     void aPickedTranslationWithoutThePassageChangesNothingLive()
     {
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
@@ -444,13 +444,13 @@ private slots:
         QCOMPARE(reported.first().first().toString(), QStringLiteral("Nothing was shown: WEB doesn't have Acts."));
         QCOMPARE(app.lookup.history().size(), 1);
 
-        // Nor a verse it leaves out, which would be a slide with only its number.
+        // A verse that the translation leaves out is refused too, because its slide would have only the verse number.
         QVERIFY(!app.lookup.show(QStringLiteral("Acts 8:37"), QStringLiteral("BSB")));
         QCOMPARE(app.live.item(), shown);
         QCOMPARE(reported.last().first().toString(), QStringLiteral("Nothing was shown: BSB leaves out Acts 8:37."));
     }
 
-    // #637: the history keeps each passage's translation, and the same passage in two is two entries.
+    // #637: the history keeps each passage's translation. The same passage in two translations is two entries.
     void theHistoryKeepsTheTranslation()
     {
         App app(buildBibles({"KJV", "BSB"}));
@@ -465,7 +465,7 @@ private slots:
         QCOMPARE(translationsIn(app.lookup.history()), QStringList({"KJV", "BSB"}));
     }
 
-    // #637: entries saved before translations were kept mean the church's default, whatever it is now.
+    // #637: entries saved before translations were stored use the church's current default.
     void anOldHistoryMeansTheDefaultTranslation()
     {
         QSettings().setValue(QStringLiteral("scripture/lookupHistory"),
@@ -481,7 +481,7 @@ private slots:
 
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36"), QStringLiteral("BSB")));   // the same one, moved up
         QCOMPARE(referencesIn(app.lookup.history()), QStringList({"Acts 8:36", "Psalm 1:1"}));
-        // A new lookup keeps its own translation and leaves the old entry following the default.
+        // A new lookup keeps its own translation. The old entry still uses the default.
         QVERIFY(app.bibles.setDefaultTranslation(QStringLiteral("KJV")));
         QCOMPARE(translationsIn(app.lookup.history()), QStringList({"BSB", "KJV"}));
     }

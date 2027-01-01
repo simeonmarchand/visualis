@@ -47,11 +47,11 @@ public:
     PassageLookup(ServiceList *services, visualis::LiveState *live, BibleLibrary *bibles, QObject *parent = nullptr);
     static PassageLookup *create(QQmlEngine *qml, QJSEngine *);
 
-    // Takes `reference`, as typed, live from its first slide in `translation`, or in the church's
+    // Shows `reference`, as typed, live from its first slide in `translation`, or in the church's
     // default when that's empty. Adds it to the history and lists it in Show mode. Returns false when the
     // reference can't be read or has nothing to show. Then nothing changes, and reported() says
     // why. The default can show its fallback instead, as a reading does. A picked translation that can't show
-    // the passage is refused, because the operator asked for that one (#637).
+    // the passage is refused, because the operator asked for that translation (#637).
     Q_INVOKABLE bool show(const QString &reference, const QString &translation = {});
     // Takes the listed passage live at `slide`. Returns false when no passage is listed or
     // there's no such slide. When the passage can't be shown, reported() says why, as for show().
@@ -81,7 +81,7 @@ private:
     // stays empty when it can.
     visualis::LiveItem render(const visualis::ServiceItem &item, QString *refusal = nullptr) const;
     void remember(const QString &reference, const QString &query, const QString &translation);
-    // Why `translation` didn't show `item`, whose expansion came out without it.
+    // Why `translation` didn't show `item`, when the expansion of `item` doesn't use `translation`.
     QString whyNotIn(const QString &translation, const visualis::ServiceItem &item) const;
     bool refuse(const QString &why);   // reports it; false
     void report(const QStringList &warnings);   // what the banner says about the passage now

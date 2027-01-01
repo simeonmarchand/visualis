@@ -770,7 +770,7 @@ private slots:
         QCOMPARE(read.ranges.isEmpty(), !read.ok());
     }
 
-    // #637: a translation's abbreviation typed after the reference, in any case, bare or in parentheses.
+    // #637: a translation's abbreviation typed after the reference, in any case, with or without parentheses.
     void readsATranslationTypedAfterTheReference_data()
     {
         QTest::addColumn<QString>("typed");
@@ -785,7 +785,7 @@ private slots:
         QTest::newRow("more than one range") << "John 3:16; Rom 8:28-30 bsb" << "John 3:16; Rom 8:28-30" << "BSB" << true;
         QTest::newRow("an abbreviation with a space") << "John 3:16 niv 84" << "John 3:16" << "NIV 84" << true;
         QTest::newRow("none typed") << "John 3:16" << "John 3:16" << "" << true;
-        // It reads without taking anything off, so it stays as it was.
+        // The text can be read without removing anything, so it doesn't change.
         QTest::newRow("an abbreviation that is a book") << "John 3:16; Jude" << "John 3:16; Jude" << "" << true;
         QTest::newRow("not a translation here") << "John 3:16 NLT" << "John 3:16 NLT" << "" << false;
         QTest::newRow("half typed") << "John 3:16 BS" << "John 3:16 BS" << "" << false;

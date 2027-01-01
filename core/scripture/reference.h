@@ -67,13 +67,14 @@ struct ReadReference {
 };
 ReadReference readReference(const QString &text);
 
-// A reference with the translation typed after it (#637): "John 3:16 BSB", "john 3:16 (bsb)".
+// A reference with the translation typed after it (#637), such as "John 3:16 BSB" or "john 3:16 (bsb)".
 struct TranslatedReference {
     ReadReference read;    // without the translation
     QString translation;   // as `translations` has it; empty when none was typed
 };
-// Takes one of `translations` (abbreviations, in any case) off the end of `text`, but only when the text can't be
-// read with it and can without it. Otherwise this is readReference(text), so an unknown abbreviation stays an error.
+// Removes one of `translations` (abbreviations, in any case) from the end of `text`, but only when `text` can't be
+// read with it and can be read without it. Otherwise this is readReference(text), so an unknown abbreviation is still
+// an error.
 TranslatedReference readReference(const QString &text, const QStringList &translations);
 
 // Whether two references name the same verses in the same order. How they're written doesn't

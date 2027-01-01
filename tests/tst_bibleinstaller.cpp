@@ -258,8 +258,8 @@ private slots:
         QVERIFY(!QFileInfo::exists(installedBiblesPath(app.songs.folder())));
     }
 
-    // #637: a library that was locked as it opened lists no translations yet, so nothing is known against the picked
-    // one, and the reading comes out in the fallback. It's refused, because the operator asked for RVX.
+    // #637: a library that was locked when it opened lists no translations yet. There is no known reason to refuse the
+    // picked one, and the reading expands in the fallback. It is refused, because the operator asked for RVX.
     void aPickedTranslationIsNeverShownInTheFallback()
     {
         App app(buildBibles());

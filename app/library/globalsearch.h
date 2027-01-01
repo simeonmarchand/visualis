@@ -47,12 +47,12 @@ class GlobalSearch : public QObject
     // {id, name, kind, thumbnail, details}, as MediaLibrary.assets has them, by how well
     // the name matches.
     Q_PROPERTY(QVariantList media READ media NOTIFY resultsChanged)
-    // {reference, query}: the query as a reading, when it reads as a reference
+    // {reference, query} for the query as a reading, when the query can be read as a reference
     // with a chapter ("Rom 8:28-39", not "John", which may be a song). `reference` is its
     // display form and `query` the text to add it with.
     Q_PROPERTY(QVariantList bible READ bible NOTIFY resultsChanged)
-    // The reading's passage and the translation picked for it (#637). It follows the query as the results do. A pick
-    // doesn't change the results.
+    // The reading's passage and the translation picked for it (#637). It updates with the query, as the results do.
+    // Picking a translation doesn't change the results.
     Q_PROPERTY(PassageQuery *passage READ passage CONSTANT)
     // {reference, query, translation, snippet}: verses of the church's default translation
     // with every word of the query (BibleSource::findVerses), the phrase first, then in Bible

@@ -18,13 +18,13 @@ namespace {
 
 const QString kHistoryKey = QStringLiteral("scripture/lookupHistory");
 
-// The translation a looked-up passage names, or empty when it follows the church's default.
+// The translation stored with a looked-up passage, or empty when the passage uses the church's default.
 QString pickedTranslation(const ServiceItem &item)
 {
     return itempassage::translations(item.passage).value(0);
 }
 
-// A saved entry with the translation it's looked up in: its own, or the default for one from before #637.
+// A saved entry with the translation to look it up in. That is its own, or the default for an entry from before #637.
 QVariantMap inItsTranslation(QVariantMap entry, const QString &churchDefault)
 {
     if (entry.value("translation").toString().isEmpty())
@@ -32,8 +32,8 @@ QVariantMap inItsTranslation(QVariantMap entry, const QString &churchDefault)
     return entry;
 }
 
-// Whether `expansion` shows the passage's words in `translation`. Its fallback may show instead, or only the number
-// of a verse that `translation` leaves out.
+// Whether `expansion` shows the passage's words in `translation`. It may show the fallback instead, or only the
+// number of a verse that `translation` leaves out.
 bool showsIn(const ScriptureExpansion &expansion, const QString &translation)
 {
     return expansion.translations.value(0).compare(translation, Qt::CaseInsensitive) == 0
@@ -47,8 +47,8 @@ bool sameEntry(const QVariantMap &a, const QVariantMap &b)
            && a.value("translation").toString().compare(b.value("translation").toString(), Qt::CaseInsensitive) == 0;
 }
 
-// The saved entries, at most kMaxHistory. Another version or a hand edit may have left some that aren't a reference
-// and a query. Those from before #637 have no translation.
+// The saved entries, at most kMaxHistory. Another version or a hand edit may have left entries that aren't a
+// reference and a query. Entries from before #637 have no translation.
 QList<QVariantMap> storedHistory()
 {
     QList<QVariantMap> kept;
@@ -82,7 +82,7 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
         connect(bibles, &BibleLibrary::changed, this, [this] {
             if (!isLive())   // the live passage's slides don't depend on the Bibles
                 emit changed();
-            // An entry saved without a translation means the default.
+            // An entry saved without a translation uses the default.
             if (const QString now = m_bibles->defaultTranslation(); now != m_default) {
                 m_default = now;
                 emit historyChanged();
@@ -160,7 +160,8 @@ LiveItem PassageLookup::render(const ServiceItem &item, QString *refusal) const
 QString PassageLookup::whyNotIn(const QString &translation, const ServiceItem &item) const
 {
     const QString why = m_bibles ? m_bibles->whyNotShown(translation, parseReference(item.body).ranges) : QString();
-    // Nothing is known against it, as while another program has the library or its text locked.
+    // There is no known reason why it can't show the passage. This happens while another program has the library or
+    // its text locked.
     return why.isEmpty() ? tr("%1 can't show %2 right now. Try again in a moment.").arg(translation, item.title) : why;
 }
 
@@ -202,7 +203,7 @@ QVariantList PassageLookup::history() const
     QVariantList listed;
     for (const QVariantMap &stored : storedHistory()) {
         const QVariantMap entry = inItsTranslation(stored, BibleLibrary::defaultOf(m_bibles));
-        // An entry without a translation can become the same as another when the default changes.
+        // When the default changes, an entry without a translation can become the same as another entry.
         if (std::none_of(listed.cbegin(), listed.cend(), [&](const QVariant &l) { return sameEntry(l.toMap(), entry); }))
             listed << entry;
     }
