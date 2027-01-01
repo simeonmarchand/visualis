@@ -323,7 +323,7 @@ This section describes API.Bible (#208). ESV has its own rules and comes with #6
 3. when the operator chooses "Refresh scripture" in the service's menu
 4. when the operator looks up a passage in search or "Scripture…". The fetch starts half a second after the last key press, or at once after a click on a translation. Typing a whole book, or more than 10 chapters, doesn't start a fetch.
 
-The app reads the key from the Keychain once, and only when there's a chapter to fetch. After an error the app waits before it tries again, and each wait is longer than the last: up to 10 minutes without a connection, and up to 3 hours after a server error. After a second answer that the key's requests are used up, it waits 3 hours. A chapter that API.Bible refuses, or whose answer can't be read, isn't asked for again until a restart, a new key or "Refresh scripture". After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
+The app reads the key from the Keychain once, and only when there's a chapter to fetch. After an error the app waits before it tries again, and each wait is longer than the last. After a server error only that chapter waits, for up to 3 hours. Without a connection every chapter waits, for up to 10 minutes. When the key's requests are used up, every chapter waits: 30 seconds, 2 minutes, 10 minutes, then 3 hours each time. A chapter that wasn't needed before, such as one from a new import, is still tried at once. A chapter that API.Bible refuses, or whose answer can't be read, isn't asked for again until a restart, a new key or "Refresh scripture". After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
 
 ### Rules
 

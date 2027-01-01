@@ -264,9 +264,11 @@ private:
         if (at < 0)   // before any verse, so not a verse's words
             return;
         Row &row = m_rows[at];
-        if (std::exchange(m_newLine, false) || (row.block != m_block && m_poetry))
+        const bool newLine = std::exchange(m_newLine, false);
+        const bool newCell = std::exchange(m_newCell, false);   // also when it starts the line, so only its first words count
+        if (newLine || (row.block != m_block && m_poetry))
             row.words.lineBreak();
-        else if (std::exchange(m_newCell, false) || row.block != m_block)
+        else if (newCell || row.block != m_block)
             row.words.space();
         row.block = m_block;
         row.words.append(words, tags);
@@ -288,9 +290,9 @@ private:
 
 // Collects what an answer's content is made of, without its text.
 struct ContentParts {
-    QSet<QString> types, tags, styles, attributes;
+    QSet<QString> keys, types, tags, styles, attributes;
     QString verseId;     // the first
-    QString badNumber;   // the first verse number that can't be read
+    QString badNumber;   // describes the first verse number that can't be read
     int left = 20'000;   // items to look at
 
     // A name from the answer, or "?" when it might be something else.
@@ -315,6 +317,21 @@ struct ContentParts {
         return pattern.match(value).hasMatch() ? u'"' + value + u'"' : QStringLiteral("%1 characters").arg(value.size());
     }
 
+    // The same for a value that should be a string.
+    static QString code(const QJsonValue &value)
+    {
+        switch (value.type()) {
+        case QJsonValue::String:
+            return code(value.toString());
+        case QJsonValue::Undefined:
+            return QStringLiteral("missing");
+        case QJsonValue::Double:
+            return QStringLiteral("a JSON number");
+        default:
+            return QStringLiteral("another JSON type");
+        }
+    }
+
     void add(const QJsonArray &items, int depth = 0)
     {
         for (const QJsonValue &value : items) {
@@ -323,6 +340,8 @@ struct ContentParts {
             const QJsonObject item = value.toObject();
             const QJsonObject attrs = item[QLatin1String("attrs")].toObject();
             const QString tag = item[QLatin1String("name")].toString();
+            for (const QString &key : item.keys())
+                keys << key;
             types << item[QLatin1String("type")].toString();
             if (!tag.isEmpty())
                 tags << tag;
@@ -332,9 +351,9 @@ struct ContentParts {
                 attributes << key;
             if (verseId.isEmpty())
                 verseId = attrs[QLatin1String("verseId")].toString();
-            if (const QString number = attrs[QLatin1String("number")].toString();
-                tag == QLatin1String("verse") && badNumber.isNull() && !readVerseNumber(number))
-                badNumber = number.isNull() ? QStringLiteral("") : number;
+            if (const QJsonValue number = attrs[QLatin1String("number")];
+                tag == QLatin1String("verse") && badNumber.isEmpty() && !readVerseNumber(number.toString()))
+                badNumber = code(number);
             add(item[QLatin1String("items")].toArray(), depth + 1);
         }
     }
@@ -403,6 +422,8 @@ QString describeApiBibleAnswer(const QByteArray &json)
     if (!data.isObject())
         return QStringLiteral("top level: %1").arg(ContentParts::names(top.keys()));
     QStringList out{QStringLiteral("data: %1").arg(ContentParts::names(data.toObject().keys()))};
+    if (const QJsonValue id = data[QLatin1String("id")]; !id.isUndefined())
+        out << QStringLiteral("id: %1").arg(ContentParts::code(id));
     const QJsonValue content = data[QLatin1String("content")];
     if (content.isString())
         out << QStringLiteral("content is a string of %1 characters").arg(content.toString().size());
@@ -414,13 +435,13 @@ QString describeApiBibleAnswer(const QByteArray &json)
     parts.add(content.toArray());
     const qsizetype blocks = content.toArray().size();
     out << (blocks == 1 ? QStringLiteral("1 block") : QStringLiteral("%1 blocks").arg(blocks));
-    for (const auto &[what, found] : {std::pair{"types", parts.types}, std::pair{"names", parts.tags},
-                                      std::pair{"styles", parts.styles}, std::pair{"attributes", parts.attributes}})
+    for (const auto &[what, found] : {std::pair{"keys", parts.keys}, std::pair{"types", parts.types},
+                                      std::pair{"names", parts.tags}, std::pair{"styles", parts.styles}, std::pair{"attributes", parts.attributes}})
         out << QStringLiteral("%1: %2").arg(QLatin1String(what), ContentParts::names(found.values()));
     if (!parts.verseId.isEmpty())
         out << QStringLiteral("first verseId: %1").arg(ContentParts::code(parts.verseId));
-    if (!parts.badNumber.isNull())
-        out << QStringLiteral("a number that can't be read: %1").arg(ContentParts::code(parts.badNumber));
+    if (!parts.badNumber.isEmpty())
+        out << QStringLiteral("a number that can't be read: %1").arg(parts.badNumber);
     return out.join(QStringLiteral("; "));
 }
 

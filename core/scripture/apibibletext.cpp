@@ -74,7 +74,7 @@ ApiBiblesFile::State readVersion(QSqlQuery &q)
     return version > kVersion ? ApiBiblesFile::State::TooNew : ApiBiblesFile::State::Ok;
 }
 
-QString replaceChapters(QSqlDatabase &db, const FetchedChapters &chapters)
+QSqlError replaceChapters(QSqlDatabase &db, const FetchedChapters &chapters)
 {
     QSqlQuery q(db);
     if (!q.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS chapter (bible_id TEXT NOT NULL, book TEXT NOT NULL, "
@@ -84,7 +84,7 @@ QString replaceChapters(QSqlDatabase &db, const FetchedChapters &chapters)
         || !q.exec(QStringLiteral("DELETE FROM chapter"))
         || !q.prepare(QStringLiteral("INSERT INTO chapter (bible_id, book, chapter, fetched_at, absent, verses) "
                                      "VALUES (?, ?, ?, ?, ?, ?)")))
-        return q.lastError().text();
+        return q.lastError();
     for (auto it = chapters.cbegin(); it != chapters.cend(); ++it) {
         const QVariant verses = it->verses.isEmpty() ? QVariant(QMetaType(QMetaType::QByteArray)) : QVariant(toJson(it->verses));
         const QVariantList values{it.key().bibleId, it.key().book, it.key().chapter, it->fetchedAt.toSecsSinceEpoch(),
@@ -92,7 +92,7 @@ QString replaceChapters(QSqlDatabase &db, const FetchedChapters &chapters)
         for (qsizetype i = 0; i < values.size(); ++i)
             q.bindValue(int(i), values[i]);
         if (!q.exec())
-            return q.lastError().text();
+            return q.lastError();
     }
     return {};
 }
@@ -243,13 +243,15 @@ QString writeApiBibles(const QString &path, const FetchedChapters &chapters, con
             || !q.exec(QStringLiteral("BEGIN IMMEDIATE")))
             return q.lastError().text();
         q.finish();
-        const QString refused = replaceChapters(db, kept);
-        if (!refused.isEmpty() || !q.exec(QStringLiteral("COMMIT"))) {
-            const QString why = refused.isEmpty() ? q.lastError().text() : refused;
-            q.exec(QStringLiteral("ROLLBACK"));
-            return why;
-        }
-        return {};
+        QSqlError refused = replaceChapters(db, kept);
+        if (!refused.isValid() && !q.exec(QStringLiteral("COMMIT")))
+            refused = q.lastError();
+        if (!refused.isValid())
+            return {};
+        q.exec(QStringLiteral("ROLLBACK"));
+        if (saysDamaged(refused))   // past the first page, which has the version
+            state = ApiBiblesFile::State::Damaged;
+        return refused.text();
     };
     const auto tryIt = [&]() -> QString {
         // Create the file here, because SQLite would let other users read it. Its journal gets the same permissions.

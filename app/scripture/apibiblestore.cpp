@@ -18,10 +18,10 @@ constexpr int kFirstReads = 4;   // before the store opens without the text in t
 constexpr int kLastTries = 3;   // each can wait a second for another program's lock, and quitting waits for them
 
 // Writes a file for the last time. Nothing retries this write if it fails.
-void writeLast(const QString &path, const FetchedChapters &chapters)
+void writeLast(const QString &path, const FetchedChapters &chapters, int tries = kLastTries)
 {
     QString error;
-    for (int i = 0; i < kLastTries; ++i) {
+    for (int i = 0; i < tries; ++i) {
         error = writeApiBibles(path, chapters, QDateTime::currentDateTimeUtc());
         if (error.isEmpty())
             return;
@@ -62,12 +62,15 @@ void ApiBibleStore::close()
     if (!m_read && (!m_removal.isEmpty() || !m_chapters.isEmpty())) {
         m_files.start([path = m_path, removal = m_removal, fetched = m_chapters] {
             ApiBiblesFile file = readApiBibles(path);
+            for (int i = 1; i < kLastTries && file.state == ApiBiblesFile::State::Unreadable; ++i)
+                file = readApiBibles(path);
             // What can't be read may be good text. It's given up only when some of it has to go.
-            if (file.state == ApiBiblesFile::State::Unreadable && removal.isEmpty())
+            const bool unreadable = file.state == ApiBiblesFile::State::Unreadable;
+            if (unreadable && removal.isEmpty())
                 return;
             removal.applyTo(file.chapters);
             file.chapters.insert(fetched);
-            writeLast(path, file.chapters);
+            writeLast(path, file.chapters, unreadable ? 1 : kLastTries);   // one that was unreadable may be readable by now
         });
     } else if ((m_unsaved || m_saving) && !m_readOnly) {   // the save that is running may still fail
         m_files.start([path = m_path, chapters = m_chapters] { writeLast(path, chapters); });

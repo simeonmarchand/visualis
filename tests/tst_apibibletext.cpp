@@ -178,6 +178,25 @@ private slots:
         QCOMPARE(readApiBibles(m_path).chapters.size(), 1);
     }
 
+    // The version is on the first page, so it can still be read.
+    void replacesAFileThatIsDamagedFurtherOn()
+    {
+        FetchedChapters chapters;
+        for (int c = 1; c <= 50; ++c)
+            chapters.insert({kBible, "PSA", c}, chapter("PSA", c, QStringList(40, "Words of a verse.")));
+        QCOMPARE(writeApiBibles(m_path, chapters, kNow), "");
+        QFile file(m_path);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QVERIFY(file.size() > 3 * 4096);
+        file.seek(4096);
+        file.write(QByteArray(file.size() - 4096, 'x'));
+        file.close();
+        const FetchedChapters one{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}};
+        QCOMPARE(writeApiBibles(m_path, one, kNow), "");
+        QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);
+        QCOMPARE(readApiBibles(m_path).chapters, one);
+    }
+
     // The power can fail during a save. SQLite then finds the journal beside the file, and has to undo the save.
     void readsAFileWhoseSaveWasCutOff()
     {

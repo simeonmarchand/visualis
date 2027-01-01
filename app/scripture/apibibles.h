@@ -6,8 +6,9 @@
 #include "scripture/biblekeys.h"
 #include "service/service.h"
 
-#include <QNetworkAccessManager>
+#include <QDeadlineTimer>
 #include <QHash>
+#include <QNetworkAccessManager>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -84,7 +85,7 @@ public:
     void setBaseUrl(const QUrl &url) { m_baseUrl = url; }
     void setFirstWaitMs(int ms)
     {
-        m_firstWaitMs = m_waitMs = ms;
+        m_firstWaitMs = ms;
         m_store.setRetryMs(ms);
     }
 
@@ -104,6 +105,11 @@ private:
     QList<visualis::ChapterId> chaptersOf(const QString &abbrev, const QString &reference) const;
     bool needed(const visualis::ChapterId &id) const;
     void enqueue(const QList<visualis::ChapterId> &ids, bool first = false);
+    // Drops the chapters that `which` picks from the queue, with their errors.
+    void forget(const std::function<bool(const visualis::ChapterId &)> &which);
+    bool waits(const visualis::ChapterId &id) const;   // after its own error
+    void waitWithAll(ApiBibleError::Kind kind, const QString &why);
+    void endWait();
     void fetchNext();
     // Passes the key to `done`, and reads it from the Keychain first if that hasn't happened yet. If there is no key,
     // `key` is empty and `why` gives the reason. `done` doesn't run if `context` is destroyed first.
@@ -143,15 +149,22 @@ private:
     std::optional<visualis::ChapterId> m_inFlight;
     // The reasons why chapters can't be fetched. Each one is empty when it doesn't apply.
     QString m_stopped;                                // nothing can be: no key, or a bad one
-    QString m_waitsAfter;                             // the last error, which a retry may cure
+    QString m_waitsAfter;                             // no connection, or no requests left: m_wait holds up every chapter
+    struct Retry {
+        QString why;
+        int waitMs = 0;
+        QDeadlineTimer until;
+    };
+    QHash<visualis::ChapterId, Retry> m_retries;      // the server failed on this chapter, so only this one waits
     QHash<QString, QString> m_notAllowed;             // by Bible: the key can't use it
     QHash<visualis::ChapterId, QString> m_unusable;   // the answer couldn't be read, so asking again wouldn't help
     QSet<visualis::ChapterId> m_refreshing;   // what "Refresh scripture" still waits for
     int m_refreshed = 0;
     int m_firstWaitMs = 30'000;
-    int m_waitMs = m_firstWaitMs;
-    bool m_wasBusy = false;   // the last answer was Busy too, whatever errors came between
-    QTimer m_wait;        // after an error
+    ApiBibleError::Kind m_waitKind = ApiBibleError::None;   // why every chapter waits
+    int m_waited = 0;     // how many waits for that reason have run out
+    QTimer m_wait;
+    QTimer m_retry;       // until the first of m_retries is due
     QTimer m_look;        // gathers a burst of changes into one look at the services
     QTimer m_publish;     // gathers the chapters of a long queue, since each change renders the readings again
     QTimer m_hourly;      // text gets due and expires while the app runs

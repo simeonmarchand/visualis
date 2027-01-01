@@ -124,6 +124,17 @@ private slots:
         QCOMPARE(read.verses[1].markup, "Simeon 59,300");
     }
 
+    void aTablesFirstCellKeepsItsWordsTogether()
+    {
+        const ApiBibleChapter read = parseApiBibleChapter(
+            answer("NUM.1", {tag("table", "table", {tag("row", "tr", {tag("cell", "tc1", {number("1", "NUM 1:1"),
+                                                                                         chars("nd", {text("Lord", "NUM.1.1")}),
+                                                                                         text("’s share", "NUM.1.1")})})})}, 1),
+            "NUM", 1);
+        QVERIFY2(read.ok(), qPrintable(read.error));
+        QCOMPARE(read.verses[0].text, "Lord’s share");
+    }
+
     // For the log, when an answer can't be read. It must help, and never have words of the text in it.
     void describesAnAnswerWithoutItsText()
     {
@@ -136,6 +147,15 @@ private slots:
         QVERIFY2(shape.contains("a number that can't be read: 8 characters"), qPrintable(shape));
         QVERIFY2(!shape.contains("Secret"), qPrintable(shape));
         QVERIFY(describeApiBibleAnswer(answer("JHN.3", {para("p", {number("3:1", "")})}, 1)).contains("can't be read: \"3:1\""));
+
+        QVERIFY2(shape.contains("id: \"JHN.3\""), qPrintable(shape));
+        QVERIFY2(shape.contains("keys: attrs items name text type"), qPrintable(shape));
+        const auto describeNumber = [](const QJsonObject &attrs) {
+            return describeApiBibleAnswer(answer("JHN.3", {para("p", {QJsonObject{{"name", "verse"}, {"attrs", attrs}}})}, 1));
+        };
+        QVERIFY(describeNumber({{"number", 16}}).contains("can't be read: a JSON number"));
+        QVERIFY(describeNumber({{"style", "v"}}).contains("can't be read: missing"));
+        QVERIFY(!describeApiBibleAnswer(answer("Secret words", {}, 1)).contains("Secret"));
 
         QCOMPARE(describeApiBibleAnswer("<html>Secret</html>"), "not JSON, 19 bytes");
         QCOMPARE(describeApiBibleAnswer(R"({"data":{"content":"Secret words"}})"), "data: content; content is a string of 12 characters");

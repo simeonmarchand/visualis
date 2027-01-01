@@ -196,6 +196,26 @@ private slots:
         QCOMPARE(inFile().contains(kMine), !removed);
     }
 
+    // The other program lets go between the last read and a write. Writing without reading again would lose kOther.
+    void closingReadsTheFileAgainBeforeItReplacesIt()
+    {
+        auto store = std::make_unique<ApiBibleStore>();
+        store->setRetryMs(60'000);
+        QSignalSpy opened(store.get(), &ApiBibleStore::opened);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        auto lock = std::make_unique<Lock>(m_path);
+        QVERIFY(lock->held());
+        store->open(m_path);
+        QVERIFY(opened.wait(15'000));
+        store->remove("mine-01");
+        store->close();
+        QTest::qWait(1500);   // the first read gives up after a second
+        lock.reset();
+        store.reset();
+        QCOMPARE(inFile().size(), 1);
+        QVERIFY(inFile().contains(kOther));
+    }
+
     // Nobody can say what a damaged file still holds, so a removal replaces it.
     void aRemovalReplacesADamagedFile()
     {

@@ -12,7 +12,10 @@
 #include <QQmlEngine>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <limits>
+#include <span>
 #include <utility>
 
 using namespace visualis;
@@ -25,8 +28,10 @@ namespace {
 constexpr int kDaysAhead = 14;
 constexpr auto kLookMs = 200ms;
 constexpr auto kBusyLookMs = 2000ms;   // while another program has the library locked
-constexpr int kLongestOfflineMs = 10 * 60'000;      // trying costs no request then
-constexpr int kLongestWaitMs = 3 * 60 * 60'000;    // the key has 5,000 requests a month
+// The waits after each error in a row, as multiples of the first one, which is 30 s.
+constexpr std::array kOfflineWaits{1, 2, 4, 8, 16, 20};   // up to 10 min, since trying costs no request
+constexpr std::array kBusyWaits{1, 4, 20, 360};   // up to 3 h. At first, it may only be too many requests at once.
+constexpr int kLongestRetry = 360;   // 3 h. The key has 5,000 requests a month.
 
 QList<ChapterId> chaptersOf(const ApiText &text, const QList<VerseRange> &ranges)
 {
@@ -46,7 +51,12 @@ ApiBibles::ApiBibles(SongLibrary *songs, BibleLibrary *bibles, ServiceList *serv
     , m_keys(keys(QString::fromLatin1(BibleKeys::kApiBible)))
 {
     m_wait.setSingleShot(true);
-    m_wait.callOnTimeout(this, &ApiBibles::fetchNext);
+    m_wait.callOnTimeout(this, [this] {
+        ++m_waited;
+        fetchNext();
+    });
+    m_retry.setSingleShot(true);
+    m_retry.callOnTimeout(this, &ApiBibles::fetchNext);
     m_look.setSingleShot(true);
     m_look.setInterval(kLookMs);
     m_look.callOnTimeout(this, &ApiBibles::lookForNeeds);
@@ -61,7 +71,7 @@ ApiBibles::ApiBibles(SongLibrary *songs, BibleLibrary *bibles, ServiceList *serv
     m_hourly.start(1h);
     connect(&m_store, &ApiBibleStore::opened, this, [this] {
         // The chapter may have arrived since it was requested.
-        m_queue.removeIf([this](const ChapterId &id) { return !needed(id) && !m_refreshing.contains(id); });
+        forget([this](const ChapterId &id) { return !needed(id) && !m_refreshing.contains(id); });
         publish();
         fetchNext();
         lookForNeeds();
@@ -108,9 +118,8 @@ void ApiBibles::closeLibrary()
     m_unusable.clear();
     m_refreshing.clear();
     m_refreshed = 0;
-    m_wait.stop();
-    m_waitMs = m_firstWaitMs;
-    m_waitsAfter.clear();
+    m_retries.clear();
+    endWait();
     m_store.close();
     publish();
 }
@@ -186,6 +195,8 @@ void ApiBibles::want(const QString &abbrev, const QList<VerseRange> &ranges)
         return;
     QList<ChapterId> ids = ::chaptersOf(*text, ranges);
     ids.removeIf([this](const ChapterId &id) { return !needed(id); });
+    for (const ChapterId &id : std::as_const(ids))
+        m_retries.remove(id);
     if (!ids.isEmpty())
         m_wait.stop();
     enqueue(ids, true);
@@ -210,6 +221,8 @@ ApiBibles::Outlook ApiBibles::outlook(const QString &abbrev, const QList<VerseRa
             one = {Outlook::Never, never};
         else if (m_wait.isActive())
             one = {Outlook::Later, m_waitsAfter};
+        else if (waits(id))
+            one = {Outlook::Later, m_retries.value(id).why};
         else if (m_inFlight == id || m_queue.contains(id))
             one.kind = Outlook::OnTheWay;
         if (one.kind > out.kind)   // the chapter that is worst off
@@ -274,19 +287,19 @@ void ApiBibles::refreshFailed(const QString &why)
 void ApiBibles::tryAgain()
 {
     m_stopped.clear();
-    m_waitsAfter.clear();
+    m_retries.clear();
     m_notAllowed.clear();
     m_unusable.clear();
-    m_wait.stop();
-    m_waitMs = m_firstWaitMs;
-    m_wasBusy = false;
+    endWait();
     emit changed();
 }
 
 QString ApiBibles::problem() const
 {
-    return !m_stopped.isEmpty()      ? m_stopped
+    return !available()              ? QString()
+           : !m_stopped.isEmpty()    ? m_stopped
            : !m_waitsAfter.isEmpty() ? m_waitsAfter
+           : !m_retries.isEmpty()    ? m_retries.cbegin()->why
            : !m_notAllowed.isEmpty() ? *m_notAllowed.cbegin()
            : !m_unusable.isEmpty()   ? *m_unusable.cbegin()
                                      : QString();
@@ -294,7 +307,10 @@ QString ApiBibles::problem() const
 
 void ApiBibles::enqueue(const QList<ChapterId> &ids, bool first)
 {
-    qsizetype at = first ? 0 : m_queue.size();
+    // While every chapter waits, one that wasn't needed before goes first and is tried at once. The wait may have
+    // grown to hours since Friday, and the service may be today.
+    const bool waiting = m_wait.isActive();
+    qsizetype at = first || waiting ? 0 : m_queue.size();
     for (const ChapterId &id : ids) {
         if (!m_stopped.isEmpty() || m_inFlight == id || m_unusable.contains(id) || m_notAllowed.contains(id.bibleId))
             continue;
@@ -302,6 +318,8 @@ void ApiBibles::enqueue(const QList<ChapterId> &ids, bool first)
             if (!first || was < at)
                 continue;
             m_queue.removeAt(was);
+        } else if (waiting) {
+            m_wait.stop();
         }
         m_queue.insert(at++, id);
     }
@@ -309,10 +327,47 @@ void ApiBibles::enqueue(const QList<ChapterId> &ids, bool first)
     emit changed();
 }
 
+void ApiBibles::forget(const std::function<bool(const ChapterId &)> &which)
+{
+    m_queue.removeIf(which);
+    m_retries.removeIf([&which](const auto &it) { return which(it.key()); });
+}
+
+bool ApiBibles::waits(const ChapterId &id) const
+{
+    const auto it = m_retries.constFind(id);
+    return it != m_retries.cend() && !it->until.hasExpired();
+}
+
+void ApiBibles::waitWithAll(ApiBibleError::Kind kind, const QString &why)
+{
+    if (std::exchange(m_waitKind, kind) != kind)
+        m_waited = 0;
+    m_waitsAfter = why;
+    const std::span<const int> waits = kind == ApiBibleError::Busy ? std::span<const int>(kBusyWaits) : kOfflineWaits;
+    m_wait.start(m_firstWaitMs * waits[qMin(size_t(m_waited), waits.size() - 1)]);
+}
+
+void ApiBibles::endWait()
+{
+    m_wait.stop();
+    m_waitKind = ApiBibleError::None;
+    m_waited = 0;
+    m_waitsAfter.clear();
+}
+
 void ApiBibles::fetchNext()
 {
     if (!m_store.isOpen() || m_inFlight || m_queue.isEmpty() || m_wait.isActive() || !m_stopped.isEmpty())
         return;
+    const auto next = std::ranges::find_if(m_queue, [this](const ChapterId &id) { return !waits(id); });
+    if (next == m_queue.end()) {
+        qint64 ms = std::numeric_limits<int>::max();
+        for (const ChapterId &id : std::as_const(m_queue))
+            ms = qMin(ms, m_retries.value(id).until.remainingTime());
+        m_retry.start(int(ms));
+        return;
+    }
     if (!m_key) {
         if (std::exchange(m_fetchWaitsForKey, true))
             return;
@@ -327,7 +382,7 @@ void ApiBibles::fetchNext()
     }
     if (!m_client)
         m_client = std::make_unique<ApiBibleClient>(&m_network, m_baseUrl, *m_key);
-    const ChapterId id = m_queue.takeFirst();
+    const ChapterId id = m_queue.takeAt(next - m_queue.begin());
     m_inFlight = id;
     // Opening another library or changing the key destroys the client, and then this callback never runs.
     m_client->chapter(id.bibleId, id.book, id.chapter, [this, id](const ApiBibleChapter &chapter, const ApiBibleError &error) {
@@ -390,12 +445,13 @@ void ApiBibles::answered(const ChapterId &id, const ApiBibleChapter &chapter, co
     const QDateTime now = QDateTime::currentDateTimeUtc();
     QString why = error.message;
     bool refreshing = m_refreshing.contains(id);
+    if (error.kind != ApiBibleError::Busy && error.kind != ApiBibleError::Offline)
+        endWait();   // API.Bible takes this key's requests
+    if (error.kind != ApiBibleError::Server)
+        m_retries.remove(id);
     switch (error.kind) {
     case ApiBibleError::None:
     case ApiBibleError::NotFound:
-        m_waitsAfter.clear();
-        m_waitMs = m_firstWaitMs;
-        m_wasBusy = false;
         return keep(id, {now, error.kind == ApiBibleError::NotFound, chapter.verses});
     case ApiBibleError::BadKey:
         return stop(tr("%1 Check it in Settings > Bibles.").arg(error.message));
@@ -406,7 +462,7 @@ void ApiBibles::answered(const ChapterId &id, const ApiBibleChapter &chapter, co
                 abbrev = text.abbrev;
         why = tr("The API.Bible key can't be used for %1. Check the key's Bibles on api.bible.").arg(abbrev);
         m_notAllowed.insert(id.bibleId, why);
-        m_queue.removeIf([&id](const ChapterId &other) { return other.bibleId == id.bibleId; });
+        forget([&id](const ChapterId &other) { return other.bibleId == id.bibleId; });
         refreshing = std::ranges::any_of(m_refreshing, [&id](const ChapterId &other) { return other.bibleId == id.bibleId; });
         break;
     }
@@ -415,14 +471,15 @@ void ApiBibles::answered(const ChapterId &id, const ApiBibleChapter &chapter, co
         break;
     case ApiBibleError::Busy:
     case ApiBibleError::Offline:
+        m_queue << id;
+        waitWithAll(error.kind, why);
+        break;
     case ApiBibleError::Server: {
-        m_queue << id;   // after the others, in case only this one fails
-        m_waitsAfter = why;
-        // The first Busy may only be about too many requests at once. After a second one, the month's are used up.
-        const bool usedUp = error.kind == ApiBibleError::Busy && std::exchange(m_wasBusy, true);
-        const int longest = error.kind == ApiBibleError::Offline ? kLongestOfflineMs : kLongestWaitMs;
-        m_wait.start(usedUp ? kLongestWaitMs : qMin(m_waitMs, longest));
-        m_waitMs = qMin(m_waitMs * 2, longest);
+        m_queue << id;
+        Retry &retry = m_retries[id];
+        retry.why = why;
+        retry.waitMs = retry.waitMs == 0 ? m_firstWaitMs : qMin(retry.waitMs * 2, m_firstWaitMs * kLongestRetry);
+        retry.until.setRemainingTime(retry.waitMs);
         break;
     }
     }
@@ -483,7 +540,7 @@ void ApiBibles::keyChanged(bool removed)
 void ApiBibles::removeBible(const QString &bibleId)
 {
     const auto isOfIt = [&bibleId](const ChapterId &id) { return id.bibleId == bibleId; };
-    m_queue.removeIf(isOfIt);
+    forget(isOfIt);
     m_refreshing.removeIf(isOfIt);
     m_notAllowed.remove(bibleId);
     m_unusable.removeIf([&isOfIt](const auto &it) { return isOfIt(it.key()); });
@@ -491,7 +548,10 @@ void ApiBibles::removeBible(const QString &bibleId)
         m_client.reset();
         m_inFlight.reset();
     }
+    if (m_queue.isEmpty() && !m_inFlight)   // nothing waits any more
+        endWait();
     m_store.remove(bibleId);
     publish();
     fetchNext();
+    emit changed();
 }

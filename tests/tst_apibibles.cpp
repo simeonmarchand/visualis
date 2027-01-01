@@ -6,6 +6,7 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "scripture/apibiblechoice.h"
 #include "scripture/apibibles.h"
 #include "scripture/biblelibrary.h"
 #include "service/servicestore.h"
@@ -382,13 +383,40 @@ private slots:
         QTRY_COMPARE(app.text("John 4:1"), "Four.");
     }
 
+    // An import on Sunday morning can't wait for what failed on Friday, when the waits have grown to hours.
+    void anOldErrorDoesntHoldUpANewReading_data()
+    {
+        QTest::addColumn<int>("status");
+        QTest::newRow("one chapter fails") << 500;
+        QTest::newRow("the key's requests were used up") << 429;
+    }
+    void anOldErrorDoesntHoldUpANewReading()
+    {
+        QFETCH(const int, status);
+        FakeApiBible server;
+        server.on(path("JHN.3"), {status, "{}"});
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        app.api.setFirstWaitMs(60'000);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_VERIFY(!app.api.problem().isEmpty());
+        app.services.createService("No new reading");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(server.requests.size(), 1);
+        app.addService(m_today, {"John 4:1"});
+        app.services.createService("And another");
+        QTRY_COMPARE(app.text("John 4:1"), "Four.");
+        QCOMPARE(server.paths().value(1), path("JHN.4"));
+    }
+
     // A Mac left running would use up the key's requests for the month.
     void doesntTryAgainWhatCantWork_data()
     {
         QTest::addColumn<int>("status");
         QTest::addColumn<int>("requests");
         QTest::newRow("400") << 400 << 1;
-        QTest::newRow("429") << 429 << 2;   // once more soon, in case it only was too many at once
+        QTest::newRow("429") << 429 << 4;   // a few times soon, in case it only was too many at once
     }
     void doesntTryAgainWhatCantWork()
     {
@@ -409,11 +437,19 @@ private slots:
         QCOMPARE(app.api.problem(), "");
     }
 
+    void aRemovedTranslationsErrorGoesWithIt_data()
+    {
+        QTest::addColumn<int>("status");
+        for (const int status : {403, 429, 500})
+            QTest::addRow("%d", status) << status;
+    }
     void aRemovedTranslationsErrorGoesWithIt()
     {
+        QFETCH(const int, status);
         FakeApiBible server;
-        server.on(path("JHN.3"), {403, "{}"});
+        server.on(path("JHN.3"), {status, "{}"});
         App app(m_folder, server);
+        app.api.setFirstWaitMs(60'000);
         app.addService(m_today, {"John 3:1"});
         app.services.createService("Another");
         QTRY_VERIFY(!app.api.problem().isEmpty());
@@ -422,6 +458,21 @@ private slots:
         QCOMPARE(app.api.problem(), "");
         app.bibles.registryChanged();   // as when it's ticked again
         QTRY_COMPARE(app.text("John 3:1"), "Three.");
+    }
+
+    void aMissingKeyIsNoProblemWithoutATranslation()
+    {
+        FakeApiBible server;
+        App app(m_folder, server);
+        app.key->present = false;
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_VERIFY(!app.api.problem().isEmpty());
+        QVERIFY(saveApiBibles(*app.songs.library(), {}, {kBible}).ok);
+        app.api.removeBible(kBible);
+        app.bibles.registryChanged();
+        QVERIFY(!app.api.available());
+        QCOMPARE(app.api.problem(), "");
     }
 
     // The pre-service check is about the open service only.
