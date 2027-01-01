@@ -13,6 +13,11 @@ ColumnLayout {
     spacing: Theme.md
 
     signal templatesRequested()
+    signal editStageRequested()
+
+    // For the menus of the stage strips at the bottom of the rail (#572).
+    readonly property alias addTimerButton: addStageTimer
+    readonly property alias addMessageButton: addStageMessage
 
     component SettingsCard: Rectangle {
         id: card
@@ -20,6 +25,7 @@ ColumnLayout {
         property string title: ""
         property string iconName: ""
         property alias headerExtra: headerExtraRow.data
+        property VMenu menu: null   // for a right-click anywhere on the card except on a row with its own menu (#572)
 
         Layout.fillWidth: true
         implicitWidth: Math.max(200, cardColumn.implicitWidth + Theme.md * 2)
@@ -28,6 +34,14 @@ ColumnLayout {
         color: Theme.bgSurface
         border.width: 1
         border.color: Theme.borderSubtle
+
+        // Under the card's content, so a row in the card gets a click first.
+        MenuTarget {
+            anchors.fill: parent
+            key: "card:" + card.title
+            markRadius: card.radius
+            menuFor: () => card.menu
+        }
 
         ColumnLayout {
             id: cardWrapper
@@ -85,8 +99,92 @@ ColumnLayout {
         }
     }
 
+    QtObject {
+        readonly property VMenu background: VMenu {
+            id: backgroundMenu
+            objectName: "backgroundMenu"
+
+            ButtonItem { objectName: "backgroundMenuChoose"; button: chooseBackground }
+            VMenuSeparator {}
+            // The controls that the card shows for a video, and the pause button of a still in a playlist (#574).
+            ButtonItem {
+                objectName: "backgroundMenuPause"
+                button: transport.playButton
+                offered: transport.visible
+                text: transport.playButton.tooltipText
+            }
+            ButtonItem {
+                objectName: "backgroundMenuPauseStill"
+                button: nextFile.pauseButton
+                offered: nextFile.visible && nextFile.isStill
+                text: nextFile.pauseButton.tooltipText
+            }
+            ButtonItem {
+                objectName: "backgroundMenuMute"
+                button: transport.muteButton
+                offered: transport.visible
+                text: BackgroundPlayer.muted ? "Unmute" : "Mute"
+            }
+            ButtonItem {
+                objectName: "backgroundMenuLoop"
+                button: transport.loopButton
+                offered: transport.visible
+                text: transport.loopButton.active ? "Play Once" : "Loop"
+            }
+            VMenuSeparator {}
+            ButtonItem { objectName: "backgroundMenuShow"; button: showBackground; offered: LiveState.backgroundCleared }
+            ButtonItem { objectName: "backgroundMenuFade"; button: fadeBackground }
+            ButtonItem { objectName: "backgroundMenuNone"; button: noBackground }
+        }
+    }
+
+    // The menu of a card with a saved list (#572). It does what the card's + button does.
+    component AddMenu: VMenu {
+        id: addMenu
+        required property VIconButton button
+        objectName: button.objectName + "Menu"
+        ButtonItem {
+            objectName: addMenu.objectName + "Item"
+            button: addMenu.button
+            text: addMenu.button.tooltipText + "…"
+        }
+    }
+    QtObject {
+        readonly property VMenu timers: AddMenu { id: addTimerMenu; button: addStageTimer }
+        readonly property VMenu props: AddMenu { id: addPropMenu; button: addProp }
+        readonly property VMenu messages: AddMenu { id: addMessageMenu; button: addStageMessage }
+        readonly property VMenu macros: AddMenu { id: addMacroMenu; button: addMacro }
+
+        // Edit Stage… comes first, because a layout changes the stage at once.
+        readonly property VMenu layouts: VMenu {
+            id: stageLayoutMenu
+            objectName: "stageLayoutMenu"
+
+            VMenuItem {
+                objectName: "stageLayoutEdit"
+                text: "Edit Stage…"
+                onTriggered: settings.editStageRequested()
+            }
+            VMenuSeparator {}
+            Repeater {
+                model: TemplateLibrary.stageEntries
+                delegate: VMenuItem {
+                    required property var modelData
+                    required property int index
+                    objectName: "stageLayout" + index
+                    text: modelData.name
+                    inChoiceList: true
+                    chosen: modelData.id === StageLayout.drawnId
+                    onTriggered: StageLayout.choose(modelData.id)
+                }
+            }
+        }
+    }
+
     // Background & Templates
     SettingsCard {
+        objectName: "backgroundCard"
+        menu: backgroundMenu
         title: "Background"
         iconName: "image"
         headerExtra: Label {
@@ -103,6 +201,7 @@ ColumnLayout {
             spacing: Theme.xs + 2
 
             VButton {
+                id: chooseBackground
                 objectName: "chooseBackground"
                 text: "Choose…"
                 iconName: "image"
@@ -113,6 +212,7 @@ ColumnLayout {
                 onClicked: backgroundPicker.open()
             }
             VButton {
+                id: noBackground
                 text: "None"
                 variant: "ghost"
                 compact: true
@@ -147,6 +247,7 @@ ColumnLayout {
                 }
             }
             VButton {
+                id: showBackground
                 objectName: "showBackground"
                 text: "Show"
                 iconName: "eye"
@@ -158,6 +259,7 @@ ColumnLayout {
             }
             // Fades even when the template's background transition is a cut (#361).
             VButton {
+                id: fadeBackground
                 objectName: "backgroundFade"
                 text: LiveState.backgroundCleared ? "Fade In" : "Fade Out"
                 variant: "secondary"
@@ -169,11 +271,13 @@ ColumnLayout {
         }
 
         BackgroundTransport {
+            id: transport
             Layout.fillWidth: true
             visible: BackgroundPlayer.hasTransport
             player: BackgroundPlayer
         }
         BackgroundNext {
+            id: nextFile
             Layout.fillWidth: true
             visible: BackgroundSequence.active
         }
@@ -198,6 +302,8 @@ ColumnLayout {
 
     // Switch the active stage display's layout during a service (#396).
     SettingsCard {
+        objectName: "stageLayoutCard"
+        menu: stageLayoutMenu
         title: "Stage Layout"
         iconName: "monitor"
         headerExtra: Label {
@@ -242,9 +348,12 @@ ColumnLayout {
     }
 
     SettingsCard {
+        objectName: "stageTimersCard"
+        menu: addTimerMenu
         title: "Stage Timers"
         iconName: "clock"
         headerExtra: VIconButton {
+            id: addStageTimer
             objectName: "addStageTimer"
             iconName: "plus"
             tooltipText: "New stage timer"
@@ -260,9 +369,12 @@ ColumnLayout {
     }
 
     SettingsCard {
+        objectName: "propsCard"
+        menu: addPropMenu
         title: "Props"
         iconName: "image"
         headerExtra: VIconButton {
+            id: addProp
             objectName: "addProp"
             iconName: "plus"
             tooltipText: "New prop"
@@ -278,9 +390,12 @@ ColumnLayout {
     }
 
     SettingsCard {
+        objectName: "stageMessagesCard"
+        menu: addMessageMenu
         title: "Stage Messages"
         iconName: "edit-stage"
         headerExtra: VIconButton {
+            id: addStageMessage
             objectName: "addStageMessage"
             iconName: "plus"
             tooltipText: "New stage message"
@@ -296,9 +411,12 @@ ColumnLayout {
     }
 
     SettingsCard {
+        objectName: "macrosCard"
+        menu: addMacroMenu
         title: "Macros"
         iconName: "layers"
         headerExtra: VIconButton {
+            id: addMacro
             objectName: "addMacro"
             iconName: "plus"
             tooltipText: "New macro"

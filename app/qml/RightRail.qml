@@ -19,11 +19,119 @@ Rectangle {
     property bool propsLive: false
     property bool anyLive: false
     property bool clearable: false   // whether Clear All has something to clear
+    property bool canShowLive: false   // whether Show can list what's live
 
     signal templatesRequested()
+    signal editStageRequested()
+    signal settingsRequested(string tab)
+    signal transitionRequested(string layer)   // "content" or "background", as LiveState.setOperatorTransition names it
+    signal showLiveRequested()   // the live slide, in Show's grid
+
+    // The menu of the live preview (#572). Each item that changes what the audience sees clicks its button below.
+    VMenu {
+        id: previewMenu
+        objectName: "previewMenu"
+
+        // Black and Logo are checked while they're up, because the item then turns them off.
+        component CoverItem: ButtonItem {
+            required property LayerClearPill pill
+            button: pill
+            shortcutText: pill.shortcutHint
+            inChoiceList: pill.layerActive
+            chosen: pill.layerActive
+        }
+        component ClearItem: ButtonItem {
+            required property LayerClearPill pill
+            button: pill
+            shortcutText: pill.shortcutHint
+        }
+
+        VMenuItem {
+            objectName: "previewShowLive"
+            text: "Show in the Grid"
+            enabled: rightRail.canShowLive
+            onTriggered: rightRail.showLiveRequested()
+        }
+        VMenu {
+            objectName: "previewWatchMenu"
+            title: "Watch"
+            Repeater {
+                model: PreviewLayout.options
+                delegate: VMenuItem {
+                    required property var modelData
+                    required property int index
+                    objectName: "previewWatch" + index
+                    text: modelData.name
+                    inChoiceList: true
+                    chosen: modelData.id === PreviewLayout.shownId
+                    onTriggered: PreviewLayout.choose(modelData.id)
+                }
+            }
+        }
+        VMenuSeparator {}
+        ClearItem { objectName: "previewClearText"; pill: clearTextPill }
+        ClearItem {
+            objectName: "previewClearBackground"
+            pill: clearBackgroundPill
+            text: rightRail.backgroundRestorable ? "Show Background" : "Clear Background"
+        }
+        ClearItem { objectName: "previewClearLowerThird"; pill: clearLowerThirdPill }
+        ClearItem { objectName: "previewClearProps"; pill: clearPropsPill }
+        CoverItem { objectName: "previewBlack"; pill: blackPill }
+        CoverItem { objectName: "previewLogo"; pill: logoPill }
+        ClearItem { objectName: "previewClearAll"; pill: clearAllPill }
+    }
 
     component RailPill: LayerClearPill {
+        id: railPill
+        // Returns the button's menu, as MenuTarget.menuFor does. It is null for a button with no settings of its own,
+        // such as Black.
+        property var menuFor: null
         Layout.fillWidth: true
+
+        MenuTarget {
+            anchors.fill: parent
+            visible: railPill.menuFor !== null
+            key: "button:" + railPill.objectName
+            markInset: 1   // the border shows that the layer is on
+            menuFor: () => railPill.menuFor()
+        }
+    }
+
+    // The menu of a button that clears (#572): the operator's transitions that the clear uses (#414).
+    VMenu {
+        id: clearMenu
+        objectName: "clearButtonMenu"
+        property bool usesText: false
+        property bool usesBackground: false
+
+        function menuFor(usesText: bool, usesBackground: bool): VMenu {
+            clearMenu.usesText = usesText
+            clearMenu.usesBackground = usesBackground
+            return clearMenu
+        }
+
+        VMenuItem {
+            objectName: "clearButtonText"
+            text: "Text Transition…"
+            offered: clearMenu.usesText
+            onTriggered: rightRail.transitionRequested("content")
+        }
+        VMenuItem {
+            objectName: "clearButtonBackground"
+            text: "Background Transition…"
+            offered: clearMenu.usesBackground
+            onTriggered: rightRail.transitionRequested("background")
+        }
+    }
+    VMenu {
+        id: logoMenu
+        objectName: "logoButtonMenu"
+        VMenuItem {
+            objectName: "logoButtonSettings"
+            text: "Logo Settings…"
+            onTriggered: rightRail.settingsRequested("General")
+        }
     }
 
     ColumnLayout {
@@ -106,6 +214,14 @@ Rectangle {
                 radius: Theme.radiusMd + Theme.sm
                 border.width: 1
                 border.color: Theme.borderSubtle
+
+                // The mark goes around the frame, so the live border inside it stays visible.
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "livePreview"
+                    markRadius: parent.radius
+                    menuFor: () => previewMenu
+                }
 
                 Rectangle {
                     id: previewFrame
@@ -236,11 +352,13 @@ Rectangle {
                 spacing: Theme.xs + 2
 
                 RailPill {
+                    id: clearAllPill
                     objectName: "clearAllButton"
                     text: "Clear All"
                     shortcutHint: "Esc"
                     layerActive: rightRail.clearable
                     onClicked: Commands.run("clear_all")
+                    menuFor: () => clearMenu.menuFor(true, true)
                 }
 
                 RowLayout {
@@ -248,19 +366,23 @@ Rectangle {
                     spacing: Theme.xs + 2
 
                     RailPill {
+                        id: clearTextPill
                         objectName: "clearTextButton"
                         text: "Clear Text"
                         shortcutHint: "C"
                         layerActive: rightRail.textLive
                         onClicked: Commands.run("clear_text")
+                        menuFor: () => clearMenu.menuFor(true, false)
                     }
 
                     RailPill {
+                        id: clearBackgroundPill
                         objectName: "clearBackgroundButton"
                         text: rightRail.backgroundRestorable ? "Show Bg" : "Clear Bg"
                         shortcutHint: rightRail.backgroundRestorable ? "" : "B"
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
+                        menuFor: () => clearMenu.menuFor(false, true)
                     }
                 }
 
@@ -269,6 +391,7 @@ Rectangle {
                     spacing: Theme.xs + 2
 
                     RailPill {
+                        id: clearLowerThirdPill
                         objectName: "clearLowerThirdButton"
                         text: "Clear Lower Third"
                         rightPadding: Theme.xs   // so both fit the narrowest rail
@@ -277,6 +400,7 @@ Rectangle {
                     }
 
                     RailPill {
+                        id: clearPropsPill
                         objectName: "clearPropsButton"
                         text: "Clear Props"
                         rightPadding: Theme.xs   // so both fit the narrowest rail
@@ -291,6 +415,7 @@ Rectangle {
                     spacing: Theme.xs + 2
 
                     RailPill {
+                        id: blackPill
                         objectName: "blackButton"
                         text: "Black"
                         shortcutHint: "."
@@ -307,6 +432,7 @@ Rectangle {
                         shortcutHint: "F12"
                         layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")
+                        menuFor: () => logoMenu
 
                         // Says where to set a logo, or why the logo didn't show.
                         VTooltip {
@@ -343,6 +469,7 @@ Rectangle {
                 y: Theme.md
                 width: Math.max(0, rightRailScroll.width - Theme.md * 2)
                 onTemplatesRequested: rightRail.templatesRequested()
+                onEditStageRequested: rightRail.editStageRequested()
             }
         }
 
@@ -353,9 +480,11 @@ Rectangle {
         }
         StageTimerStrip {
             Layout.fillWidth: true
+            addButton: outputSettings.addTimerButton
         }
         StageMessageStrip {
             Layout.fillWidth: true
+            addButton: outputSettings.addMessageButton
         }
     }
 }

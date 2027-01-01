@@ -10,10 +10,37 @@ Rectangle {
     objectName: "stageTimerStrip"
 
     readonly property bool reaches: StageStatus.timerProblem === ""
+    required property VIconButton addButton   // the Stage Timers card's + (#572)
 
     visible: LiveState.stageTimer.timerId !== ""
     implicitHeight: column.implicitHeight + Theme.xs * 2
     color: reaches ? Theme.nextMuted : Theme.warningMuted
+
+    VMenu {
+        id: stripMenu
+        objectName: "stageTimerStripMenu"
+
+        ButtonItem { objectName: "stageTimerStripNew"; button: strip.addButton; text: strip.addButton.tooltipText + "…" }
+        VMenuSeparator {}
+        ButtonItem {
+            objectName: "stageTimerStripPause"
+            button: pauseButton
+            text: LiveState.stageTimer.paused ? "Resume" : "Pause"
+            toolTip: enabled ? "" : pauseButton.tooltipText
+        }
+        ButtonItem {
+            objectName: "stageTimerStripRestart"
+            button: restartButton
+            text: "Restart"
+            toolTip: enabled ? "" : restartButton.tooltipText
+        }
+        ButtonItem { objectName: "stageTimerStripClear"; button: clearButton; text: "Clear Timer" }
+    }
+    MenuTarget {
+        anchors.fill: parent
+        key: "stageTimerStrip"
+        menuFor: () => stripMenu
+    }
 
     ColumnLayout {
         id: column
@@ -52,6 +79,7 @@ Rectangle {
             }
 
             VIconButton {
+                id: pauseButton
                 objectName: "pauseStageTimer"
                 iconName: LiveState.stageTimer.paused ? "play" : "pause"
                 tooltipText: !LiveState.stageTimer.canPause ? "A timer that counts to a time of day can't pause"
@@ -61,6 +89,7 @@ Rectangle {
                 onClicked: Commands.run("pause_stage_timer")
             }
             VIconButton {
+                id: restartButton
                 objectName: "restartStageTimer"
                 iconName: "rotate-ccw"
                 tooltipText: LiveState.stageTimer.canPause ? "Restart" : "A timer that counts to a time of day can't restart"
@@ -69,6 +98,7 @@ Rectangle {
                 onClicked: Commands.run("restart_stage_timer")
             }
             VIconButton {
+                id: clearButton
                 objectName: "clearStageTimer"
                 iconName: "x"
                 tooltipText: "Clear the timer from the stage"

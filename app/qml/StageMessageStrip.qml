@@ -11,6 +11,7 @@ Rectangle {
 
     readonly property bool reaches: StageStatus.messageProblem === ""
     property int secondsLeft: 0
+    required property VIconButton addButton   // the Stage Messages card's + (#572)
 
     visible: LiveState.stageMessage.text !== ""
     implicitHeight: row.implicitHeight + Theme.sm * 2
@@ -30,6 +31,20 @@ Rectangle {
         repeat: true
         running: strip.visible && strip.secondsLeft > 0
         onTriggered: strip.updateLeft()
+    }
+
+    VMenu {
+        id: stripMenu
+        objectName: "stageMessageStripMenu"
+
+        ButtonItem { objectName: "stageMessageStripNew"; button: strip.addButton; text: strip.addButton.tooltipText + "…" }
+        VMenuSeparator {}
+        ButtonItem { objectName: "stageMessageStripClear"; button: clearButton; text: "Clear Message" }
+    }
+    MenuTarget {
+        anchors.fill: parent
+        key: "stageMessageStrip"
+        menuFor: () => stripMenu
     }
 
     RowLayout {
@@ -66,6 +81,7 @@ Rectangle {
         }
 
         VButton {
+            id: clearButton
             objectName: "clearStageMessage"
             text: "Clear"
             variant: "secondary"

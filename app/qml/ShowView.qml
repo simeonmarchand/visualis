@@ -336,6 +336,11 @@ Rectangle {
         onLabelSettingsRequested: view.labelSettingsRequested()
     }
 
+    // Opens the operator's transition for `layer`, as its button in the bottom bar does (#572).
+    function editTransition(layer: string) {
+        (layer === "content" ? textTransition : backgroundTransition).edit()
+    }
+
     // The operator's transition for one layer (#414). A button shows its name and opens the kind
     // and length controls above it. The button is highlighted while the transition is set, since
     // it overrides every slide's.
@@ -351,6 +356,7 @@ Rectangle {
         variant: chosen.kind !== "" ? "primary" : "secondary"
         text: label + ": " + (chosen.kind !== "" ? chosen.text : "Template")
         onClicked: popup.opened ? popup.close() : popup.open()
+        function edit() { popup.open() }
 
         VTooltip {
             visible: button.hovered && !popup.opened
@@ -460,8 +466,8 @@ Rectangle {
             y: serviceBar.selectionHeight + Math.round((serviceBar.lineHeight - height) / 2)
             spacing: Theme.sm
 
-            OperatorTransitionButton { liveLayer: "content"; label: "Text" }
-            OperatorTransitionButton { liveLayer: "background"; label: "Background" }
+            OperatorTransitionButton { id: textTransition; liveLayer: "content"; label: "Text" }
+            OperatorTransitionButton { id: backgroundTransition; liveLayer: "background"; label: "Background" }
         }
 
         RowLayout {

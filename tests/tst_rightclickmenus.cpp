@@ -1,11 +1,19 @@
 #include "operatorharness.h"
 #include "testbibles.h"
 #include "testbuild.h"
+#include "library/churchlogo.h"
 #include "library/showselection.h"
 #include "library/songeditor.h"
+#include "library/templatelibrary.h"
+#include "live/props.h"
 #include "live/stagemessages.h"
+#include "live/stagetimers.h"
+#include "output/outputcontroller.h"
+#include "output/stagelayout.h"
 #include "scripture/biblelibrary.h"
+#include "template/template.h"
 
+#include <QQmlProperty>
 #include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -24,7 +32,15 @@ private:
     QVariantList onScreen() const
     {
         return {m_live->itemId(), m_live->itemIndex(), m_live->slideIndex(), m_live->textCleared(),
-                m_live->property("backgroundId"), m_live->property("backgroundCleared")};
+                m_live->property("backgroundId"), m_live->property("backgroundCleared"),
+                m_live->property("backgroundPaused"), m_live->lowerThirdCleared(), m_live->property("cover"),
+                m_live->props()->count(), m_live->operatorTransitionsMap(), outputs()->turnedOff(),
+                m_live->stageMessage()->text(), m_live->stageTimer()->name(), m_live->stageTimer()->isPaused(),
+                m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout")->drawnId()};
+    }
+    OutputController *outputs() const
+    {
+        return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
     }
 
     // Adds a reading to service `service`. Returns whether the library could read it.
@@ -71,6 +87,7 @@ private:
             return QStringLiteral("it changed what's on screen");
         if (scrolledTo() != place)
             return QStringLiteral("it scrolled Show");
+        snapshot(window, menuName);
         return {};
     }
 
@@ -118,6 +135,9 @@ private:
         return !last.isNull() && last == before;
     }
 
+    // A point on the heading of `card` in the right rail.
+    static QPoint heading(const QQuickItem *card) { return card->mapToScene(QPointF(card->width() / 3, 6)).toPoint(); }
+
     // A point near the bottom of `list`, below its rows.
     static QPoint below(const QQuickItem *list)
     {
@@ -128,7 +148,44 @@ private:
     {
         QTest::keyClick(window, Qt::Key_Escape);
         auto *menu = window->findChild<QObject *>(menuName);
-        return QTest::qWaitFor([&] { return !menu->property("visible").toBool() && marks(window).isEmpty(); });
+        return QTest::qWaitFor([&] { return !menu->property("visible").toBool() && marks(window).isEmpty(); })
+               && !dialogOpen(window);   // so the live keys work
+    }
+
+    // Opens the menu of `target` and clicks `outside`, which would change what's live without the menu. Returns whether
+    // the click only closed the menu.
+    [[nodiscard]] bool clickOutsideOnlyCloses(QQuickWindow *window, QQuickItem *target, const QString &menuName,
+                                              QQuickItem *outside)
+    {
+        const QVariantList before = onScreen();
+        const QString problem = opens(window, target, menuName);
+        if (!problem.isEmpty())
+            qWarning("%s", qPrintable(problem));
+        click(window, outside);
+        auto *menu = window->findChild<QObject *>(menuName);
+        return problem.isEmpty() && onScreen() == before
+               && QTest::qWaitFor([&] { return !menu->property("visible").toBool() && marks(window).isEmpty(); })
+               && !dialogOpen(window);   // so the live keys work
+    }
+
+    // The window from serviceOperatorWindow() with slide 2 of Song 1, a background and a prop live. The window is tall
+    // enough to show all of the right rail.
+    QQuickWindow *liveRailWindow()
+    {
+        const QString background = importImage("Sunrise");
+        auto *props = m_engine->singletonInstance<Props *>("Visualis.Ui", "Props");
+        if (!m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->choose(importImage("Logo"))
+            || !props->add({{"name", "Giving"}, {"text", "Give"}, {"color", "#ffcc00"}, {"place", 1}}))
+            qFatal("couldn't store the test logo and prop");
+        QQuickWindow *window = serviceOperatorWindow();
+        window->resize(1500, 1800);
+        click(window, serviceTile(window, 0, 1));
+        if (!m_live->pickBackground(background) || !m_live->props()->toggle(QUuid::fromString(props->data(props->index(0), Props::IdRole).toString())))
+            qFatal("couldn't put the test background and prop up");
+        QPoint placed;
+        if (!QTest::qWaitFor([&] { return settled(item(window, "templatesButton"), placed); }))
+            qFatal("the rail didn't settle");
+        return window;
     }
 
 private slots:
@@ -584,6 +641,335 @@ private slots:
         QVERIFY(!session->slideEnabled());
         QVERIFY(session->selectSlidesOf(session->songId(), selected));
         QVERIFY(session->slideEnabled() && !session->slideEnabledMixed());
+    }
+
+    void theLivePreviewOpensItsMenu()
+    {
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *preview = item(window, "livePreviewFrame");
+        QCOMPARE(opens(window, preview, "previewMenu"), QString());
+        QCOMPARE(listed(window, "previewMenu"),
+                 (QStringList{"Show in the Grid", "Watch", "-", "Clear Text", "Clear Background", "Clear Lower Third",
+                              "Clear Props", "Black", "Logo", "Clear All"}));
+        QCOMPARE(menuEntry(window, "previewMenu", "previewClearAll")->property("shortcutText").toString(), "Esc");
+        snapshot(window, "previewMenu-live");
+        const QVariantList before = onScreen();
+        QVERIFY(closeMenu(window, "previewMenu"));
+        QCOMPARE(onScreen(), before);   // that Esc didn't clear
+        QVERIFY(clickOutsideOnlyCloses(window, preview, "previewMenu", serviceTile(window, 1, 0)));
+        // The live keys work again.
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(m_live->textCleared());
+
+        // The mark leaves "Output Clear" readable.
+        QCOMPARE(opens(window, preview, "previewMenu"), QString());
+        QVERIFY(item(window, "outputClearOverlay")->isVisible());
+        snapshot(window, "previewMenu-clear");
+    }
+
+    // Each live item clicks its button, which runs the named command.
+    void theLivePreviewsItemsDoWhatTheButtonsDo_data()
+    {
+        QTest::addColumn<QString>("menuItem");
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QStringList>("changed");
+        QTest::newRow("text") << "previewClearText" << "clearTextButton" << QStringList{"text"};
+        QTest::newRow("background") << "previewClearBackground" << "clearBackgroundButton" << QStringList{"background"};
+        QTest::newRow("lower third") << "previewClearLowerThird" << "clearLowerThirdButton" << QStringList{"lower third"};
+        QTest::newRow("props") << "previewClearProps" << "clearPropsButton" << QStringList{"props"};
+        QTest::newRow("black") << "previewBlack" << "blackButton" << QStringList{"black"};
+        QTest::newRow("logo") << "previewLogo" << "logoButton" << QStringList{"logo"};
+        QTest::newRow("all") << "previewClearAll" << "clearAllButton"
+                             << QStringList{"text", "background", "lower third", "props"};
+    }
+    void theLivePreviewsItemsDoWhatTheButtonsDo()
+    {
+        QFETCH(QString, menuItem);
+        QFETCH(QString, button);
+        QFETCH(QStringList, changed);
+        QQuickWindow *window = liveRailWindow();
+        const auto off = [&] {
+            QStringList found;
+            if (m_live->textCleared())
+                found << "text";
+            if (m_live->backgroundCleared())
+                found << "background";
+            if (m_live->lowerThirdCleared())
+                found << "lower third";
+            if (m_live->props()->count() == 0)
+                found << "props";
+            if (m_live->cover() != LiveState::Cover::None)
+                found << (m_live->cover() == LiveState::Cover::Black ? "black" : "logo");
+            return found;
+        };
+        QCOMPARE(off(), QStringList());
+        QSignalSpy clicked(item(window, button), SIGNAL(clicked()));
+        QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
+        QVERIFY(menuEntry(window, "previewMenu", menuItem)->property("enabled").toBool());
+        QVERIFY(choose(window, "previewMenu", menuItem));
+        QCOMPARE(off(), changed);
+        QCOMPARE(clicked.size(), 1);
+    }
+
+    void theLivePreviewsMenuNamesWhatItDoes()
+    {
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *preview = item(window, "livePreviewFrame");
+        m_live->clearBackground();
+        m_live->goToBlack();
+        QCOMPARE(opens(window, preview, "previewMenu"), QString());
+        QObject *background = menuEntry(window, "previewMenu", "previewClearBackground");
+        QCOMPARE(background->property("text").toString(), "Show Background");
+        QCOMPARE(background->property("shortcutText").toString(), QString());
+        QVERIFY(menuEntry(window, "previewMenu", "previewBlack")->property("chosen").toBool());
+        QVERIFY(!menuEntry(window, "previewMenu", "previewLogo")->property("chosen").toBool());
+        QVERIFY(choose(window, "previewMenu", "previewClearBackground"));
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+    }
+
+    void theLivePreviewShowsTheLiveSlideInTheGrid()
+    {
+        QQuickWindow *window = liveRailWindow();
+        window->resize(1500, 600);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const auto inView = [&] { return grid->property("contentY").toDouble() < 100; };
+        QTRY_VERIFY(grid->height() < 500);
+        serviceTile(window, 4, 2);   // scrolls down
+        QVERIFY(!inView());
+        QVERIFY(m_services->createService("Elsewhere"));
+        // Show resets its scroll position a moment after it lists another service.
+        const auto scrollSettles = [&] {
+            double last = -1e9;
+            return QTest::qWaitFor([&] {
+                const double now = grid->property("contentY").toDouble();
+                return std::exchange(last, now) == now;
+            });
+        };
+        QVERIFY(scrollSettles());
+        const QVariantList before = onScreen();
+        QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
+        QVERIFY(choose(window, "previewMenu", "previewShowLive"));
+        QCOMPARE(m_services->openTitle(), "Sunday");
+        QTRY_VERIFY(inView());
+        QCOMPARE(onScreen(), before);
+
+        m_live->clearAll();
+        m_services->removeService(m_services->openId());
+        QTRY_VERIFY(!grid->isVisible());
+        QVERIFY(scrollSettles());
+        QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
+        QVERIFY(!menuEntry(window, "previewMenu", "previewShowLive")->property("enabled").toBool());
+    }
+
+    void theLivePreviewChoosesWhatToWatch()
+    {
+        QQuickWindow *window = liveRailWindow();
+        const QVariantList before = onScreen();
+        QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
+        auto *watch = window->findChild<QObject *>("previewWatchMenu");
+        QVERIFY(clickCentre(window, submenuItem(window->findChild<QObject *>("previewMenu"), watch)));
+        QTRY_VERIFY(watch->property("opened").toBool());
+        QVERIFY(popupItem(watch, "previewWatch0")->property("chosen").toBool());
+        QVERIFY(clickCentre(window, popupItem(watch, "previewWatch1")));
+        QTRY_VERIFY(!item(window, "audiencePreview")->isVisible());
+        QCOMPARE(item(window, "previewModeToggle")->property("currentIndex").toInt(), 1);
+        QCOMPARE(onScreen(), before);
+    }
+
+    void theBackgroundCardOpensItsMenu()
+    {
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *card = item(window, "backgroundCard");
+        QCOMPARE(opensAt(window, heading(card), "backgroundMenu"), QString());
+        QCOMPARE(listed(window, "backgroundMenu"), (QStringList{"Choose…", "-", "Fade Out", "None"}));
+        QVERIFY(closeMenu(window, "backgroundMenu"));
+        // A right-click on one of the card's buttons is for the card too.
+        QCOMPARE(opens(window, item(window, "backgroundFade"), "backgroundMenu"), QString());
+        QVERIFY(choose(window, "backgroundMenu", "backgroundMenuFade"));
+        QVERIFY(m_live->backgroundCleared());
+        QCOMPARE(opensAt(window, heading(card), "backgroundMenu"), QString());
+        QCOMPARE(listed(window, "backgroundMenu"), (QStringList{"Choose…", "-", "Show", "Fade In", "None"}));
+        QVERIFY(choose(window, "backgroundMenu", "backgroundMenuShow"));
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(opensAt(window, heading(card), "backgroundMenu"), QString());
+        QVERIFY(choose(window, "backgroundMenu", "backgroundMenuNone"));
+        QCOMPARE(m_live->property("backgroundId").toString(), QString());
+
+        QCOMPARE(opensAt(window, heading(card), "backgroundMenu"), QString());
+        QCOMPARE(listed(window, "backgroundMenu"), (QStringList{"Choose…", "-", "(Fade Out)", "(None)"}));
+        QVERIFY(choose(window, "backgroundMenu", "backgroundMenuChoose"));
+        QTRY_VERIFY(window->findChild<QObject *>("backgroundPicker")->property("opened").toBool());
+    }
+
+    void aVideosBackgroundCardHasItsControls()
+    {
+        QQuickWindow *window = liveRailWindow();
+        // No video plays offscreen, so this shows the controls that a video has. It drops the binding.
+        QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));
+        QQuickItem *card = item(window, "backgroundCard");
+        QTRY_COMPARE(menuEntry(window, "backgroundMenu", "backgroundMenuMute")->property("text").toString(),
+                     item(window, "backgroundMute")->property("active").toBool() ? "Mute" : "Unmute");
+        QCOMPARE(opensAt(window, heading(card), "backgroundMenu"), QString());
+        const QStringList entries = listed(window, "backgroundMenu");
+        QCOMPARE(entries.size(), 8);
+        QCOMPARE(entries.mid(0, 3), (QStringList{"Choose…", "-", "Pause"}));
+        QCOMPARE(entries.mid(5), (QStringList{"-", "Fade Out", "None"}));
+        snapshot(window, "backgroundMenu-video");
+        QVERIFY(closeMenu(window, "backgroundMenu"));
+
+        for (const auto &[entry, button] : {std::pair{"backgroundMenuPause", "backgroundPlayPause"},
+                                            {"backgroundMenuMute", "backgroundMute"},
+                                            {"backgroundMenuLoop", "backgroundLoop"}}) {
+            QQuickItem *onCard = item(window, button);
+            QCOMPARE(menuEntry(window, "backgroundMenu", entry)->property("enabled").toBool(), onCard->isEnabled());
+            QSignalSpy clicked(onCard, SIGNAL(clicked()));
+            QCOMPARE(opensAt(window, heading(card), "backgroundMenu"), QString());
+            QVERIFY2(choose(window, "backgroundMenu", entry), entry);
+            QCOMPARE(clicked.size(), 1);
+        }
+        QVERIFY(m_live->property("backgroundPaused").toBool());
+    }
+
+    // A card's heading, its empty space and its + button open the same menu. Its rows have their own.
+    void aRailCardOpensItsMenu_data()
+    {
+        QTest::addColumn<QString>("card");
+        QTest::addColumn<QString>("menuName");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("dialog");
+        QTest::newRow("timers") << "stageTimersCard" << "addStageTimerMenu" << "New stage timer…" << "stageTimerDialog";
+        QTest::newRow("props") << "propsCard" << "addPropMenu" << "New prop…" << "propDialog";
+        QTest::newRow("messages") << "stageMessagesCard" << "addStageMessageMenu" << "New stage message…" << "stageMessageDialog";
+        QTest::newRow("macros") << "macrosCard" << "addMacroMenu" << "New macro…" << "macroDialog";
+    }
+    void aRailCardOpensItsMenu()
+    {
+        QFETCH(QString, card);
+        QFETCH(QString, menuName);
+        QFETCH(QString, text);
+        QFETCH(QString, dialog);
+        QQuickWindow *window = liveRailWindow();
+        QCOMPARE(opensAt(window, heading(item(window, card)), menuName), QString());
+        QCOMPARE(listed(window, menuName), QStringList{text});
+        QVERIFY(clickOutsideOnlyCloses(window, item(window, menuName.chopped(4)), menuName, serviceTile(window, 1, 0)));
+        QCOMPARE(opensAt(window, heading(item(window, card)), menuName), QString());
+        QVERIFY(choose(window, menuName, menuName + "Item"));
+        QTRY_VERIFY(window->findChild<QObject *>(dialog)->property("opened").toBool());
+    }
+
+    void theStageLayoutCardChangesTheLayout()
+    {
+        visualis::Template band = visualis::builtInStageTemplate();
+        band.id = QUuid::createUuid();
+        band.name = "Band";
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(band).ok);
+        QQuickWindow *window = liveRailWindow();
+        auto *layout = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+        QQuickItem *card = item(window, "stageLayoutCard");
+        QCOMPARE(opensAt(window, heading(card), "stageLayoutMenu"), QString());
+        const QStringList entries = listed(window, "stageLayoutMenu");
+        QCOMPARE(entries.mid(0, 2), (QStringList{"Edit Stage…", "-"}));
+        QCOMPARE(entries.size(), 4);   // the built-in layout and Band
+        const int drawn = entries.indexOf(layout->name()) - 2;
+        const int other = drawn == 0 ? 1 : 0;
+        const auto entry = [&](int i) { return popupItem(window->findChild<QObject *>("stageLayoutMenu"), QStringLiteral("stageLayout%1").arg(i)); };
+        QVERIFY(entry(drawn)->property("chosen").toBool());
+        QVERIFY(!entry(other)->property("chosen").toBool());
+        QVERIFY(choose(window, "stageLayoutMenu", QStringLiteral("stageLayout%1").arg(other)));
+        QCOMPARE(layout->name(), entries[other + 2]);
+        QCOMPARE(item(window, "railStageLayoutChoice")->property("currentText").toString(), entries[other + 2]);
+
+        QCOMPARE(opensAt(window, heading(card), "stageLayoutMenu"), QString());
+        QVERIFY(choose(window, "stageLayoutMenu", "stageLayoutEdit"));
+        QTRY_COMPARE(window->property("mode").toString(), "theme");
+    }
+
+    void theStripsUnderTheRailOpenTheirMenus()
+    {
+        QQuickWindow *window = liveRailWindow();
+        auto *messages = m_engine->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
+        auto *timers = m_engine->singletonInstance<StageTimers *>("Visualis.Ui", "StageTimers");
+        QVERIFY(messages->add("Wrap up", 0));
+        QVERIFY(timers->add("Sermon", "countdown", 1800, -1));
+        QVERIFY(m_live->stageMessage()->show(QUuid::fromString(messages->data(messages->index(0), StageMessages::IdRole).toString())));
+        QVERIFY(m_live->stageTimer()->start(QUuid::fromString(timers->data(timers->index(0), StageTimers::IdRole).toString())));
+        QPoint placed;
+        QTRY_VERIFY(settled(item(window, "stageMessageStripText"), placed));
+
+        QCOMPARE(opens(window, item(window, "stageTimerStripName"), "stageTimerStripMenu"), QString());
+        QCOMPARE(listed(window, "stageTimerStripMenu"),
+                 (QStringList{"New stage timer…", "-", "Pause", "Restart", "Clear Timer"}));
+        QVERIFY(choose(window, "stageTimerStripMenu", "stageTimerStripPause"));
+        QVERIFY(m_live->stageTimer()->isPaused());
+        QCOMPARE(opens(window, item(window, "stageTimerStripName"), "stageTimerStripMenu"), QString());
+        QVERIFY(listed(window, "stageTimerStripMenu").contains("Resume"));
+        QVERIFY(choose(window, "stageTimerStripMenu", "stageTimerStripClear"));
+        QCOMPARE(m_live->stageTimer()->name(), QString());
+
+        QTRY_VERIFY(settled(item(window, "stageMessageStripText"), placed));
+        QCOMPARE(opens(window, item(window, "stageMessageStripText"), "stageMessageStripMenu"), QString());
+        QCOMPARE(listed(window, "stageMessageStripMenu"), (QStringList{"New stage message…", "-", "Clear Message"}));
+        QVERIFY(choose(window, "stageMessageStripMenu", "stageMessageStripClear"));
+        QCOMPARE(m_live->stageMessage()->text(), QString());
+    }
+
+    // The button opens a menu with the settings it uses, and the item opens those settings.
+    void aClearButtonsMenuHasItsTransitions_data()
+    {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QStringList>("items");
+        QTest::addColumn<QString>("chosen");
+        QTest::addColumn<QString>("popup");
+        QTest::newRow("text") << "clearTextButton" << QStringList{"Text Transition…"}
+                              << "clearButtonText" << "contentOperatorTransitionPopup";
+        QTest::newRow("background") << "clearBackgroundButton" << QStringList{"Background Transition…"}
+                                    << "clearButtonBackground" << "backgroundOperatorTransitionPopup";
+        QTest::newRow("all") << "clearAllButton" << QStringList{"Text Transition…", "Background Transition…"}
+                             << "clearButtonBackground" << "backgroundOperatorTransitionPopup";
+    }
+    void aClearButtonsMenuHasItsTransitions()
+    {
+        QFETCH(QString, button);
+        QFETCH(QStringList, items);
+        QFETCH(QString, chosen);
+        QFETCH(QString, popup);
+        QQuickWindow *window = liveRailWindow();
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));   // the rail shows here too
+        const QVariantList before = onScreen();
+        QPoint placed;
+        QTRY_VERIFY(settled(item(window, button), placed));
+        QCOMPARE(opens(window, item(window, button), "clearButtonMenu"), QString());
+        QCOMPARE(listed(window, "clearButtonMenu"), items);
+        QVERIFY(choose(window, "clearButtonMenu", chosen));
+        QTRY_VERIFY(window->findChild<QObject *>(popup)->property("opened").toBool());
+        QCOMPARE(window->property("mode").toString(), "show");
+        QCOMPARE(onScreen(), before);
+    }
+
+    void theLogoButtonsMenuOpensItsSettings()
+    {
+        QQuickWindow *window = liveRailWindow();
+        const QVariantList before = onScreen();
+        QCOMPARE(opens(window, item(window, "logoButton"), "logoButtonMenu"), QString());
+        QCOMPARE(listed(window, "logoButtonMenu"), QStringList{"Logo Settings…"});
+        QVERIFY(choose(window, "logoButtonMenu", "logoButtonSettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QTRY_VERIFY(settings->isVisible() && findItem(settings->contentItem(), "generalPane")->isVisible());
+        QCOMPARE(onScreen(), before);
+    }
+
+    // A right-click on a button with no settings of its own does nothing.
+    void theOtherButtonsHaveNoMenu()
+    {
+        QQuickWindow *window = liveRailWindow();
+        const QVariantList before = onScreen();
+        for (const char *name : {"blackButton", "clearPropsButton", "clearLowerThirdButton"}) {
+            QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, name)));
+            QVERIFY2(!dialogOpen(window) && marks(window).isEmpty() && onScreen() == before, name);
+        }
     }
 };
 

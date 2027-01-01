@@ -221,6 +221,34 @@ ApplicationWindow {
             songSession.songId = songId
     }
 
+    // The live slide's place in Show: an item of the live service, a library song or a looked-up passage.
+    readonly property string liveSongId: LiveState.itemId === "" ? LiveState.songId : ""
+    readonly property bool canShowLive: LiveState.fromNoService || liveSongId !== ""
+        || (ServiceList.openId === LiveState.liveServiceId ? ServiceList.items.some(i => i.id === LiveState.itemId)
+                                                           : ServiceList.services.some(s => s.id === LiveState.liveServiceId))
+    // Lists what's live in Show, scrolled to the live slide (#572). It changes nothing on screen. For a service's item,
+    // this is the sidebar's go-to-live dot and then a click on the item.
+    function showLive() {
+        setMode("show")
+        if (LiveState.fromNoService) {
+            PassageLookup.listLive()
+        } else if (liveSongId !== "") {
+            SongLibrary.select(liveSongId)
+            ServiceList.showLibrarySong()
+        } else {
+            sidebar.showLiveService()
+            const index = ServiceList.items.findIndex(i => i.id === LiveState.itemId)
+            if (index >= 0)   // it can be gone from a service that wasn't open
+                ServiceList.pick(index)
+        }
+    }
+
+    // Edit Stage… opens the template that the stage output uses (#559).
+    function editStage() {
+        setMode("theme")
+        themeView.editStage()
+    }
+
     readonly property bool textLive: LiveState.hasContent
     readonly property bool backgroundLive: LiveState.backgroundId !== "" && !LiveState.backgroundCleared
     readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
@@ -746,10 +774,7 @@ ApplicationWindow {
             rightRailVisible: root.rightRailVisible
             rightRailAvailable: !root.editorFillsWindow
             onModeRequested: m => root.setMode(m)
-            onEditStageRequested: {
-                root.setMode("theme")
-                themeView.editStage()
-            }
+            onEditStageRequested: root.editStage()
             onOutputToggleRequested: role => outputOffDialog.toggle(role)
             onOutputsRequested: settings.bringToFront("Displays")
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
@@ -853,6 +878,14 @@ ApplicationWindow {
                 propsLive: root.propsLive
                 anyLive: root.anyLive
                 clearable: root.clearable
+                canShowLive: root.canShowLive
+                onShowLiveRequested: root.showLive()
+                onEditStageRequested: root.editStage()
+                onSettingsRequested: tab => settings.bringToFront(tab)
+                onTransitionRequested: layer => {
+                    root.setMode("show")   // Reflow shows the rail too, and the transitions are in Show
+                    showView.editTransition(layer)
+                }
                 onTemplatesRequested: root.setMode("theme")
             }
         }
