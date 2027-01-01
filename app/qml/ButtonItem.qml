@@ -7,7 +7,7 @@ import Visualis.Ui
 //
 // Most of these buttons are toggles, and a MIDI cue or a key on another window can change what's live while the menu
 // is open. So the item stays as it was when the menu opened, and nothing moves under the pointer. If the button would
-// now do something else than the label says, the item does nothing.
+// now do something else than the label said, or do it to another file, timer or message, the item does nothing.
 VMenuItem {
     id: item
 
@@ -36,8 +36,7 @@ VMenuItem {
     offered: opened.applies
     enabled: button.enabled
     onTriggered: {
-        if (now.label === opened.label && now.on === opened.on && now.applies === opened.applies
-                && now.about === opened.about)
+        if (Object.keys(now).every(k => now[k] === opened[k]))
             button.click()
     }
 }

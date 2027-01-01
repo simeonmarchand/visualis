@@ -111,32 +111,42 @@ ColumnLayout {
                 objectName: "backgroundMenuPause"
                 button: transport.playButton
                 applies: transport.visible
-                about: BackgroundPlayer.showingId
+                about: LiveState.backgroundId
                 label: transport.playButton.tooltipText
             }
             ButtonItem {
                 objectName: "backgroundMenuPauseStill"
                 button: nextFile.pauseButton
                 applies: nextFile.visible && nextFile.isStill
+                about: LiveState.backgroundId
                 label: nextFile.pauseButton.tooltipText
             }
             ButtonItem {
                 objectName: "backgroundMenuMute"
                 button: transport.muteButton
                 applies: transport.visible
-                about: BackgroundPlayer.showingId
+                about: LiveState.backgroundId
                 label: BackgroundPlayer.muted ? "Unmute" : "Mute"
             }
             ButtonItem {
                 objectName: "backgroundMenuLoop"
                 button: transport.loopButton
                 applies: transport.visible
-                about: BackgroundPlayer.showingId
+                about: BackgroundPlayer.showingId   // the button's file, which is not the live one until that is on screen
                 label: transport.loopButton.active ? "Play Once" : "Loop"
             }
             VMenuSeparator {}
-            ButtonItem { objectName: "backgroundMenuShow"; button: showBackground; applies: LiveState.backgroundCleared }
-            ButtonItem { objectName: "backgroundMenuFade"; button: fadeBackground }
+            ButtonItem {
+                objectName: "backgroundMenuShow"
+                button: showBackground
+                applies: LiveState.backgroundCleared
+                about: LiveState.backgroundId
+            }
+            ButtonItem {
+                objectName: "backgroundMenuFade"
+                button: fadeBackground
+                about: LiveState.backgroundCleared ? LiveState.backgroundId : ""   // Fade Out is for any background
+            }
             ButtonItem { objectName: "backgroundMenuNone"; button: noBackground }
         }
     }

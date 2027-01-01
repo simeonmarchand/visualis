@@ -3,6 +3,8 @@
 #include "testbuild.h"
 #include "input/inputmappings.h"
 #include "library/churchlogo.h"
+#include "library/medialibrary.h"
+#include "library/mediaplaylists.h"
 #include "library/songeditor.h"
 #include "library/templatelibrary.h"
 #include "live/props.h"
@@ -698,6 +700,62 @@ private slots:
             QVERIFY(listed(window, menuName) != read);
         QVERIFY(choose(window, menuName, entry));
         QVERIFY(onScreen() != byCue);
+    }
+
+    // A playlist goes on by itself and a cue can change the background while the menu is open. An item that was about
+    // one file then does nothing, because its button is now for another file (#574).
+    void aBackgroundItemIsOnlyForItsOwnFile_data()
+    {
+        QTest::addColumn<QString>("entry");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("video");   // shows a video's controls over the still
+        QTest::addColumn<bool>("cleared");
+        QTest::newRow("stay") << "backgroundMenuPauseStill" << "Stay on this file" << false << false;
+        QTest::newRow("pause") << "backgroundMenuPause" << "Pause" << true << false;
+        QTest::newRow("show") << "backgroundMenuShow" << "Show" << false << true;
+        QTest::newRow("fade in") << "backgroundMenuFade" << "Fade In" << false << true;
+        QTest::newRow("show, from the preview") << "previewClearBackground" << "Show Background" << false << true;
+    }
+    void aBackgroundItemIsOnlyForItsOwnFile()
+    {
+        QFETCH(QString, entry);
+        QFETCH(QString, text);
+        QFETCH(bool, video);
+        QFETCH(bool, cleared);
+        const bool onPreview = entry.startsWith("preview");
+        const QString menuName = onPreview ? "previewMenu" : "backgroundMenu";
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        const QString loops = m_engine->singletonInstance<MediaPlaylists *>("Visualis.Ui", "MediaPlaylists")->add("Loops", {cross, dove});
+        QVERIFY(m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary")->setStillMs({cross, dove}, 600'000));
+        QQuickWindow *window = liveRailWindow();
+        const auto show = [&](const QString &file) {
+            QVERIFY(m_live->pickBackground(file, loops));
+            if (cleared)
+                m_live->clearBackground();
+        };
+        show(cross);
+        if (video)
+            QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));
+        const auto stillIsUp = [&] { return item(window, "backgroundNextPause")->isVisible(); };
+        QTRY_VERIFY(video || cleared || stillIsUp());
+        QQuickItem *target = item(window, onPreview ? "livePreviewFrame" : "backgroundFade");
+        QPoint placed;
+        QTRY_VERIFY(settled(target, placed));
+        QCOMPARE(opens(window, target, menuName), QString());
+        QCOMPARE(menuEntry(window, menuName, entry)->property("text").toString(), text);
+
+        show(dove);
+        QTRY_VERIFY(video || cleared || stillIsUp());
+        const QVariantList byPlaylist = onScreen();
+        QVERIFY(choose(window, menuName, entry));
+        QCOMPARE(onScreen(), byPlaylist);
+
+        // The next menu is for the new file.
+        QCOMPARE(opens(window, target, menuName), QString());
+        QCOMPARE(menuEntry(window, menuName, entry)->property("text").toString(), text);
+        QVERIFY(choose(window, menuName, entry));
+        QCOMPARE(m_live->backgroundPaused(), !cleared);
+        QVERIFY(!m_live->backgroundCleared());
     }
 
     // The panel and what's typed stay behind a result's menu (#641).

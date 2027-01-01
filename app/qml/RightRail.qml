@@ -71,6 +71,7 @@ Rectangle {
             objectName: "previewClearBackground"
             pill: clearBackgroundPill
             label: rightRail.backgroundRestorable ? "Show Background" : "Clear Background"
+            about: rightRail.backgroundRestorable ? LiveState.backgroundId : ""   // clearing is for any background
         }
         LiveItem { objectName: "previewClearLowerThird"; pill: clearLowerThirdPill }
         LiveItem { objectName: "previewClearProps"; pill: clearPropsPill }
