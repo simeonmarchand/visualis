@@ -215,6 +215,33 @@ private slots:
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
     }
 
+    // Review: the pick that a refusal keeps belongs to that passage. The operator may give up on it, and type another
+    // reference over it later.
+    void aPickKeptAfterARefusalEndsWithAnotherReference()
+    {
+        m_query->setText("Acts 8:36");
+        m_query->pick("BSB");
+        m_query->setUsed(false);
+        m_query->setText("Acts 8:37");   // corrected while the search is open
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+        m_query->closed();
+        m_query->setText("acts 8:37 ");
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+        m_query->setText("Ps 1:1");
+        QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
+    }
+
+    // Review: a refusal doesn't undo an Add before it, so another reference still starts from the default.
+    void aRefusalAfterAnAddStillEndsWithAnotherReference()
+    {
+        m_query->setText("Acts 8:36");
+        m_query->pick("BSB");
+        m_query->setUsed(true);
+        m_query->setUsed(false);
+        m_query->setText("Ps 1:1");
+        QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
+    }
+
     // A dialog that opens starts from the default, also when the pick was made with nothing typed.
     void startingOverEndsAPickMadeBeforeTyping()
     {

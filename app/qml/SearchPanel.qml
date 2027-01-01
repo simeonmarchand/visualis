@@ -138,7 +138,7 @@ Popup {
                 return
             GlobalSearch.passage.pickNext()
             panel.current = panel._passageRow()
-            list.positionViewAtIndex(panel.current, ListView.Contain)
+            Qt.callLater(() => list.positionViewAtIndex(panel.current, ListView.Contain))   // once its message is laid out
         }
     }
 

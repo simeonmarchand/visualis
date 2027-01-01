@@ -16,8 +16,9 @@
 // The operator picks a translation with a click, with Cmd+T, or by typing its abbreviation after the reference.
 // Cmd+T counts as a click. The class stores the click and the typed abbreviation separately, and uses the later one.
 // Deleting the abbreviation restores the click, or the default if there was no click. Correcting the reference keeps
-// the click. An empty text clears it. After the passage was added or shown (setUsed), typing another reference or
-// closing the search also clears it.
+// the click. An empty text clears it. Once the passage was added or shown (setUsed), closing the search clears it too.
+// If the search closes without that, as after a refusal, the click stays for another try at the same passage. In both
+// cases the click belongs to that passage, so typing another reference clears it.
 class PassageQuery : public QObject
 {
     Q_OBJECT
@@ -57,8 +58,8 @@ public:
     Q_INVOKABLE void pick(const QString &abbrev);
     // Picks the translation after the picked one. After the last, it picks the first.
     Q_INVOKABLE void pickNext();
-    // Whether the passage was added or shown just now. False when that was refused, or is about to be tried: the
-    // lookup goes on, and so does the pick.
+    // Whether the passage was added or shown just now. When that was refused, or is about to be tried, this is false,
+    // and closing the search keeps the pick for the same passage.
     Q_INVOKABLE void setUsed(bool used);
     // Ends the click, for a dialog that opens.
     Q_INVOKABLE void startOver();
@@ -90,6 +91,7 @@ private:
     QString m_clicked;            // empty: none
     QString m_typed;              // the abbreviation in the text when it last read; empty: none
     bool m_clickIsLater = false;  // than m_typed
-    std::optional<QList<visualis::VerseRange>> m_used;   // the verses added or shown, until the click ends
+    std::optional<QList<visualis::VerseRange>> m_clickIsFor;   // other verses end the click; unset: none do yet
+    bool m_used = false;          // the last Add or Show live went through, so closing ends the click
     QString m_problem;
 };

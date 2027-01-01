@@ -82,7 +82,7 @@ void PassageQuery::read()
         m_typed.clear();
         endClick();
     } else if (m_read.ok()) {
-        if (m_used && *m_used != m_read.ranges)
+        if (m_clickIsFor && *m_clickIsFor != m_read.ranges)
             endClick();
         // A text that can't be read keeps m_typed. Otherwise, correcting the verse before "BSB" would make BSB count
         // as later than a click.
@@ -108,7 +108,8 @@ void PassageQuery::update()
 void PassageQuery::endClick()
 {
     m_clicked.clear();
-    m_used.reset();
+    m_clickIsFor.reset();
+    m_used = false;
 }
 
 void PassageQuery::pick(const QString &abbrev)
@@ -129,7 +130,9 @@ void PassageQuery::pickNext()
 
 void PassageQuery::setUsed(bool used)
 {
-    m_used = used ? std::optional(m_read.ranges) : std::nullopt;
+    m_used = used;
+    if (used)
+        m_clickIsFor = m_read.ranges;
 }
 
 void PassageQuery::startOver()
@@ -142,4 +145,6 @@ void PassageQuery::closed()
 {
     if (m_used)
         startOver();
+    else if (!m_clicked.isEmpty())
+        m_clickIsFor = m_read.ranges;
 }

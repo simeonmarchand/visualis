@@ -311,7 +311,10 @@ private slots:
         QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         QTRY_VERIFY(hasText(item(window, "searchBible0"), "Add Romans 9:1 (WEB)"));
 
+        // Another reference starts from the default.
         searchFor(window, "Rom 8:28");
+        QVERIFY(hasText(item(window, "searchBible0"), "Add Romans 8:28 (KJV)"));
+        click(window, chip(window, "WEB"));
         {
             OtherProgram other(m_libraryFolder);
             QVERIFY(other.holdWriteLock());
