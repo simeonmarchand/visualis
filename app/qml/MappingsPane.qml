@@ -71,6 +71,84 @@ ColumnLayout {
             deleteDialog.close()
             backgroundPicker.close()
             startOverDialog.close()
+            rowMenu.dismiss()
+            profileMenu.dismiss()
+        }
+        // The menu is for a row by its place, which can change now.
+        function onRowsInserted() { rowMenu.dismiss() }
+        function onRowsRemoved() { rowMenu.dismiss() }
+    }
+
+    function toggleLearn(row: int) {
+        if (InputMappings.learningRow === row)
+            InputMappings.cancelLearn()
+        else
+            InputMappings.learn(row)
+    }
+    // `added` is the new row, or -1 if it was refused.
+    function showAdded(added: int) {
+        if (added >= 0)
+            list.positionViewAtEnd()
+    }
+
+    VMenu {
+        id: rowMenu
+        objectName: "mappingMenu"
+        property int row: -1
+        property bool isMidi: false
+
+        VMenuItem {
+            objectName: "learnMappingItem"
+            text: InputMappings.learningRow === rowMenu.row ? "Stop Learning" : "Learn"
+            offered: rowMenu.isMidi
+            onTriggered: pane.toggleLearn(rowMenu.row)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "removeMappingItem"
+            text: "Remove"
+            shortcutText: DeleteKey.picked === "mapping:" + rowMenu.row ? "\u232B" : ""
+            onTriggered: InputMappings.removeRow(rowMenu.row)
+        }
+    }
+    VMenu {
+        id: spaceMenu
+        objectName: "mappingSpaceMenu"
+        VMenuItem {
+            objectName: "addKeyMappingItem"
+            text: "Add Key"
+            onTriggered: pane.showAdded(InputMappings.addKeyRow())
+        }
+        VMenuItem {
+            objectName: "addMidiMappingItem"
+            text: "Add MIDI"
+            onTriggered: pane.showAdded(InputMappings.addMidiRow())
+        }
+    }
+    VMenu {
+        id: profileMenu
+        objectName: "mappingProfileMenu"
+        VMenuItem {
+            objectName: "newMappingProfileItem"
+            text: "New Profile"
+            onTriggered: InputMappings.addProfile()
+        }
+        VMenuItem {
+            objectName: "duplicateMappingProfileItem"
+            text: "Duplicate"
+            onTriggered: InputMappings.duplicateProfile(InputMappings.activeIndex)
+        }
+        VMenuItem {
+            objectName: "renameMappingProfileItem"
+            text: "Rename…"
+            onTriggered: renameDialog.open()
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "deleteMappingProfileItem"
+            text: "Delete…"
+            enabled: InputMappings.profileNames.length > 1
+            onTriggered: deleteDialog.open()
         }
     }
 
@@ -91,6 +169,11 @@ ColumnLayout {
             onActivated: index => {
                 InputMappings.activeIndex = index
                 currentIndex = Qt.binding(() => InputMappings.activeIndex)
+            }
+            MenuTarget {
+                anchors.fill: parent
+                key: "mappingProfile"
+                menuFor: () => profileMenu
             }
         }
         VIconButton {
@@ -155,6 +238,15 @@ ColumnLayout {
             function onRowsInserted() { DeleteKey.forget("mapping") }
             function onRowsRemoved() { DeleteKey.forget("mapping") }
             function onModelReset() { DeleteKey.forget("mapping") }
+        }
+
+        // This is behind the rows, so it covers only the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:mappings"
+            menuFor: () => spaceMenu
         }
 
         delegate: Item {
@@ -277,7 +369,7 @@ ColumnLayout {
                         readonly property bool learning: InputMappings.learningRow === row.index
                         text: learning ? "Listening…" : "Learn"
                         variant: learning ? "primary" : "secondary"
-                        onClicked: learning ? InputMappings.cancelLearn() : InputMappings.learn(row.index)
+                        onClicked: pane.toggleLearn(row.index)
                     }
 
                     VIcon {
@@ -380,6 +472,16 @@ ColumnLayout {
                     }
                 }
             }
+
+            MenuTarget {
+                anchors.fill: parent
+                key: deleteTarget.key
+                menuFor: () => {
+                    rowMenu.row = row.index
+                    rowMenu.isMidi = row.isMidi
+                    return rowMenu
+                }
+            }
         }
     }
 
@@ -391,19 +493,13 @@ ColumnLayout {
             objectName: "addKeyMapping"
             text: "Add Key"
             iconName: "plus"
-            onClicked: {
-                if (InputMappings.addKeyRow() >= 0)
-                    list.positionViewAtEnd()
-            }
+            onClicked: pane.showAdded(InputMappings.addKeyRow())
         }
         VButton {
             objectName: "addMidiMapping"
             text: "Add MIDI"
             iconName: "plus"
-            onClicked: {
-                if (InputMappings.addMidiRow() >= 0)
-                    list.positionViewAtEnd()
-            }
+            onClicked: pane.showAdded(InputMappings.addMidiRow())
         }
         // A refused edit's reason replaces the learn hint, so the reason always shows.
         Label {

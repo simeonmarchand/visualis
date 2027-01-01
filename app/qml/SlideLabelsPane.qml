@@ -31,7 +31,64 @@ ColumnLayout {
         target: SongLibrary
         function onLibraryChanged() {
             colorDialog.cancelIfOpen()
+            rowMenu.dismiss()
         }
+    }
+
+    VMenu {
+        id: rowMenu
+        objectName: "slideLabelMenu"
+        property var row: null   // the delegate, which the menu's items call
+
+        VMenuItem {
+            objectName: "renameSlideLabel"
+            text: "Rename"
+            onTriggered: rowMenu.row.rename()
+        }
+        VMenuItem {
+            objectName: "colorSlideLabel"
+            text: "Color…"
+            onTriggered: rowMenu.row.chooseColor()
+        }
+        VMenuItem {
+            objectName: "clearSlideLabelColor"
+            text: "Remove Color"
+            enabled: rowMenu.row?.hasColor ?? false
+            onTriggered: rowMenu.row.clearColor()
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "moveSlideLabelUp"
+            text: "Move Up"
+            enabled: rowMenu.row?.canMoveUp ?? false
+            onTriggered: rowMenu.row.move(-1)
+        }
+        VMenuItem {
+            objectName: "moveSlideLabelDown"
+            text: "Move Down"
+            enabled: rowMenu.row?.canMoveDown ?? false
+            onTriggered: rowMenu.row.move(1)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "deleteSlideLabel"
+            text: "Delete"
+            onTriggered: rowMenu.row.remove()
+        }
+    }
+    VMenu {
+        id: spaceMenu
+        objectName: "slideLabelSpaceMenu"
+        VMenuItem {
+            objectName: "addSlideLabelItem"
+            text: "Add Label"
+            onTriggered: pane.addLabel()
+        }
+    }
+
+    function addLabel() {
+        if (SlideLabels.add())
+            list.positionViewAtEnd()
     }
 
     Label {
@@ -72,70 +129,109 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: RowLayout {
+        // This is behind the rows, so it covers only the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:slideLabels"
+            menuFor: () => spaceMenu
+        }
+
+        delegate: Item {
             id: row
             required property int index
             required property string labelId
             required property string name
             required property string color
+            readonly property bool hasColor: color !== ""
+            readonly property bool canMoveUp: index > 0
+            readonly property bool canMoveDown: index < list.count - 1
             width: ListView.view.width - Theme.md
-            spacing: Theme.sm
+            height: controls.implicitHeight
 
-            VColorSwatch {
-                objectName: "slideLabelColor" + row.index
-                color: row.color !== "" ? row.color : "transparent"
-                tooltipText: row.color !== "" ? "Color of " + row.name : row.name + " has no color. Click to choose one."
-                onClicked: {
-                    colorDialog.labelId = row.labelId
-                    colorDialog.placeholder = row.color === "" ? Theme.groupNone : "transparent"
-                    colorDialog.selectedColor = row.color === "" ? Theme.groupNone : row.color
-                    colorDialog.open()
+            // The row's own controls and its right-click menu use these.
+            function rename() {
+                nameField.forceActiveFocus()
+                nameField.selectAll()
+            }
+            function chooseColor() {
+                colorDialog.labelId = labelId
+                colorDialog.placeholder = hasColor ? "transparent" : Theme.groupNone
+                colorDialog.selectedColor = hasColor ? color : Theme.groupNone
+                colorDialog.open()
+            }
+            function clearColor() { SlideLabels.setColor(labelId, "") }
+            function move(by: int) { SlideLabels.move(labelId, by) }
+            function remove() {
+                // The focus can still be in a name field. Saving it first keeps the removed row from reporting its
+                // name later.
+                removeButton.forceActiveFocus()
+                SlideLabels.remove(labelId)
+            }
+
+            RowLayout {
+                id: controls
+                anchors.fill: parent
+                spacing: Theme.sm
+
+                VColorSwatch {
+                    objectName: "slideLabelColor" + row.index
+                    color: row.color !== "" ? row.color : "transparent"
+                    tooltipText: row.color !== "" ? "Color of " + row.name : row.name + " has no color. Click to choose one."
+                    onClicked: row.chooseColor()
+                }
+                TextField {
+                    id: nameField
+                    objectName: "slideLabelName" + row.index
+                    Layout.fillWidth: true
+                    text: row.name
+                    maximumLength: SlideLabels.maxNameLength
+                    // After an edit, the field always shows the stored name. It stays bound to the name, because
+                    // this row can remain when another library opens. Every library's built-in labels have the
+                    // same ids.
+                    onEditingFinished: {
+                        if (text !== row.name)
+                            SlideLabels.setName(row.labelId, text)
+                        text = Qt.binding(() => row.name)
+                    }
+                }
+                VIconButton {
+                    objectName: "slideLabelClearColor" + row.index
+                    iconName: "x"
+                    tooltipText: "Remove the color of " + row.name
+                    enabled: row.hasColor
+                    onClicked: row.clearColor()
+                }
+                VIconButton {
+                    objectName: "slideLabelUp" + row.index
+                    iconName: "arrow-up"
+                    tooltipText: "Move " + row.name + " up"
+                    enabled: row.canMoveUp
+                    onClicked: row.move(-1)
+                }
+                VIconButton {
+                    objectName: "slideLabelDown" + row.index
+                    iconName: "arrow-down"
+                    tooltipText: "Move " + row.name + " down"
+                    enabled: row.canMoveDown
+                    onClicked: row.move(1)
+                }
+                VIconButton {
+                    id: removeButton
+                    objectName: "slideLabelRemove" + row.index
+                    iconName: "trash"
+                    tooltipText: "Delete " + row.name + ". Slides that have it keep its name."
+                    onClicked: row.remove()
                 }
             }
-            TextField {
-                objectName: "slideLabelName" + row.index
-                Layout.fillWidth: true
-                text: row.name
-                maximumLength: SlideLabels.maxNameLength
-                // After an edit, the field always shows the stored name. It stays bound to the name, because
-                // this row can remain when another library opens. Every library's built-in labels have the
-                // same ids.
-                onEditingFinished: {
-                    if (text !== row.name)
-                        SlideLabels.setName(row.labelId, text)
-                    text = Qt.binding(() => row.name)
-                }
-            }
-            VIconButton {
-                objectName: "slideLabelClearColor" + row.index
-                iconName: "x"
-                tooltipText: "Remove the color of " + row.name
-                enabled: row.color !== ""
-                onClicked: SlideLabels.setColor(row.labelId, "")
-            }
-            VIconButton {
-                objectName: "slideLabelUp" + row.index
-                iconName: "arrow-up"
-                tooltipText: "Move " + row.name + " up"
-                enabled: row.index > 0
-                onClicked: SlideLabels.move(row.labelId, -1)
-            }
-            VIconButton {
-                objectName: "slideLabelDown" + row.index
-                iconName: "arrow-down"
-                tooltipText: "Move " + row.name + " down"
-                enabled: row.index < list.count - 1
-                onClicked: SlideLabels.move(row.labelId, 1)
-            }
-            VIconButton {
-                objectName: "slideLabelRemove" + row.index
-                iconName: "trash"
-                tooltipText: "Delete " + row.name + ". Slides that have it keep its name."
-                // The click leaves the focus in a name field. Saving it first keeps the removed row from
-                // reporting its name later.
-                onClicked: {
-                    forceActiveFocus()
-                    SlideLabels.remove(row.labelId)
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "slideLabel:" + row.labelId
+                menuFor: () => {
+                    rowMenu.row = row
+                    return rowMenu
                 }
             }
         }
@@ -149,10 +245,7 @@ ColumnLayout {
             objectName: "addSlideLabel"
             text: "Add Label"
             iconName: "plus"
-            onClicked: {
-                if (SlideLabels.add())
-                    list.positionViewAtEnd()
-            }
+            onClicked: pane.addLabel()
         }
         Label {
             objectName: "slideLabelListReport"

@@ -40,7 +40,45 @@ ColumnLayout {
         function onModelReset() {
             colorDialog.cancelIfOpen()
             startOverDialog.close()
+            rowMenu.dismiss()
         }
+    }
+
+    VMenu {
+        id: rowMenu
+        objectName: "groupPresetMenu"
+        property var row: null   // the delegate, which the menu's items call
+
+        VMenuItem {
+            objectName: "renameGroupPreset"
+            text: "Rename"
+            onTriggered: rowMenu.row.rename()
+        }
+        VMenuItem {
+            objectName: "colorGroupPreset"
+            text: "Color…"
+            onTriggered: rowMenu.row.chooseColor()
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "removeGroupPreset"
+            text: "Remove"
+            onTriggered: rowMenu.row.remove()
+        }
+    }
+    VMenu {
+        id: spaceMenu
+        objectName: "groupSpaceMenu"
+        VMenuItem {
+            objectName: "addGroupPresetItem"
+            text: "Add Group"
+            onTriggered: pane.addGroup()
+        }
+    }
+
+    function addGroup() {
+        if (GroupLibrary.add() >= 0)
+            list.positionViewAtEnd()
     }
 
     Label {
@@ -91,65 +129,99 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: RowLayout {
+        // This is behind the rows, so it covers only the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:groups"
+            menuFor: () => spaceMenu
+        }
+
+        delegate: Item {
             id: row
             required property int index
             required property string name
             required property string color
             required property string hotKey
             width: ListView.view.width - Theme.md
-            spacing: Theme.sm
+            height: controls.implicitHeight
 
-            VColorSwatch {
-                objectName: "groupPresetColor" + row.index
-                color: Theme.groupFill(row.color)
-                tooltipText: "Color for new " + row.name + " groups"
-                onClicked: {
-                    colorDialog.row = row.index
-                    colorDialog.placeholder = row.color === "" ? color : "transparent"
-                    colorDialog.selectedColor = color
-                    colorDialog.open()
+            // The row's own controls and its right-click menu use these.
+            function rename() {
+                nameField.forceActiveFocus()
+                nameField.selectAll()
+            }
+            function chooseColor() {
+                const shown = Theme.groupFill(color)
+                colorDialog.row = index
+                colorDialog.placeholder = color === "" ? shown : "transparent"
+                colorDialog.selectedColor = shown
+                colorDialog.open()
+            }
+            function remove() {
+                // The focus can still be in a name or key field. Saving it first keeps the removed row from
+                // reporting its text later.
+                removeButton.forceActiveFocus()
+                GroupLibrary.remove(index)
+            }
+
+            RowLayout {
+                id: controls
+                anchors.fill: parent
+                spacing: Theme.sm
+
+                VColorSwatch {
+                    objectName: "groupPresetColor" + row.index
+                    color: Theme.groupFill(row.color)
+                    tooltipText: "Color for new " + row.name + " groups"
+                    onClicked: row.chooseColor()
+                }
+                TextField {
+                    id: nameField
+                    objectName: "groupPresetName" + row.index
+                    Layout.fillWidth: true
+                    text: row.name
+                    // The field always ends up showing the stored name. After a refused name, the
+                    // report gives the reason.
+                    onEditingFinished: {
+                        if (text !== row.name)
+                            GroupLibrary.setName(row.index, text)
+                        text = row.name
+                    }
+                }
+                TextField {
+                    id: keyField
+                    objectName: "groupPresetKey" + row.index
+                    Layout.preferredWidth: 56
+                    horizontalAlignment: Text.AlignHCenter
+                    text: row.hotKey
+                    placeholderText: "None"
+                    maximumLength: 1
+                    validator: RegularExpressionValidator {
+                        regularExpression: /[A-Za-z]?/
+                    }
+                    onEditingFinished: {
+                        if (text.toUpperCase() !== row.hotKey)
+                            GroupLibrary.setHotKey(row.index, text)
+                        text = row.hotKey
+                    }
+                }
+                VIconButton {
+                    id: removeButton
+                    objectName: "groupPresetRemove" + row.index
+                    iconName: "trash"
+                    tooltipText: "Remove " + row.name
+                    onClicked: row.remove()
                 }
             }
-            TextField {
-                id: nameField
-                objectName: "groupPresetName" + row.index
-                Layout.fillWidth: true
-                text: row.name
-                // The field always ends up showing the stored name. After a refused name, the
-                // report gives the reason.
-                onEditingFinished: {
-                    if (text !== row.name)
-                        GroupLibrary.setName(row.index, text)
-                    text = row.name
-                }
-            }
-            TextField {
-                id: keyField
-                objectName: "groupPresetKey" + row.index
-                Layout.preferredWidth: 56
-                horizontalAlignment: Text.AlignHCenter
-                text: row.hotKey
-                placeholderText: "None"
-                maximumLength: 1
-                validator: RegularExpressionValidator {
-                    regularExpression: /[A-Za-z]?/
-                }
-                onEditingFinished: {
-                    if (text.toUpperCase() !== row.hotKey)
-                        GroupLibrary.setHotKey(row.index, text)
-                    text = row.hotKey
-                }
-            }
-            VIconButton {
-                objectName: "groupPresetRemove" + row.index
-                iconName: "trash"
-                tooltipText: "Remove " + row.name
-                // The click leaves the focus in a name or key field. Saving it first keeps the removed row
-                // from reporting its text later.
-                onClicked: {
-                    forceActiveFocus()
-                    GroupLibrary.remove(row.index)
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "groupPreset:" + row.index
+                menuFor: () => {
+                    rowMenu.row = row
+                    return rowMenu
                 }
             }
         }
@@ -173,10 +245,7 @@ ColumnLayout {
             objectName: "addGroupPreset"
             text: "Add Group"
             iconName: "plus"
-            onClicked: {
-                if (GroupLibrary.add() >= 0)
-                    list.positionViewAtEnd()
-            }
+            onClicked: pane.addGroup()
         }
         Label {
             objectName: "groupListReport"
