@@ -3,6 +3,7 @@
 #include "library/templatelibrary.h"
 #include "templateharness.h"
 
+#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -433,6 +434,40 @@ private slots:
         QCOMPARE(editItems(window), box);
         QVERIFY(setMode(window, "show"));
         QCOMPARE(editItems(window), (QStringList{"(Cut)", "(Copy)", "(Paste)", "(Duplicate)"}));
+    }
+
+    // #642. When the library refuses to save, the editor goes back to what's stored and selects its first box. The user
+    // didn't pick that one, so no key may remove it.
+    void aRefusedSaveLeavesTheKeysNoBox()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(!editor->create("Band", "stage").isEmpty());
+        const QStringList boxes = regionIds(*editor);
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON template BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        const auto duplicate = [&] {
+            window->grabWindow();
+            click(window, "templateObject_" + boxes[2]);
+            press(window, Qt::Key_D);
+        };
+        // The key right after Duplicate, which saves the copy first, and one after the save was refused.
+        for (const bool saved : {false, true}) {
+            for (const bool cut : {true, false}) {
+                duplicate();
+                if (saved) {
+                    QVERIFY(!editor->flush() || regionIds(*editor) == boxes);
+                    QCOMPARE(regionIds(*editor), boxes);
+                    QCOMPARE(editItems(window).first(2), (QStringList{"(Cut)", "(Copy)"}));
+                }
+                if (cut)
+                    press(window, Qt::Key_X);
+                else
+                    QTest::keyClick(window, Qt::Key_Delete);
+                QVERIFY2(regionIds(*editor) == boxes, qPrintable(regionIds(*editor).join(' ')));
+            }
+        }
     }
 
     // #642. Paste needs no picked box, so a box cut from one template goes into the next one opened, or straight back.

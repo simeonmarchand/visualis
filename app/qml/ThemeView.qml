@@ -72,7 +72,10 @@ Item {
     function runOnBox(command: string) {
         if (canvas.dragging)
             return
+        const box = editor.regionId
         commitPending()
+        if (command !== "paste" && editor.regionId !== box)
+            return   // the library refused the last edit, and the editor now shows another box
         if (command === "cut") {
             if (editor.cutRegion())
                 boxKeysTarget = ""
@@ -81,7 +84,7 @@ Item {
         } else {
             const added = command === "paste" ? editor.pasteRegion() : editor.duplicateRegion()
             if (added !== "")
-                focusBoxes(added)
+                markPicked(added)
         }
     }
 
@@ -94,7 +97,12 @@ Item {
     function focusBoxes(regionId: string) {
         commitPending()
         editor.regionId = regionId
-        boxKeysTarget = editor.templateId + "|" + editor.regionId
+        markPicked(regionId)
+    }
+
+    // The target names `regionId`, not the editor's box. They differ if the library refused an edit and the box is gone.
+    function markPicked(regionId: string) {
+        boxKeysTarget = editor.templateId + "|" + regionId
         inspector.showBoxTab()
     }
 
@@ -112,8 +120,10 @@ Item {
     function removeBox() {
         if (!editor.regionRemovable)
             return
+        const box = editor.regionId
         commitPending()
-        editor.removeRegion()
+        if (editor.regionId === box)   // as in runOnBox
+            editor.removeRegion()
         boxKeysTarget = ""
     }
 
