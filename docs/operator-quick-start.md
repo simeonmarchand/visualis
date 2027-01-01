@@ -53,6 +53,16 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible result, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search results stay open and the search box keeps the keys. While the results are still showing, press Esc once to close them. If they've already closed, don't press Esc: in Show mode it's Clear All.
 
+### Right-click
+
+Right-click almost anything in Show mode or the sidebar to see what you can do with it. You can also Ctrl-click, or click the trackpad with two fingers. An outline marks what the menu is about.
+
+- **A slide.** If it's one of several selected slides, the menu is about all of them. A slide of a reading, text item, presentation or media item offers what applies to its item.
+- **An item's header in Show mode.** It has the same menu as the item in the sidebar, and you can also edit the item or hide its slides.
+- **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import what the list holds.
+
+A right-click never changes what's on screen. To close the menu, press Esc or click outside it. That click only closes the menu, so it's safe to click on a slide. To choose an item in one movement, hold the button down, drag to the item and let go.
+
 ### Slide labels
 
 A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows on the slide's tile in Show and Edit mode. It never shows on an output. It doesn't change what's on screen, so you can label the live slide.
