@@ -52,6 +52,8 @@ qt_add_qml_module(visualis_ui
         qml/components/VMenu.qml
         qml/components/VMenuItem.qml
         qml/components/VMenuSeparator.qml
+        qml/components/TextMenu.qml
+        qml/components/TextMenuTarget.qml
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml

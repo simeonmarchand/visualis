@@ -11,8 +11,8 @@ Item {
     // Identifies what the menu is for, as DeleteTarget's key does. A list can rebuild or reuse the row while the
     // menu is open, and the mark stays on the row with this key.
     required property string key
-    // A function that sets the menu up for this target and returns it, or returns null if there's no menu. It must
-    // not change what's live, move anything or scroll.
+    // A function that sets the menu up for this target and returns it, or returns null if there's no menu. It gets the
+    // point that was clicked, in the target. It must not change what's live, move anything or scroll.
     required property var menuFor
     // Whether this is one of several selected targets that the open menu is for.
     property bool alsoMarked: false

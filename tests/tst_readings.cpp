@@ -1232,6 +1232,45 @@ private slots:
         QTRY_COMPARE(m_services->slidesFor(0).size(), before);
     }
 
+    // A verse's right-click menu moves its break, as its box does. Below the verses there's only the reset (#571).
+    void aVersesMenuMovesItsBreak()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31-33")));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);
+        const int before = m_services->slidesFor(0).size();
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        QQuickItem *verses = item(window, "reflowVerses");
+        QTRY_VERIFY(verses->height() > 0);
+        QQuickItem *verse33 = waitForPlacedNamed(verses, "verseBreak_ROM.8.33");
+        QVERIFY(verse33);
+        auto *menu = window->findChild<QObject *>("readingBreaksMenu");
+        const auto open = [&](QPoint at) {
+            QTest::mousePress(window, Qt::RightButton, {}, at);
+            const bool onPress = menu->property("visible").toBool();
+            QTest::mouseRelease(window, Qt::RightButton, {}, at);
+            return onPress && QTest::qWaitFor([&] { return menu->property("opened").toBool(); })
+                   && m_services->slidesFor(0).size() == before;
+        };
+        const auto closed = [&] { return QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }); };
+
+        const bool started = verse33->property("checked").toBool();
+        QVERIFY(open(centreOf(*verse33)));
+        QCOMPARE(popupItem(menu, "moveBreakItem")->property("text").toString(),
+                 started ? QStringLiteral("Join the Slide Before") : QStringLiteral("Start a Slide Here"));
+        QVERIFY(!popupItem(menu, "resetBreaksItem")->isEnabled());
+        QVERIFY(clickCentre(window, popupItem(menu, "moveBreakItem")));
+        QVERIFY(closed());
+        QTRY_COMPARE(m_services->slidesFor(0).size(), started ? before - 1 : before + 1);
+
+        QTest::mouseClick(window, Qt::RightButton, {}, verses->mapToScene(QPointF(40, verses->height() - 6)).toPoint());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!popupItem(menu, "moveBreakItem")->isVisible());
+        QVERIFY(clickCentre(window, popupItem(menu, "resetBreaksItem")));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), before);
+    }
+
 private:
     QString m_libraryFolder;
 

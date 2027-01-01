@@ -74,6 +74,27 @@ private slots:
         QVERIFY(tileInView(window, 4));
     }
 
+    // The text's right-click menu puts the caret where the click was, and what it pastes counts as typing (#571).
+    void theTextsMenuPastesWhereTheClickWas()
+    {
+        QQuickWindow *window = reflowWindow();
+        putCursorAt(window, "The first verse");
+        QQuickItem *text = lyricsText(window);
+        const int target = int(text->property("text").toString().indexOf("third verse"));
+        QRectF r;
+        QMetaObject::invokeMethod(text, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, target));
+        const QString before = session(window)->lyrics();
+        QTest::mouseClick(window, Qt::RightButton, {}, text->mapToScene(r.center() + QPointF(2, 0)).toPoint());
+        auto *menu = window->findChild<QObject *>("reflowTextMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(text->property("cursorPosition").toInt(), target);
+        QCOMPARE(session(window)->lyrics(), before);
+        QGuiApplication::clipboard()->setText("pasted ");
+        QTRY_VERIFY(popupItem(menu, "textMenuPaste")->isEnabled());
+        QVERIFY(clickCentre(window, popupItem(menu, "textMenuPaste")));
+        QTRY_VERIFY(session(window)->lyrics().contains("The pasted third verse"));
+    }
+
     // A group typed in is followed once the typing pause applies it.
     void aNewGroupIsFollowedOnceApplied()
     {

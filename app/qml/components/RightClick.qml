@@ -16,7 +16,7 @@ QtObject {
     // Opens the menu of `target` at (x, y) in the target. It doesn't need a mouse event. The menu's corner is a
     // pixel away, so the pointer isn't on the menu and another right-click there opens the menu again.
     function open(target: MenuTarget, x: real, y: real) {
-        const menu = target.menuFor() as VMenu
+        const menu = target.menuFor(Qt.point(x, y)) as VMenu
         if (!menu)
             return
         // The menu keeps its own parent. If the target were its parent, the menu would close when a list
