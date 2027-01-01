@@ -6,6 +6,7 @@
 #include "service/servicestore.h"
 #include "song/songlimits.h"
 #include "template/overrides.h"
+#include "text/htmltext.h"
 
 #include <QMap>
 
@@ -353,6 +354,11 @@ QList<Template> LiveItem::templatesUsed() const
 Template LiveItem::drawnTemplate() const
 {
     return withReference(tmpl, referenceTmpl);
+}
+
+QString ContentRegion::plainText() const
+{
+    return styled ? plainTextOfHtml(text) : text;
 }
 
 QVariantMap Content::regionMap() const

@@ -46,8 +46,8 @@ class LiveState : public QObject
     Q_PROPERTY(QString currentNotes READ currentNotes NOTIFY changed)
     Q_PROPERTY(QString groupLabel READ groupLabel NOTIFY changed)
     Q_PROPERTY(QString groupColor READ groupColor NOTIFY changed)
-    // A slide from the service being run is showing, and Next has nowhere to go.
-    Q_PROPERTY(bool nextIsEndOfService READ nextIsEndOfService NOTIFY changed)
+    // What the stage shows when there is no slide for Next to go to (#639).
+    Q_PROPERTY(QString endText READ endText NOTIFY changed)
     // The notes and group of the slide next() goes to (#391).
     Q_PROPERTY(QString nextSlideNotes READ nextSlideNotes NOTIFY changed)
     Q_PROPERTY(QString nextSlideGroupLabel READ nextSlideGroupLabel NOTIFY changed)
@@ -456,7 +456,7 @@ public:
     // slide.
     Q_INVOKABLE bool insertingAfterChangesAir(const QString &songId, const QString &slideKey) const;
     int slideCount() const { return int(m_live.slides.size()); }
-    // The text layer's main text even while cleared: each output decides what clearing hides
+    // The words of the text layer's main text, even while it is cleared. Each output decides what clearing hides
     // (the audience shows nothing; a stage display may keep it). After a media slide it's
     // the lyric still up, so the stage display shows what the audience sees.
     QString currentText() const;
@@ -467,9 +467,10 @@ public:
     QString currentNotes() const;
     QString groupLabel() const;
     QString groupColor() const;
-    // True at the last slide of the service being run, so the stage can say the service is over.
-    // False at the end of a library song or of another service's item, and with no slide showing.
-    bool nextIsEndOfService() const;
+    // What the stage shows in place of a next slide. At the last slide of the service being run, it is
+    // "(end of service)". At the end of a library song or of another service's item, it names the kind of
+    // item, such as "(end of reading)". It is empty while there is a next slide, and when no slide is showing.
+    QString endText() const;
     // The notes and group of the slide next() goes to, across the service like nextText().
     // Empty with no slide showing or at the end.
     QString nextSlideNotes() const;

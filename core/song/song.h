@@ -30,7 +30,7 @@ struct Group {
     BackgroundRef defaultBackground;
     // Text for the template's regions other than the slides' own (#205), by region id, as Qt
     // StyledText: a scripture slide's "reference" and "attribution", and its passage with
-    // markup as "main" (the slides keep it plain, for the stage and the grids). Only
+    // markup as "main" (the slides keep it plain, for the grids and printing). Only
     // scripture's songs have it, made fresh each time; SongStore doesn't store it.
     QHash<QString, QString> regionText;
     // A presentation slide's image (#345), parallel to `slides`. Each entry is an absolute path

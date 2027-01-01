@@ -96,14 +96,30 @@ QString LiveState::nextText() const
     const LiveSlide *s = lookAhead(step);
     if (!s)
         return {};
-    if (step->inLiveItem || !s->slide.text.isEmpty())
-        return s->slide.text;
+    // The text that "main" draws, as in currentText(). The slide's own text lacks a reading's small capitals (#639).
+    const QString text = s->previewContent().regions.value(kMainRegionId).plainText();
+    if (step->inLiveItem || !text.isEmpty())
+        return text;
     return m_items[step->item].song.title;
 }
 
-bool LiveState::nextIsEndOfService() const
+QString LiveState::endText() const
 {
-    return hasSlide() && itemIndex() >= 0 && !nextStep();
+    if (!hasSlide() || nextStep())
+        return {};
+    if (itemIndex() >= 0)   // from the service being run
+        return QStringLiteral("(end of service)");
+    // A song taken live from the library has no service item.
+    switch (m_live.source ? m_live.source->kind : ServiceItem::Kind::Song) {
+    case ServiceItem::Kind::Song: return QStringLiteral("(end of song)");
+    case ServiceItem::Kind::Scripture: return QStringLiteral("(end of reading)");
+    case ServiceItem::Kind::Presentation: return QStringLiteral("(end of presentation)");
+    case ServiceItem::Kind::Media: return QStringLiteral("(end of media)");
+    case ServiceItem::Kind::Text: return QStringLiteral("(end of text)");
+    case ServiceItem::Kind::Header:
+    case ServiceItem::Kind::Placeholder: break;   // these have no slides
+    }
+    return {};
 }
 
 QString LiveState::nextSlideNotes() const
