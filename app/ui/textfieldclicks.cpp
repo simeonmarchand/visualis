@@ -42,6 +42,11 @@ bool TextFieldClicks::eventFilter(QObject *watched, QEvent *event)
     if (type == QEvent::MouseMove || type == QEvent::MouseButtonRelease) {
         if (!m_pressed || watched != m_pressed)
             return false;
+        // The field can miss the release, for example if the operator switches apps with the button down.
+        if (type == QEvent::MouseMove && !(mouse->buttons() & Qt::RightButton)) {
+            m_pressed = nullptr;
+            return false;
+        }
         if (type == QEvent::MouseMove) {
             emit moved(mouse->scenePosition());
         } else if (mouse->button() == Qt::RightButton) {
@@ -50,6 +55,8 @@ bool TextFieldClicks::eventFilter(QObject *watched, QEvent *event)
         }
         return true;
     }
+    if (mouse->button() != Qt::RightButton)
+        m_pressed = nullptr;
     auto *editor = qobject_cast<QQuickItem *>(watched);
     if (!editor || mouse->button() != Qt::RightButton || !isTextEditor(editor))
         return false;

@@ -366,6 +366,23 @@ private slots:
         QCOMPARE(selection(editor("field")), qMakePair(0, 23));
     }
 
+    // The field doesn't hear that the button went up if the operator switched apps meanwhile. A left drag must still
+    // select text there.
+    void aMissedRelease()
+    {
+        QQuickItem *field = editor("field");
+        QTest::mousePress(m_window.get(), Qt::RightButton, {}, at(field, 3));
+        QTRY_VERIFY(isOpen("field"));
+        QTest::keyClick(m_window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(!isOpen("field"));
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, at(field, 0));
+        QTest::mouseMove(m_window.get(), at(field, 4));
+        QTest::mouseMove(m_window.get(), at(field, 7));
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, at(field, 7));
+        QCOMPARE(selection(field).first, 0);
+        QVERIFY(selection(field).second >= 7);
+    }
+
     // Qt Quick Controls gives its text fields their own menu.
     void qtsOwnMenuStaysClosed()
     {
