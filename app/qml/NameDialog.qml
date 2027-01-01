@@ -5,8 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Asks for a name, and optionally some text: new and renamed services, headers, text items,
-// and a reading's reference (#206).
+// Asks for a name, and optionally some text: new and renamed services, headers and text items.
 VDialog {
     id: dialog
     iconName: "edit"
@@ -15,23 +14,6 @@ VDialog {
     property bool withBody: false
     property string initialName: ""
     property string initialBody: ""
-    property string nameLabel: withBody ? "Title" : "Name"
-    // For a reading's reference: what reads it as it's typed, with the translation to show it in (#637). What it
-    // reads as, or why it can't be read or shown, is under the field, and OK waits until it reads.
-    property PassageQuery passage: null
-    readonly property bool _ready: !passage || passage.ok
-    readonly property string _message: {
-        if (!passage)
-            return ""
-        if (!passage.ok)
-            return passage.query === "" ? "" : passage.error
-        return passage.problem !== "" ? passage.problem : passage.reference + " (" + passage.translation + ")"
-    }
-    Shortcut {
-        sequence: "Ctrl+T"
-        enabled: dialog.opened && dialog.passage !== null
-        onActivated: dialog.passage.pickNext()
-    }
 
     // Why the last OK failed. A handler of `chosen` sets it. The dialog then stays open and keeps the
     // typed text, as PasteSongDialog does.
@@ -46,8 +28,6 @@ VDialog {
         }
         nameField.text = initialName
         bodyArea.text = initialBody
-        if (passage)
-            passage.text = nameField.text   // also when the field had this text already
         nameField.selectAll()
         nameField.forceActiveFocus()
     }
@@ -75,7 +55,7 @@ VDialog {
             spacing: Theme.xs + 2
 
             Label {
-                text: dialog.nameLabel
+                text: dialog.withBody ? "Title" : "Name"
                 font: Theme.fontSection
                 color: Theme.textTertiary
             }
@@ -96,8 +76,7 @@ VDialog {
                 rightPadding: Theme.md - 2
                 placeholderText: dialog.placeholder
                 KeyNavigation.tab: dialog.withBody ? bodyArea : null
-                onAccepted: if (dialog._ready) dialog.accept()
-                onTextChanged: if (dialog.passage) dialog.passage.text = text
+                onAccepted: dialog.accept()
 
                 background: Rectangle {
                     radius: Theme.radiusSm
@@ -114,23 +93,6 @@ VDialog {
                         }
                     }
                 }
-            }
-
-            Label {
-                objectName: "nameCheck"
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: dialog._message
-                color: dialog._ready && dialog.passage?.problem === "" ? Theme.textSecondary : Theme.warning
-                font: Theme.fontCaption
-                wrapMode: Text.WordWrap
-            }
-
-            Loader {
-                active: dialog.passage !== null
-                visible: active
-                Layout.fillWidth: true
-                sourceComponent: TranslationChips { passage: dialog.passage }
             }
         }
 
@@ -204,7 +166,6 @@ VDialog {
             objectName: "nameOk"
             text: "OK"
             variant: "primary"
-            enabled: dialog._ready
             onClicked: dialog.accept()
         }
     }

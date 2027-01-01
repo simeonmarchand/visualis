@@ -51,6 +51,8 @@ public:
     QList<visualis::BibleTranslation> registered() const;
     // The default until the church chooses one, and after the church removes the one it chose.
     static QString standardTranslation() { return QString::fromLatin1(visualis::TranslationStore::kDefaultTranslation); }
+    // `bibles`' default translation, or the standard one without a BibleLibrary.
+    static QString defaultOf(const BibleLibrary *bibles) { return bibles ? bibles->defaultTranslation() : standardTranslation(); }
     // Reads the installed translations again after `abbrev` was installed or removed.
     void installedChanged(const QString &abbrev);
     // Tells it that an installed text couldn't be read just now (BibleSource::takeUnreadable). It reads the

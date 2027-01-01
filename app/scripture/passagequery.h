@@ -8,10 +8,15 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
 // A passage the operator types, with the translation picked for it (#637). Search has one (GlobalSearch::passage),
-// and so does the add menu's "Scripture…". The pick is for this lookup only and never changes the church's default.
-// It's a click or a key (pick, pickNext) or an abbreviation typed after the reference, whichever came last. It
-// stays while the operator corrects the text, and an empty text goes back to the default.
+// and so does AddReadingDialog. The pick is for this lookup only and never changes the church's default.
+//
+// The operator clicks a translation (or steps to it with the key), or types its abbreviation after the reference.
+// The two are kept apart, and the later one counts. Deleting the abbreviation goes back to the click, or else to
+// the default. A click stays while the reference is corrected. It ends with an empty text, and after the passage
+// was added or shown (used), with another reference or when the search closes.
 class PassageQuery : public QObject
 {
     Q_OBJECT
@@ -44,31 +49,43 @@ public:
     QString query() const { return m_read.written; }
     QString error() const { return m_read.error; }
     QString translation() const;
-    QVariantList translations() const { return m_translations; }
+    QVariantList translations() const;
     QString problem() const { return m_problem; }
 
     // Does nothing for one that isn't in `translations`.
     Q_INVOKABLE void pick(const QString &abbrev);
     // Picks the one after the picked one, and the first after the last.
     Q_INVOKABLE void pickNext();
-    // After the passage was added or shown: back to the translation the text names, or else the default.
-    Q_INVOKABLE void startOver();
+    // The passage was added or shown.
+    Q_INVOKABLE void used();
+    // The search closed.
+    Q_INVOKABLE void closed();
 
 signals:
     void changed();
     void translationsChanged();
 
 private:
+    struct Choice {
+        QString abbrev;
+        QString name;
+        bool operator==(const Choice &) const = default;
+    };
+
     void biblesChanged();
-    void read();   // the text, again
-    void setPick(const QString &abbrev);
-    QStringList abbreviations() const;
+    void read();     // the text, again
+    void update();   // after the text, the pick or the Bibles changed
+    void endClick();
+    bool offers(const QString &abbrev) const;
 
     QPointer<BibleLibrary> m_bibles;
     QString m_text;
     visualis::ReadReference m_read;
-    QString m_typed;   // the translation named in the text when it last read
-    QString m_pick;    // empty: the default
-    QVariantList m_translations;
+    QList<Choice> m_choices;
+    QString m_default;            // as m_choices has it
+    QString m_clicked;            // empty: none
+    QString m_typed;              // the abbreviation in the text when it last read; empty: none
+    bool m_clickIsLater = false;  // than m_typed
+    std::optional<QList<visualis::VerseRange>> m_used;   // the verses added or shown, until the click ends
     QString m_problem;
 };

@@ -113,7 +113,9 @@ Popup {
 
     // Names a result within its group: a reading has no id, only its reference, and a recent one its translation.
     function keyOf(row: var): string {
-        return row.group === "recent" ? titleOf(row) : isScripture(row) ? row.data.reference : row.data.id
+        if (row.group === "recent")
+            return row.data.reference + "|" + row.data.translation
+        return isScripture(row) ? row.data.reference : row.data.id
     }
 
     // What a reading or a verse is added or shown in. The Bible row follows the pick (#637).
@@ -158,7 +160,8 @@ Popup {
     // belongs to no service.
     function show(row: var) {
         const translation = isScripture(row) ? translationOf(row) : ""   // before closing ends the pick
-        _lookupDone = true
+        if (row.group === "bible")
+            GlobalSearch.passage.used()
         leaveRequested()
         showRequested()
         if (isScripture(row)) {
@@ -173,7 +176,8 @@ Popup {
     // Into the open service, after the selected item, as the sidebar adds them. The panel
     // stays up for the next one.
     function add(row: var) {
-        _lookupDone = true
+        if (row.group === "bible")
+            GlobalSearch.passage.used()
         if (row.group === "songs")
             ServiceList.addSong(row.data.id)
         else if (isScripture(row))
@@ -181,10 +185,6 @@ Popup {
         else if (row.group === "media")
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.title, -1)
     }
-
-    // Something was added or shown since the panel opened, so closing it ends the pick (#637). Without that, the
-    // operator may come back to the same lookup, so the pick stays.
-    property bool _lookupDone: false
 
     // Open while the operator types in the field and it has something to search for, or while
     // it lists recent passages.
@@ -197,10 +197,7 @@ Popup {
     }
     // A press outside closed it: the operator has moved on, so the field lets go of the keys.
     onClosed: {
-        if (_lookupDone) {
-            _lookupDone = false
-            GlobalSearch.passage.startOver()
-        }
+        GlobalSearch.passage.closed()
         if (field.activeFocus && _hasRows)
             leaveRequested()
     }
@@ -220,14 +217,7 @@ Popup {
         return row.group === "media" ? row.data.name : row.data.title
     }
 
-    // Why the passage can't show in the picked translation.
-    function problemOf(row: var): string {
-        return row.group === "bible" ? GlobalSearch.passage.problem : ""
-    }
-
     function detailOf(row: var): string {
-        if (problemOf(row) !== "")
-            return problemOf(row)
         if (row.group === "recent")
             return ServiceList.openId !== "" ? "" : "Open a service to add it"
         if (row.group === "bible")
@@ -291,6 +281,9 @@ Popup {
             id: row
             required property var modelData
             required property int index
+            readonly property bool isPassage: modelData.group === "bible"
+            // Why the passage can't show in the picked translation (#637).
+            readonly property string problem: isPassage ? GlobalSearch.passage.problem : ""
 
             width: ListView.view.width
             implicitHeight: result.implicitHeight + (translations.active ? translations.height + Theme.xs * 2 : 0)
@@ -298,7 +291,7 @@ Popup {
             // The translations for the passage (#637), under its title.
             Loader {
                 id: translations
-                active: row.modelData.group === "bible"
+                active: row.isPassage
                 anchors {
                     top: result.bottom
                     left: parent.left
@@ -362,10 +355,10 @@ Popup {
                             objectName: "searchSnippet"
                             Layout.fillWidth: true
                             visible: text !== ""
-                            text: panel.detailOf(row.modelData) ?? ""
+                            text: row.problem !== "" ? row.problem : panel.detailOf(row.modelData) ?? ""
                             font: Theme.fontCaption
-                            color: panel.problemOf(row.modelData) !== "" ? Theme.warning : Theme.textSecondary
-                            wrapMode: panel.problemOf(row.modelData) !== "" ? Text.Wrap : Text.NoWrap
+                            color: row.problem !== "" ? Theme.warning : Theme.textSecondary
+                            wrapMode: row.problem !== "" ? Text.Wrap : Text.NoWrap
                             elide: Text.ElideRight
                         }
                     }

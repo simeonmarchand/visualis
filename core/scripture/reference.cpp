@@ -321,25 +321,26 @@ ReadReference readReference(const QString &text)
 TranslatedReference readReference(const QString &text, const QStringList &translations)
 {
     ReadReference whole = readReference(text);
-    if (whole.ok() || translations.isEmpty())
+    if (whole.ok())
         return {std::move(whole), {}};
-    QStringList names;
-    for (const QString &t : translations)
-        names << QRegularExpression::escape(t);
-    // The shortest reference wins, so "NIV 84" is found before a translation called "84".
-    const QRegularExpression ending(QStringLiteral("^(.+?)(?:\\s+(%1)|\\s*\\(\\s*(%1)\\s*\\))$").arg(names.join(u'|')),
-                                    QRegularExpression::CaseInsensitiveOption
-                                        | QRegularExpression::UseUnicodePropertiesOption);
-    const QRegularExpressionMatch m = ending.match(whole.written);
-    if (!m.hasMatch())
-        return {std::move(whole), {}};
-    ReadReference read = readReference(m.captured(1));
-    if (!read.ok())
-        return {std::move(whole), {}};
-    const QString typed = m.hasCaptured(2) ? m.captured(2) : m.captured(3);
-    const auto named = std::find_if(translations.cbegin(), translations.cend(),
-                                    [&](const QString &t) { return t.compare(typed, Qt::CaseInsensitive) == 0; });
-    return {std::move(read), named != translations.cend() ? *named : typed};
+    const bool inParentheses = whole.written.endsWith(u')');
+    const QString ending = inParentheses ? whole.written.chopped(1).trimmed() : whole.written;
+    for (const QString &translation : translations) {
+        if (!ending.endsWith(translation, Qt::CaseInsensitive))
+            continue;
+        QString before = ending.chopped(translation.size());
+        if (inParentheses) {
+            before = before.trimmed();
+            if (!before.endsWith(u'('))
+                continue;
+            before.chop(1);
+        } else if (before.isEmpty() || !before.back().isSpace()) {
+            continue;   // "3:16BSB"
+        }
+        if (ReadReference read = readReference(before); read.ok())
+            return {std::move(read), translation};
+    }
+    return {std::move(whole), {}};
 }
 
 QString shownReference(const QString &reference)

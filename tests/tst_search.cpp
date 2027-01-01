@@ -500,32 +500,18 @@ private slots:
         QCOMPARE(m_search->passage()->query(), query);
     }
 
-    // #637: a translation typed after the reference is picked and isn't part of the reading. One the church doesn't
-    // have, or one after something else, leaves the query a search for songs.
-    void aTranslationTypedAfterTheReferenceIsPicked_data()
+    // #637: a translation after a book alone, which may be a song, or after anything else stays a song search.
+    void aTranslationAfterNoChapterStaysASongSearch()
     {
-        QTest::addColumn<QString>("query");
-        QTest::addColumn<QString>("reference");
-        QTest::newRow("bare") << "John 3:16 WEB" << "John 3:16";
-        QTest::newRow("in parentheses") << "john 3:16 (web)" << "John 3:16";
-        QTest::newRow("not the church's") << "John 3:16 NLT" << "";
-        QTest::newRow("a book alone") << "John WEB" << "";
-        QTest::newRow("a one-chapter book alone") << "Jude WEB" << "";
-        QTest::newRow("a song") << "Charlotte's WEB" << "";
-    }
-
-    void aTranslationTypedAfterTheReferenceIsPicked()
-    {
-        QFETCH(QString, query);
-        QFETCH(QString, reference);
         QVERIFY(useBibles());
-        m_search->setQuery(query);
-        m_search->searchNow();
-        QCOMPARE(m_search->bible().value(0).toMap().value("reference").toString(), reference);
-        if (!reference.isEmpty()) {
-            QCOMPARE(m_search->passage()->translation(), QStringLiteral("WEB"));
-            QCOMPARE(m_search->bible().value(0).toMap().value("query").toString().toLower(), QStringLiteral("john 3:16"));
+        for (const char *query : {"John WEB", "Jude WEB", "Charlotte's WEB"}) {
+            m_search->setQuery(QString::fromLatin1(query));
+            m_search->searchNow();
+            QVERIFY2(m_search->bible().isEmpty(), query);
         }
+        m_search->setQuery(QStringLiteral("Jude 3 WEB"));
+        m_search->searchNow();
+        QCOMPARE(m_search->bible().value(0).toMap().value("query").toString(), QStringLiteral("Jude 3"));
     }
 
     // #637: a pick is for the passage only: verses are still searched in the church's default. Clearing the search

@@ -81,7 +81,8 @@ private:
     // stays empty when it can.
     visualis::LiveItem render(const visualis::ServiceItem &item, QString *refusal = nullptr) const;
     void remember(const QString &reference, const QString &query, const QString &translation);
-    QString defaultTranslation() const;
+    // Why `translation` didn't show `item`, whose expansion came out without it.
+    QString whyNotIn(const QString &translation, const visualis::ServiceItem &item) const;
     bool refuse(const QString &why);   // reports it; false
     void report(const QStringList &warnings);   // what the banner says about the passage now
     bool isLive() const;   // the listed passage is what's on screen

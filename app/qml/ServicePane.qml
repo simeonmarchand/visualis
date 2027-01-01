@@ -764,18 +764,11 @@ ColumnLayout {
                          (name, body) => ServiceList.addText(serviceId, name, body))
             }
         }
-        // A reading (#206): its reference is read as it's typed, in the translation picked for it (#637), and OK
-        // waits until it reads.
         VMenuItem {
             objectName: "addScripture"
             text: "Scripture…"
             enabled: addMenu.serviceId !== ""
-            onTriggered: {
-                const serviceId = addMenu.serviceId
-                pane.ask("New reading", "e.g. Romans 8:28-39", false, "",
-                         () => ServiceList.addScripture(serviceId, newReading.query, -1, newReading.translation),
-                         { label: "Reference", passage: newReading })
-            }
+            onTriggered: addReadingDialog.openFor(addMenu.serviceId)
         }
         VMenuItem {
             objectName: "addBlank"
@@ -1086,23 +1079,16 @@ ColumnLayout {
     }
 
     property var pendingChoice: null
-    // `options`: {label, body, check} as NameDialog's nameLabel, initialBody and check; all optional.
+    // `options`: {body} as NameDialog's initialBody; optional.
     function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var, options: var) {
         nameDialog.title = title
         nameDialog.placeholder = placeholder
         nameDialog.withBody = withBody
         nameDialog.initialName = initial
         nameDialog.initialBody = options?.body ?? ""
-        nameDialog.nameLabel = options?.label ?? (withBody ? "Title" : "Name")
-        nameDialog.passage = options?.passage ?? null
         nameDialog.problem = ""
         pane.pendingChoice = then
         nameDialog.open()
-    }
-
-    PassageQuery {
-        id: newReading
-        bibles: BibleLibrary
     }
 
     NameDialog {
@@ -1114,6 +1100,10 @@ ColumnLayout {
         }
     }
 
+    AddReadingDialog {
+        id: addReadingDialog
+        objectName: "addReadingDialog"
+    }
     PlannedLengthDialog { id: plannedLengthDialog }
     SlideTimerDialog { id: slideTimerDialog }
 

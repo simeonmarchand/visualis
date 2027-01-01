@@ -394,14 +394,14 @@ private slots:
         QQuickWindow *window = activeOperatorWindow();
         QObject *addMenu = window->findChild<QObject *>("addMenu");
         QObject *addScripture = window->findChild<QObject *>("addScripture");
-        QObject *dialog = window->findChild<QObject *>("serviceNameDialog");
+        QObject *dialog = window->findChild<QObject *>("addReadingDialog");
         QVERIFY(addMenu && addScripture && dialog);
         addMenu->setProperty("serviceId", m_services->openId());
         QVERIFY(QMetaObject::invokeMethod(addScripture, "triggered"));
         QTRY_VERIFY(dialog->property("visible").toBool());
-        QObject *field = dialog->findChild<QObject *>("nameField");
-        QObject *check = dialog->findChild<QObject *>("nameCheck");
-        QObject *ok = dialog->findChild<QObject *>("nameOk");
+        QObject *field = dialog->findChild<QObject *>("readingReference");
+        QObject *check = dialog->findChild<QObject *>("readingCheck");
+        QObject *ok = dialog->findChild<QObject *>("readingOk");
         QVERIFY(field && check && ok);
 
         field->setProperty("text", "Ju 3");
@@ -434,14 +434,6 @@ private slots:
         QCOMPARE(check->property("text").toString(), QStringLiteral("Romans 8:31 (KJV)"));
         QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
-
-        // The next use of the dialog, for a header, has no check.
-        QObject *addHeader = window->findChild<QObject *>("addHeader");
-        QVERIFY(QMetaObject::invokeMethod(addHeader, "triggered"));
-        QTRY_VERIFY(dialog->property("visible").toBool());
-        dialog->findChild<QObject *>("nameField")->setProperty("text", "Ju 3");
-        QVERIFY(ok->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
     }
 
     // Edit opens a reading from its header in Show: its slides as they show, and the Reading

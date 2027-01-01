@@ -1,6 +1,6 @@
 #include "scripture/passagequery.h"
 
-#include "scripture/translationstore.h"
+#include <algorithm>
 
 using namespace visualis;
 
@@ -24,36 +24,43 @@ void PassageQuery::setBibles(BibleLibrary *bibles)
 
 void PassageQuery::biblesChanged()
 {
-    const QString byDefault = m_bibles ? m_bibles->defaultTranslation()
-                                       : QString::fromLatin1(TranslationStore::kDefaultTranslation);
-    QVariantList translations{QVariantMap{{"abbrev", byDefault}, {"name", byDefault}}};
+    m_default = BibleLibrary::defaultOf(m_bibles);
+    QList<Choice> choices{{m_default, m_default}};
     const QVariantList registered = m_bibles ? m_bibles->translations() : QVariantList();
     for (const QVariant &entry : registered) {
         const QVariantMap t = entry.toMap();
-        const QVariantMap listed{{"abbrev", t.value("abbrev")}, {"name", t.value("name")}};
-        if (t.value("abbrev").toString().compare(byDefault, Qt::CaseInsensitive) == 0)
-            translations.first() = listed;   // listed even when its text isn't here: it's what the church uses
+        const Choice choice{t.value("abbrev").toString(), t.value("name").toString()};
+        if (choice.abbrev.compare(m_default, Qt::CaseInsensitive) == 0)
+            choices.first() = choice;   // listed even when its text isn't here: it's what the church uses
         else if (t.value("ready").toBool())
-            translations << listed;
+            choices << choice;
     }
-    if (translations != m_translations) {
-        m_translations = translations;
+    m_default = choices.first().abbrev;
+    if (choices != m_choices) {
+        m_choices = choices;
         emit translationsChanged();
     }
     read();
 }
 
-QStringList PassageQuery::abbreviations() const
+QVariantList PassageQuery::translations() const
 {
-    QStringList out;
-    for (const QVariant &t : m_translations)
-        out << t.toMap().value("abbrev").toString();
+    QVariantList out;
+    for (const Choice &c : m_choices)
+        out << QVariantMap{{"abbrev", c.abbrev}, {"name", c.name}};
     return out;
+}
+
+bool PassageQuery::offers(const QString &abbrev) const
+{
+    return std::any_of(m_choices.cbegin(), m_choices.cend(), [&](const Choice &c) { return c.abbrev == abbrev; });
 }
 
 QString PassageQuery::translation() const
 {
-    return m_pick.isEmpty() ? abbreviations().first() : m_pick;
+    const QString &later = m_clickIsLater ? m_clicked : m_typed;
+    const QString &earlier = m_clickIsLater ? m_typed : m_clicked;
+    return !later.isEmpty() ? later : !earlier.isEmpty() ? earlier : m_default;
 }
 
 void PassageQuery::setText(const QString &text)
@@ -66,41 +73,69 @@ void PassageQuery::setText(const QString &text)
 
 void PassageQuery::read()
 {
-    TranslatedReference found = readReference(m_text, abbreviations());
+    QStringList abbreviations;
+    for (const Choice &c : std::as_const(m_choices))
+        abbreviations << c.abbrev;
+    TranslatedReference found = readReference(m_text, abbreviations);
     m_read = std::move(found.read);
     if (m_read.written.isEmpty()) {
         m_typed.clear();
-        m_pick.clear();
-    } else if (m_read.ok() && found.translation != m_typed) {
-        // A text that can't be read keeps m_typed, so correcting the verse before "BSB" doesn't pick BSB again
-        // over a later click.
-        m_typed = found.translation;
-        if (!m_typed.isEmpty())
-            m_pick = m_typed;
+        endClick();
+    } else if (m_read.ok()) {
+        if (m_used && *m_used != m_read.ranges)
+            endClick();
+        // A text that can't be read keeps m_typed, so correcting the verse before "BSB" doesn't make BSB later than
+        // a click.
+        if (found.translation != m_typed) {
+            m_typed = found.translation;
+            m_clickIsLater = m_typed.isEmpty();
+        }
     }
-    setPick(m_pick);
+    update();
 }
 
-void PassageQuery::setPick(const QString &abbrev)
+void PassageQuery::update()
 {
-    m_pick = abbreviations().contains(abbrev) ? abbrev : QString();   // one that was turned off isn't picked any more
+    // One that was turned off isn't picked any more.
+    if (!offers(m_clicked))
+        m_clicked.clear();
+    if (!offers(m_typed))
+        m_typed.clear();
     m_problem = m_read.ok() && m_bibles ? m_bibles->whyNotShown(translation(), m_read.ranges) : QString();
     emit changed();
 }
 
+void PassageQuery::endClick()
+{
+    m_clicked.clear();
+    m_used.reset();
+}
+
 void PassageQuery::pick(const QString &abbrev)
 {
-    if (abbreviations().contains(abbrev))
-        setPick(abbrev);
+    if (!offers(abbrev))
+        return;
+    m_clicked = abbrev;
+    m_clickIsLater = true;
+    update();
 }
 
 void PassageQuery::pickNext()
 {
-    const QStringList all = abbreviations();
-    setPick(all[(all.indexOf(translation()) + 1) % all.size()]);
+    const QString now = translation();
+    const auto picked = std::find_if(m_choices.cbegin(), m_choices.cend(), [&](const Choice &c) { return c.abbrev == now; });
+    pick(m_choices[(picked - m_choices.cbegin() + 1) % m_choices.size()].abbrev);
 }
 
-void PassageQuery::startOver()
+void PassageQuery::used()
 {
-    setPick(m_typed);
+    m_used = m_read.ranges;
+}
+
+void PassageQuery::closed()
+{
+    if (!m_used)
+        return;
+    endClick();
+    update();
 }

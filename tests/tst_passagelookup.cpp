@@ -443,6 +443,11 @@ private slots:
         QCOMPARE(reported.size(), 1);
         QCOMPARE(reported.first().first().toString(), QStringLiteral("Nothing was shown: WEB doesn't have Acts."));
         QCOMPARE(app.lookup.history().size(), 1);
+
+        // Nor a verse it leaves out, which would be a slide with only its number.
+        QVERIFY(!app.lookup.show(QStringLiteral("Acts 8:37"), QStringLiteral("BSB")));
+        QCOMPARE(app.live.item(), shown);
+        QCOMPARE(reported.last().first().toString(), QStringLiteral("Nothing was shown: BSB leaves out Acts 8:37."));
     }
 
     // #637: the history keeps each passage's translation, and the same passage in two is two entries.
@@ -476,6 +481,9 @@ private slots:
 
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36"), QStringLiteral("BSB")));   // the same one, moved up
         QCOMPARE(referencesIn(app.lookup.history()), QStringList({"Acts 8:36", "Psalm 1:1"}));
+        // A new lookup keeps its own translation and leaves the old entry following the default.
+        QVERIFY(app.bibles.setDefaultTranslation(QStringLiteral("KJV")));
+        QCOMPARE(translationsIn(app.lookup.history()), QStringList({"BSB", "KJV"}));
     }
 
     // Review: a stored history that isn't what Visualis writes (another version, a hand edit)

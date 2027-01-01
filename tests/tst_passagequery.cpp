@@ -132,6 +132,8 @@ private slots:
         QCOMPARE(m_query->translation(), QStringLiteral("WEB"));
         m_query->setText("Acts 8:37 KJV");
         QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
+        m_query->setText("Acts 8:37");   // the typed one is taken back, so the click counts again
+        QCOMPARE(m_query->translation(), QStringLiteral("WEB"));
     }
 
     // The key goes through them all and around.
@@ -146,17 +148,56 @@ private slots:
         QCOMPARE(seen, QStringList({"BSB", "WEB", "KJV", "BSB"}));
     }
 
-    // After Add or Show live the next lookup starts from the default, unless the text still names a translation.
-    void startingOverGoesBackToTheDefault()
+    // Deleting a typed abbreviation takes its pick back: to a click made before it, or else to the default.
+    void deletingATypedTranslationTakesItBack()
+    {
+        m_query->setText("Acts 8:36 BSB");
+        m_query->setText("Acts 8:36 B");
+        m_query->setText("Acts 8:36");
+        QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
+        m_query->setText("Acts 8:36 BSB");   // typed again, picked again
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+    }
+
+    // After an Add or Show live, another reference starts from the default. The same one keeps the pick, for another
+    // click on Add or Show live.
+    void anotherReferenceAfterAnAddStartsFromTheDefault()
     {
         m_query->setText("Acts 8:36");
         m_query->pick("BSB");
-        m_query->startOver();
+        m_query->used();
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+        m_query->setText("acts 8:36 ");
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+        m_query->setText("Ps 1:1");   // typed over the whole text, so it was never empty
+        QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
+
+        // The next one is a lookup like any other: a click stays while it's corrected.
+        m_query->pick("WEB");
+        m_query->setText("Ps 1:2");
+        QCOMPARE(m_query->translation(), QStringLiteral("WEB"));
+
+        m_query->used();
+        m_query->setText("Ps 2:1 BSB");   // an abbreviation in the new text still counts
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+    }
+
+    // Closing the search after an Add or Show live ends the click, and goes back to what the text says. Closing it
+    // without one keeps the click, since the operator may come back to the same lookup.
+    void closingAfterAnAddStartsOver()
+    {
+        m_query->setText("Acts 8:36");
+        m_query->pick("BSB");
+        m_query->closed();
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+        m_query->used();
+        m_query->closed();
         QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
 
         m_query->setText("Acts 8:36 BSB");
         m_query->pick("WEB");
-        m_query->startOver();
+        m_query->used();
+        m_query->closed();
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
     }
 
