@@ -1032,6 +1032,70 @@ private slots:
         QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "globalSearchField")));
         QVERIFY(!window->findChild<QObject *>("toolbarMenu")->property("visible").toBool());
     }
+
+    // The panel and what's typed stay behind a result's menu (#641).
+    void aSearchResultOpensItsMenu()
+    {
+        makeSongs({"Amazing Grace"});
+        importImage("Grace");
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *field = item(window, "globalSearchField");
+        const auto *panel = window->findChild<QObject *>("searchPanel");
+        const auto open = [&] { return panel->property("visible").toBool() && field->property("text") == "grace"; };
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const char letter : {'g', 'r', 'a', 'c', 'e'})
+            QTest::keyClick(window, letter);
+        QPoint placed;
+        QTRY_VERIFY(panel->property("opened").toBool() && settled(item(window, "searchMedia0"), placed));
+
+        QCOMPARE(opens(window, item(window, "searchSong0"), "searchResultMenu"), QString());
+        QCOMPARE(listed(window, "searchResultMenu"), (QStringList{"Add to service", "Edit…", "-", "Show live"}));
+        QVERIFY(open());
+        QVERIFY(closeMenu(window, "searchResultMenu"));
+        QVERIFY(open());
+        QTRY_VERIFY(field->hasActiveFocus());
+        QVERIFY(clickOutsideOnlyCloses(window, item(window, "searchSong0"), "searchResultMenu", serviceTile(window, 1, 0)));
+        QVERIFY(open());
+        QTRY_VERIFY(field->hasActiveFocus());
+
+        const qsizetype items = m_services->items().size();
+        QCOMPARE(opens(window, item(window, "searchMedia0"), "searchResultMenu"), QString());
+        QCOMPARE(listed(window, "searchResultMenu"), QStringList{"Add to service"});
+        QVERIFY(choose(window, "searchResultMenu", "searchMenuAdd"));
+        QCOMPARE(m_services->items().size(), items + 1);
+        QVERIFY(open());   // for the next one, as after a click on +
+        QTRY_VERIFY(field->hasActiveFocus());
+
+        QPoint again;
+        QTRY_VERIFY(settled(item(window, "searchSong0"), again));
+        QCOMPARE(opens(window, item(window, "searchSong0"), "searchResultMenu"), QString());
+        QVERIFY(choose(window, "searchResultMenu", "searchMenuShow"));
+        QTRY_COMPARE(m_live->property("songTitle").toString(), "Amazing Grace");
+        QTRY_VERIFY(!panel->property("visible").toBool());
+        QVERIFY(!field->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Right);   // the keys drive the output again
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    void aSearchResultsMenuEditsTheSong()
+    {
+        const QString grace = makeSongs({"Amazing Grace"}).first();
+        QQuickWindow *window = activeOperatorWindow();
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(item(window, "globalSearchField")->hasActiveFocus());
+        QTest::keyClick(window, 'g');
+        QPoint placed;
+        QTRY_VERIFY(window->findChild<QObject *>("searchPanel")->property("opened").toBool()
+                    && settled(item(window, "searchSong0"), placed));
+        QCOMPARE(opens(window, item(window, "searchSong0"), "searchResultMenu"), QString());
+        QCOMPARE(listed(window, "searchResultMenu"),
+                 (QStringList{"(Add to service (open a service first))", "Edit…", "-", "Show live"}));
+        QVERIFY(choose(window, "searchResultMenu", "searchMenuEdit"));
+        QTRY_COMPARE(window->property("mode").toString(), "edit");
+        QCOMPARE(window->findChild<SongEditor *>()->songId(), grace);
+        QVERIFY(!m_live->hasSlide());
+    }
 };
 
 QTEST_MAIN(RightClickMenusTest)
