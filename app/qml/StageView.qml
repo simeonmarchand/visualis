@@ -9,8 +9,6 @@ StageRegions {
     // What each source shows now.
     // Not nextText === "", because a blank slide, such as an intro, is empty too.
     readonly property bool hasNext: LiveState.hasSlide && LiveState.nextSlideIndex >= 0
-    readonly property string endText: !LiveState.hasSlide || root.hasNext ? ""
-                                    : LiveState.nextIsEndOfService ? "(end of service)" : "(end of song)"
 
     // This is a separate property so that `texts` is rebuilt when the reading changes, not on every
     // tick of `now`.
@@ -18,9 +16,9 @@ StageRegions {
 
     texts: ({
         current_slide: LiveState.currentText,
-        next_slide: root.hasNext ? LiveState.nextText : root.endText,
+        next_slide: root.hasNext ? LiveState.nextText : LiveState.endText,
         // A picture box shows this when it has no slide to draw.
-        next_slide_image: root.endText,
+        next_slide_image: LiveState.endText,
         item_title: LiveState.hasSlide
                     ? root.titleLine(LiveState.songTitle, LiveState.slideIndex + 1, LiveState.slideCount)
                     : LiveState.songTitle,
