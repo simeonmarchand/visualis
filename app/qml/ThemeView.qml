@@ -40,6 +40,7 @@ Item {
         commitPending()
         if (templateId !== editor.templateId)
             boxKeysTarget = ""
+        pickedTarget = ""   // also for the open template's row, which Duplicate then means
         editor.templateId = templateId
     }
 
@@ -56,19 +57,38 @@ Item {
     // box after a removal, or another box an undo selects. pick(), removeBox() and Cut clear it, since
     // the box a template opens with, or a box added later, can have the picked box's id.
     property string boxKeysTarget: ""
-    readonly property bool boxArmed: boxKeysTarget === editor.templateId + "|" + editor.regionId
+    readonly property bool boxArmed: boxKeysTarget === selectedTarget
+    readonly property string selectedTarget: editor.templateId + "|" + editor.regionId
 
-    // Delete, Cut, Copy and Duplicate mean the picked box while the view itself has focus (#553, #642). While a control
-    // such as a combo box has it, they don't. Paste needs no box, so its key works whenever no text is being typed.
-    readonly property bool keysMeanBox: boxArmed && view.Window.activeFocusItem === view
+    // The same for Copy and Duplicate (#642), which lose nothing. They still mean the box after the user turns to the
+    // inspector, since it still looks selected. A click on a template or on the empty slide ends that, and so does
+    // leaving Theme mode.
+    property string pickedTarget: ""
+    onVisibleChanged: pickedTarget = ""
+
+    // A pick ends with its box. An undo can bring the box back, and another box can get its id.
+    onRegionsChanged: {
+        const gone = target => !regions.some(r => editor.templateId + "|" + r.id === target)
+        if (gone(boxKeysTarget))
+            boxKeysTarget = ""
+        if (gone(pickedTarget))
+            pickedTarget = ""
+    }
+
+    // Delete and Cut act on the picked box while the view itself has focus (#553, #642). They don't while a control such
+    // as a combo box has it. Copy and Duplicate do, unless the user is typing. Paste needs no picked box.
+    readonly property bool cutKeyMeansBox: boxArmed && view.Window.activeFocusItem === view
+    readonly property bool copyKeyMeansBox: pickedTarget === selectedTarget && !typing
     readonly property bool typing: view.Window.activeFocusItem instanceof TextInput
                                    || view.Window.activeFocusItem instanceof TextEdit
-    // The picked box, as in TemplateEditor.regions, or null.
-    readonly property var keysBox: keysMeanBox ? regions.find(r => r.id === editor.regionId) ?? null : null
+    // The box for the Edit menu's Cut, and the one for its Copy and Duplicate, as in TemplateEditor.regions, or null.
+    readonly property var cutBox: cutKeyMeansBox ? selectedBox : null
+    readonly property var pickedBox: copyKeyMeansBox ? selectedBox : null
+    readonly property var selectedBox: regions.find(r => r.id === editor.regionId) ?? null
 
-    // Runs "cut", "copy" or "duplicate" on the selected box, or "paste" (#642). Like Delete, these don't ask. The new
-    // box counts as picked, so pressing the key again makes another copy of it. After a cut, no box is picked, so a
-    // second Cut can't take the next one.
+    // Runs "cut", "copy" or "duplicate" on the selected box, or runs "paste" (#642). Like Delete, these don't ask for
+    // confirmation. The new box counts as picked, so pressing the key again makes another copy of it. After a cut, no
+    // box is picked, so a second Cut can't remove the next one.
     function runOnBox(command: string) {
         if (canvas.dragging)
             return
@@ -78,7 +98,7 @@ Item {
             return   // the library refused the last edit, and the editor now shows another box
         if (command === "cut") {
             if (editor.cutRegion())
-                boxKeysTarget = ""
+                endPick()
         } else if (command === "copy") {
             editor.copyRegion()
         } else {
@@ -100,10 +120,20 @@ Item {
         markPicked(regionId)
     }
 
-    // The target names `regionId`, not the editor's box. They differ if the library refused an edit and the box is gone.
+    // If the library refused an edit, the box can be gone, and the editor then shows one that the user didn't pick.
     function markPicked(regionId: string) {
-        boxKeysTarget = editor.templateId + "|" + regionId
+        endPick()
+        if (editor.regionId === regionId) {
+            boxKeysTarget = selectedTarget
+            pickedTarget = selectedTarget
+            DeleteKey.pickKey("", view)   // Delete is for the box now, not for the template clicked before (#557)
+        }
         inspector.showBoxTab()
+    }
+
+    function endPick() {
+        boxKeysTarget = ""
+        pickedTarget = ""
     }
 
     TemplateEditor { id: editor }
@@ -124,17 +154,17 @@ Item {
         commitPending()
         if (editor.regionId === box)   // as in runOnBox
             editor.removeRegion()
-        boxKeysTarget = ""
+        endPick()
     }
 
     // Delete or Backspace removes the selected box (#553) if the user picked it (focusBoxes).
     // Picking a template, New and Duplicate also give the view focus (commitPending), but not the
     // key. When a focused control, such as a combo box, doesn't accept the key, Qt passes the key
-    // to the view, and keysMeanBox is then false. The handler also ignores a held key's repeats.
+    // to the view, and cutKeyMeansBox is then false. The handler also ignores a held key's repeats.
     Keys.onPressed: event => {
         const removeKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
         const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
-        if (!removeKey || hasMod || canvas.dragging || !view.keysMeanBox)
+        if (!removeKey || hasMod || canvas.dragging || !view.cutKeyMeansBox)
             return
         if (!event.isAutoRepeat)
             view.removeBox()
@@ -156,7 +186,8 @@ Item {
         objectName: "templateBoxMenu"
         editor: view.templateEditor
         regions: view.regions
-        keysMeanBox: view.keysMeanBox
+        cutKeyMeansBox: view.cutKeyMeansBox
+        copyKeyMeansBox: view.copyKeyMeansBox
         typing: view.typing
         onBoxPicked: id => view.focusBoxes(id)
         onRenameRequested: id => templateList.renameBox(id)
@@ -224,6 +255,7 @@ Item {
             boxMenuFor: id => boxMenu.forBox(id)
             surfaceMenu: templateSpaceMenu
             onBoxPicked: id => view.focusBoxes(id)
+            onArtboardClicked: view.pickedTarget = ""
         }
 
         inspectorPane: TemplateInspector {

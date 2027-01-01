@@ -378,7 +378,7 @@ private slots:
         QCOMPARE(templates->entries().size(), before + 1);
     }
 
-    // #642. In Theme, the keys act on the box the user picked, by the Delete key's rule (#553), and the Edit menu says so.
+    // #642. In Theme mode, the keys act on the box the user picked. The Edit menu's texts say so.
     void theKeysActOnTheBoxPickedInTheme()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -413,7 +413,7 @@ private slots:
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text", "text2", "text3"}));
         QCOMPARE(editItems(window), pasteOnly);
 
-        // The keys still mean a picked box that can't be cut or duplicated, so they do nothing.
+        // The keys still apply to a picked box that can't be cut or duplicated, so they do nothing.
         pick("main");
         QCOMPARE(editItems(window), (QStringList{"(Cut Box)", "Copy Box", "Paste Box", "(Duplicate Box)"}));
         press(window, Qt::Key_X);
@@ -421,23 +421,106 @@ private slots:
         QCOMPARE(regionIds(*editor).size(), 4);
         QCOMPARE(templates->templates().size(), library);
 
-        // While the user types, they act on the text. With the focus in another control, Delete doesn't mean the box.
+        // While the user types, the keys act on the text.
         pick("text");
         item(window, "regionName")->forceActiveFocus();
         QVERIFY(!allows(window, "duplicateAction"));
         QCOMPARE(editItems(window).first(2), (QStringList{"Cut", "Copy"}));
         QVERIFY(editItems(window).value(2).contains("Paste") && !editItems(window).value(2).contains("Box"));
         pick("text");
-        item(window, "templateObjectsList")->forceActiveFocus();
-        QCOMPARE(editItems(window), pasteOnly);
-        pick("text");
         QCOMPARE(editItems(window), box);
         QVERIFY(setMode(window, "show"));
         QCOMPARE(editItems(window), (QStringList{"(Cut)", "(Copy)", "(Paste)", "(Duplicate)"}));
     }
 
+    // #642. Cut and Delete stop meaning the box when the user turns to the inspector (#553), since a slip would lose it.
+    // The box still looks selected, so Copy and Duplicate still mean it, until the user clicks something else.
+    void copyAndDuplicateStillMeanTheBoxAfterATabChange()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *editor = window->findChild<TemplateEditor *>();
+        const QString ours = editor->create("Ours");
+        editor->addRegion("fixed_text");
+        const auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        const qsizetype library = templates->templates().size();
+        auto *theme = item(window, "themeView");
+        const auto clickIn = [&](const QString &name) {
+            window->grabWindow();
+            click(window, findItem(theme, name));
+        };
+        const auto pickAndTurnAway = [&] {
+            clickIn("templateObject_text");
+            clickIn("sampleTextToggle");
+        };
+        const QStringList kept{"(Cut Box)", "Copy Box", "Paste Box", "Duplicate Box"};
+        const QStringList none{"(Cut)", "(Copy)", "Paste Box", "Duplicate Template"};
+
+        pickAndTurnAway();
+        press(window, Qt::Key_C);
+        QCOMPARE(editItems(window), kept);
+        press(window, Qt::Key_X);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        findItem(theme, "templateObjectsList")->forceActiveFocus();   // as a combo box takes it
+        QCOMPARE(editItems(window), kept);
+        press(window, Qt::Key_D);
+        QCOMPARE(regionIds(*editor).size(), 3);
+        QCOMPARE(templates->templates().size(), library);
+
+        pickAndTurnAway();
+        clickIn("template_" + ours);   // the open one
+        QCOMPARE(editItems(window), none);
+        pickAndTurnAway();
+        window->grabWindow();
+        QTest::mouseClick(window, Qt::LeftButton, {}, findItem(theme, "editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint());
+        QCOMPARE(editItems(window), none);
+        pickAndTurnAway();
+        QVERIFY(setMode(window, "show"));
+        QVERIFY(setMode(window, "theme"));
+        QCOMPARE(editItems(window), none);
+    }
+
+    // #642. A pick ends with its box. Another box can get the same id later, or an undo can bring the box back.
+    void aBoxThatComesBackIsntPicked()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *editor = window->findChild<TemplateEditor *>();
+        editor->create("Ours");
+        editor->addRegion("fixed_text");
+        const auto pick = [&](const QString &box) {
+            window->grabWindow();
+            click(window, "templateObject_" + box);
+        };
+        const auto removesNothing = [&] {
+            const QStringList boxes = regionIds(*editor);
+            QCOMPARE(editItems(window).first(2), (QStringList{"(Cut)", "(Copy)"}));
+            press(window, Qt::Key_X);
+            QTest::keyClick(window, Qt::Key_Delete);
+            QCOMPARE(regionIds(*editor), boxes);
+        };
+        pick("text");
+        press(window, Qt::Key_D);
+        QCOMPARE(editor->regionId(), QStringLiteral("text2"));
+        press(window, Qt::Key_Z);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        QCOMPARE(editor->addRegion("fixed_text"), QStringLiteral("text2"));
+        removesNothing();
+
+        pick("text2");
+        press(window, Qt::Key_X);
+        pick("text");
+        press(window, Qt::Key_D);
+        press(window, Qt::Key_Z);
+        press(window, Qt::Key_Z);
+        QCOMPARE(editor->regionId(), QStringLiteral("text2"));
+        removesNothing();
+    }
+
     // #642. When the library refuses to save, the editor goes back to what's stored and selects its first box. The user
-    // didn't pick that one, so no key may remove it.
+    // didn't pick that box, so no key may remove it.
     void aRefusedSaveLeavesTheKeysNoBox()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -452,7 +535,7 @@ private slots:
             click(window, "templateObject_" + boxes[2]);
             press(window, Qt::Key_D);
         };
-        // The key right after Duplicate, which saves the copy first, and one after the save was refused.
+        // Tests a key pressed right after Duplicate, which saves the copy first, and a key pressed after a refused save.
         for (const bool saved : {false, true}) {
             for (const bool cut : {true, false}) {
                 duplicate();
@@ -470,7 +553,8 @@ private slots:
         }
     }
 
-    // #642. Paste needs no picked box, so a box cut from one template goes into the next one opened, or straight back.
+    // #642. Paste needs no picked box, so a box cut from one template can be pasted into the next one opened, or back
+    // into the same one.
     void aCutBoxIsPastedIntoAnotherTemplateWithTheKeys()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -496,8 +580,12 @@ private slots:
         press(window, Qt::Key_V);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
         QCOMPARE(editor->fixedText(), QStringLiteral("Welcome"));
+        // The click on the template picked it for Delete (#557). Now Delete is for the pasted box.
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!dialogOpen(window));
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
 
-        // A built-in template can't take it.
+        // The box can't be pasted into a built-in template.
         clickOn("template_" + idText(builtInLyricsTemplateId()));
         QTRY_VERIFY(editor->builtIn());
         QCOMPARE(editItems(window).value(2), QStringLiteral("(Paste Box)"));

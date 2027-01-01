@@ -3,19 +3,22 @@ import Visualis.Ui
 
 // The right-click menu of a template's box (#571), on the canvas and in the Objects list. The box needn't be the
 // selected one, so each item that acts on the box selects it first. A built-in template can't be changed, so its boxes can
-// only be copied. Cut, Paste and Duplicate (#642) are there too, and their tooltips say why they're off.
+// only be copied. Its menu still has Cut, Paste and Duplicate (#642), and their tooltips say why they're disabled.
 VMenu {
     id: root
 
     required property TemplateEditor editor
     required property var regions   // editor.regions, read once per change
     property string boxId: ""
-    // Whether Delete and the keys of Cut, Copy and Duplicate act on the selected box. The open menu has the focus, so
-    // this is read as it opens.
-    required property bool keysMeanBox
-    property bool _keysMeantBox: false
+    // Whether Delete and Cut's key act on the selected box, and whether the keys of Copy and Duplicate do. The open menu
+    // has the focus, so these are read as the menu opens.
+    required property bool cutKeyMeansBox
+    required property bool copyKeyMeansBox
+    property bool _cutKeyMeantBox: false
+    property bool _copyKeyMeantBox: false
     required property bool typing
-    readonly property bool keysActHere: _keysMeantBox && boxId === editor.regionId
+    readonly property bool cutKeyActsHere: _cutKeyMeantBox && boxId === editor.regionId
+    readonly property bool copyKeyActsHere: _copyKeyMeantBox && boxId === editor.regionId
 
     signal boxPicked(string boxId)   // comes before the item's action
     signal renameRequested(string boxId)
@@ -31,7 +34,10 @@ VMenu {
         return root
     }
 
-    onAboutToShow: _keysMeantBox = keysMeanBox
+    onAboutToShow: {
+        _cutKeyMeantBox = cutKeyMeansBox
+        _copyKeyMeantBox = copyKeyMeansBox
+    }
 
     // The box can be gone by now, and the action would then change the box that stays selected.
     function act(action: var) {
@@ -93,7 +99,7 @@ VMenu {
     VMenuItem {
         objectName: "cutBox"
         text: "Cut Box"
-        shortcutText: root.keysActHere ? "\u2318X" : ""
+        shortcutText: root.cutKeyActsHere ? "\u2318X" : ""
         enabled: toolTip === ""
         toolTip: root.box.removeRefusal ?? ""
         onTriggered: root.act(() => root.commandRequested("cut"))
@@ -101,7 +107,7 @@ VMenu {
     VMenuItem {
         objectName: "copyBox"
         text: "Copy Box"
-        shortcutText: root.keysActHere ? "\u2318C" : ""
+        shortcutText: root.copyKeyActsHere ? "\u2318C" : ""
         onTriggered: root.act(() => root.commandRequested("copy"))
     }
     PasteBoxItem {
@@ -113,7 +119,7 @@ VMenu {
     VMenuItem {
         objectName: "duplicateBox"
         text: "Duplicate Box"
-        shortcutText: root.keysActHere ? "\u2318D" : ""
+        shortcutText: root.copyKeyActsHere ? "\u2318D" : ""
         enabled: toolTip === ""
         toolTip: root.box.duplicateRefusal ?? ""
         onTriggered: root.act(() => root.commandRequested("duplicate"))
@@ -135,7 +141,7 @@ VMenu {
     VMenuItem {
         objectName: "deleteBox"
         text: "Delete Box"
-        shortcutText: root.keysActHere ? "\u232B" : ""
+        shortcutText: root.cutKeyActsHere ? "\u232B" : ""
         offered: root.editable
         enabled: toolTip === ""
         toolTip: root.box.removeRefusal ?? ""

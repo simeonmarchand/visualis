@@ -244,7 +244,7 @@ private slots:
         QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Box", "(Paste Box)", "-", "Background…", "-", "Duplicate Template"}));
     }
 
-    // #642. Each item reaches its command for the box that was right-clicked.
+    // #642. Each item runs its command on the box that was right-clicked.
     void aBoxIsCutCopiedPastedDuplicatedAndOrdered()
     {
         QVERIFY(openTheme("lyrics"));
@@ -273,7 +273,7 @@ private slots:
         QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text2", "text", "text3"}));
     }
 
-    // The menu shows a key only for the picked box, and only if the key would act on it. A dimmed item says why.
+    // The menu shows a key only for the picked box, and only if the key would act on it. A disabled item says why.
     void aBoxsMenuShowsItsKeysAndWhatStopsAnItem()
     {
         QVERIFY(openTheme("lyrics"));
@@ -291,7 +291,7 @@ private slots:
         QCOMPARE(keys("text"), all);
         QCOMPARE(keys("main"), QStringLiteral("⌘V"));
         at("templateObjectsList")->forceActiveFocus();
-        QCOMPARE(keys("text"), QStringLiteral("⌘V"));
+        QCOMPARE(keys("text"), QStringLiteral("⌘C⌘V⌘D"));
         at("regionName")->forceActiveFocus();
         QVERIFY(at("regionName")->hasActiveFocus());
         QCOMPARE(keys("text"), QString());

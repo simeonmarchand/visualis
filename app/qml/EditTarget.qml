@@ -1,8 +1,8 @@
 import QtQuick
 
-// What the Edit menu's Cut, Copy, Paste and Duplicate act on while the user isn't typing: the picked slide (PickedSlide)
-// or, in Theme mode, the picked box or the template (PickedBox). It says which of the four can run now and what the
-// menu calls them.
+// What the Edit menu's Cut, Copy, Paste and Duplicate act on while the user isn't typing. This is the picked slide
+// (PickedSlide) or, in Theme mode, the picked box or the template (PickedBox). It says which of the four can run now
+// and what the menu calls them.
 QtObject {
     property bool canCut: false
     property bool canCopy: false
