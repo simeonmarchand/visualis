@@ -60,9 +60,6 @@ Labels labelsFor(const BibleTranslation &t, TextState text)
     case TextState::Unreadable:
         return {QStringLiteral("Can't be read"),
                 QStringLiteral("Another program may be using its text. Visualis keeps trying to read it.")};
-    case TextState::NotFetched:   // these are a passage's, not a translation's
-    case TextState::Expired:
-        break;
     }
     return {};
 }

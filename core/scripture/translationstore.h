@@ -73,6 +73,10 @@ public:
     // Not ok for a bundled translation, or if there was no such translation.
     Result remove(const QString &id);
 
+    // Makes kDefaultTranslation the church's default when the chosen one was among `before` and isn't registered
+    // any more. Otherwise, adding it again later would make it the default again without telling anyone.
+    Result resetRemovedDefault(const QList<BibleTranslation> &before);
+
     // The titles of the services with a reading that chose `abbrev`, newest first. A reading that shows the
     // church's default doesn't count. Nullopt when the library couldn't be read.
     std::optional<QStringList> usedBy(const QString &abbrev) const;

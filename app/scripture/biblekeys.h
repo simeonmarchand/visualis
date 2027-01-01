@@ -25,7 +25,8 @@ class BibleKeys : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, name, site, about, hasKey, status} for each provider, in a fixed order. `about` says what its key does.
+    // {id, name, site, about, hasKey, status, hasBibles} for each provider, in a fixed order. `about` says what its
+    // key does. `hasBibles` is true when the church chooses translations from it.
     Q_PROPERTY(QVariantList providers READ providers NOTIFY changed)
     // Whether a key for Tyndale's own NLT API is still saved. That API closed on 2027-01-01, so the key can only be
     // removed: removeKey("nlt").

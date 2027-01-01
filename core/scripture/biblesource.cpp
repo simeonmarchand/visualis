@@ -20,25 +20,21 @@ QString readKey(const QString &abbrev, const QList<VerseRange> &ranges)
 
 } // namespace
 
-QString missingText(const QString &what, TextState state)
+QString missingText(const QString &abbrev, TextState state)
 {
     switch (state) {
     case TextState::Here:
         break;
     case TextState::NotInBuild:
-        return QStringLiteral("%1 isn't in this build.").arg(what);
+        return QStringLiteral("%1 isn't in this build.").arg(abbrev);
     case TextState::NotOnMac:
-        return QStringLiteral("%1 isn't installed on this Mac.").arg(what);
+        return QStringLiteral("%1 isn't installed on this Mac.").arg(abbrev);
     case TextState::Damaged:
-        return QStringLiteral("The text of %1 is damaged.").arg(what);
+        return QStringLiteral("The text of %1 is damaged.").arg(abbrev);
     case TextState::TooNew:
-        return QStringLiteral("A newer Visualis installed %1.").arg(what);
+        return QStringLiteral("A newer Visualis installed %1.").arg(abbrev);
     case TextState::Unreadable:
-        return QStringLiteral("The text of %1 can't be read right now.").arg(what);
-    case TextState::NotFetched:
-        return QStringLiteral("%1 hasn't been fetched from API.Bible yet.").arg(what);
-    case TextState::Expired:
-        return QStringLiteral("%1 is over %2 days old, so it has to be fetched again.").arg(what).arg(kTextExpiredDays);
+        return QStringLiteral("The text of %1 can't be read right now.").arg(abbrev);
     }
     return {};
 }

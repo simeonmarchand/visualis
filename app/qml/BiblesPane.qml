@@ -362,7 +362,7 @@ ScrollView {
                 }
 
                 RowLayout {
-                    visible: providerRow.modelData.id === "api-bible"
+                    visible: providerRow.modelData.hasBibles
                     Layout.fillWidth: true
                     spacing: Theme.md
 
@@ -387,8 +387,8 @@ ScrollView {
                 Label {
                     objectName: providerRow.modelData.id + "Problem"
                     Layout.fillWidth: true
-                    visible: providerRow.modelData.id === "api-bible" && text !== ""
-                    text: ApiBibles.problem
+                    visible: text !== ""
+                    text: providerRow.modelData.hasBibles ? ApiBibles.problem : ""
                     font: Theme.fontCaption
                     color: Theme.warning
                     wrapMode: Text.WordWrap

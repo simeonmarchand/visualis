@@ -1,5 +1,6 @@
 #include "fakeapibible.h"
 #include "testbibles.h"
+#include "unreadabletable.h"
 
 #include "library/songlibrary.h"
 #include "scripture/apibiblechooser.h"
@@ -156,9 +157,17 @@ private slots:
         QVERIFY(ServiceStore(*app.songs.library()).save(sunday).ok);
 
         QVERIFY(app.loaded());
-        QCOMPARE(app.chooser.removalNote(), "");
+        QVERIFY(app.chooser.removal().isEmpty());
         app.chooser.setChosen("nxt-01", false);
-        QCOMPARE(app.chooser.removalNote(), "This removes NXT and its text. Readings in Sunday will show BSB instead.");
+        QCOMPARE(app.chooser.removal(), (QVariantMap{{"names", QStringList{"NXT"}}, {"users", QStringList{"Sunday"}},
+                                                     {"unchecked", false}, {"isDefault", true}}));
+        {
+            UnreadableTable services(app.songs.library()->database(), "service_item");
+            QVERIFY(services.hide());
+            app.chooser.setChosen("nxt-01", false);
+            QCOMPARE(app.chooser.removal().value("unchecked"), true);   // not "no service uses it"
+            QVERIFY(services.restore());
+        }
         QVERIFY(app.chooser.apply());
         QVERIFY(!app.registered().contains("NXT"));
         QCOMPARE(app.bibles.defaultTranslation(), "KJV");

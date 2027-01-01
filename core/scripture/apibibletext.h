@@ -59,7 +59,7 @@ const ApiText *findApiText(const QList<ApiText> &texts, const QString &abbrev);
 QList<std::pair<QString, int>> chaptersIn(const QList<VerseRange> &ranges);
 
 // Reads `ranges` of `text` from `chapters` by the rules of VerseSource. A chapter that isn't there, or is too old
-// to show, is an error that says so (TextState::NotFetched, TextState::Expired).
+// to show, is an error that says so.
 PassageResult fetchedVerses(const FetchedChapters &chapters, const ApiText &text, const QList<VerseRange> &ranges,
                             const QDateTime &now);
 

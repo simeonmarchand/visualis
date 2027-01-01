@@ -120,17 +120,13 @@ std::unique_ptr<StagedBibles> StagedBibles::without(const QString &path, const Q
 {
     std::unique_ptr<StagedBibles> staged(new StagedBibles([abbrev](Library &library) {
         TranslationStore store(library);
-        const std::optional<BibleTranslation> old = findTranslation(store.list(), abbrev);
+        const QList<BibleTranslation> before = store.list();
+        const std::optional<BibleTranslation> old = findTranslation(before, abbrev);
         if (!old || !old->installed())
             return TranslationStore::Result{false, QStringLiteral("%1 isn't an installed translation.").arg(abbrev)};
         if (const TranslationStore::Result removed = store.remove(old->id); !removed.ok)
             return removed;
-        // Otherwise, installing it again later would make it the default again without telling anyone.
-        const QString key = QString::fromLatin1(TranslationStore::kDefaultSetting);
-        if (library.setting(key).compare(old->abbrev, Qt::CaseInsensitive) != 0)
-            return TranslationStore::Result{};
-        const Library::WriteNow reset = library.setSetting(key, QString::fromLatin1(TranslationStore::kDefaultTranslation));
-        return TranslationStore::Result{reset.ok(), reset.error, reset.busy()};
+        return store.resetRemovedDefault(before);
     }));
     staged->stage(path, true, [&](QSqlDatabase &db) { return removeBundledTranslation(db, abbrev); }, stop);
     return staged;

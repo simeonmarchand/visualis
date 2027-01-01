@@ -85,12 +85,8 @@ TranslationStore::Result saveApiBibles(Library &library, const QList<ApiBible> &
         if (const TranslationStore::Result r = store.save(row); !r.ok)
             return r;
     }
-    // Otherwise, choosing it again later would make it the default again without telling anyone.
-    const QString key = QString::fromLatin1(TranslationStore::kDefaultSetting);
-    const QString chosenDefault = library.setting(key);
-    if (findTranslation(before, chosenDefault) && !findTranslation(store.list(), chosenDefault))
-        if (const Library::WriteNow reset = library.setSetting(key, QString::fromLatin1(TranslationStore::kDefaultTranslation)); !reset.ok())
-            return {false, reset.error, reset.busy()};
+    if (const TranslationStore::Result r = store.resetRemovedDefault(before); !r.ok)
+        return r;
     if (const QString error = tx.commit(); !error.isEmpty())
         return {false, QStringLiteral("Couldn't save the translations: %1").arg(error)};
     return {};

@@ -140,7 +140,8 @@ void addReadingVerses(QList<ReadingVerse> &out, const Passage &passage, const Pa
     for (int v = 0; v < slide.verses.size(); ++v) {
         const SlideVerse &sv = slide.verses[v];
         const Verse &verse = passage.verses[sv.index];
-        out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, group, v == 0, sv.continued};
+        out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, group, v == 0, sv.continued,
+                            VerseRange{verse.book, verse.chapter, verse.verse, verse.chapter, verse.verseEnd}};
     }
 }
 

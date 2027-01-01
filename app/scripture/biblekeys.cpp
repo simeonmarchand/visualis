@@ -49,7 +49,7 @@ QVariantList BibleKeys::providers() const
     for (const Provider &p : m_providers)
         if (p.id != QLatin1String(kOldNlt))
             out << QVariantMap{{"id", p.id}, {"name", p.name}, {"site", p.site}, {"about", p.about}, {"hasKey", p.hasKey},
-                               {"status", p.status}};
+                               {"status", p.status}, {"hasBibles", p.id == QLatin1String(kApiBible)}};
     return out;
 }
 

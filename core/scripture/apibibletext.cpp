@@ -1,9 +1,9 @@
 #include "scripture/apibibletext.h"
 
 #include "library/libraryfiles.h"
-#include "scripture/biblesource.h"
 #include "scripture/books.h"
 #include "scripture/bundledsource.h"
+#include "scripture/rangebounds.h"
 
 #include <QDir>
 #include <QFile>
@@ -17,7 +17,6 @@
 #include <QTimeZone>
 
 #include <algorithm>
-#include <limits>
 
 namespace visualis {
 
@@ -153,46 +152,31 @@ PassageResult fetchedVerses(const FetchedChapters &chapters, const ApiText &text
     // First whether everything is here: until it is, nothing can be said about what the translation lacks.
     for (const auto &[book, c] : chaptersIn(ranges)) {
         const auto it = chapters.constFind({text.bibleId, book, c});
-        const QString what = QStringLiteral("%1 in %2").arg(chapterName(book, c), text.abbrev);
         if (it == chapters.cend())
-            return failed(missingText(what, TextState::NotFetched));
+            return failed(QStringLiteral("%1 in %2 hasn't been fetched from API.Bible yet.").arg(chapterName(book, c), text.abbrev));
         if (textAge(it->fetchedAt, now) == TextAge::Expired)
-            return failed(missingText(what, TextState::Expired));
+            return failed(QStringLiteral("%1 in %2 is over %3 days old, so it has to be fetched again.")
+                              .arg(chapterName(book, c), text.abbrev).arg(kTextExpiredDays));
     }
-    for (const VerseRange &r : ranges) {
-        const ScriptureBook *book = scriptureBookByCode(r.book);
-        if (!book)
-            return failed(QStringLiteral("%1 doesn't have %2.").arg(text.abbrev, r.book));
-        for (int c : {r.startChapter, r.endChapter}) {
-            if (c < 1 || c > book->chapters)
-                return failed(QStringLiteral("%1 has %2 %3 in %4, not %5.")
-                                  .arg(QString::fromUtf8(book->name)).arg(book->chapters)
-                                  .arg(book->chapters == 1 ? "chapter" : "chapters", text.abbrev).arg(c));
-            if (chapters[{text.bibleId, r.book, c}].absent)
-                return failed(QStringLiteral("%1 doesn't have %2.").arg(text.abbrev, chapterName(r.book, c)));
-        }
-        const auto lastVerse = [&](int c) {
+    const auto versesIn = [&](const QString &book, int c) { return chapters.value({text.bibleId, book, c}).verses; };
+    const BookSizes sizes{
+        [](const QString &book) {
+            const ScriptureBook *known = scriptureBookByCode(book);
+            return known ? known->chapters : 0;
+        },
+        [&](const QString &book, int c) {
             int last = 0;
-            for (const Verse &v : chapters[{text.bibleId, r.book, c}].verses)
+            for (const Verse &v : versesIn(book, c))
                 last = qMax(last, v.verseEnd);
             return last;
-        };
-        const auto notThere = [&](int c, int verse) {
-            const int last = lastVerse(c);
-            return failed(QStringLiteral("%1 has %2 %3 in %4, not %5.")
-                              .arg(chapterName(r.book, c)).arg(last).arg(last == 1 ? "verse" : "verses", text.abbrev).arg(verse));
-        };
-        if (r.startVerse && (*r.startVerse < 1 || *r.startVerse > lastVerse(r.startChapter)))
-            return notThere(r.startChapter, *r.startVerse);
-        if (r.endVerse && *r.endVerse < 1)
-            return notThere(r.endChapter, *r.endVerse);
-        // As in BundledSource: a merged verse comes when any verse in it is in range, a psalm title when verse 1 is,
-        // and an end verse past the chapter's end stops at its last verse.
-        const int startVerse = r.startVerse.value_or(1) == 1 ? 0 : *r.startVerse;
-        const int endVerse = r.endVerse.value_or(std::numeric_limits<int>::max());
+        }};
+    for (const VerseRange &r : ranges) {
+        const RangeBounds bounds = resolveRange(r, text.abbrev, sizes);
+        if (!bounds.ok())
+            return failed(bounds.error);
         for (int c = r.startChapter; c <= r.endChapter; ++c)
-            for (const Verse &v : chapters[{text.bibleId, r.book, c}].verses)
-                if ((c > r.startChapter || v.verseEnd >= startVerse) && (c < r.endChapter || v.verse <= endVerse))
+            for (const Verse &v : versesIn(r.book, c))
+                if ((c > r.startChapter || v.verseEnd >= bounds.startVerse) && (c < r.endChapter || v.verse <= bounds.endVerse))
                     result.passage.verses << v;
     }
     return result;

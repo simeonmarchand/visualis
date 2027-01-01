@@ -162,6 +162,16 @@ TranslationStore::Result TranslationStore::remove(const QString &id)
     return {};
 }
 
+TranslationStore::Result TranslationStore::resetRemovedDefault(const QList<BibleTranslation> &before)
+{
+    const QString key = QString::fromLatin1(kDefaultSetting);
+    const QString chosen = m_library.setting(key);
+    if (!findTranslation(before, chosen) || findTranslation(list(), chosen))
+        return {};
+    const Library::WriteNow reset = m_library.setSetting(key, QString::fromLatin1(kDefaultTranslation));
+    return {reset.ok(), reset.error, reset.busy()};
+}
+
 std::optional<QStringList> TranslationStore::usedBy(const QString &abbrev) const
 {
     QStringList out;

@@ -8,6 +8,7 @@
 #include <QQmlEngine>
 
 #include <algorithm>
+#include <optional>
 #include <tuple>
 
 using namespace visualis;
@@ -71,6 +72,7 @@ void ApiBibleChooser::cancel()
     m_list.clear();
     m_registered.clear();
     m_chosen.clear();
+    m_removal.clear();
     m_search.clear();
     m_problem.clear();
     m_loading = false;
@@ -102,6 +104,7 @@ void ApiBibleChooser::setChosen(const QString &id, bool chosen)
     } else {
         m_chosen.remove(id);
     }
+    findRemoval();
     m_problem.clear();
     emit changed();
 }
@@ -129,24 +132,26 @@ QVariantList ApiBibleChooser::bibles() const
     return out;
 }
 
-QString ApiBibleChooser::removalNote() const
+// It reads every reading in the library, so it runs when a tick changes and not whenever the list is shown.
+void ApiBibleChooser::findRemoval()
 {
-    const Library *library = m_songs ? m_songs->library() : nullptr;
-    QStringList removed, users;
-    for (const ApiBible &b : m_list) {
+    QStringList names, users;
+    bool unchecked = false;
+    for (const ApiBible &b : std::as_const(m_list)) {
         if (!m_registered.contains(b.id) || m_chosen.contains(b.id))
             continue;
-        removed << b.abbreviation;
-        if (library)
-            users << TranslationStore(*m_songs->library()).usedBy(b.abbreviation).value_or(QStringList());
+        names << b.abbreviation;
+        std::optional<QStringList> found;
+        if (Library *library = m_songs ? m_songs->library() : nullptr) {
+            const Library::ReadNow now(*library);
+            found = TranslationStore(*library).usedBy(b.abbreviation);
+        }
+        users << found.value_or(QStringList());
+        unchecked = unchecked || !found;
     }
-    if (removed.isEmpty())
-        return {};
     users.removeDuplicates();
-    const QString names = removed.join(QStringLiteral(", "));
-    return users.isEmpty() ? tr("This removes %1 and its text.").arg(names)
-                           : tr("This removes %1 and its text. Readings in %2 will show %3 instead.")
-                                 .arg(names, users.join(QStringLiteral(", ")), m_bibles->fallbackTranslation());
+    m_removal = {{"names", names}, {"users", users}, {"unchecked", unchecked},
+                 {"isDefault", names.contains(m_bibles->defaultTranslation(), Qt::CaseInsensitive)}};
 }
 
 bool ApiBibleChooser::apply()

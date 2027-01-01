@@ -437,10 +437,11 @@ private slots:
             e.fromApiBible = api;
             e.translations = {api ? "NXT" : "KJV"};
             e.attribution = e.translations.first();
-            e.verses << ReadingVerse{"PSA.119.0", "", "A title."};
+            const auto at = [chapter](int v) { return VerseRange{"PSA", chapter, v, chapter, v}; };
+            e.verses << ReadingVerse{"PSA.119.0", "", "A title.", 0, true, false, at(0)};
             for (int v = from; v <= to; ++v)
-                e.verses << ReadingVerse{QStringLiteral("PSA.%1.%2").arg(chapter).arg(v), QString::number(v), "Words"};
-            e.verses << ReadingVerse{e.verses.last().id, e.verses.last().number, "continued.", 0, true, true};
+                e.verses << ReadingVerse{QStringLiteral("PSA.%1.%2").arg(chapter).arg(v), QString::number(v), "Words", 0, false, false, at(v)};
+            e.verses << ReadingVerse{e.verses.last().id, e.verses.last().number, "continued.", 0, true, true, at(to)};
             return std::pair{title, e};
         };
         TestService s;

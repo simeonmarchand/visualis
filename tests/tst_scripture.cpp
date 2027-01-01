@@ -1223,9 +1223,9 @@ private slots:
         QVERIFY(e.song);
         QCOMPARE(e.translations, QStringList{"BSB"});
         QCOMPARE(e.verses.size(), 3);
-        QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "For God so loved", 0, true}));
-        QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.17", "17", "For God sent", 0, false}));
-        QCOMPARE(e.verses[2], (ReadingVerse{"JHN.3.18", "18", "He that believeth on him is not Lord", 1, true}));
+        QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "For God so loved", 0, true, false, {"JHN", 3, 16, 3, 16}}));
+        QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.17", "17", "For God sent", 0, false, false, {"JHN", 3, 17, 3, 17}}));
+        QCOMPARE(e.verses[2], (ReadingVerse{"JHN.3.18", "18", "He that believeth on him is not Lord", 1, true, false, {"JHN", 3, 18, 3, 18}}));
     }
 
     // A verse cut across slides is listed once, on the slide it starts on.
@@ -1248,8 +1248,8 @@ private slots:
         for (int i = 0; i < e.song->groups.size(); ++i)
             every << i;
         QCOMPARE(slidesStarted, every);
-        QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "Aaaa bbbb.", 0, true, false}));
-        QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.16", "16", "Cccc dddd.", 1, true, true}));
+        QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "Aaaa bbbb.", 0, true, false, {"JHN", 3, 16, 3, 16}}));
+        QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.16", "16", "Cccc dddd.", 1, true, true, {"JHN", 3, 16, 3, 16}}));
         QCOMPARE(e.verses.last().id, QStringLiteral("JHN.3.17"));
     }
 

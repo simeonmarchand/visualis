@@ -36,7 +36,10 @@ VDialog {
             objectName: "chooseBiblesSearch"
             Layout.fillWidth: true
             placeholderText: "Search by name or abbreviation"
-            onTextChanged: ApiBibleChooser.search = text
+            onTextChanged: {
+                list.keptY = 0
+                ApiBibleChooser.search = text
+            }
             onCleared: text = ""
         }
 
@@ -63,7 +66,10 @@ VDialog {
                     text: row.modelData.abbrev + "  " + row.modelData.name
                     checked: row.modelData.chosen
                     enabled: row.modelData.problem === ""
-                    onToggled: ApiBibleChooser.setChosen(row.modelData.id, checked)
+                    onToggled: {
+                        list.keptY = list.contentY
+                        ApiBibleChooser.setChosen(row.modelData.id, checked)
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
@@ -78,9 +84,8 @@ VDialog {
                 }
             }
 
-            // The ticks make a new list each time, which would jump to the top.
+            // A tick makes a new list, which would jump to the top.
             property real keptY: 0
-            onMovementEnded: keptY = contentY
             onModelChanged: contentY = Math.min(keptY, Math.max(0, contentHeight - height))
 
             Label {
@@ -92,13 +97,18 @@ VDialog {
             }
         }
 
-        VCallout {
+        UsageCallout {
+            readonly property var removal: ApiBibleChooser.removal
+            readonly property string removed: (removal.names ?? []).join(", ")
+            readonly property string alsoDefault: removal.isDefault
+                ? " " + BibleLibrary.standardTranslation + " becomes the default translation." : ""
             objectName: "chooseBiblesRemoval"
             Layout.fillWidth: true
-            visible: ApiBibleChooser.removalNote !== ""
-            tone: "danger"
-            icon: "alert-triangle"
-            text: ApiBibleChooser.removalNote
+            visible: removed !== ""
+            users: removal.users ?? []
+            unchecked: removal.unchecked ?? false
+            consequence: "Its readings will show " + BibleLibrary.fallbackTranslation + " instead of " + removed + "." + alsoDefault
+            unusedText: "Saving removes " + removed + " and its text from this library." + alsoDefault
         }
     }
 

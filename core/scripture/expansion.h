@@ -88,6 +88,7 @@ struct ReadingVerse {
     int slide = 0;            // the song group it's on (in alternating, its first translation's)
     bool startsSlide = false; // the first on that slide
     bool continued = false;   // a later part of a cut verse: no break can be moved before it
+    VerseRange range;         // the verse or the merged verses it is; verse 0 for a psalm title
 
     bool operator==(const ReadingVerse &) const = default;
 };

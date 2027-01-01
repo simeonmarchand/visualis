@@ -112,6 +112,7 @@ qt_add_library(visualis_core STATIC
     scripture/apibible.h scripture/apibible.cpp
     scripture/apibibletext.h scripture/apibibletext.cpp
     scripture/versesource.h
+    scripture/rangebounds.h scripture/rangebounds.cpp
     scripture/bundledsource.h scripture/bundledsource.cpp
     scripture/biblesource.h scripture/biblesource.cpp
     scripture/passage.h scripture/passage.cpp
