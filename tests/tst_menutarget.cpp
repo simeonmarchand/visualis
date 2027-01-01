@@ -13,8 +13,8 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 namespace {
 
-// A shown window with three tiles on a background. Each tile, and the background behind them, is a
-// MenuTarget. The tiles share one menu. The window counts the left clicks that reach a tile or the background.
+// A shown window with three tiles on a background. Each tile is a MenuTarget, and so is the background behind
+// them. The tiles share one menu. The window counts the left clicks that reach a tile or the background.
 class Tiles
 {
 public:
@@ -133,15 +133,15 @@ public:
 
 } // namespace
 
-// Tests the behavior that every right-click menu shares (#570). Each surface has a smoke test in the tests
-// for its view.
+// Tests the behavior that every right-click menu shares (#570). The tests for each view have a smoke test of
+// its menus.
 class MenuTargetTest : public QObject
 {
     Q_OBJECT
 
 private slots:
-    // The menu opens at the pointer while the button is still down. Letting go chooses nothing and leaves
-    // the menu open.
+    // The menu opens at the pointer while the button is still down. Letting go chooses nothing, and the menu
+    // stays open.
     void opensOnThePress()
     {
         Tiles t;
@@ -177,7 +177,7 @@ private slots:
         QTRY_VERIFY(!t.marked("target_a"));
     }
 
-    // The list can drop the row while its menu is open. A rebuilt row for the same thing is marked again.
+    // The list can drop the row while its menu is open. If the list rebuilds the row with the same key, it's marked again.
     void theMarkFollowsTheThingNotItsRow()
     {
         Tiles t;
@@ -203,8 +203,8 @@ private slots:
         QVERIFY(!t.marked("target_c"));
     }
 
-    // One click moves from one thing's menu to another's, also when both things use the same menu, and also
-    // from an open submenu.
+    // One right-click closes the open menu and opens the menu of another target. This also works when both targets
+    // use the same menu, and when a submenu is open.
     void aRightClickElsewhereOpensThatMenu()
     {
         Tiles t;
@@ -241,7 +241,7 @@ private slots:
         QCOMPARE(t.chosen(), QString());
     }
 
-    // A left click outside the menu only closes it. On a slide tile, the click would take the slide live.
+    // A left click outside the menu only closes it. If a slide tile got the click, the slide would go live.
     void aLeftClickOutsideOnlyClosesTheMenu()
     {
         Tiles t;
@@ -251,7 +251,7 @@ private slots:
         QVERIFY(!t.marked("target_a"));
         QCOMPARE(t.clicks(), 0);
 
-        // The next click works as usual. It's away from the first, which a double-click guard could still block.
+        // The next click works as usual. It's away from the first, where a double-click guard could still block it.
         QTest::mouseClick(t.window, Qt::LeftButton, {}, t.at("a"));
         QCOMPARE(t.clicks(), 1);
 
@@ -263,7 +263,8 @@ private slots:
         QCOMPARE(t.clicks(), 1);
     }
 
-    // As in Mac menus: press, drag to an item and let go. A slip of the hand right after the press isn't that.
+    // As in Mac menus, the operator can press, drag to an item and let go. A small movement right after the press
+    // doesn't count as a drag.
     void draggingToAnItemAndLettingGoChoosesIt()
     {
         Tiles t;
@@ -316,6 +317,27 @@ private slots:
         QCOMPARE(t.chosen(), QString());
     }
 
+    // A list can move the row under a pointer that stays still, such as when a bar above it closes. That isn't a drag.
+    void aTargetThatMovesIsNotADrag()
+    {
+        Tiles t;
+        QQuickItem *tile = t.item("tile_a");
+        tile->setPosition({690, 490});
+        const QPoint corner(786, 586);
+        t.rightPress(corner);
+        QVERIFY(Tiles::isOpen(t.tileMenu));
+        auto *popup = t.tileMenu->property("contentItem").value<QQuickItem *>()->parentItem();
+        QVERIFY(popup->contains(popup->mapFromScene(corner)));
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() * 2);   // held, not a slip
+        tile->setPosition({650, 450});
+        QTest::mouseMove(t.window, corner - QPoint(1, 1));
+        t.rightRelease(corner - QPoint(1, 1));
+        QTest::qWait(50);   // nothing to wait for: show that it stays open
+        QVERIFY(Tiles::isOpen(t.tileMenu));
+        QCOMPARE(t.tileMenu->property("currentIndex").toInt(), -1);
+        QCOMPARE(t.chosen(), QString());
+    }
+
     void leavesOtherInputToWhatIsUnderIt()
     {
         Tiles t;
@@ -338,7 +360,7 @@ private slots:
         QVERIFY(!Tiles::isOpen(t.tileMenu));
     }
 
-    // The output keys rest while the menu is open, as they do for every menu (#283).
+    // The output keys do nothing while the menu is open, as with every menu (#283).
     void countsAsOpen()
     {
         Tiles t;
