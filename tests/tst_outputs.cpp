@@ -90,6 +90,17 @@ int pixelSize(const QObject *text)
     return text->property("fontInfo").value<QJSValue>().property("pixelSize").toInt();
 }
 
+// Every item under `item` that has text.
+QList<const QQuickItem *> textsIn(const QQuickItem *item)
+{
+    QList<const QQuickItem *> texts;
+    if (item->property("text").isValid())
+        texts << item;
+    for (const QQuickItem *child : item->childItems())
+        texts << textsIn(child);
+    return texts;
+}
+
 QString fontFamily(const QObject *text)
 {
     return text->property("fontInfo").value<QJSValue>().property("family").toString();
@@ -729,6 +740,70 @@ private slots:
         QCOMPARE(findItem(stage, "stageText_current")->opacity(), 0.35);   // dimmed
         QVERIFY(findItem(stage, "stageCleared_current")->isVisible());
         snapshot(stage, "stage-cleared");
+    }
+
+    // #639: a reading's markup is for the audience. The stage shows its words.
+    void stageShowsAReadingWithoutTags()
+    {
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *stage = output("stage");
+        m_live->show(scriptureReading(), 0);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("16 For God so loved the world"));
+        QCOMPARE(text(stage, "stageText_next"), QStringLiteral("17 For God sent not"));
+        QCOMPARE(shownLyrics(audience), QStringLiteral("<font size=\"1\">16</font> <i>For God so loved the world</i>"));
+        snapshot(stage, "stage-reading-two-slides");
+
+        QVERIFY(m_live->next());
+        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of reading)"));
+        for (const QQuickItem *t : textsIn(stage->contentItem()))
+            QVERIFY2(!t->property("text").toString().contains(u'<'), qPrintable(t->objectName()));
+    }
+
+    // #639: "TEXT CLEARED" sits above the dimmed words or picture, wherever the box is and however it's turned.
+    void textClearedCoversNoWords_data()
+    {
+        QTest::addColumn<QRectF>("frame");
+        QTest::addColumn<double>("rotation");
+        QTest::addColumn<RegionSource>("source");
+        QTest::newRow("large") << QRectF(0.02, 0.12, 0.96, 0.53) << 0.0 << RegionSource::CurrentSlide;
+        QTest::newRow("small, at the top") << QRectF(0.5, 0, 0.4, 0.06) << 0.0 << RegionSource::CurrentSlide;
+        QTest::newRow("turned") << QRectF(0.1, 0.5, 0.8, 0.4) << 180.0 << RegionSource::CurrentSlide;
+        QTest::newRow("picture") << QRectF(0.1, 0.3, 0.4, 0.4) << 0.0 << RegionSource::CurrentSlideImage;
+    }
+
+    void textClearedCoversNoWords()
+    {
+        QFETCH(QRectF, frame);
+        QFETCH(double, rotation);
+        QFETCH(RegionSource, source);
+        openLibrary();
+        Template t;
+        t.name = "One box";
+        t.kind = TemplateKind::Stage;
+        RegionStyle style = plainBox();
+        style.frame = frame;
+        style.rotation = rotation;
+        style.hAlign = HAlign::Right;
+        style.vAlign = VAlign::Top;
+        t.regions << TextRegion{"box", "Box", style, {}, source};
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        const char *words = source == RegionSource::CurrentSlideImage ? "stageImage_box" : "stageText_box";
+        QTRY_VERIFY(findItem(stage, words));
+        const QRectF before = sceneRect(stage, words);
+        m_live->clearText();
+        QTRY_VERIFY(findItem(stage, "stageCleared_box")->isVisible());
+        const QRectF wordsAt = sceneRect(stage, words), labelAt = sceneRect(stage, "stageCleared_box");
+        QVERIFY(!labelAt.isEmpty() && !wordsAt.isEmpty());
+        QVERIFY2(!labelAt.intersects(wordsAt.adjusted(0.5, 0.5, -0.5, -0.5)),
+                 qPrintable(QStringLiteral("label %1–%2, words %3–%4").arg(labelAt.top()).arg(labelAt.bottom())
+                                .arg(wordsAt.top()).arg(wordsAt.bottom())));
+        m_live->goToSlide(1);   // brings the text back
+        QTRY_COMPARE(sceneRect(stage, words), before);
     }
 
     void longSlidesShrinkToFit()

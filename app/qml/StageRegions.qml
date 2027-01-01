@@ -92,6 +92,9 @@ Item {
             readonly property bool onPill: modelData.onPill ?? false
             // A box that shows the live slide keeps cleared audience text, dimmed with its fill.
             readonly property bool dimsWhenCleared: modelData.dimsWhenCleared ?? false
+            readonly property bool showsCleared: dimsWhenCleared && root.hasSlide && root.textCleared
+            // The height "TEXT CLEARED" takes at the top of the box. The words or the picture start below it (#639).
+            readonly property real clearedHeight: showsCleared ? clearedLabel.height : 0
             // The Component a picture source draws. Null draws its text.
             readonly property Component imageView: root.imageViews[source] ?? null
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
@@ -148,10 +151,11 @@ Item {
                     objectName: "stageImage_" + region.regionId
                     active: region.imageView !== null
                     sourceComponent: region.imageView
-                    width: Math.min(parent.width, parent.height * root.slideAspect)
+                    readonly property real room: parent.height - region.clearedHeight
+                    width: Math.min(parent.width, room * root.slideAspect)
                     height: width / root.slideAspect
                     x: region.alignedX(width, parent.width)
-                    y: region.alignedY(height, parent.height)
+                    y: region.clearedHeight + region.alignedY(height, room)
                     opacity: box.contentOpacity
                 }
 
@@ -160,6 +164,7 @@ Item {
                     objectName: "stageText_" + region.regionId
                     visible: !image.active
                     anchors.fill: parent
+                    anchors.topMargin: region.clearedHeight
                     anchors.leftMargin: region.pillPadding
                     anchors.rightMargin: region.pillPadding
                     text: region.source === "clock" ? region.clockFormat.format(root.now)
@@ -192,17 +197,20 @@ Item {
                     style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                     styleColor: region.textStyle.outline.color
                 }
-            }
 
-            Text {
-                objectName: "stageCleared_" + region.regionId
-                visible: region.dimsWhenCleared && root.hasSlide && root.textCleared
-                anchors.right: parent.right
-                anchors.top: parent.top
-                text: "TEXT CLEARED"
-                color: "#e0b040"
-                font.pixelSize: Math.round(root.height * 0.035)
-                font.weight: Font.Bold
+                // In the box, so it turns and flips with the words.
+                Text {
+                    id: clearedLabel
+                    objectName: "stageCleared_" + region.regionId
+                    visible: region.showsCleared
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    text: "TEXT CLEARED"
+                    color: "#e0b040"
+                    // A low box keeps most of its height for the words.
+                    font.pixelSize: Math.max(1, Math.round(Math.min(root.height * 0.035, parent.height * 0.25)))
+                    font.weight: Font.Bold
+                }
             }
         }
     }
