@@ -1,32 +1,57 @@
 name: CI
 
+# One run a night on main, and no landing waits for it (#640). To start one by hand:
+#   gh workflow run ci.yml
 on:
-  pull_request:
-  push:
-    # Issue branches, named <n>-<slug>, run only the hosted Linux and Windows jobs. The macOS
-    # job's `if` skips them. Issues merge to main without a pull request, so this run is their
-    # portability check.
-    branches: [main, '[0-9]*-*']
+  schedule:
+    # 03:30 US Central in winter. Cron is in UTC, so it's 04:30 from March to November. GitHub
+    # delays runs most on the hour.
+    - cron: '30 9 * * *'
+  workflow_dispatch:
 
-# A newer push to the same branch cancels the older run: the macOS job has one runner,
-# and the hosted jobs use CI minutes. Each push to main gets its own concurrency group, and
-# CI never cancels it, because every commit on main needs its own run. A shared group would
-# still drop a pending run when a newer run queues, even without cancel-in-progress.
+# One run at a time per branch. A second one waits, and its `check` job then sees the first's result.
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref }}
 
 permissions:
   contents: read
 
 jobs:
+  # Skips the other jobs on a night when main's head already has a finished run. A run whose jobs
+  # are skipped shows as passed, so if that finished run failed, this job fails too. A run
+  # cancelled by hand or at a time limit didn't finish, so the commit runs again.
+  check:
+    name: Anything new?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          finished=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$GITHUB_SHA" \
+            --jq '.workflow_runs[].conclusion')
+          case "$finished" in
+            *success*) echo "$GITHUB_SHA already passed." ;;
+            *failure*) echo "::error::$GITHUB_SHA already failed, and nothing has landed since."; exit 1 ;;
+            *) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+          esac
+
   # Runs on Simeon's Mac as a self-hosted runner: hosted macos-latest jobs sat 9-10 hours in
   # the queue. The job waits while the Mac is asleep or logged out, the runner is stopped, or
-  # the runner is busy with another job (it runs one at a time, including pushes to main). A job
-  # that waits over 24 hours fails with no code cause: re-run it once the Mac is back.
-  # Any pushed branch can run here: a pull request, or an issue branch whose own copy of this
-  # file drops the `if` below. That includes agent-written code nobody has reviewed yet, and it runs
-  # unsandboxed as Simeon's user, with access to his files, Keychain and credentials.
+  # the runner is busy with another job (it runs one at a time). A job that waits over 24 hours
+  # fails with no code cause: re-run it once the Mac is back.
+  # Any pushed branch can run here, by a manual start or with its own copy of this file. That
+  # includes agent-written code nobody has reviewed yet, and it runs unsandboxed as Simeon's user,
+  # with access to his files, Keychain and credentials.
   # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
   #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
   #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
@@ -40,10 +65,9 @@ jobs:
   # to test from a clean Qt.
   macos:
     name: Build and test (macOS)
+    needs: check
+    if: needs.check.outputs.run == 'true'
     runs-on: [self-hosted, macOS, ARM64]
-    # This job runs only for pull requests and main, so pushes to issue branches never reach the
-    # self-hosted runner.
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -107,8 +131,10 @@ jobs:
   # AVFoundation, and display identity are macOS-only for now.
   linux:
     name: Build only (Linux)
+    needs: check
+    if: needs.check.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -136,6 +162,8 @@ jobs:
   # needs a Qt account. Compiling is what this job checks, so the compiler doesn't matter.
   windows:
     name: Build only (Windows)
+    needs: check
+    if: needs.check.outputs.run == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -169,8 +197,8 @@ jobs:
 
       # ccache reuses an object only if the source, every header, the flags and the compiler are the
       # same, so a missing or old cache only makes the build slower. A saved cache can't be changed,
-      # so each run has its own key and restores the newest one with the prefix: this branch's, or
-      # else main's. GitHub doesn't let a branch read another issue branch's caches.
+      # so each run has its own key and restores the newest one with the prefix. A manual start on
+      # another branch reads main's caches, but main can't read that branch's.
       - name: Restore the compiler cache
         uses: actions/cache/restore@v6
         with:
