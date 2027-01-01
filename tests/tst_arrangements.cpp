@@ -679,6 +679,16 @@ private slots:
         QTRY_VERIFY(name->isVisible() && name->hasActiveFocus());
         QTest::qWait(50);   // the field closes a moment after it loses the focus
         QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
+        // A right-click doesn't end the naming, as a left click on a chip doesn't.
+        QTest::keyClick(window, Qt::Key_X);
+        window->grabWindow();
+        for (const QPoint at : {chip("sequenceStepChip_0"), chip("masterGroupChip_0"), beside}) {
+            QTest::mouseClick(window, Qt::RightButton, {}, at);
+            QTest::qWait(50);   // as above
+            QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
+            QCOMPARE(name->property("text").toString(), QStringLiteral("x"));
+            QVERIFY(name->hasActiveFocus());
+        }
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(bar->property("nameMode").toString(), QString());
 

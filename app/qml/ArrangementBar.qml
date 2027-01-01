@@ -742,6 +742,8 @@ Rectangle {
                         anchors.fill: parent
                         key: bar.menuKey + ":group:" + masterChip.modelData.id
                         menuFor: () => {
+                            if (bar.nameMode !== "")
+                                return null   // the menu would take the focus, which ends the naming
                             const menu = bar.loadedMenu(groupMenu) as ArrangementGroupMenu
                             menu.group = masterChip.modelData
                             return menu
@@ -900,6 +902,8 @@ Rectangle {
                                 anchors.fill: parent
                                 key: bar.menuKey + ":step:" + stepChip.index + ":" + stepChip.modelData.groupId
                                 menuFor: () => {
+                                    if (bar.nameMode !== "")
+                                        return null   // the menu would take the focus, which ends the naming
                                     const menu = bar.loadedMenu(stepMenu) as ArrangementStepMenu
                                     menu.index = stepChip.index
                                     menu.step = stepChip.modelData
