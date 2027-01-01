@@ -53,10 +53,34 @@ Item {
 
     // The box the user last picked, as "templateId|regionId". The Delete key acts only on that
     // box (#553), not on one the editor selected: the first box a template opens with, the next
-    // box after a removal, or another box an undo selects. pick() and removeBox() clear it, since
+    // box after a removal, or another box an undo selects. pick(), removeBox() and Cut clear it, since
     // the box a template opens with, or a box added later, can have the picked box's id.
     property string boxKeysTarget: ""
     readonly property bool boxArmed: boxKeysTarget === editor.templateId + "|" + editor.regionId
+
+    // Delete and the Edit menu's keys mean the picked box while the view itself has focus (#553, #642). While a control
+    // such as a combo box has it, they don't.
+    readonly property bool keysMeanBox: boxArmed && view.Window.activeFocusItem === view
+    // That box, as in TemplateEditor.regions, or null.
+    readonly property var keysBox: keysMeanBox ? regions.find(r => r.id === editor.regionId) ?? null : null
+
+    // Runs "cut", "copy", "paste" or "duplicate" on the selected box (#642). Like Delete, these don't ask. The new box
+    // counts as picked, so pressing the key again makes another copy of it.
+    function runOnBox(command: string) {
+        if (canvas.dragging)
+            return
+        commitPending()
+        if (command === "cut") {
+            if (editor.cutRegion())
+                boxKeysTarget = ""
+        } else if (command === "copy") {
+            editor.copyRegion()
+        } else {
+            const added = command === "paste" ? editor.pasteRegion() : editor.duplicateRegion()
+            if (added !== "")
+                focusBoxes(added)
+        }
+    }
 
     // Called by the Edit menu's Duplicate (#558).
     function duplicateTemplate() {
@@ -93,13 +117,11 @@ Item {
     // Delete or Backspace removes the selected box (#553) if the user picked it (focusBoxes).
     // Picking a template, New and Duplicate also give the view focus (commitPending), but not the
     // key. When a focused control, such as a combo box, doesn't accept the key, Qt passes the key
-    // to the view. The key acts only while the view itself has focus. The handler also ignores a
-    // held key's repeats.
+    // to the view, and keysMeanBox is then false. The handler also ignores a held key's repeats.
     Keys.onPressed: event => {
         const removeKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
         const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
-        if (!removeKey || hasMod || view.Window.activeFocusItem !== view || canvas.dragging
-                || !view.boxArmed)
+        if (!removeKey || hasMod || canvas.dragging || !view.keysMeanBox)
             return
         if (!event.isAutoRepeat)
             view.removeBox()
@@ -121,10 +143,11 @@ Item {
         objectName: "templateBoxMenu"
         editor: view.templateEditor
         regions: view.regions
-        keyDeletes: view.boxArmed && boxId === view.templateEditor.regionId
+        keysMeanBox: view.keysMeanBox
         onBoxPicked: id => view.focusBoxes(id)
         onRenameRequested: id => templateList.renameBox(id)
         onRemoveRequested: view.removeBox()
+        onCommandRequested: command => view.runOnBox(command)
     }
 
     TemplateSurfaceMenu {
@@ -135,6 +158,7 @@ Item {
             view.commitPending()
             templateList.addBox(source)
         }
+        onBoxPasteRequested: view.runOnBox("paste")
         onBackgroundRequested: {
             view.commitPending()
             inspector.pickBackground()

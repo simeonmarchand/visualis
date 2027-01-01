@@ -786,8 +786,8 @@ private slots:
         m_editor->selectRegion("main");
         QVERIFY(!m_editor->regionRemovable());
         // Each box reports this for its menu, whichever box is selected (#571).
-        const auto removable = [this](int box) { return m_editor->regions().value(box).toMap().value("removable").toBool(); };
-        QVERIFY(!removable(0) && removable(1));
+        QVERIFY(boxValue("main", "removeRefusal").contains("main box"));
+        QCOMPARE(boxValue("text", "removeRefusal"), QString());
         m_editor->selectRegion("text");
         m_editor->removeRegion();
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
@@ -907,6 +907,242 @@ private slots:
         QVERIFY(!m_editor->canMoveDown() && !m_editor->regionRemovable());
         m_editor->moveRegion(1);
         QVERIFY(!m_editor->error().isEmpty());
+    }
+
+    // #642. The copy goes just above the original, moved so that both can be seen, and is selected.
+    void aDuplicatedBoxIsACopyJustAboveTheOriginal()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->addRegion("clock");
+        m_editor->setClockFormat(map("{'seconds': true}"));
+        m_editor->setStyle(map("{'color': '#ffcc00', 'frame': {'x': 0.1, 'y': 0.2, 'w': 0.3, 'h': 0.1}}"));
+        m_editor->setRegionHidden(true);
+        const QString original = m_editor->regionId();
+        m_editor->moveRegion(-1);
+        const QStringList ordered = regionIds(*m_editor);
+
+        const QString copy = m_editor->duplicateRegion();
+        QVERIFY2(!copy.isEmpty(), qPrintable(problems()));
+        QCOMPARE(m_editor->regionId(), copy);
+        QStringList expected = ordered;
+        expected.insert(ordered.indexOf(original) + 1, copy);
+        QCOMPARE(regionIds(*m_editor), expected);
+
+        QVERIFY(m_editor->flush());
+        const Template saved = stored();
+        const TextRegion from = *saved.region(original);
+        TextRegion to = *saved.region(copy);
+        QCOMPARE(to.style.frame, QRectF(0.12, 0.22, 0.3, 0.1));
+        QVERIFY(to.name != from.name);
+        QCOMPARE(to.source, RegionSource::Clock);
+        QVERIFY(to.clock.seconds && to.hidden);
+        to.style.frame = from.style.frame;
+        QCOMPARE(to.style, from.style);
+
+        // One undo step, which selects the original again.
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor), ordered);
+        QCOMPARE(m_editor->regionId(), original);
+    }
+
+    // The ids and names count on from the copied box's own, as "text", "text2" and "text3" do for added boxes.
+    void aCopiedBoxGetsItsOwnIdAndName()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("fixed_text");
+        QCOMPARE(m_editor->duplicateRegion(), QStringLiteral("text2"));
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Text 2"));
+        QCOMPARE(m_editor->duplicateRegion(), QStringLiteral("text3"));
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Text 3"));
+        m_editor->renameRegion("Welcome");
+        QCOMPARE(m_editor->duplicateRegion(), QStringLiteral("text4"));
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Welcome 2"));
+        // A name as long as a name can be still saves.
+        m_editor->renameRegion(QString(TemplateEditor::maxTextLength(), 'n'));
+        QVERIFY(!m_editor->duplicateRegion().isEmpty());
+        QCOMPARE(m_editor->regionName().size(), TemplateEditor::maxTextLength());
+        QVERIFY(m_editor->regionName().endsWith(" 2"));
+        QVERIFY2(m_editor->flush(), qPrintable(problems()));
+        QCOMPARE(stored().regions.size(), 6);
+    }
+
+    // #642. Paste puts the box on top, at the same place, also in another template.
+    void aCopiedBoxIsPastedOnTopAlsoInAnotherTemplate()
+    {
+        m_editor->create("Ours");
+        QCOMPARE(m_editor->pasteRefusal(), QStringLiteral("Copy a box first."));
+        QVERIFY(m_editor->pasteRegion().isEmpty());
+        m_editor->addRegion("fixed_text");
+        m_editor->setFixedText("Welcome");
+        const QRectF frame(0.1, 0.2, 0.3, 0.1);
+        m_editor->setStyle(map("{'color': '#ffcc00', 'frame': {'x': 0.1, 'y': 0.2, 'w': 0.3, 'h': 0.1}}"));
+        m_editor->moveRegion(-1);
+        m_editor->copyStyle();
+        m_editor->copyRegion();
+        QCOMPARE(m_editor->pasteRefusal(), QString());
+        m_editor->setFixedText("Changed since");   // the copy keeps what the box was
+
+        // The original is at that place, so the copy moves. So does the next one.
+        QCOMPARE(m_editor->pasteRegion(), QStringLiteral("text2"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"text", "main", "text2"}));
+        QCOMPARE(m_editor->fixedText(), QStringLiteral("Welcome"));
+        QCOMPARE(m_editor->pasteRegion(), QStringLiteral("text3"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().region("text2")->style.frame, frame.translated(0.02, 0.02));
+        QCOMPARE(stored().region("text3")->style.frame, frame.translated(0.04, 0.04));
+
+        m_editor->create("Another", "title");
+        QCOMPARE(m_editor->pasteRegion(), QStringLiteral("text"));
+        QCOMPARE(m_editor->regionId(), QStringLiteral("text"));
+        QVERIFY(m_editor->hasCopiedStyle());
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().region("text")->style.frame, frame);
+        QCOMPARE(stored().region("text")->style.color, QStringLiteral("#ffcc00"));
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor), QStringList{"main"});
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Nothing outside a stage template could show a hidden box again.
+    void aHiddenBoxPastedOutsideAStageTemplateShows()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->addRegion("fixed_text");
+        m_editor->setRegionHidden(true);
+        m_editor->copyRegion();
+        m_editor->pasteRegion();
+        QVERIFY(m_editor->regionHidden());
+        m_editor->create("Ours");
+        QVERIFY(!m_editor->pasteRegion().isEmpty());
+        QVERIFY(!m_editor->regionHidden());
+    }
+
+    // Only a stage box shows a stage source. Other templates have boxes that a song or reading fills in, and only the
+    // slide's text means the same on a stage.
+    void aBoxThatCantBePastedSaysWhy()
+    {
+        const auto refuses = [this](const QString &why) {
+            const QStringList before = regionIds(*m_editor);
+            QVERIFY(m_editor->pasteRegion().isEmpty());
+            QCOMPARE(regionIds(*m_editor), before);
+            QVERIFY2(problems().contains(why), qPrintable(problems()));
+            QCOMPARE(m_editor->pasteRefusal(), problems());
+        };
+        m_editor->create("Band", "stage");
+        const QString stage = m_editor->templateId();
+        m_editor->addRegion("clock");
+        m_editor->copyRegion();
+        const QString ours = m_editor->create("Ours");
+        refuses("Only a stage box can show \"Clock\"");
+
+        m_editor->copyRegion();   // "main"
+        refuses("only one");
+        m_editor->select(stage);
+        QCOMPARE(m_editor->pasteRegion(), QStringLiteral("main"));
+        QCOMPARE(m_editor->regionSource(), QStringLiteral("current_slide"));
+
+        m_editor->select(idText(builtInScriptureTemplateId()));
+        m_editor->selectRegion("reference");
+        m_editor->copyRegion();   // the one command that a built-in allows
+        refuses("built in");
+        for (const QString &id : {stage, ours}) {
+            m_editor->select(id);
+            refuses("can't show \"Reference\"");
+        }
+        m_editor->select(idText(builtInScriptureTemplateId()));
+        m_editor->duplicate();
+        refuses("only one");
+        m_editor->selectRegion("reference");
+        m_editor->removeRegion();
+        QCOMPARE(m_editor->pasteRegion(), QStringLiteral("reference"));
+
+        m_editor->select(stage);
+        while (m_editor->regions().size() < templatelimits::kRegions)
+            QVERIFY(!m_editor->addRegion("clock").isEmpty());
+        refuses("at most 32 boxes");
+    }
+
+    void aCopiedBoxIsForgottenWhenAnotherLibraryOpens()
+    {
+        m_editor->copyRegion();
+        m_editor->create("Band", "stage");
+        QCOMPARE(m_editor->pasteRefusal(), QString());
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::pasteRefusalChanged);
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("copied-box")));
+        QVERIFY(changed.count() > 0);
+        m_editor->create("Band", "stage");
+        QCOMPARE(m_editor->pasteRefusal(), QStringLiteral("Copy a box first."));
+    }
+
+    // Cut is Copy and Delete in one undo step.
+    void aCutBoxCanBePastedBack()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("fixed_text");
+        m_editor->copyRegion();
+        m_editor->selectRegion("main");
+        QVERIFY(!m_editor->cutRegion());
+        QVERIFY(problems().contains("main box"));
+        QCOMPARE(m_editor->pasteRefusal(), QString());   // the refused Cut left the copy alone
+
+        m_editor->setCreditSlides("last");
+        m_editor->selectRegion("credit");
+        QVERIFY(m_editor->cutRegion());
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text"}));
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("none"));
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text", "credit"}));
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("last"));
+        m_editor->redo();
+
+        // Without its setting, the pasted credit box would stay empty.
+        QCOMPARE(m_editor->pasteRegion(), QStringLiteral("credit"));
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("last"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().creditSlides, CreditSlides::Last);
+    }
+
+    void aBoxGoesToTheFrontOrTheBack()
+    {
+        m_editor->create("Band", "stage");
+        const QStringList ids = regionIds(*m_editor);
+        m_editor->selectRegion(ids[1]);
+        m_editor->bringRegionToFront();
+        QCOMPARE(regionIds(*m_editor).last(), ids[1]);
+        m_editor->sendRegionToBack();
+        QCOMPARE(regionIds(*m_editor).first(), ids[1]);
+        QCOMPARE(m_editor->regionId(), ids[1]);
+        m_editor->sendRegionToBack();   // it's there already
+        QVERIFY2(problems().isEmpty(), qPrintable(problems()));
+        m_editor->undo();
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor), ids);
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Each refusal changes nothing, and the box says the same reason for its menu.
+    void aBoxThatCantBeDuplicatedSaysWhy()
+    {
+        const auto refuses = [this](const QString &why) {
+            const QStringList before = regionIds(*m_editor);
+            QVERIFY(m_editor->duplicateRegion().isEmpty());
+            QCOMPARE(regionIds(*m_editor), before);
+            QVERIFY2(problems().contains(why), qPrintable(problems()));
+            QCOMPARE(boxValue(m_editor->regionId(), "duplicateRefusal"), problems());
+        };
+        refuses("built in");
+
+        // A song fills "main" and the credit in by id, so a second one would stay empty.
+        m_editor->create("Ours");
+        refuses("only one");
+        m_editor->setCreditSlides("last");
+        m_editor->selectRegion("credit");
+        refuses("only one");
+
+        m_editor->create("Band", "stage");
+        while (m_editor->regions().size() < templatelimits::kRegions)
+            QVERIFY(!m_editor->duplicateRegion().isEmpty());
+        refuses("at most 32 boxes");
     }
 
     // Deleted here or elsewhere, a stage template gives way to the built-in Default stage
@@ -1918,6 +2154,17 @@ private slots:
 private:
     // The stored copy of the template being edited.
     Template stored() const { return m_templates->templates().value(QUuid::fromString(m_editor->templateId())); }
+    // What the editor says went wrong last, or "".
+    QString problems() const { return (m_editor->warnings() + QStringList{m_editor->error()}).join(QString()); }
+    // The text that TemplateEditor.regions has under `key` for box `id`.
+    QString boxValue(const QString &id, const QString &key) const
+    {
+        for (const QVariant &r : m_editor->regions()) {
+            if (const QVariantMap box = r.toMap(); box.value("id") == id)
+                return box.value(key).toString();
+        }
+        return QStringLiteral("no box ") + id;
+    }
     RegionStyle storedStyle() const { return stored().regions.value(0).style; }
 
     std::unique_ptr<TemplateEditor> m_editor;

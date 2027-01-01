@@ -1,7 +1,7 @@
 #include "library/showselection.h"
 #include "library/songeditor.h"
 #include "library/templatelibrary.h"
-#include "operatorharness.h"
+#include "templateharness.h"
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -377,6 +377,62 @@ private slots:
         QCOMPARE(templates->entries().size(), before + 1);
     }
 
+    // #642. In Theme, the keys act on the box the user picked, by the Delete key's rule (#553), and the Edit menu says so.
+    void theKeysActOnTheBoxPickedInTheme()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        QVERIFY(!editor->create("Ours").isEmpty());
+        editor->addRegion("fixed_text");
+        const auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        const qsizetype library = templates->templates().size();
+        const auto pick = [&](const QString &box) {
+            window->grabWindow();
+            click(window, "templateObject_" + box);
+        };
+        const QStringList box{"Cut Box", "Copy Box", "Paste Box", "Duplicate Box"};
+        const QStringList noBox{"(Cut)", "(Copy)", "(Paste)", "Duplicate Template"};
+
+        QCOMPARE(editor->regionId(), QStringLiteral("text"));   // selected, but the user didn't pick it
+        QCOMPARE(editItems(window), noBox);
+        pick("text");
+        QCOMPARE(editItems(window), (QStringList{"Cut Box", "Copy Box", "(Paste Box)", "Duplicate Box"}));
+        press(window, Qt::Key_D);
+        press(window, Qt::Key_D);   // the copy counts as picked, so this isn't for the template
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text", "text2", "text3"}));
+        press(window, Qt::Key_C);
+        QCOMPARE(editItems(window), box);
+        press(window, Qt::Key_V);
+        QCOMPARE(regionIds(*editor).last(), QStringLiteral("text4"));
+        press(window, Qt::Key_X);
+        press(window, Qt::Key_X);   // the box selected next wasn't picked
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text", "text2", "text3"}));
+        QCOMPARE(editItems(window), noBox);
+
+        // The keys still mean a picked box that can't be cut or duplicated, so they do nothing.
+        pick("main");
+        QCOMPARE(editItems(window), (QStringList{"(Cut Box)", "Copy Box", "Paste Box", "(Duplicate Box)"}));
+        press(window, Qt::Key_X);
+        press(window, Qt::Key_D);
+        QCOMPARE(regionIds(*editor).size(), 4);
+        QCOMPARE(templates->templates().size(), library);
+
+        // While the user types, they act on the text. With the focus in another control, Delete doesn't mean the box.
+        pick("text");
+        item(window, "regionName")->forceActiveFocus();
+        QVERIFY(!allows(window, "duplicateAction"));
+        QCOMPARE(editItems(window).value(0), QStringLiteral("Cut"));
+        pick("text");
+        item(window, "templateObjectsList")->forceActiveFocus();
+        QCOMPARE(editItems(window), noBox);
+        pick("text");
+        QCOMPARE(editItems(window), box);
+        QVERIFY(setMode(window, "show"));
+        QCOMPARE(editItems(window).last(), QStringLiteral("(Duplicate)"));
+    }
+
     // #558. In Edit and Show, the slide keys work on a slide that was scrolled out of view after the click.
     void theSlideKeysWorkOnASlideScrolledAway()
     {
@@ -570,6 +626,17 @@ private:
     {
         const auto *found = window->findChild<QObject *>(action);
         return found && found->property("enabled").toBool();
+    }
+
+    // The texts of Cut, Copy, Paste and Duplicate in the Edit menu, in parentheses when disabled.
+    static QStringList editItems(QQuickWindow *window)
+    {
+        QStringList out;
+        for (const char *action : {"cutAction", "copyAction", "pasteAction", "duplicateAction"}) {
+            const QString text = window->findChild<QObject *>(action)->property("text").toString();
+            out << (allows(window, action) ? text : u'(' + text + u')');
+        }
+        return out;
     }
 
     // Returns the active operator window in Edit mode, on a new song with these lyrics.

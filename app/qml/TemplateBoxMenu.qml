@@ -2,26 +2,32 @@ import QtQuick
 import Visualis.Ui
 
 // The right-click menu of a template's box (#571), on the canvas and in the Objects list. The box needn't be the
-// selected one, so each item selects the box before it acts. A built-in template can't be changed, so its menu has only
-// Copy Text Style.
+// selected one, so each item that acts on the box selects it first. A built-in template can't be changed, so its boxes can
+// only be copied. Cut, Paste and Duplicate (#642) are there too, and their tooltips say why they're off.
 VMenu {
     id: root
 
     required property TemplateEditor editor
     required property var regions   // editor.regions, read once per change
     property string boxId: ""
-    // Whether the Delete key would remove this box now.
-    property bool keyDeletes: false
+    // Whether the Edit menu's keys and Delete act on the selected box. The open menu has the focus, so this is read
+    // before it opens.
+    required property bool keysMeanBox
+    property bool _keysMeantBox: false
+    readonly property bool keysActHere: _keysMeantBox && boxId === editor.regionId
 
     signal boxPicked(string boxId)   // comes before the item's action
     signal renameRequested(string boxId)
     signal removeRequested()
+    signal commandRequested(string command)   // "cut", "copy", "paste" or "duplicate"
 
     readonly property int place: regions.findIndex(r => r.id === boxId)
     readonly property var box: regions[place] ?? ({})
     readonly property bool editable: !editor.builtIn
 
     function forBox(id: string): VMenu {
+        if (!visible)
+            _keysMeantBox = keysMeanBox
         boxId = id
         return root
     }
@@ -50,6 +56,13 @@ VMenu {
     }
     VMenuSeparator {}
     VMenuItem {
+        objectName: "bringBoxToFront"
+        text: "Bring to Front"
+        offered: root.editable
+        enabled: root.place < root.regions.length - 1
+        onTriggered: root.act(() => root.editor.bringRegionToFront())
+    }
+    VMenuItem {
         objectName: "bringBoxForward"
         text: "Bring Forward"
         offered: root.editable
@@ -63,10 +76,48 @@ VMenu {
         enabled: root.place > 0
         onTriggered: root.act(() => root.editor.moveRegion(-1))
     }
+    VMenuItem {
+        objectName: "sendBoxToBack"
+        text: "Send to Back"
+        offered: root.editable
+        enabled: root.place > 0
+        onTriggered: root.act(() => root.editor.sendRegionToBack())
+    }
     AlignMenu {
         objectName: "templateBoxAlignMenu"
         offered: root.editable
         onChosen: edge => root.act(() => root.editor.alignFrame(edge))
+    }
+    VMenuSeparator {}
+    VMenuItem {
+        objectName: "cutBox"
+        text: "Cut Box"
+        shortcutText: root.keysActHere ? "\u2318X" : ""
+        enabled: toolTip === ""
+        toolTip: root.box.removeRefusal ?? ""
+        onTriggered: root.act(() => root.commandRequested("cut"))
+    }
+    VMenuItem {
+        objectName: "copyBox"
+        text: "Copy Box"
+        shortcutText: root.keysActHere ? "\u2318C" : ""
+        onTriggered: root.act(() => root.commandRequested("copy"))
+    }
+    VMenuItem {
+        objectName: "pasteBox"
+        text: "Paste Box"
+        shortcutText: root.keysActHere ? "\u2318V" : ""
+        enabled: toolTip === ""
+        toolTip: root.editor.pasteRefusal
+        onTriggered: root.commandRequested("paste")
+    }
+    VMenuItem {
+        objectName: "duplicateBox"
+        text: "Duplicate Box"
+        shortcutText: root.keysActHere ? "\u2318D" : ""
+        enabled: toolTip === ""
+        toolTip: root.box.duplicateRefusal ?? ""
+        onTriggered: root.act(() => root.commandRequested("duplicate"))
     }
     VMenuSeparator {}
     VMenuItem {
@@ -85,9 +136,10 @@ VMenu {
     VMenuItem {
         objectName: "deleteBox"
         text: "Delete Box"
-        shortcutText: root.keyDeletes ? "\u232B" : ""
+        shortcutText: root.keysActHere ? "\u232B" : ""
         offered: root.editable
-        enabled: root.box.removable ?? false
+        enabled: toolTip === ""
+        toolTip: root.box.removeRefusal ?? ""
         onTriggered: root.act(() => root.removeRequested())
     }
 }

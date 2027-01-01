@@ -9,8 +9,11 @@
 #include <QJsonObject>
 #include <QLoggingCategory>
 #include <QQmlEngine>
+#include <QRegularExpression>
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <utility>
 
 using namespace visualis;
@@ -49,6 +52,41 @@ QString notASource(const QString &source)
     return QStringLiteral("\"%1\" isn't something a box can show.").arg(source.left(40));
 }
 
+// Why `tmpl` has no room for another box, or "".
+QString limitRefusal(const Template &tmpl)
+{
+    return tmpl.regions.size() < templatelimits::kRegions
+        ? QString() : QStringLiteral("A template can have at most %1 boxes.").arg(templatelimits::kRegions);
+}
+
+QString onlyOnStage(RegionSource source)
+{
+    return QStringLiteral("Only a stage box can show \"%1\".").arg(regionSourceLabel(source));
+}
+
+// `text`, or if `taken` says another box has it, the same text with the next free number after `separator`. A number
+// already at its end counts on, so "text2" gives "text3".
+QString numberedUntilFree(const QString &text, const QString &separator, const std::function<bool(const QString &)> &taken)
+{
+    if (!taken(text))
+        return text;
+    static const QRegularExpression numbered(QStringLiteral("^(.*\\D)(\\d{1,4})$"),
+                                             QRegularExpression::DotMatchesEverythingOption);
+    QString base = text;
+    int n = 1;
+    if (const QRegularExpressionMatch match = numbered.match(text);
+        match.hasMatch() && match.captured(1).endsWith(separator)) {
+        base = match.captured(1).chopped(separator.size());
+        n = match.captured(2).toInt();
+    }
+    QString next;
+    do {
+        const QString suffix = separator + QString::number(++n);
+        next = base.left(templatelimits::kTextLength - suffix.size()) + suffix;
+    } while (taken(next));
+    return next;
+}
+
 } // namespace
 
 TemplateEditor::TemplateEditor(QObject *parent)
@@ -61,6 +99,7 @@ TemplateEditor::TemplateEditor(QObject *parent)
     connect(&m_save, &QTimer::timeout, this, &TemplateEditor::flush);
     connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::previewChanged);
     connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::canvasAspectChanged);
+    connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::pasteRefusalChanged);
     connect(this, &TemplateEditor::outputAspectChanged, this, &TemplateEditor::canvasAspectChanged);
     connect(this, &TemplateEditor::sampleTextChanged, this, &TemplateEditor::previewChanged);
     // Only when it changes. Otherwise the name field would drop a name being typed whenever the
@@ -107,6 +146,7 @@ void TemplateEditor::componentComplete()
                     << QStringLiteral("the last edit to \"%1\" was not saved: the library changed").arg(m_tmpl.name);
             discardPending();
             resetHistory();   // undo mustn't write the old library's edits into this one
+            setCopiedBox(std::nullopt);
         });
         connect(m_library, &TemplateLibrary::templatesChanged, this, &TemplateEditor::follow);
         // Before a restore (#351) closes the library.
@@ -210,7 +250,8 @@ QVariantList TemplateEditor::regions() const
     for (const TextRegion &r : m_tmpl.regions) {
         QVariantMap map = stageRegionMap(r);
         map.insert(QStringLiteral("caption"), regionCaption(r));
-        map.insert(QStringLiteral("removable"), isRemovable(r.id));
+        map.insert(QStringLiteral("removeRefusal"), removeRefusal(r.id));
+        map.insert(QStringLiteral("duplicateRefusal"), addRefusal(r, m_tmpl.kind));
         regions.append(map);
     }
     return regions;
@@ -336,12 +377,41 @@ QString TemplateEditor::regionName() const
 
 bool TemplateEditor::regionRemovable() const
 {
-    return isRemovable(m_regionId);
+    return m_tmpl.region(m_regionId) && removeRefusal(m_regionId).isEmpty();
 }
 
-bool TemplateEditor::isRemovable(const QString &regionId) const
+QString TemplateEditor::removeRefusal(const QString &regionId) const
 {
-    return !builtIn() && m_tmpl.region(regionId) && m_tmpl.regions.size() > 1 && !isRequiredRegion(m_tmpl, regionId);
+    if (builtIn())
+        return builtInRefusal();
+    if (m_tmpl.regions.size() == 1)
+        return QStringLiteral("A template needs at least one box.");
+    if (isRequiredRegion(m_tmpl, regionId))
+        return QStringLiteral("The main box shows each slide's text, so it can't be deleted.");
+    return {};
+}
+
+QString TemplateEditor::addRefusal(const TextRegion &region, TemplateKind from) const
+{
+    if (builtIn())
+        return builtInRefusal();
+    if (const QString refusal = limitRefusal(m_tmpl); !refusal.isEmpty())
+        return refusal;
+    if (region.source == RegionSource::FixedText)
+        return {};
+    if (from == TemplateKind::Stage) {
+        if (region.source == RegionSource::Unknown)
+            return QStringLiteral("\"%1\" is from a later version of Visualis, so it can't be copied here.").arg(region.name);
+        return canShowSource(m_tmpl.kind, region.source) ? QString() : onlyOnStage(region.source);
+    }
+    // On a stage, the main box shows the current slide. The others, such as a reading's reference, have no source there.
+    if (m_tmpl.kind == TemplateKind::Stage && region.id == kMainRegionId)
+        return {};
+    if (!fillsRegion(m_tmpl.kind, region.id))
+        return QStringLiteral("This kind of template can't show \"%1\".").arg(region.name);
+    if (m_tmpl.region(region.id))
+        return QStringLiteral("A template can have only one box that shows what \"%1\" does.").arg(region.name);
+    return {};
 }
 
 bool TemplateEditor::canMoveUp() const
@@ -391,8 +461,14 @@ bool TemplateEditor::requireEditable()
 {
     if (!builtIn())
         return true;
-    setProblems({}, QStringLiteral("\"%1\" is built in and can't be changed. Duplicate it to make one you can.").arg(m_tmpl.name));
+    setProblems({}, builtInRefusal());
     return false;
+}
+
+QString TemplateEditor::builtInRefusal() const
+{
+    return builtIn() ? QStringLiteral("\"%1\" is built in and can't be changed. Duplicate it to make one you can.").arg(m_tmpl.name)
+                     : QString();
 }
 
 void TemplateEditor::edited(const QString &mergeKey, const std::optional<QString> &regionBefore)
@@ -612,9 +688,9 @@ QString TemplateEditor::addRegion(const QString &source)
     if (src == RegionSource::Unknown)
         refused = notASource(source);
     else if (!canShowSource(m_tmpl.kind, src))
-        refused = QStringLiteral("Only a stage box can show \"%1\".").arg(regionSourceLabel(src));
-    else if (m_tmpl.regions.size() >= templatelimits::kRegions)
-        refused = QStringLiteral("A template can have at most %1 boxes.").arg(templatelimits::kRegions);
+        refused = onlyOnStage(src);
+    else
+        refused = limitRefusal(m_tmpl);
     if (!refused.isEmpty()) {
         setProblems({refused}, {});
         return {};
@@ -633,24 +709,106 @@ QString TemplateEditor::addRegion(const QString &source)
     return m_regionId;
 }
 
-void TemplateEditor::removeRegion()
+bool TemplateEditor::removeRegion()
 {
     const qsizetype i = selectedIndex();
     if (i < 0 || !requireEditable())
-        return;
-    if (m_tmpl.regions.size() == 1) {
-        setProblems({QStringLiteral("A template needs at least one box.")}, {});
-        return;
-    }
-    if (isRequiredRegion(m_tmpl, m_regionId)) {
-        setProblems({QStringLiteral("The main box shows each slide's text, so it can't be deleted.")}, {});
-        return;
+        return false;
+    if (const QString refusal = removeRefusal(m_regionId); !refusal.isEmpty()) {
+        setProblems({refusal}, {});
+        return false;
     }
     if (m_regionId == kCreditRegionId)
         m_tmpl.creditSlides = CreditSlides::None;
     m_tmpl.regions.removeAt(i);
     const QString regionBefore = std::exchange(m_regionId, m_tmpl.regions.value(std::min(i, m_tmpl.regions.size() - 1)).id);
     edited({}, regionBefore);
+    return true;
+}
+
+QString TemplateEditor::duplicateRegion()
+{
+    const qsizetype i = selectedIndex();
+    if (i < 0)
+        return {};
+    TextRegion copy = m_tmpl.regions[i];
+    if (const QString refusal = addRefusal(copy, m_tmpl.kind); !refusal.isEmpty()) {
+        setProblems({refusal}, {});
+        return {};
+    }
+    copy.style.frame = nudgedFrame(copy.style.frame, copy.style.rotation);
+    return insertCopy(copy, i + 1);
+}
+
+std::optional<TemplateEditor::CopiedBox> TemplateEditor::selectedBox() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r ? std::optional(CopiedBox{*r, m_tmpl.kind, m_tmpl.creditSlides}) : std::nullopt;
+}
+
+void TemplateEditor::setCopiedBox(std::optional<CopiedBox> box)
+{
+    m_copiedBox = std::move(box);
+    emit pasteRefusalChanged();
+}
+
+void TemplateEditor::copyRegion()
+{
+    if (std::optional<CopiedBox> box = selectedBox())
+        setCopiedBox(std::move(box));
+}
+
+bool TemplateEditor::cutRegion()
+{
+    std::optional<CopiedBox> cut = selectedBox();
+    if (!removeRegion())
+        return false;
+    setCopiedBox(std::move(cut));
+    return true;
+}
+
+QString TemplateEditor::pasteRefusal() const
+{
+    if (builtIn())
+        return builtInRefusal();
+    return m_copiedBox ? addRefusal(m_copiedBox->region, m_copiedBox->kind) : QStringLiteral("Copy a box first.");
+}
+
+QString TemplateEditor::pasteRegion()
+{
+    if (const QString refusal = pasteRefusal(); !refusal.isEmpty()) {
+        setProblems({refusal}, {});
+        return {};
+    }
+    TextRegion box = m_copiedBox->region;
+    if (m_tmpl.kind != TemplateKind::Stage)
+        box.hidden = false;   // nothing there could show it again
+    // Without a credit box, the template's credit is off.
+    if (m_tmpl.kind == TemplateKind::Lyrics && box.id == kCreditRegionId && !m_tmpl.region(kCreditRegionId))
+        m_tmpl.creditSlides = m_copiedBox->creditSlides;
+    return insertCopy(box, m_tmpl.regions.size());
+}
+
+QString TemplateEditor::insertCopy(TextRegion region, qsizetype at)
+{
+    const auto taken = [this](QString TextRegion::*field) {
+        return [this, field](const QString &value) {
+            return std::ranges::any_of(m_tmpl.regions, [&](const TextRegion &r) { return r.*field == value; });
+        };
+    };
+    region.id = numberedUntilFree(region.id, {}, taken(&TextRegion::id));
+    region.name = numberedUntilFree(region.name, QStringLiteral(" "), taken(&TextRegion::name));
+    // A copy can land exactly on an earlier one. Each move changes the frame, and there are fewer boxes than tries.
+    for (qsizetype tries = m_tmpl.regions.size(); tries > 0; --tries) {
+        const auto covers = [&](const TextRegion &r) { return r.style.frame == region.style.frame; };
+        if (std::ranges::none_of(m_tmpl.regions, covers))
+            break;
+        region.style.frame = nudgedFrame(region.style.frame, region.style.rotation);
+    }
+    m_tmpl.regions.insert(at, region);
+    const QString regionBefore = std::exchange(m_regionId, region.id);
+    edited({}, regionBefore);
+    return m_regionId;
 }
 
 void TemplateEditor::renameRegion(const QString &name)
@@ -687,6 +845,16 @@ void TemplateEditor::moveRegion(int by)
         return;
     m_tmpl.regions.move(from, to);
     edited();
+}
+
+void TemplateEditor::bringRegionToFront()
+{
+    moveRegion(int(m_tmpl.regions.size() - 1 - selectedIndex()));
+}
+
+void TemplateEditor::sendRegionToBack()
+{
+    moveRegion(-int(selectedIndex()));
 }
 
 void TemplateEditor::setRegionSource(const QString &source)

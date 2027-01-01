@@ -432,6 +432,9 @@ ApplicationWindow {
         }
         canDuplicateTemplate: root.editCommandsEnabled && root.mode === "theme"
         onDuplicateTemplateRequested: themeView.duplicateTemplate()
+        pickedBox: canDuplicateTemplate ? themeView.keysBox : null
+        canPasteBox: themeView.templateEditor.pasteRefusal === ""
+        onBoxCommandRequested: command => themeView.runOnBox(command)
         canSelectAllSlides: root.editCommandsEnabled
                             && (root.mode === "show" ? showView.canSelectSlides
                                 : root.mode === "edit" && !root.editingReading && songSession.loaded)
