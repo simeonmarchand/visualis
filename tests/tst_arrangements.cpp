@@ -679,24 +679,19 @@ private slots:
         QTRY_VERIFY(name->isVisible() && name->hasActiveFocus());
         QTest::qWait(50);   // the field closes a moment after it loses the focus
         QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
-        // A right-click doesn't end the naming, as a left click on a chip doesn't.
+        // A right-click in the bar or elsewhere opens a menu and keeps the name that's being typed (#573).
         QTest::keyClick(window, Qt::Key_X);
         window->grabWindow();
-        for (const QPoint at : {chip("sequenceStepChip_0"), chip("masterGroupChip_0"), beside}) {
+        for (const QPoint at : {chip("sequenceStepChip_0"), chip("masterGroupChip_0"), beside, centreOf(*item(window, "librarySong0"))}) {
             QTest::mouseClick(window, Qt::RightButton, {}, at);
+            QVERIFY(openMenu(window));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!openMenu(window));
             QTest::qWait(50);   // as above
             QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
             QCOMPARE(name->property("text").toString(), QStringLiteral("x"));
             QVERIFY(name->hasActiveFocus());
         }
-        // A right-click outside the bar opens a menu and keeps the name too (#573).
-        QVERIFY(clickCentre(window, item(window, "librarySong0"), Qt::RightButton));
-        QVERIFY(openMenu(window));
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!openMenu(window));
-        QTest::qWait(50);   // as above
-        QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
-        QVERIFY(name->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(bar->property("nameMode").toString(), QString());
 
