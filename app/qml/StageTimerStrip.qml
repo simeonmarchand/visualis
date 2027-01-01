@@ -20,21 +20,28 @@ Rectangle {
         id: stripMenu
         objectName: "stageTimerStripMenu"
 
-        ButtonItem { objectName: "stageTimerStripNew"; button: strip.addButton; text: strip.addButton.tooltipText + "…" }
+        ButtonItem { objectName: "stageTimerStripNew"; button: strip.addButton; label: strip.addButton.tooltipText + "…" }
         VMenuSeparator {}
         ButtonItem {
             objectName: "stageTimerStripPause"
             button: pauseButton
-            text: LiveState.stageTimer.paused ? "Resume" : "Pause"
+            about: LiveState.stageTimer.timerId
+            label: LiveState.stageTimer.paused ? "Resume" : "Pause"
             toolTip: enabled ? "" : pauseButton.tooltipText
         }
         ButtonItem {
             objectName: "stageTimerStripRestart"
             button: restartButton
-            text: "Restart"
+            about: LiveState.stageTimer.timerId
+            label: "Restart"
             toolTip: enabled ? "" : restartButton.tooltipText
         }
-        ButtonItem { objectName: "stageTimerStripClear"; button: clearButton; text: "Clear Timer" }
+        ButtonItem {
+            objectName: "stageTimerStripClear"
+            button: clearButton
+            about: LiveState.stageTimer.timerId
+            label: "Clear Timer"
+        }
     }
     MenuTarget {
         anchors.fill: parent

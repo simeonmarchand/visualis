@@ -37,9 +37,14 @@ Rectangle {
         id: stripMenu
         objectName: "stageMessageStripMenu"
 
-        ButtonItem { objectName: "stageMessageStripNew"; button: strip.addButton; text: strip.addButton.tooltipText + "…" }
+        ButtonItem { objectName: "stageMessageStripNew"; button: strip.addButton; label: strip.addButton.tooltipText + "…" }
         VMenuSeparator {}
-        ButtonItem { objectName: "stageMessageStripClear"; button: clearButton; text: "Clear Message" }
+        ButtonItem {
+            objectName: "stageMessageStripClear"
+            button: clearButton
+            about: LiveState.stageMessage.messageId
+            label: "Clear Message"
+        }
     }
     MenuTarget {
         anchors.fill: parent

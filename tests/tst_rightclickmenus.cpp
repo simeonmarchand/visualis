@@ -1087,6 +1087,78 @@ private slots:
         QVERIFY(m_live->textCleared());
     }
 
+    // A MIDI cue or a key on another window can change what's live while a menu is open. The item keeps the label that
+    // the operator read, and then does what the label says or nothing. Most of these buttons are toggles, so a click
+    // through to the button would undo the cue.
+    void anItemNeverDoesMoreThanItsLabelSaid_data()
+    {
+        QTest::addColumn<QString>("target");
+        QTest::addColumn<QString>("menuName");
+        QTest::addColumn<QString>("entry");
+        QTest::newRow("clear background") << "livePreviewFrame" << "previewMenu" << "previewClearBackground";
+        QTest::newRow("black") << "livePreviewFrame" << "previewMenu" << "previewBlack";
+        QTest::newRow("logo") << "livePreviewFrame" << "previewMenu" << "previewLogo";
+        QTest::newRow("fade out") << "backgroundFade" << "backgroundMenu" << "backgroundMenuFade";
+        QTest::newRow("pause") << "backgroundFade" << "backgroundMenu" << "backgroundMenuPause";
+        QTest::newRow("pause timer") << "stageTimerStripName" << "stageTimerStripMenu" << "stageTimerStripPause";
+        QTest::newRow("clear message") << "stageMessageStripText" << "stageMessageStripMenu" << "stageMessageStripClear";
+        QTest::newRow("output") << "stageOutputToggle" << "stageOutputMenu" << "stageOutputTurn";
+        QTest::newRow("MIDI") << "midiActivityLight" << "midiMenu" << "midiTurn";
+    }
+    void anItemNeverDoesMoreThanItsLabelSaid()
+    {
+        QFETCH(QString, target);
+        QFETCH(QString, menuName);
+        QFETCH(QString, entry);
+        QQuickWindow *window = liveRailWindow();
+        putAMessageAndATimerUp();
+        if (entry == "backgroundMenuPause")
+            QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));   // as for a video
+        QPoint placed;
+        QTRY_VERIFY(settled(item(window, "clearStageMessage"), placed));
+        if (!item(window, target)->isVisible())
+            QSKIP("not on this platform");
+        QCOMPARE(opens(window, item(window, target), menuName), QString());
+        const QStringList read = listed(window, menuName);
+
+        // What a cue does while the menu is open. Each is what the item itself would do, or a new message.
+        auto *messages = m_engine->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
+        const QHash<QString, std::function<void()>> cues{
+            {"previewClearBackground", [&] { m_live->clearBackground(); }},
+            {"previewBlack", [&] { m_live->goToBlack(); }},
+            {"previewLogo", [&] { m_live->goToLogo(); }},
+            {"backgroundMenuFade", [&] { m_live->fadeBackground(); }},
+            {"backgroundMenuPause", [&] { m_live->toggleBackgroundPaused(); }},
+            {"stageTimerStripPause", [&] { m_live->stageTimer()->pause(); }},
+            {"stageMessageStripClear", [&] {
+                 messages->add("Two minutes", 0);
+                 m_live->stageMessage()->show(
+                     QUuid::fromString(messages->data(messages->index(1), StageMessages::IdRole).toString()));
+             }},
+            {"stageOutputTurn", [&] { outputs()->toggle("stage"); }},
+            {"midiTurn", [&] {
+                 m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings")->setMidiEnabled(false);
+             }}};
+        const QVariantList before = onScreen();
+        cues[entry]();
+        const QVariantList byCue = onScreen();
+        QVERIFY(byCue != before);
+        QTest::qWait(50);   // nothing in the menu changes or moves
+        QCOMPARE(listed(window, menuName), read);
+
+        QVERIFY(choose(window, menuName, entry));
+        QCOMPARE(onScreen(), byCue);
+
+        // The next time, the menu has the new state.
+        QCOMPARE(opens(window, item(window, target), menuName), QString());
+        if (entry == "previewBlack" || entry == "previewLogo")
+            QVERIFY(menuEntry(window, menuName, entry)->property("chosen").toBool());
+        else if (entry != "stageMessageStripClear")
+            QVERIFY(listed(window, menuName) != read);
+        QVERIFY(choose(window, menuName, entry));
+        QVERIFY(onScreen() != byCue);
+    }
+
     // The panel and what's typed stay behind a result's menu (#641).
     void aSearchResultOpensItsMenu()
     {
@@ -1104,7 +1176,7 @@ private slots:
         QTRY_VERIFY(panel->property("opened").toBool() && settled(item(window, "searchMedia0"), placed));
 
         QCOMPARE(opens(window, item(window, "searchSong0"), "searchResultMenu"), QString());
-        QCOMPARE(listed(window, "searchResultMenu"), (QStringList{"Add to service", "Edit…", "-", "Show live"}));
+        QCOMPARE(listed(window, "searchResultMenu"), (QStringList{"Add to service", "Edit…", "-", "Show Live"}));
         QVERIFY(open());
         QVERIFY(closeMenu(window, "searchResultMenu"));
         QVERIFY(open());
@@ -1144,7 +1216,7 @@ private slots:
                     && settled(item(window, "searchSong0"), placed));
         QCOMPARE(opens(window, item(window, "searchSong0"), "searchResultMenu"), QString());
         QCOMPARE(listed(window, "searchResultMenu"),
-                 (QStringList{"(Add to service (open a service first))", "Edit…", "-", "Show live"}));
+                 (QStringList{"(Add to service (open a service first))", "Edit…", "-", "Show Live"}));
         QVERIFY(choose(window, "searchResultMenu", "searchMenuEdit"));
         QTRY_COMPARE(window->property("mode").toString(), "edit");
         QCOMPARE(window->findChild<SongEditor *>()->songId(), grace);

@@ -110,29 +110,32 @@ ColumnLayout {
             ButtonItem {
                 objectName: "backgroundMenuPause"
                 button: transport.playButton
-                offered: transport.visible
-                text: transport.playButton.tooltipText
+                applies: transport.visible
+                about: BackgroundPlayer.showingId
+                label: transport.playButton.tooltipText
             }
             ButtonItem {
                 objectName: "backgroundMenuPauseStill"
                 button: nextFile.pauseButton
-                offered: nextFile.visible && nextFile.isStill
-                text: nextFile.pauseButton.tooltipText
+                applies: nextFile.visible && nextFile.isStill
+                label: nextFile.pauseButton.tooltipText
             }
             ButtonItem {
                 objectName: "backgroundMenuMute"
                 button: transport.muteButton
-                offered: transport.visible
-                text: BackgroundPlayer.muted ? "Unmute" : "Mute"
+                applies: transport.visible
+                about: BackgroundPlayer.showingId
+                label: BackgroundPlayer.muted ? "Unmute" : "Mute"
             }
             ButtonItem {
                 objectName: "backgroundMenuLoop"
                 button: transport.loopButton
-                offered: transport.visible
-                text: transport.loopButton.active ? "Play Once" : "Loop"
+                applies: transport.visible
+                about: BackgroundPlayer.showingId
+                label: transport.loopButton.active ? "Play Once" : "Loop"
             }
             VMenuSeparator {}
-            ButtonItem { objectName: "backgroundMenuShow"; button: showBackground; offered: LiveState.backgroundCleared }
+            ButtonItem { objectName: "backgroundMenuShow"; button: showBackground; applies: LiveState.backgroundCleared }
             ButtonItem { objectName: "backgroundMenuFade"; button: fadeBackground }
             ButtonItem { objectName: "backgroundMenuNone"; button: noBackground }
         }
@@ -146,7 +149,7 @@ ColumnLayout {
         ButtonItem {
             objectName: addMenu.objectName + "Item"
             button: addMenu.button
-            text: addMenu.button.tooltipText + "…"
+            label: addMenu.button.tooltipText + "…"
         }
     }
     QtObject {

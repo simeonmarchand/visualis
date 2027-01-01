@@ -183,7 +183,7 @@ Popup {
         VMenuItem {
             objectName: "searchMenuShow"
             readonly property bool getting: resultMenu.row !== null && panel.isGetting(resultMenu.row)
-            text: "Show live"
+            text: "Show Live"
             offered: resultMenu.row !== null && resultMenu.row.group !== "media"
             enabled: !getting   // as the row's button
             toolTip: getting ? GlobalSearch.passage.progress : ""

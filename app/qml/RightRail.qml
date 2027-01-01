@@ -35,12 +35,11 @@ Rectangle {
         component LiveItem: ButtonItem {
             required property LayerClearPill pill
             button: pill
-            shortcutText: pill.shortcutHint
+            key: pill.shortcutHint
         }
         // Black and Logo are checked while they're up, because the item then turns them off.
         component CoverItem: LiveItem {
-            inChoiceList: pill.layerActive
-            chosen: pill.layerActive
+            on: pill.layerActive
         }
 
         VMenuItem {
@@ -70,7 +69,7 @@ Rectangle {
         LiveItem {
             objectName: "previewClearBackground"
             pill: clearBackgroundPill
-            text: rightRail.backgroundRestorable ? "Show Background" : "Clear Background"
+            label: rightRail.backgroundRestorable ? "Show Background" : "Clear Background"
         }
         LiveItem { objectName: "previewClearLowerThird"; pill: clearLowerThirdPill }
         LiveItem { objectName: "previewClearProps"; pill: clearPropsPill }

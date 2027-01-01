@@ -200,8 +200,8 @@ Rectangle {
             ButtonItem {
                 objectName: pill.role + "OutputTurn"
                 button: pill
-                text: pill.off ? "Turn On" : "Turn Off"
-                shortcutText: pill.shortcutText
+                label: pill.off ? "Turn On" : "Turn Off"
+                key: pill.shortcutText
             }
         }
 
@@ -239,7 +239,7 @@ Rectangle {
     VMenu {
         id: toolbarMenu
         objectName: "toolbarMenu"
-        ButtonItem { objectName: "toolbarRail"; button: railToggle; text: railToggle.tooltipText }
+        ButtonItem { objectName: "toolbarRail"; button: railToggle; label: railToggle.tooltipText }
     }
 
     RowLayout {
@@ -414,7 +414,7 @@ Rectangle {
                     ButtonItem {
                         objectName: "midiTurn"
                         button: midiLight
-                        text: midiLight.off ? "Turn On" : "Turn Off"
+                        label: midiLight.off ? "Turn On" : "Turn Off"
                     }
                 }
 
