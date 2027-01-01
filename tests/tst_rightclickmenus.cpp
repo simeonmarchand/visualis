@@ -58,12 +58,12 @@ private:
         QTest::mousePress(window, Qt::RightButton, {}, at);
         auto *menu = window->findChild<QObject *>(menuName);
         const bool onPress = menu && menu->property("visible").toBool();
-        const int marked = marks(window);
+        const QStringList marked = marks(window);
         QTest::mouseRelease(window, Qt::RightButton, {}, at);
         if (!onPress)
             return menuName + QStringLiteral(" wasn't open when the button went down");
-        if (marked != 1)
-            return QStringLiteral("%1 things were marked").arg(marked);
+        if (marked.size() != 1)
+            return QStringLiteral("marked: ") + marked.join(", ");
         if (!QTest::qWaitFor([menu] { return menu->property("opened").toBool(); }))
             return QStringLiteral("letting go closed it");
         if (onScreen() != before)
@@ -96,16 +96,17 @@ private:
                && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
     }
 
-    // How many targets are marked. It counts keys, because a row that Show keeps for reuse is visible to this test but
-    // isn't drawn, and it can have the key of a row that is.
-    static int marks(QQuickWindow *window)
+    // The targets that are marked, each as its key and its place in the window.
+    static QStringList marks(QQuickWindow *window)
     {
-        QSet<QString> keys;
+        QStringList found;
         forEachItem(window->contentItem(), [&](QQuickItem *i) {
-            if (i->objectName() == QLatin1String("menuMark") && i->isVisible())
-                keys << i->parentItem()->property("key").toString();
+            if (i->objectName() != QLatin1String("menuMark") || !i->isVisible())
+                return;
+            const QPoint at = i->mapToScene(QPointF()).toPoint();
+            found << QStringLiteral("%1 at %2,%3").arg(i->parentItem()->property("key").toString()).arg(at.x()).arg(at.y());
         });
-        return int(keys.size());
+        return found;
     }
 
     // Whether `item` is where it was at the last call, which `last` keeps.
@@ -125,7 +126,7 @@ private:
     {
         QTest::keyClick(window, Qt::Key_Escape);
         auto *menu = window->findChild<QObject *>(menuName);
-        return QTest::qWaitFor([&] { return !menu->property("visible").toBool() && marks(window) == 0; });
+        return QTest::qWaitFor([&] { return !menu->property("visible").toBool() && marks(window).isEmpty(); });
     }
 
 private slots:
@@ -208,7 +209,7 @@ private slots:
 
         QTest::mousePress(window, Qt::RightButton, {}, centreOf(*serviceTile(window, 0, 1)));
         QVERIFY(window->findChild<QObject *>("showSlideMenu")->property("visible").toBool());
-        QCOMPARE(marks(window), 3);
+        QCOMPARE(marks(window).size(), 3);
         QTest::mouseRelease(window, Qt::RightButton, {}, centreOf(*serviceTile(window, 0, 1)));
         QCOMPARE(selection->keysBySong(), selected);
         QCOMPARE(onScreen(), before);
