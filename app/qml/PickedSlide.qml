@@ -3,7 +3,7 @@ import Visualis.Ui
 
 // The slide that the Edit menu's Cut, Copy, Paste and Duplicate act on (#558), and which of them can
 // run now. The Delete key would delete the same slide (#557). None of them may change what's on air.
-QtObject {
+EditTarget {
     id: picked
 
     // Edit's song session, which also has the slide clipboard.
@@ -18,8 +18,8 @@ QtObject {
     readonly property string slideKey: !inEdit || (session.selectedKeys.length === 1
                                                    && session.selectedKeys[0] === _pick.slideKey) ? _pick.slideKey : ""
 
-    readonly property bool canCopy: active && slideKey !== ""
-    readonly property bool canCut: canCopy && !AirGuard.onAir.removing(songId, slideKey)
-    readonly property bool canDuplicate: canCopy && !AirGuard.onAir.insertingAfter(songId, slideKey)
-    readonly property bool canPaste: canDuplicate && session.hasCopiedSlide
+    canCopy: active && slideKey !== ""
+    canCut: canCopy && !AirGuard.onAir.removing(songId, slideKey)
+    canDuplicate: canCopy && !AirGuard.onAir.insertingAfter(songId, slideKey)
+    canPaste: canDuplicate && session.hasCopiedSlide
 }

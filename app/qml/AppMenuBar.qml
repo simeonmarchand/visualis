@@ -25,12 +25,7 @@ MenuBar {
     property bool liveKeysEnabled: false
 
     // What the Edit menu acts on while the operator isn't typing (#558).
-    required property PickedSlide pickedSlide
-    // Whether they act on Theme mode instead. Duplicate is then for the template, and Paste for a copied box (#642).
-    property bool themeInFront: false
-    property bool canPasteBox: false
-    // The box that the user picked there, as in TemplateEditor.regions, or null. Cut, Copy and Duplicate act on it.
-    property var pickedBox: null
+    required property EditTarget editTarget
     property bool canSelectAllSlides: false
     // Whether Theme mode has one of the library's own templates open, for File > Export Template…
     property bool canExportTemplate: false
@@ -39,9 +34,6 @@ MenuBar {
     property bool canPrint: false
 
     signal aboutRequested()
-    signal slideCommandRequested(string command)   // on pickedSlide: "cut", "copy", "paste" or "duplicate"
-    signal boxCommandRequested(string command)   // the same, in Theme mode
-    signal duplicateTemplateRequested()
     signal selectAllSlidesRequested()
     signal newServiceRequested()
     signal newSongRequested()
@@ -74,14 +66,6 @@ MenuBar {
     // on that editor.
     readonly property bool _textUndoes: focusedText?.canUndo ?? false
     readonly property bool _textRedoes: focusedText?.canRedo ?? false
-
-    readonly property bool _pastesBox: themeInFront && focusedText === null
-    function _run(command: string) {
-        if (bar.themeInFront)
-            bar.boxCommandRequested(command)
-        else
-            bar.slideCommandRequested(command)
-    }
 
     Menu {
         title: "&File"
@@ -217,37 +201,34 @@ MenuBar {
             onTriggered: bar._textRedoes ? bar.focusedText.redo() : bar.redoRequested()
         }
         MenuSeparator {}
-        // These four act on the text while the operator types, and otherwise on slides (#558) or on a template's box
-        // (#642).
+        // These four act on the text while the operator types, and on editTarget otherwise (#558, #642).
         Action {
             objectName: "cutAction"
-            text: bar.pickedBox ? "Cut Box" : "Cut"
+            text: bar.focusedText ? "Cut" : bar.editTarget.cutText
             shortcut: StandardKey.Cut
-            enabled: bar.focusedText !== null || (bar.themeInFront ? bar.pickedBox?.removeRefusal === "" : bar.pickedSlide.canCut)
-            onTriggered: bar.focusedText ? bar.focusedText.cut() : bar._run("cut")
+            enabled: bar.focusedText !== null || bar.editTarget.canCut
+            onTriggered: bar.focusedText ? bar.focusedText.cut() : bar.editTarget.commandRequested("cut")
         }
         Action {
             objectName: "copyAction"
-            text: bar.pickedBox ? "Copy Box" : "Copy"
+            text: bar.focusedText ? "Copy" : bar.editTarget.copyText
             shortcut: StandardKey.Copy
-            enabled: bar.focusedText !== null || (bar.themeInFront ? bar.pickedBox !== null : bar.pickedSlide.canCopy)
-            onTriggered: bar.focusedText ? bar.focusedText.copy() : bar._run("copy")
+            enabled: bar.focusedText !== null || bar.editTarget.canCopy
+            onTriggered: bar.focusedText ? bar.focusedText.copy() : bar.editTarget.commandRequested("copy")
         }
         Action {
             objectName: "pasteAction"
-            text: bar._pastesBox ? "Paste Box" : "Paste"
+            text: bar.focusedText ? "Paste" : bar.editTarget.pasteText
             shortcut: StandardKey.Paste
-            enabled: bar.focusedText?.canPaste ?? (bar._pastesBox ? bar.canPasteBox : bar.pickedSlide.canPaste)
-            onTriggered: bar.focusedText ? bar.focusedText.paste() : bar._run("paste")
+            enabled: bar.focusedText?.canPaste ?? bar.editTarget.canPaste
+            onTriggered: bar.focusedText ? bar.focusedText.paste() : bar.editTarget.commandRequested("paste")
         }
         Action {
             objectName: "duplicateAction"
-            text: bar.pickedBox ? "Duplicate Box" : bar.themeInFront ? "Duplicate Template" : "Duplicate"
+            text: bar.editTarget.duplicateText
             shortcut: "Ctrl+D"
-            enabled: bar.focusedText === null
-                     && (bar.pickedBox ? bar.pickedBox.duplicateRefusal === ""
-                                       : bar.pickedSlide.canDuplicate || bar.themeInFront)
-            onTriggered: !bar.pickedBox && bar.themeInFront ? bar.duplicateTemplateRequested() : bar._run("duplicate")
+            enabled: bar.focusedText === null && bar.editTarget.canDuplicate
+            onTriggered: bar.editTarget.commandRequested("duplicate")
         }
         Action {
             objectName: "selectAllAction"
