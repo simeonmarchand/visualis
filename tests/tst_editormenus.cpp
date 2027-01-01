@@ -179,14 +179,14 @@ private slots:
         QVERIFY(openTheme("lyrics"));
         const QString ours = m_editor->templateId(), builtIn = idText(builtInLyricsTemplate().id);
         QCOMPARE(opens("template_" + builtIn, "templateMenu"), QString());
-        QCOMPARE(listed("templateMenu"), (QStringList{"New template", "Duplicate"}));
+        QCOMPARE(listed("templateMenu"), (QStringList{"New Template", "Duplicate"}));
         QVERIFY(choose("templateMenu", "duplicateTemplateItem"));
         const QString copy = m_editor->templateId();
         QVERIFY(copy != ours && copy != builtIn && !m_editor->builtIn());
         layOut();
 
         QCOMPARE(opens("template_" + ours, "templateMenu"), QString());
-        QCOMPARE(listed("templateMenu"), (QStringList{"New template", "Duplicate", "Rename…", "-", "Delete…"}));
+        QCOMPARE(listed("templateMenu"), (QStringList{"New Template", "Duplicate", "Rename…", "-", "Delete…"}));
         QVERIFY(choose("templateMenu", "renameTemplateItem"));
         QCOMPARE(m_editor->templateId(), ours);
         QTRY_VERIFY(at("templateName")->hasActiveFocus());
@@ -204,12 +204,12 @@ private slots:
     {
         QVERIFY(openTheme("lyrics"));
         QCOMPARE(opens("stageTemplateHeader", "templateMenu"), QString());
-        QCOMPARE(listed("templateMenu"), (QStringList{"New stage layout", "Expand"}));
+        QCOMPARE(listed("templateMenu"), (QStringList{"New Stage Layout", "Expand"}));
         QVERIFY(close("templateMenu"));
         QQuickItem *sections = at("templateSections");
         QCOMPARE(opens(sections->mapToScene(QPointF(60, sections->height() - 8)).toPoint(), "newTemplateMenu"), QString());
-        QCOMPARE(listed("newTemplateMenu"), (QStringList{"New template", "New scripture template", "New title template",
-                                                         "New lower third", "New stage layout"}));
+        QCOMPARE(listed("newTemplateMenu"), (QStringList{"New Template", "New Scripture Template", "New Title Template",
+                                                         "New Lower Third", "New Stage Layout"}));
         QVERIFY(choose("newTemplateMenu", "newTemplateItem_title"));
         QCOMPARE(m_editor->kind(), QStringLiteral("title"));
     }

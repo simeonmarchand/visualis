@@ -134,6 +134,8 @@ Rectangle {
         required property var entries
         // The text the delete confirmation shows about the items that use the template.
         required property string deleteNote
+        // "New scripture template" as the menus write it, "New Scripture Template".
+        readonly property string newItemText: newName.replace(/\b[a-z]/g, letter => letter.toUpperCase())
         readonly property bool open: list.editor.openKinds.includes(kind)
         readonly property bool current: list.editor.kind === kind
         readonly property string infix: kind === "lyrics" ? "" : kind.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("")
@@ -406,7 +408,7 @@ Rectangle {
 
         VMenuItem {
             objectName: "newTemplateItem"
-            text: templateMenu.section?.newName ?? ""
+            text: templateMenu.section?.newItemText ?? ""
             onTriggered: list.createTemplate(templateMenu.section.newName, templateMenu.section.kind)
         }
         VMenuItem {
@@ -445,7 +447,7 @@ Rectangle {
             delegate: VMenuItem {
                 required property TemplateSection modelData
                 objectName: "newTemplateItem_" + modelData.kind
-                text: modelData.newName
+                text: modelData.newItemText
                 onTriggered: list.createTemplate(modelData.newName, modelData.kind)
             }
         }
