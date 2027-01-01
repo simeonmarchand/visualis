@@ -31,6 +31,7 @@
 #include <functional>
 
 #include "otherprogram.h"
+#include "menuhelpers.h"
 #include "quickitems.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -2835,6 +2836,36 @@ private slots:
         QCOMPARE(m_editor->overriddenProperties(), QStringList{"color"});
     }
 
+    // A box's menu dims its reset items according to that box, which needn't be the selected one (#571).
+    void aBoxThatIsntSelectedSaysWhatItCanReset()
+    {
+        useTemplateWithBox();
+        const QVariantMap nothing{{"box", false}, {"text", false}};
+        QCOMPARE(m_editor->boxResets("text"), nothing);
+        QVERIFY(!m_editor->shownSlidesResettable());
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->selectRegion("text");
+        m_editor->setSlideProperty("rotation", 45);
+        QVERIFY(m_editor->setSlideRegionText(slideKey(0), "text", "One"));
+        m_editor->selectRegion("main");
+        QCOMPARE(m_editor->boxResets("text"), (QVariantMap{{"box", true}, {"text", true}}));
+        QVERIFY(m_editor->shownSlidesResettable());
+        QCOMPARE(m_editor->boxResets("main"), (QVariantMap{{"box", false}, {"text", false}}));
+
+        // With no slide selected, the menu acts on the slide on the canvas, which is the first.
+        m_editor->clearSelection();
+        QCOMPARE(m_editor->boxResets("text"), (QVariantMap{{"box", true}, {"text", true}}));
+        QVERIFY(m_editor->shownSlidesResettable());
+        m_editor->selectSlide(slideKey(1), false);
+        QCOMPARE(m_editor->boxResets("text"), nothing);
+        QVERIFY(!m_editor->shownSlidesResettable());
+
+        // A box's own color doesn't count as a change to its placement.
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QCOMPARE(m_editor->boxResets("main"), (QVariantMap{{"box", false}, {"text", false}}));
+        QVERIFY(m_editor->shownSlidesResettable());
+    }
+
     void aLockedCanvasResizeKeepsTheShape()
     {
         const QString key = slideKey(1);
@@ -4380,6 +4411,141 @@ private slots:
         QTRY_VERIFY(question->property("opened").toBool());
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QVERIFY(shortIsDefault());
+    }
+
+    // The menu of a group's heading in the strip does the same as the group's row in the Song tab (#571).
+    void aGroupHeadingsMenuReachesTheSongTab()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        const auto labels = [&] { return strings(windowEditor->groups(), "label"); };
+        const QStringList groups = labels();
+        QVERIFY(m_songs->goLive(0));   // the Intro
+        auto *menu = strip->findChild<QObject *>("stripGroupMenu");
+        QVERIFY(menu);
+        const auto open = [&] {
+            main->grabWindow();   // lays the strip out
+            return rightClickOpens(main, centreOf(*findItem(strip, "slideGroupHeader_0")), strip, "stripGroupMenu",
+                                   [&] { return QVariantList{windowEditor->selectedKeys()}; });
+        };
+        const auto choose = [&](const QString &entry) { return chooseFromMenu(main, menu, entry); };
+        QTRY_VERIFY(findItem(strip, "slideGroupHeader_0"));
+        // The Intro's slide is blank. Its lyrics box still has a menu, because a left click can pick the box.
+        QVERIFY(findItem(edit, "boxMenuTarget_main"));
+
+        // Rename goes to the group's field, even from the Slide tab.
+        windowEditor->selectSlide(windowEditor->activeSlideKey(), false);
+        QCOMPARE(open(), QString());
+        QVERIFY(choose("renameGroupItem"));
+        QQuickItem *field = findItem(edit, "groupLabel0");
+        QTRY_VERIFY(field->isVisible() && field->hasActiveFocus());
+        QCOMPARE(field->property("selectedText").toString(), groups[0]);
+
+        // The live slide is in this group, so removing the group asks first.
+        QCOMPARE(open(), QString());
+        QVERIFY(choose("removeGroupItem"));
+        auto *question = edit->findChild<QObject *>("removeLiveGroupDialog");
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(labels(), groups);
+        QVERIFY(QMetaObject::invokeMethod(question, "reject"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+
+        const qsizetype slides = windowEditor->previewSlides().size();
+        QCOMPARE(open(), QString());
+        QVERIFY(choose("addSlideToGroupItem"));
+        QCOMPARE(windowEditor->previewSlides().size(), slides + 1);
+        QCOMPARE(open(), QString());
+        QVERIFY(choose("backgroundGroupItem"));
+        QTRY_VERIFY(edit->findChild<QObject *>("slideEditorBackgroundPicker")->property("opened").toBool());
+    }
+
+    // A right-click picks the slide's tile for the Delete key, and the text stays open. Once the edit ends, Backspace
+    // must not delete the slide (#571). Changed lyrics clear the pick too, so here the text ends as it began.
+    void theDeleteKeyForgetsTheSlideOnceItsTextIsEdited()
+    {
+        QVERIFY(m_songs->createFromPaste("Typed", "Verse 1\nOne\n\nTwo\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        QQuickItem *stage = findItem(edit, "editStagePreview");
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        QVERIFY(QMetaObject::invokeMethod(stage, "startInlineEdit"));
+        QTRY_VERIFY(findItem(edit, "inlineSlideEditor")->hasActiveFocus());
+        main->grabWindow();   // lays the strip out
+
+        QCOMPARE(rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu"), QString());
+        QTest::keyClick(main, Qt::Key_Escape);
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::keyClick(main, Qt::Key_X);
+        QTest::keyClick(main, Qt::Key_Backspace);
+        QTest::keyClick(main, Qt::Key_Escape);
+        QVERIFY(!stage->property("editingText").toBool());
+        QTest::keyClick(main, Qt::Key_Backspace);
+        QCOMPARE(slides(), (QStringList{"One", "Two"}));
+    }
+
+    // Duplicate copies the slide with the text typed so far, which the right-click left open (#571).
+    void duplicatingTheSlideBeingTypedCopiesTheNewText()
+    {
+        QVERIFY(m_songs->createFromPaste("Typed", "Verse 1\nOne\n\nTwo\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        QVERIFY(QMetaObject::invokeMethod(findItem(edit, "editStagePreview"), "startInlineEdit"));
+        QTRY_VERIFY(findItem(edit, "inlineSlideEditor")->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_X);
+        main->grabWindow();   // lays the strip out
+
+        QCOMPARE(rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu",
+                                 [&] { return QVariantList{slides()}; }), QString());
+        QCOMPARE(slides(), (QStringList{"One", "Two"}));
+        QVERIFY(chooseFromMenu(main, strip->findChild<QObject *>("slideContextMenu"), "duplicateSlideItem"));
+        QCOMPARE(slides(), (QStringList{"Onex", "Onex", "Two"}));
+    }
+
+    // The strip's menu can delete the live slide while its text is being typed (#571). The question is about the slide
+    // with the typed text, so the answer deletes it.
+    void deletingTheSlideBeingTypedAsksAndDeletesIt()
+    {
+        QVERIFY(m_songs->createFromPaste("Typed", "Verse 1\nOne\n\nTwo\n\nThree\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        QCOMPARE(slides(), (QStringList{"One", "Two", "Three"}));
+        QVERIFY(m_songs->goLive(0));
+        QVERIFY(QMetaObject::invokeMethod(findItem(edit, "editStagePreview"), "startInlineEdit"));
+        QTRY_VERIFY(findItem(edit, "inlineSlideEditor")->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_X);
+        main->grabWindow();   // lays the strip out
+
+        // The right-click leaves the text open, and the Delete key still goes to it. The slide isn't deleted.
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        const auto open = [&] {
+            return rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu",
+                                   [&] { return QVariantList{slides(), m_live->currentText()}; });
+        };
+        QCOMPARE(open(), QString());
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::keyClick(main, Qt::Key_Backspace);
+        QCOMPARE(findItem(edit, "inlineSlideEditor")->property("text").toString(), QStringLiteral("One"));
+        QCOMPARE(slides(), (QStringList{"One", "Two", "Three"}));
+        QTest::keyClick(main, Qt::Key_X);
+
+        QCOMPARE(open(), QString());
+        QVERIFY(chooseFromMenu(main, menu, "deleteSlideItem"));
+        auto *dialog = strip->findChild<QObject *>("deleteLiveSlideDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
     }
 
     // The Song tab asks before it removes the live slide's group from the song or the order. It also asks

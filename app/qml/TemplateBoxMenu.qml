@@ -1,0 +1,93 @@
+import QtQuick
+import Visualis.Ui
+
+// The right-click menu of a template's box (#571), on the canvas and in the Objects list. The box needn't be the
+// selected one, so each item selects the box before it acts. A built-in template can't be changed, so its menu has only
+// Copy Text Style.
+VMenu {
+    id: root
+
+    required property TemplateEditor editor
+    required property var regions   // editor.regions, read once per change
+    property string boxId: ""
+    // Whether the Delete key would remove this box now.
+    property bool keyDeletes: false
+
+    signal boxPicked(string boxId)   // comes before the item's action
+    signal renameRequested(string boxId)
+    signal removeRequested()
+
+    readonly property int place: regions.findIndex(r => r.id === boxId)
+    readonly property var box: regions[place] ?? ({})
+    readonly property bool editable: !editor.builtIn
+
+    function forBox(id: string): VMenu {
+        boxId = id
+        return root
+    }
+
+    // The box can be gone by now, and the action would then change the box that stays selected.
+    function act(action: var) {
+        root.boxPicked(root.boxId)
+        if (root.editor.regionId === root.boxId)
+            action()
+    }
+
+    VMenuItem {
+        objectName: "renameBox"
+        text: "Rename…"
+        offered: root.editable
+        onTriggered: root.act(() => root.renameRequested(root.boxId))
+    }
+    VMenuItem {
+        objectName: "toggleBoxHidden"
+        text: root.box.hidden ? "Show on the Stage" : "Hide on the Stage"
+        offered: root.editable && root.editor.kind === "stage"
+        onTriggered: {
+            const hides = !root.box.hidden
+            root.act(() => { root.editor.regionHidden = hides })
+        }
+    }
+    VMenuSeparator {}
+    VMenuItem {
+        objectName: "bringBoxForward"
+        text: "Bring Forward"
+        offered: root.editable
+        enabled: root.place < root.regions.length - 1
+        onTriggered: root.act(() => root.editor.moveRegion(1))
+    }
+    VMenuItem {
+        objectName: "sendBoxBackward"
+        text: "Send Backward"
+        offered: root.editable
+        enabled: root.place > 0
+        onTriggered: root.act(() => root.editor.moveRegion(-1))
+    }
+    AlignMenu {
+        objectName: "templateBoxAlignMenu"
+        offered: root.editable
+        onChosen: edge => root.act(() => root.editor.alignFrame(edge))
+    }
+    VMenuSeparator {}
+    VMenuItem {
+        objectName: "copyTemplateBoxStyle"
+        text: "Copy Text Style"
+        onTriggered: root.act(() => root.editor.copyStyle())
+    }
+    VMenuItem {
+        objectName: "pasteTemplateBoxStyle"
+        text: "Paste Text Style"
+        offered: root.editable
+        enabled: root.editor.hasCopiedStyle
+        onTriggered: root.act(() => root.editor.pasteStyle())
+    }
+    VMenuSeparator {}
+    VMenuItem {
+        objectName: "deleteBox"
+        text: "Delete Box"
+        shortcutText: root.keyDeletes ? "\u232B" : ""
+        offered: root.editable
+        enabled: root.box.removable ?? false
+        onTriggered: root.act(() => root.removeRequested())
+    }
+}

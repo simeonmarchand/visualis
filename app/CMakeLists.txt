@@ -52,6 +52,8 @@ qt_add_qml_module(visualis_ui
         qml/components/VMenu.qml
         qml/components/VMenuItem.qml
         qml/components/VMenuSeparator.qml
+        qml/components/TextMenu.qml
+        qml/components/TextMenuTarget.qml
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
@@ -157,6 +159,9 @@ qt_add_qml_module(visualis_ui
         qml/LiveQuestionDialog.qml
         qml/OutputOffDialog.qml
         qml/ArrangementDeleteDialog.qml
+        qml/ArrangementBarMenu.qml
+        qml/ArrangementGroupMenu.qml
+        qml/ArrangementStepMenu.qml
         qml/ArrangementDefaultDialog.qml
         qml/AirEditDialog.qml
         qml/UndoDialog.qml
@@ -189,6 +194,13 @@ qt_add_qml_module(visualis_ui
         qml/PresentationsPane.qml
         qml/PercentField.qml
         qml/RegionFrameOverlay.qml
+        qml/CanvasBoxMenus.qml
+        qml/AlignMenu.qml
+        qml/SlideBoxMenu.qml
+        qml/TemplateBoxMenu.qml
+        qml/SlideSurfaceMenu.qml
+        qml/TemplateSurfaceMenu.qml
+        qml/AddBoxMenu.qml
         qml/BoxStylePanel.qml
         qml/CollapsibleHeader.qml
         qml/ShadowSection.qml

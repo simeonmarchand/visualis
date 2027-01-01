@@ -210,6 +210,7 @@ QVariantList TemplateEditor::regions() const
     for (const TextRegion &r : m_tmpl.regions) {
         QVariantMap map = stageRegionMap(r);
         map.insert(QStringLiteral("caption"), regionCaption(r));
+        map.insert(QStringLiteral("removable"), isRemovable(r.id));
         regions.append(map);
     }
     return regions;
@@ -335,7 +336,12 @@ QString TemplateEditor::regionName() const
 
 bool TemplateEditor::regionRemovable() const
 {
-    return !builtIn() && selectedIndex() >= 0 && m_tmpl.regions.size() > 1 && !isRequiredRegion(m_tmpl, m_regionId);
+    return isRemovable(m_regionId);
+}
+
+bool TemplateEditor::isRemovable(const QString &regionId) const
+{
+    return !builtIn() && m_tmpl.region(regionId) && m_tmpl.regions.size() > 1 && !isRequiredRegion(m_tmpl, regionId);
 }
 
 bool TemplateEditor::canMoveUp() const

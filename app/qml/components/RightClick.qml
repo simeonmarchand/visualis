@@ -16,7 +16,7 @@ QtObject {
     // Opens the menu of `target` at (x, y) in the target. It doesn't need a mouse event. The menu's corner is a
     // pixel away, so the pointer isn't on the menu and another right-click there opens the menu again.
     function open(target: MenuTarget, x: real, y: real) {
-        const menu = target.menuFor() as VMenu
+        const menu = target.menuFor(Qt.point(x, y)) as VMenu
         if (!menu)
             return
         // The menu keeps its own parent. If the target were its parent, the menu would close when a list
@@ -26,6 +26,12 @@ QtObject {
         _key = target.key
         _menu = menu
         menu.popup(parent, at.x + 1, at.y + 1)
+    }
+
+    // Whether a menu is open. An opening menu takes the focus before `key` changes, so a field that loses the focus
+    // asks this.
+    function isOpen(): bool {
+        return _menu?.visible ?? false
     }
 
     // The pointer moved over the menu, and the operator still holds the button that opened it.

@@ -57,13 +57,14 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 ### Right-click
 
-Right-click almost anything in Show mode or the sidebar to open a menu of what you can do with it. You can also Ctrl-click, or click the trackpad with two fingers. An outline shows what the menu applies to.
+Right-click almost anything in Show mode, Edit, Theme or the sidebar to open a menu of actions for it. You can also Ctrl-click, or click the trackpad with two fingers. An outline shows what the menu applies to.
 
 - **A slide.** If you right-click one of several selected slides, the menu applies to all of them. If you right-click a slide outside the selection, the menu is for that slide only, and the selection stays. Some commands still end the selection, such as **Paste**. For a slide of a reading, text item, presentation or media item, the menu has the commands that apply to its item.
 - **An item's header in Show mode.** The menu has the same commands as the item's menu in the sidebar. It also has commands to edit the item or hide its slides.
 - **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
+- **A box in Edit or Theme.** The menu applies to the box under the pointer, even if another box is selected. If boxes overlap, it applies to the top one. To change the slide's background, right-click the slide where there's no box. To zoom or to show rulers and guides, right-click the area around the slide.
 
-A right-click never changes what's on screen. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
+A right-click doesn't change what's on screen, with one exception. If you're typing in a field in Edit's or Theme's right-hand panel, opening a menu applies what you've typed, as clicking elsewhere does. If what you're editing is live, the change can show at once. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
 
 ### Slide labels
 

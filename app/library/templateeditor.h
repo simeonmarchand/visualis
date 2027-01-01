@@ -45,6 +45,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
     // as "current_slide", or "" for a source this version doesn't know. `style` is the RegionStyle
     // that StageView draws with.
+    // `removable` is what regionRemovable returns once the box is selected.
     // `caption` labels a stage box on the canvas (#522). It has the box's name, what the box shows
     // when the name doesn't say, and "hidden" for a hidden box.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
@@ -301,6 +302,7 @@ signals:
 private:
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
+    bool isRemovable(const QString &regionId) const;
     bool requireEditable();        // false, with `error` set, for a built-in
     qsizetype selectedIndex() const;   // the selected box's place in the list, or -1
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.

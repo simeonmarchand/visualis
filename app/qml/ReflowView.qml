@@ -180,6 +180,13 @@ SongSessionView {
                         visible: false
                         text: LiveMark.longestText
                     }
+
+                    TextMenuTarget {
+                        anchors.fill: parent
+                        key: "reflowText"
+                        editor: lyricsArea
+                        menu.objectName: "reflowTextMenu"
+                    }
                 }
             }
 
@@ -249,6 +256,37 @@ SongSessionView {
             model: view.readingSession.verses
             ScrollBar.vertical: VScrollBar {}
 
+            // The right-click menu of a verse and of the space below the verses (#571).
+            VMenu {
+                id: breaksMenu
+                objectName: "readingBreaksMenu"
+                property var verse: null   // as the list's model has it, or null for the space
+                function forVerse(modelData: var): VMenu {
+                    verse = modelData
+                    return breaksMenu
+                }
+                VMenuItem {
+                    objectName: "moveBreakItem"
+                    text: breaksMenu.verse?.startsSlide ? "Join the Slide Before" : "Start a Slide Here"
+                    offered: breaksMenu.verse !== null
+                    onTriggered: view.readingSession.setSlideStart(breaksMenu.verse.id, !breaksMenu.verse.startsSlide)
+                }
+                VMenuSeparator {}
+                VMenuItem {
+                    objectName: "resetBreaksItem"
+                    text: "Reset Breaks"
+                    enabled: view.readingSession.breaksMoved
+                    onTriggered: view.readingSession.resetBreaks()
+                }
+            }
+            MenuTarget {
+                parent: verseList
+                anchors.fill: parent
+                z: -1
+                key: "space:verses"
+                menuFor: () => breaksMenu.forVerse(null)
+            }
+
             delegate: ColumnLayout {
                 id: verseRow
                 required property var modelData
@@ -256,6 +294,8 @@ SongSessionView {
                 // This is the slide that this verse starts, if it starts one.
                 readonly property var startedSlide: modelData.startsSlide ? view.readingSession.previewSlides[modelData.slide] : undefined
                 property slideContent blank
+                // The first verse always starts the first slide, and a break can't go inside a verse.
+                readonly property bool canMoveBreak: index > 0 && !modelData.continued
                 width: ListView.view.width
                 spacing: 2
 
@@ -290,9 +330,8 @@ SongSessionView {
 
                     VCheckBox {
                         objectName: "verseBreak_" + verseRow.modelData.id + (verseRow.modelData.continued ? "_continued" : "")
-                        // The first verse always starts the first slide, and no break goes inside
-                        // a verse: a cut verse's later part keeps the space but has no box.
-                        enabled: verseRow.index > 0 && !verseRow.modelData.continued
+                        // The later part of a cut verse keeps the space but has no box.
+                        enabled: verseRow.canMoveBreak
                         indicator.visible: !verseRow.modelData.continued
                         checked: verseRow.modelData.startsSlide
                         focusPolicy: Qt.NoFocus
@@ -314,6 +353,15 @@ SongSessionView {
                         text: verseRow.modelData.text
                         wrapMode: Text.WordWrap
                         color: Theme.textPrimary
+
+                        // This covers the whole line. It is in the label because the row would lay it out.
+                        MenuTarget {
+                            x: -parent.x
+                            width: verseRow.width
+                            height: parent.height
+                            key: "verse:" + verseRow.modelData.id + (verseRow.modelData.continued ? "_continued" : "")
+                            menuFor: () => breaksMenu.forVerse(verseRow.canMoveBreak ? verseRow.modelData : null)
+                        }
                     }
                 }
             }

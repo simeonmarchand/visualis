@@ -30,6 +30,10 @@ Item {
     // False while a drag or a text edit needs the mouse, so the zoomed canvas doesn't pan.
     property bool panEnabled: true
 
+    // The right-click menu of the slide where there is no box. If this is null, the menu of the space around the slide
+    // opens instead.
+    property VMenu surfaceMenu: null
+
     // What the editor draws on the screen. It is under the guides and clipped to the screen's edge.
     property alias screenItems: screenSlot.data
     // What the editor draws over the screen. It isn't clipped, so handles at the edges stay whole.
@@ -67,16 +71,73 @@ Item {
         color: Theme.bgSurfaceHover
     }
 
+    readonly property list<real> zoomLevels: [0.5, 0.75, 1, 1.25]
+    component ZoomItem: VMenuItem {
+        required property real zoom   // 0 fits the slide in the viewport
+        text: zoom === 0 ? "Fit" : Math.round(zoom * 100) + "%"
+        inChoiceList: true
+        chosen: canvas.zoomScale === zoom
+        onTriggered: canvas.zoomScale = zoom
+    }
+
+    // The commands of the status bar's buttons, for a right-click around the slide (#571).
+    VMenu {
+        id: viewMenu
+        objectName: "canvasViewMenu"
+        ZoomItem { zoom: 0 }
+        Repeater {
+            model: canvas.zoomLevels
+            delegate: ZoomItem {
+                required property real modelData
+                objectName: "viewZoom" + Math.round(zoom * 100)
+                zoom: modelData
+            }
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "viewRulers"
+            text: "Rulers"
+            inChoiceList: true
+            chosen: canvas.rulersVisible
+            onTriggered: canvas.rulersVisible = !canvas.rulersVisible
+        }
+        VMenuItem {
+            objectName: "viewGuides"
+            text: "Safe Area and Snap Guides"
+            inChoiceList: true
+            chosen: canvas.guidesVisible
+            onTriggered: canvas.guidesVisible = !canvas.guidesVisible
+        }
+        VMenuItem {
+            objectName: "viewGrid"
+            text: "Grid Overlay"
+            inChoiceList: true
+            chosen: canvas.gridVisible
+            onTriggered: canvas.gridVisible = !canvas.gridVisible
+        }
+        VMenuItem {
+            objectName: "viewCheckerboard"
+            text: "Transparency Grid"
+            inChoiceList: true
+            chosen: canvas.checkerboardVisible
+            onTriggered: canvas.checkerboardVisible = !canvas.checkerboardVisible
+        }
+    }
+
     VMenu {
         id: zoomMenu
         objectName: "canvasZoomMenu"
         minimumWidth: 130
-        VMenuItem { text: "Fit"; onTriggered: canvas.zoomScale = 0 }
+        ZoomItem { zoom: 0 }
         VMenuSeparator {}
-        VMenuItem { objectName: "canvasZoom50"; text: "50%"; onTriggered: canvas.zoomScale = 0.5 }
-        VMenuItem { text: "75%"; onTriggered: canvas.zoomScale = 0.75 }
-        VMenuItem { text: "100%"; onTriggered: canvas.zoomScale = 1.0 }
-        VMenuItem { text: "125%"; onTriggered: canvas.zoomScale = 1.25 }
+        Repeater {
+            model: canvas.zoomLevels
+            delegate: ZoomItem {
+                required property real modelData
+                objectName: "canvasZoom" + Math.round(zoom * 100)
+                zoom: modelData
+            }
+        }
     }
 
     ColumnLayout {
@@ -180,6 +241,15 @@ Item {
                 interactive: (contentWidth > width || contentHeight > height) && canvas.panEnabled
                 ScrollBar.vertical: VScrollBar {}
                 ScrollBar.horizontal: VScrollBar {}
+
+                MenuTarget {
+                    parent: stageViewport   // not the content, so the mark stays in view when the canvas is zoomed
+                    anchors.fill: parent
+                    z: -1
+                    key: "canvas"
+                    menuFor: () => viewMenu
+                    markRadius: 0
+                }
 
                 // The bar is in the margin above the artboard. Its parent is the viewport, not the content, so
                 // nothing moves when it shows or hides. If a zoomed slide is under the bar, scroll to the top to uncover it.
@@ -295,6 +365,15 @@ Item {
                                     }
                                 }
                             }
+                        }
+
+                        // This is over the slide, so the slide's picture doesn't cover the mark. It is under the boxes.
+                        MenuTarget {
+                            objectName: "canvasSurface"
+                            anchors.fill: parent
+                            key: "canvasSurface"
+                            menuFor: () => canvas.surfaceMenu ?? viewMenu
+                            markRadius: 0
                         }
 
                         Item {

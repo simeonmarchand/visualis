@@ -278,6 +278,8 @@ public:
     // would break a rule between properties.
     void resetSlideProperty(const QString &path) override;
     void resetSlides() override;
+    QVariantMap boxResets(const QString &regionId) const override;
+    bool shownSlidesResettable() const override;
     // Overrides the text transition on every selected slide by `change`, {kind} or {ms} (as in
     // slideTransition). Only what it names changes, so across a mixed selection a new length
     // leaves each slide's kind. Refused like a property. Reset goes back to the template's.
@@ -394,7 +396,12 @@ private:
     // Inserts `slide` right after `ref` in `ref`'s group and selects it. Returns the new slide's key,
     // or "" if the insert fails.
     QString insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide);
-    QList<QJsonObject> selectedOverrides() const;
+    QList<QJsonObject> overridesOf(const QList<SlideRef> &slides) const;
+    QList<QJsonObject> selectedOverrides() const { return overridesOf(m_selected); }
+    // The selected slides, or the active slide if none is selected.
+    QList<SlideRef> shownSlides() const;
+    // The slides in `slides` whose template has the region.
+    QList<QJsonObject> overridesWithRegion(const QList<SlideRef> &slides, const QString &regionId) const;
     visualis::SlideSettings selectedSettings() const;
     // Those of the selected slides whose template has the selected region: the ones a region edit
     // or reset changes (#544).

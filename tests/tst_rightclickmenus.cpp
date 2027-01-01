@@ -1,3 +1,4 @@
+#include "menuhelpers.h"
 #include "operatorharness.h"
 #include "testbibles.h"
 #include "testbuild.h"
@@ -44,57 +45,27 @@ private:
         return m_services->addScripture(service, "John 11:35");
     }
 
-    // Presses the right button on `item` and lets go. Returns an empty string if all of this is true: the menu
-    // named `menu` opened as soon as the button was down and stayed open, the target was marked, nothing on screen
-    // changed, and Show didn't scroll.
+    // Right-clicks `item`. Returns "" if its menu opened, one target was marked, nothing on screen changed and Show
+    // didn't scroll.
     [[nodiscard]] QString opens(QQuickWindow *window, QQuickItem *item, const QString &menuName)
     {
         return item ? opensAt(window, centreOf(*item), menuName) : QStringLiteral("no such item");
     }
     [[nodiscard]] QString opensAt(QQuickWindow *window, QPoint at, const QString &menuName)
     {
-        const QVariantList before = onScreen();
-        const auto scrolledTo = [&] { return item(window, "serviceGrid")->property("contentY").toDouble(); };
-        const double place = scrolledTo();
-        QTest::mousePress(window, Qt::RightButton, {}, at);
-        auto *menu = window->findChild<QObject *>(menuName);
-        const bool onPress = menu && menu->property("visible").toBool();
-        const QStringList marked = marks(window);
-        QTest::mouseRelease(window, Qt::RightButton, {}, at);
-        if (!onPress)
-            return menuName + QStringLiteral(" wasn't open when the button went down");
-        if (marked.size() != 1)
-            return QStringLiteral("marked: ") + marked.join(", ");
-        if (!QTest::qWaitFor([menu] { return menu->property("opened").toBool(); }))
-            return QStringLiteral("letting go closed it");
-        if (onScreen() != before)
-            return QStringLiteral("it changed what's on screen");
-        if (scrolledTo() != place)
-            return QStringLiteral("it scrolled Show");
-        return {};
+        const auto state = [&] { return onScreen() << item(window, "serviceGrid")->property("contentY"); };
+        return rightClickOpens(window, at, window, menuName, state, [&] {
+            const QStringList marked = marks(window);
+            return marked.size() == 1 ? QString() : QStringLiteral("marked: ") + marked.join(", ");
+        });
     }
-
-    // What the open menu lists, in order. A separator is "-", and a disabled item is in parentheses.
     static QStringList listed(QQuickWindow *window, const QString &menuName)
     {
-        auto *menu = window->findChild<QObject *>(menuName);
-        QStringList texts;
-        for (int i = 0; i < menu->property("count").toInt(); ++i) {
-            QQuickItem *entry = nullptr;
-            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i));
-            if (!entry->isVisible() || entry->height() <= 0)
-                continue;
-            const QString text = entry->property("text").toString();
-            texts << (text.isEmpty() ? QStringLiteral("-") : entry->isEnabled() ? text : u'(' + text + u')');
-        }
-        return texts;
+        return menuTexts(window->findChild<QObject *>(menuName));
     }
-
     bool choose(QQuickWindow *window, const QString &menuName, const QString &itemName)
     {
-        auto *menu = window->findChild<QObject *>(menuName);
-        return clickCentre(window, popupItem(menu, itemName))
-               && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        return chooseFromMenu(window, window->findChild<QObject *>(menuName), itemName);
     }
 
     // The marked targets, each as its key and its place in the window. While a list is still building a row, the

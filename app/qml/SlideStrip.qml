@@ -20,6 +20,12 @@ Rectangle {
     // The live slide's index in the session's previewSlides, or -1 (#578).
     property int liveRow: -1
 
+    // What a group's heading can do to its group, as {rename, color, background, remove}. Each is a function that takes
+    // the group's id. This is null for a document whose groups can't be changed.
+    property var groupActions: null
+    // Takes a box's id and returns its right-click menu.
+    required property var boxMenuFor
+
     signal beforeMutate()
     signal regionPicked(string regionId)
     signal regionCleared()
@@ -43,8 +49,9 @@ Rectangle {
     }
 
     // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
-    // deletion would change what's on air.
+    // deletion would change what's on air. The typed text is applied first, because the question compares the texts.
     function deleteSlide(slideKey: string) {
+        strip.beforeMutate()
         const slideText = strip.textOf(slideKey)
         deleteLiveDialog.run("Delete this slide?", "Delete",
                              air => air.removing(strip.session.documentId, slideKey),
@@ -52,17 +59,12 @@ Rectangle {
                                  // A restore from Settings can put a different slide under the same key
                                  // while the question is open.
                                  if (strip.textOf(slideKey) === slideText)
-                                     strip.removeSlide(slideKey)
+                                     strip.session.removeSlide(slideKey)
                              })
     }
 
     function textOf(slideKey: string): string {
         return strip.session.previewSlides.find(s => s.key === slideKey)?.text ?? ""
-    }
-
-    function removeSlide(slideKey: string) {
-        strip.beforeMutate()
-        strip.session.removeSlide(slideKey)
     }
 
     // The section of the tile that was picked last. Each section of a repeated group lists the group's slides.
@@ -188,6 +190,59 @@ Rectangle {
         }
     }
 
+    // The right-click menu of a group's heading (#571).
+    VMenu {
+        id: groupMenu
+        objectName: "stripGroupMenu"
+        property string groupId: ""
+        property string sectionKey: ""
+        component GroupItem: VMenuItem {
+            offered: strip.groupActions !== null
+        }
+        function run(action: var) {
+            strip.beforeMutate()
+            action(groupMenu.groupId)
+        }
+
+        VMenuItem {
+            objectName: "addSlideToGroupItem"
+            text: "Add Slide"
+            offered: strip.session.slidesEditable
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.addSlide(groupMenu.groupId)
+            }
+        }
+        GroupItem {
+            objectName: "renameGroupItem"
+            text: "Rename…"
+            onTriggered: groupMenu.run(strip.groupActions.rename)
+        }
+        VMenuSeparator {}
+        GroupItem {
+            objectName: "colorGroupItem"
+            text: "Color…"
+            onTriggered: groupMenu.run(strip.groupActions.color)
+        }
+        GroupItem {
+            objectName: "backgroundGroupItem"
+            text: "Background…"
+            onTriggered: groupMenu.run(strip.groupActions.background)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "foldGroupItem"
+            text: strip.isSectionCollapsed(groupMenu.sectionKey) ? "Expand" : "Collapse"
+            onTriggered: strip.toggleSection(groupMenu.sectionKey)
+        }
+        VMenuSeparator {}
+        GroupItem {
+            objectName: "removeGroupItem"
+            text: "Remove Group"
+            onTriggered: groupMenu.run(strip.groupActions.remove)
+        }
+    }
+
     VMenu {
         id: slideContextMenu
         objectName: "slideContextMenu"
@@ -201,10 +256,16 @@ Rectangle {
         // Whether the keys act on this slide, so the menu can show them.
         readonly property bool keysActHere: DeleteKey.picked === SlidePicks.inEdit(targetKey)
 
-        // For an item that works on the session's selected slides.
-        function selectTarget() {
-            if (!onSelection)
+        // For an item that works on the session's selected slides. If the slide is gone by now, another one stays
+        // selected, and the item does nothing.
+        function onSelected(action: var) {
+            strip.beforeMutate()
+            if (!onSelection) {
                 strip.session.selectSlide(targetKey, false)
+                if (!strip.session.selectedKeys.includes(targetKey))
+                    return
+            }
+            action()
         }
         minimumWidth: 170
         VMenuItem {
@@ -230,35 +291,26 @@ Rectangle {
             objectName: "toggleSlideEnabledItem"
             readonly property bool enables: slideContextMenu.target.enabled === false
             text: enables ? "Enable Slide" : "Disable Slide"
-            onTriggered: {
-                slideContextMenu.selectTarget()
-                strip.slideEnabledRequested(enables)
-            }
+            onTriggered: slideContextMenu.onSelected(() => strip.slideEnabledRequested(enables))
         }
         SlideLabelMenu {
             objectName: "slideStripLabelMenu"
             settings: slideContextMenu.onSelection ? strip.session.slideSettings : { label: slideContextMenu.target.label }
-            onChose: slideLabel => {
-                strip.beforeMutate()
-                slideContextMenu.selectTarget()
-                strip.session.changeSlides({ label: slideLabel })
-            }
+            onChose: slideLabel => slideContextMenu.onSelected(() => strip.session.changeSlides({ label: slideLabel }))
             onEditLabelsRequested: strip.labelSettingsRequested()
         }
         VMenuSeparator {}
         VMenuItem {
             objectName: "copySlideStyleItem"
-            text: "Copy Style"
+            text: "Copy Text Style"
             enabled: slideContextMenu.oneSlide
             onTriggered: strip.session.copySlideStyle(slideContextMenu.targetKey)
         }
         VMenuItem {
-            text: "Paste Style"
+            objectName: "pasteSlideStyleItem"
+            text: "Paste Text Style"
             enabled: strip.session.hasCopiedStyle
-            onTriggered: {
-                slideContextMenu.selectTarget()
-                strip.session.pasteSlideStyle()
-            }
+            onTriggered: slideContextMenu.onSelected(() => strip.session.pasteSlideStyle())
         }
         VMenuSeparator {}
         VMenuItem {
@@ -349,6 +401,16 @@ Rectangle {
                 model: strip.slideRows
                 ScrollBar.vertical: VScrollBar {}
 
+                MenuTarget {
+                    parent: slideList
+                    anchors.fill: parent
+                    z: -1
+                    enabled: strip.session.slidesEditable
+                    key: "space:strip"
+                    menuFor: () => addMenu
+                    markRadius: 0
+                }
+
                 delegate: Column {
                     id: rowItem
                     required property var modelData
@@ -402,6 +464,16 @@ Rectangle {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: strip.toggleSection(rowItem.modelData.sectionKey)
+                        }
+                        MenuTarget {
+                            anchors.fill: parent
+                            key: "stripGroup:" + rowItem.modelData.sectionKey
+                            menuFor: () => {
+                                groupMenu.groupId = rowItem.slide.groupId
+                                groupMenu.sectionKey = rowItem.modelData.sectionKey
+                                return groupMenu
+                            }
+                            markRadius: 0
                         }
                     }
 
@@ -574,7 +646,6 @@ Rectangle {
                             key: SlidePicks.inEdit(rowItem.slide.key)
                             alsoMarked: slideContextMenu.visible && slideContextMenu.onSelection && rowItem.isSelected
                             menuFor: () => {
-                                strip.beforeMutate()
                                 if (!strip.session.slidesEditable)
                                     return null
                                 slideContextMenu.target = rowItem.slide
@@ -648,6 +719,13 @@ Rectangle {
 
                             TapHandler {
                                 onTapped: strip.regionPicked(objRow.modelData.id)
+                            }
+                            MenuTarget {
+                                anchors.fill: parent
+                                enabled: strip.session.slidesEditable && strip.activeSlide !== null
+                                key: "box:" + objRow.modelData.id
+                                menuFor: () => strip.boxMenuFor(objRow.modelData.id)
+                                markRadius: 0
                             }
                         }
                     }

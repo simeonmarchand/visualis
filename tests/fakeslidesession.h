@@ -48,12 +48,19 @@ public:
     QList<QVariantList> resizes;        // each size field edit: orientation, size, keepAspect (#400)
     QRectF draggedFrame;         // where the last committed drag put the frame
     QStringList textWrites;      // "<document>: <text>" per setSlideText
+    QStringList splits;          // "<text> at <cursor>" per splitSlideText
     QStringList regionTextWrites;   // "<region>: <text>" per setSlideRegionText (#504)
     int regionTextResets = 0;       // resetSlideRegionText calls
     bool ownRegionText = false;     // what slideRegionTextOverridden says
     QString ownTemplate;            // what slideTemplateId says
     bool resettable = false;        // what slidesResettable says
     int slideResets = 0;            // resetSlides calls
+    QStringList boxEdits;           // "<region>: <command>" for each align, copy, paste and reset of a box (#571)
+    QStringList resetPaths;         // resetSlideProperty's paths
+    QStringList overridden;         // what overriddenProperties says
+    QVariantMap resets;             // what boxResets says
+    bool shownResettable = false;   // what shownSlidesResettable says
+    QString refused;                // the region or slide that can't be selected, as when the template or song lacks it
 
     // Opens another document the way SongEditor::setSongId does. It emits leavingDocument while the
     // old one is still open, and then changed.
@@ -108,7 +115,7 @@ public:
                 content.regions.insert(r.id, {r.id == QStringLiteral("main") ? m_slides[i]
                                               : r.source == RegionSource::FixedText ? r.text
                                                                                     : r.name,
-                                              r.style});
+                                              r.style, false, int(content.regions.size())});
             live << LiveSlide{SongSlide{m_slides[i], m_group, QStringLiteral("Passage"), {}, 0, i, int(m_slides.size())}, content};
         }
         QVariantList list = slideMaps(live, /*songGroups=*/false);
@@ -138,10 +145,12 @@ public:
     }
     double safeAreaX() const override { return m_template.safeAreaX; }
     double safeAreaY() const override { return m_template.safeAreaY; }
-    bool hasCopiedStyle() const override { return false; }
+    bool hasCopiedStyle() const override { return true; }
     QString regionId() const override { return m_regionId; }
     void selectRegion(const QString &id) override
     {
+        if (id == refused)
+            return;
         m_regionId = id;
         emit selectionChanged();
     }
@@ -156,7 +165,7 @@ public:
         return {};
     }
     QString slideScaling() const override { return QStringLiteral("shrink"); }
-    QStringList overriddenProperties() const override { return {}; }
+    QStringList overriddenProperties() const override { return overridden; }
     QStringList mixedProperties() const override { return {}; }
     bool slidesResettable() const override { return resettable; }
     QVariantMap slideTransition() const override { return transitionToJson(Transition{}).toVariantMap(); }
@@ -186,7 +195,11 @@ public:
         textWrites << m_documentId + ": " + text;
         return true;
     }
-    QString splitSlideText(const QString &, const QString &, int) override { return {}; }
+    QString splitSlideText(const QString &, const QString &text, int cursorPosition) override
+    {
+        splits << QStringLiteral("%1 at %2").arg(text).arg(cursorPosition);
+        return {};
+    }
     bool setSlideRegionText(const QString &, const QString &regionId, const QString &text) override
     {
         regionTextWrites << regionId + ": " + text;
@@ -219,15 +232,25 @@ public:
         framedRegions << m_regionId;
         return {};
     }
-    void alignSelectedFrame(const QString &) override {}
-    void resetSlideFrame() override {}
-    bool copySlideStyle(const QString &) override { return false; }
-    bool pasteSlideStyle() override { return false; }
+    void alignSelectedFrame(const QString &edge) override { boxEdits << m_regionId + ": align " + edge; }
+    void resetSlideFrame() override { boxEdits << m_regionId + ": reset"; }
+    bool copySlideStyle(const QString &) override
+    {
+        boxEdits << m_regionId + ": copy";
+        return true;
+    }
+    bool pasteSlideStyle() override
+    {
+        boxEdits << m_regionId + ": paste";
+        return true;
+    }
     void setSlideTextSize(double, bool) override {}
     void setSlideScaling(const QString &) override {}
     void resetSlideScaling() override {}
     void selectSlide(const QString &k, bool extend) override
     {
+        if (k == refused)
+            return;
         if (!extend)
             m_selected.clear();
         if (!m_selected.contains(k))
@@ -244,8 +267,10 @@ public:
         editedPaths << path;
         lastRegionEdited = m_regionId;
     }
-    void resetSlideProperty(const QString &) override {}
+    void resetSlideProperty(const QString &path) override { resetPaths << path; }
     void resetSlides() override { ++slideResets; }
+    QVariantMap boxResets(const QString &) const override { return resets; }
+    bool shownSlidesResettable() const override { return shownResettable; }
     void setSlideTransition(const QVariantMap &) override {}
     void resetSlideTransition() override {}
     void setSlideEnabled(bool) override {}
