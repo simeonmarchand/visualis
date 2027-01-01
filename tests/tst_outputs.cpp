@@ -765,10 +765,17 @@ private slots:
         QTest::addColumn<QRectF>("frame");
         QTest::addColumn<double>("rotation");
         QTest::addColumn<RegionSource>("source");
-        QTest::newRow("large") << QRectF(0.02, 0.12, 0.96, 0.53) << 0.0 << RegionSource::CurrentSlide;
-        QTest::newRow("small, at the top") << QRectF(0.5, 0, 0.4, 0.06) << 0.0 << RegionSource::CurrentSlide;
-        QTest::newRow("turned") << QRectF(0.1, 0.5, 0.8, 0.4) << 180.0 << RegionSource::CurrentSlide;
-        QTest::newRow("picture") << QRectF(0.1, 0.3, 0.4, 0.4) << 0.0 << RegionSource::CurrentSlideImage;
+        QTest::addColumn<VAlign>("vAlign");
+        const QRectF large(0.02, 0.12, 0.96, 0.53), picture(0.1, 0.3, 0.4, 0.4);
+        const auto text = RegionSource::CurrentSlide, image = RegionSource::CurrentSlideImage;
+        QTest::newRow("large") << large << 0.0 << text << VAlign::Top;
+        QTest::newRow("large, centered") << large << 0.0 << text << VAlign::Center;
+        QTest::newRow("large, at its bottom") << large << 0.0 << text << VAlign::Bottom;
+        QTest::newRow("small, at the top") << QRectF(0.5, 0, 0.4, 0.06) << 0.0 << text << VAlign::Top;
+        QTest::newRow("turned") << QRectF(0.1, 0.5, 0.8, 0.4) << 180.0 << text << VAlign::Top;
+        QTest::newRow("picture") << picture << 0.0 << image << VAlign::Top;
+        QTest::newRow("picture, centered") << picture << 0.0 << image << VAlign::Center;
+        QTest::newRow("picture, at its bottom") << picture << 0.0 << image << VAlign::Bottom;
     }
 
     void textClearedCoversNoWords()
@@ -776,6 +783,7 @@ private slots:
         QFETCH(QRectF, frame);
         QFETCH(double, rotation);
         QFETCH(RegionSource, source);
+        QFETCH(VAlign, vAlign);
         openLibrary();
         Template t;
         t.name = "One box";
@@ -784,7 +792,7 @@ private slots:
         style.frame = frame;
         style.rotation = rotation;
         style.hAlign = HAlign::Right;
-        style.vAlign = VAlign::Top;
+        style.vAlign = vAlign;
         t.regions << TextRegion{"box", "Box", style, {}, source};
         auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
         QVERIFY(templates->save(t).ok);

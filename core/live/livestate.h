@@ -467,11 +467,9 @@ public:
     QString currentNotes() const;
     QString groupLabel() const;
     QString groupColor() const;
-    // True at the last slide of the service being run, so the stage can say the service is over.
-    // False at the end of a library song or of another service's item, and with no slide showing.
-    bool nextIsEndOfService() const;
-    // What the stage shows in place of a next slide, such as "(end of reading)". Empty while there is a
-    // next slide, and with no slide showing.
+    // What the stage shows in place of a next slide. It is "(end of service)" at the last slide of the
+    // service being run. At the end of a library song or of another service's item, it names the kind of
+    // item, such as "(end of reading)". Empty while there is a next slide, and with no slide showing.
     QString endText() const;
     // The notes and group of the slide next() goes to, across the service like nextText().
     // Empty with no slide showing or at the end.

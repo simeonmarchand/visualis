@@ -1529,18 +1529,18 @@ private slots:
     }
 
     // Where Next stops, the stage says whether the service or only the song is over (#391).
-    void nextIsEndOfServiceOnlyAtTheServicesLastSlide()
+    void endTextSaysEndOfServiceOnlyAtItsLastSlide()
     {
         LiveState live;
         live.setService(QUuid::createUuid(), service());
-        QVERIFY(!live.nextIsEndOfService());   // nothing showing
+        QCOMPARE(live.endText(), QString());   // nothing showing
         QVERIFY(live.goToItem(3, 6));
-        QVERIFY(!live.nextIsEndOfService());   // Welcome comes next
+        QCOMPARE(live.endText(), QString());   // Welcome comes next
         QVERIFY(live.goToItem(4));
-        QVERIFY(live.nextIsEndOfService());
+        QCOMPARE(live.endText(), QStringLiteral("(end of service)"));
 
         live.show(libraryItem(sample()), 4);
-        QVERIFY(!live.nextIsEndOfService());   // a library song's end isn't the service's
+        QCOMPARE(live.endText(), QStringLiteral("(end of song)"));   // a library song's end isn't the service's
     }
 
     // The stage draws the current and next slide's text as it comes, so a reading's has no markup in it (#639).
@@ -1565,6 +1565,23 @@ private slots:
         QCOMPARE(live.nextText(), words);
         QVERIFY(live.next());
         QCOMPARE(live.currentText(), words);
+    }
+
+    // A side-by-side reading's next slide gives the first translation only, as its current slide does (#639).
+    void aSideBySideReadingsTextIsItsFirstTranslation()
+    {
+        Song s;
+        s.title = "Acts 2:3";
+        for (const char *verse : {"3", "4"}) {
+            Group g{QUuid::createUuid(), "Acts 2", {}, {QStringLiteral("%1 First\n%1 Second").arg(verse)}};
+            g.regionText = {{"main", QStringLiteral("%1 First").arg(verse)}, {"main_2", QStringLiteral("%1 Second").arg(verse)}};
+            s.groups << g;
+        }
+        const ServiceItem item{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = s.title};
+        LiveState live;
+        live.show(liveItem(item, s, templateSet({}), {}), 0);
+        QCOMPARE(live.currentText(), QStringLiteral("3 First"));
+        QCOMPARE(live.nextText(), QStringLiteral("4 First"));
     }
 
     // The look-ahead into a service's next item reads a reading the same way (#639).
@@ -1617,10 +1634,6 @@ private slots:
         QCOMPARE(live.endText(), QStringLiteral("(end of text)"));
         live.show(mediaItem(asset), 0);
         QCOMPARE(live.endText(), QStringLiteral("(end of media)"));
-
-        live.setService(QUuid::createUuid(), {reading({"One"})});
-        QVERIFY(live.goToItem(0));
-        QCOMPARE(live.endText(), QStringLiteral("(end of service)"));
     }
 
     // The next slide's notes and group also cross into the next service item, as Next does (#391).

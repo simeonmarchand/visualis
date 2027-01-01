@@ -86,7 +86,7 @@ private slots:
 
         QVERIFY(!app.live.next());
         QCOMPARE(app.live.itemIdString(), itemId);
-        QVERIFY(!app.live.nextIsEndOfService());
+        QCOMPARE(app.live.endText(), QStringLiteral("(end of reading)"));
     }
 
     // A reference that can't be read is refused with a reason, and what's live stays.

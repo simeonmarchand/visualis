@@ -128,7 +128,7 @@ Item {
                 anchors.fill: parent
                 textStyle: region.textStyle
                 outputHeight: root.height
-                dim: region.dimsWhenCleared && root.textCleared ? 0.35 : 1
+                dim: region.showsCleared ? 0.35 : 1
                 hasContent: image.active || label.text !== ""
                 fillName: "stageFill_" + region.regionId
                 strokeName: "stageStroke_" + region.regionId
@@ -145,57 +145,60 @@ Item {
                     x: region.alignedX(width, parent.width)
                 }
 
-                // The slide at the audience's shape, as large as fits, placed by the region's alignment.
-                Loader {
-                    id: image
-                    objectName: "stageImage_" + region.regionId
-                    active: region.imageView !== null
-                    sourceComponent: region.imageView
-                    readonly property real room: parent.height - region.clearedHeight
-                    width: Math.min(parent.width, room * root.slideAspect)
-                    height: width / root.slideAspect
-                    x: region.alignedX(width, parent.width)
-                    y: region.clearedHeight + region.alignedY(height, room)
-                    opacity: box.contentOpacity
-                }
-
-                Text {
-                    id: label
-                    objectName: "stageText_" + region.regionId
-                    visible: !image.active
+                Item {
                     anchors.fill: parent
                     anchors.topMargin: region.clearedHeight
-                    anchors.leftMargin: region.pillPadding
-                    anchors.rightMargin: region.pillPadding
-                    text: region.source === "clock" ? region.clockFormat.format(root.now)
-                        : region.source === "timer" ? root.timerText
-                        : region.source === "fixed_text" ? region.fixedText
-                        : region.source === "message"
-                          ? StageMessages.fillIn(root.texts.message ?? "", region.clockFormat.format(root.now), root.timerText)
-                        : root.texts[region.source] ?? ""
-                    opacity: box.contentOpacity
-                    horizontalAlignment: region.textStyle.horizontalAlignment
-                    verticalAlignment: region.textStyle.verticalAlignment
-                    textFormat: Text.PlainText
-                    wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
-                    // Shrink the text to fit the frame. At the smallest size, elide the text instead of overflowing.
-                    fontSizeMode: Text.Fit
-                    font.pixelSize: region.targetPixelSize
-                    minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
-                    elide: Text.ElideRight
-                    font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
-                    font.weight: region.textStyle.weight
-                    font.italic: region.textStyle.italic
-                    font.underline: region.textStyle.underline
-                    font.strikeout: region.textStyle.strikeout
-                    font.capitalization: region.textStyle.capitalization
-                    font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
-                    lineHeight: region.textStyle.lineHeight
-                    // A label on a pill picks dark or light text from the pill's fill, like the operator UI's slide labels (#379).
-                    // A template's outline can lower that contrast, so a label on a pill has no outline.
-                    color: region.onPill ? Theme.textOn(region.pillFill) : region.textStyle.color
-                    style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
-                    styleColor: region.textStyle.outline.color
+
+                    // The slide at the audience's shape, as large as fits, placed by the region's alignment.
+                    Loader {
+                        id: image
+                        objectName: "stageImage_" + region.regionId
+                        active: region.imageView !== null
+                        sourceComponent: region.imageView
+                        width: Math.min(parent.width, parent.height * root.slideAspect)
+                        height: width / root.slideAspect
+                        x: region.alignedX(width, parent.width)
+                        y: region.alignedY(height, parent.height)
+                        opacity: box.contentOpacity
+                    }
+
+                    Text {
+                        id: label
+                        objectName: "stageText_" + region.regionId
+                        visible: !image.active
+                        anchors.fill: parent
+                        anchors.leftMargin: region.pillPadding
+                        anchors.rightMargin: region.pillPadding
+                        text: region.source === "clock" ? region.clockFormat.format(root.now)
+                            : region.source === "timer" ? root.timerText
+                            : region.source === "fixed_text" ? region.fixedText
+                            : region.source === "message"
+                              ? StageMessages.fillIn(root.texts.message ?? "", region.clockFormat.format(root.now), root.timerText)
+                            : root.texts[region.source] ?? ""
+                        opacity: box.contentOpacity
+                        horizontalAlignment: region.textStyle.horizontalAlignment
+                        verticalAlignment: region.textStyle.verticalAlignment
+                        textFormat: Text.PlainText
+                        wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
+                        // Shrink the text to fit the frame. At the smallest size, elide the text instead of overflowing.
+                        fontSizeMode: Text.Fit
+                        font.pixelSize: region.targetPixelSize
+                        minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
+                        elide: Text.ElideRight
+                        font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
+                        font.weight: region.textStyle.weight
+                        font.italic: region.textStyle.italic
+                        font.underline: region.textStyle.underline
+                        font.strikeout: region.textStyle.strikeout
+                        font.capitalization: region.textStyle.capitalization
+                        font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
+                        lineHeight: region.textStyle.lineHeight
+                        // A label on a pill picks dark or light text from the pill's fill, like the operator UI's slide labels (#379).
+                        // A template's outline can lower that contrast, so a label on a pill has no outline.
+                        color: region.onPill ? Theme.textOn(region.pillFill) : region.textStyle.color
+                        style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
+                        styleColor: region.textStyle.outline.color
+                    }
                 }
 
                 // In the box, so it turns and flips with the words.

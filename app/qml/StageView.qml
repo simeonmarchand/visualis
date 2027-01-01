@@ -6,7 +6,6 @@ import Visualis.Ui
 StageRegions {
     id: root
 
-    // What each source shows now.
     // Not nextText === "", because a blank slide, such as an intro, is empty too.
     readonly property bool hasNext: LiveState.hasSlide && LiveState.nextSlideIndex >= 0
 
@@ -14,9 +13,10 @@ StageRegions {
     // tick of `now`.
     readonly property string itemTime: LiveState.itemTiming.text(root.now)
 
+    // What each source shows now. Only one of nextText and endText has text, and neither does before a blank slide.
     texts: ({
         current_slide: LiveState.currentText,
-        next_slide: root.hasNext ? LiveState.nextText : LiveState.endText,
+        next_slide: LiveState.nextText || LiveState.endText,
         // A picture box shows this when it has no slide to draw.
         next_slide_image: LiveState.endText,
         item_title: LiveState.hasSlide
