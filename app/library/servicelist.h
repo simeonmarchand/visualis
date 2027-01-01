@@ -440,8 +440,8 @@ public:
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
     // The library's song is in the grid now, not the service item.
     Q_INVOKABLE void showLibrarySong();
-    // Whether Show can list what's live (LiveState::origin): its item, song or passage still exists. It reads the
-    // library, so ask when it's needed.
+    // Says whether Show can list what's live. It can while the live item, song or passage still exists.
+    // LiveState::origin says which of those it is. This reads the library, so call it only when you need the answer.
     Q_INVOKABLE bool canListLive() const;
     // PassageLookup's passage is now in the grid.
     void showPassage();

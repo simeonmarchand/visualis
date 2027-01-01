@@ -2,18 +2,18 @@ import QtQuick
 import QtQuick.Templates as T
 import Visualis.Ui
 
-// A menu item that does what a button on screen does (#572). It clicks the button, so the two can't come to do
-// different things, and both are off at the same time.
+// This menu item does what a button on screen does (#572). It clicks the button, so the two always do the same
+// thing. The item is disabled whenever the button is.
 //
-// Most of these buttons are toggles, and a MIDI cue or a key on another window can change what's live while the menu
-// is open. So the item stays as it was when the menu opened, and nothing moves under the pointer. If the button would
-// now do something else than the label said, or do it to another file, timer or message, the item does nothing.
+// Most of these buttons are toggles. A MIDI cue or a key on another window can change what's live while the menu is
+// open. The item stays as it was when the menu opened, so nothing moves under the pointer. The item does nothing if
+// the button's action no longer matches the label, or if the button is now for another file, timer or message.
 VMenuItem {
     id: item
 
     required property T.AbstractButton button
 
-    // What the button does now. Set these and not VMenuItem's own properties, which follow `opened`.
+    // These say what the button does now. Set these and not VMenuItem's own properties, which depend on `opened`.
     property string label: button.text
     property string key: ""          // as shortcutText
     property bool on: false          // checked
@@ -21,7 +21,7 @@ VMenuItem {
     property string about: ""        // the id of what the button acts on, if a cue can replace it
 
     readonly property var now: ({ label: label, key: key, on: on, applies: applies, about: about })
-    // `now` as it was when the menu opened.
+    // This is `now` as it was when the menu opened.
     property var opened: ({ label: "", key: "", on: false, applies: true, about: "" })
     Binding on opened {
         when: !(item.menu?.visible ?? false)

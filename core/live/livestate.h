@@ -84,8 +84,8 @@ class LiveState : public QObject
     // The service the live item came from (#156): unlike serviceId, opening another service
     // doesn't change it while that item is on screen. Empty for a library song or nothing.
     Q_PROPERTY(QString liveServiceId READ liveServiceIdString NOTIFY changed)
-    // Where the live slide came from: LiveState.Nowhere (nothing is live), LiveState.Service, LiveState.Library (a
-    // song) or LiveState.Passage (looked up, #416).
+    // Says where the live slide came from. LiveState.Nowhere means that nothing is live. LiveState.Service is a
+    // service's item, LiveState.Library is a library song, and LiveState.Passage is a looked-up passage (#416).
     Q_PROPERTY(Origin origin READ origin NOTIFY changed)
     // Where next() goes: the service item (-1 when Next stays in a live item that isn't in
     // the service, or goes nowhere) and its slide (-1 when it goes nowhere).

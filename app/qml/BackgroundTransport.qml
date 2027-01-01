@@ -13,7 +13,7 @@ ColumnLayout {
     spacing: Theme.xs
 
     required property BackgroundPlayer player
-    // For the card's right-click menu (#572).
+    // The card's right-click menu uses this (#572).
     readonly property alias playButton: play
     readonly property alias muteButton: mute
     readonly property alias loopButton: loop

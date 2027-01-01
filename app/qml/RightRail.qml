@@ -26,7 +26,7 @@ Rectangle {
     signal transitionRequested(string layer)   // "content" or "background", as LiveState.setOperatorTransition names it
     signal showLiveRequested()   // the live slide, in Show's grid
 
-    // The menu of the live preview (#572). Each item that changes what the audience sees clicks its button below.
+    // This is the menu of the live preview (#572). Each item that changes what the audience sees clicks its button below.
     VMenu {
         id: previewMenu
         objectName: "previewMenu"
@@ -38,7 +38,7 @@ Rectangle {
             button: pill
             key: pill.shortcutHint
         }
-        // Black and Logo are checked while they're up, because the item then turns them off.
+        // Black and Logo are checked while they're on, because the item then turns them off.
         component CoverItem: LiveItem {
             on: pill.layerActive
         }
@@ -95,7 +95,7 @@ Rectangle {
         }
     }
 
-    // The menu of a button that clears (#572): the operator's transitions that the clear uses (#414).
+    // This is the menu of a button that clears (#572). It has the operator's transitions that the clear uses (#414).
     component ClearMenu: VMenu {
         id: clearMenu
         property bool usesText: false
@@ -196,7 +196,7 @@ Rectangle {
                 border.width: 1
                 border.color: Theme.borderSubtle
 
-                // The mark goes around the frame, so the live border inside it stays visible.
+                // The mark goes around the frame, so the live border inside the frame stays visible.
                 MenuTarget {
                     anchors.fill: parent
                     key: "livePreview"

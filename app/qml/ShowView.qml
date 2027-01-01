@@ -66,12 +66,12 @@ Rectangle {
         return ""
     }
 
-    // Scrolls a library song's or a passage's slides to the live one. serviceGrid does this itself.
+    // Scrolls the slides of a library song or a passage to the live slide. serviceGrid does this itself.
     function revealLive() {
         slideGrid.showRow(slideGrid.slides.findIndex(s => s.liveIndex === LiveState.slideIndex))
     }
 
-    // Lists the looked-up passage that's live again, at its live slide, without taking it live again (#416).
+    // Lists the live looked-up passage again, at its live slide, without taking it live again (#416).
     function listLivePassage() {
         PassageLookup.listLive()
         revealLive()
@@ -349,7 +349,7 @@ Rectangle {
         onLabelSettingsRequested: view.labelSettingsRequested()
     }
 
-    // Opens the operator's transition for `layer`, as its button in the bottom bar does (#572).
+    // Opens the operator's transition for `layer`, as the layer's button in the bottom bar does (#572).
     function editTransition(layer: string) {
         (layer === "content" ? textTransition : backgroundTransition).edit()
     }

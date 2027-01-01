@@ -148,20 +148,20 @@ Popup {
         }
     }
 
-    // Whether the passage is still on its way from API.Bible (#208). It can't go live until it's here.
+    // Says whether the passage is still loading from API.Bible (#208). It can't go live until it has loaded.
     function isGetting(row: var): bool {
         return row.group === "bible" && GlobalSearch.passage.getting
     }
 
-    // The right-click menu of a result (#641). The panel stays open behind it, and the field keeps its text and gets
-    // the focus back when the menu closes.
+    // This is the right-click menu of a result (#641). The panel stays open behind the menu, and the field keeps its
+    // text. The field gets the focus back when the menu closes.
     ServiceMenu {
         id: resultMenu
         objectName: "searchResultMenu"
         property var row: null   // the result, as in `rows`. A new search can replace the list while the menu is open.
         readonly property bool isSong: row?.group === "songs"
 
-        // Takes the operator out of the field, so it waits until the closing menu has given the focus back.
+        // This moves the focus out of the field, so it waits until the closing menu has given the focus back.
         function leaveWith(action: var) {
             const chosen = row
             Qt.callLater(() => action(chosen))

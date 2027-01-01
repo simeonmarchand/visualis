@@ -15,7 +15,7 @@ ColumnLayout {
     signal templatesRequested()
     signal editStageRequested()
 
-    // For the menus of the stage strips at the bottom of the rail (#572).
+    // The menus of the stage strips at the bottom of the rail use this (#572).
     readonly property alias addTimerButton: addStageTimer
     readonly property alias addMessageButton: addStageMessage
 
@@ -35,7 +35,7 @@ ColumnLayout {
         border.width: 1
         border.color: Theme.borderSubtle
 
-        // Under the card's content, so a row in the card gets a click first.
+        // This is under the card's content, so a row in the card gets a click first.
         MenuTarget {
             anchors.fill: parent
             key: "card:" + card.title
@@ -99,7 +99,7 @@ ColumnLayout {
         }
     }
 
-    // The menu of a card with a saved list (#572). It does what the card's + button does.
+    // This is the menu of a card with a saved list (#572). It does what the card's + button does.
     component AddMenu: VMenu {
         id: addMenu
         required property VIconButton button
@@ -119,7 +119,7 @@ ColumnLayout {
 
             ButtonItem { objectName: "backgroundMenuChoose"; button: chooseBackground }
             VMenuSeparator {}
-            // The controls that the card shows for a video, and the pause button of a still in a playlist (#574).
+            // These are the controls that the card shows for a video, and the pause button of a still in a playlist (#574).
             ButtonItem {
                 objectName: "backgroundMenuPause"
                 button: transport.playButton
@@ -280,7 +280,7 @@ ColumnLayout {
     // Switch the active stage display's layout during a service (#396).
     SettingsCard {
         objectName: "stageLayoutCard"
-        // Edit Stage… comes first, because a layout changes the stage at once.
+        // Edit Stage… comes first, because choosing a layout changes the stage at once.
         menu: VMenu {
             id: stageLayoutMenu
             objectName: "stageLayoutMenu"

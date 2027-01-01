@@ -46,7 +46,7 @@ private slots:
         QCOMPARE(m_live->itemIndex(), 0);
     }
 
-    // Whether Show can list what's live. What's live stays on screen after it's deleted, and then Show can't.
+    // Tests whether Show can list what's live. A deleted item stays live on screen, but Show can't list it.
     void whatIsLiveCanBeListedWhileItExists()
     {
         const QStringList songs = makeSongs({"Song 1", "Song 2"});

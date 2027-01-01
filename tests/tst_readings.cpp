@@ -428,7 +428,7 @@ private slots:
 
         click(window, chip(window, "NXT"));
         QVERIFY(!findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
-        // Show live in the result's menu follows the same rule (#641).
+        // "Show live" in the result's menu follows the same rule (#641).
         QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*findItem(item(window, "searchBible0"), "searchSnippet")));
         auto *menu = window->findChild<QObject *>("searchResultMenu");
         QTRY_VERIFY(menu->property("opened").toBool());

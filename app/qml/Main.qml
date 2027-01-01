@@ -221,8 +221,8 @@ ApplicationWindow {
             songSession.songId = songId
     }
 
-    // Lists what's live in Show, scrolled to the live slide (#572). It changes nothing on screen.
-    // ServiceList.canListLive says whether it can.
+    // Makes Show list what's live and scroll to the live slide (#572). It doesn't change what's on screen.
+    // ServiceList.canListLive says whether Show can list it.
     function showLive() {
         setMode("show")
         switch (LiveState.origin) {
