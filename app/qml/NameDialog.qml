@@ -16,10 +16,22 @@ VDialog {
     property string initialName: ""
     property string initialBody: ""
     property string nameLabel: withBody ? "Title" : "Name"
-    // Reads the name as it's typed: (text) => {ok, message}. The message shows under the field
-    // (what it reads as, or why it can't be read), and OK waits until it's ok.
-    property var check: null
-    readonly property var checked: check ? check(nameField.text) : ({ ok: true, message: "" })
+    // For a reading's reference: what reads it as it's typed, with the translation to show it in (#637). What it
+    // reads as, or why it can't be read or shown, is under the field, and OK waits until it reads.
+    property PassageQuery passage: null
+    readonly property bool _ready: !passage || passage.ok
+    readonly property string _message: {
+        if (!passage)
+            return ""
+        if (!passage.ok)
+            return passage.query === "" ? "" : passage.error
+        return passage.problem !== "" ? passage.problem : passage.reference + " (" + passage.translation + ")"
+    }
+    Shortcut {
+        sequence: "Ctrl+T"
+        enabled: dialog.opened && dialog.passage !== null
+        onActivated: dialog.passage.pickNext()
+    }
 
     // Why the last OK failed. A handler of `chosen` sets it. The dialog then stays open and keeps the
     // typed text, as PasteSongDialog does.
@@ -34,6 +46,8 @@ VDialog {
         }
         nameField.text = initialName
         bodyArea.text = initialBody
+        if (passage)
+            passage.text = nameField.text   // also when the field had this text already
         nameField.selectAll()
         nameField.forceActiveFocus()
     }
@@ -82,7 +96,8 @@ VDialog {
                 rightPadding: Theme.md - 2
                 placeholderText: dialog.placeholder
                 KeyNavigation.tab: dialog.withBody ? bodyArea : null
-                onAccepted: if (dialog.checked.ok) dialog.accept()
+                onAccepted: if (dialog._ready) dialog.accept()
+                onTextChanged: if (dialog.passage) dialog.passage.text = text
 
                 background: Rectangle {
                     radius: Theme.radiusSm
@@ -104,11 +119,18 @@ VDialog {
             Label {
                 objectName: "nameCheck"
                 Layout.fillWidth: true
-                visible: dialog.check !== null && text !== ""
-                text: dialog.checked.message
-                color: dialog.checked.ok ? Theme.textSecondary : Theme.warning
+                visible: text !== ""
+                text: dialog._message
+                color: dialog._ready && dialog.passage?.problem === "" ? Theme.textSecondary : Theme.warning
                 font: Theme.fontCaption
                 wrapMode: Text.WordWrap
+            }
+
+            Loader {
+                active: dialog.passage !== null
+                visible: active
+                Layout.fillWidth: true
+                sourceComponent: TranslationChips { passage: dialog.passage }
             }
         }
 
@@ -182,7 +204,7 @@ VDialog {
             objectName: "nameOk"
             text: "OK"
             variant: "primary"
-            enabled: dialog.checked.ok
+            enabled: dialog._ready
             onClicked: dialog.accept()
         }
     }

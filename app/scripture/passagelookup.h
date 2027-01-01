@@ -26,10 +26,11 @@ class PassageLookup : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // One {reference, query} per looked-up passage, newest first. `reference` is in display
-    // form, such as "Romans 8:28–39", and `query` is what the operator typed. The history is
+    // One {reference, query, translation} per looked-up passage, newest first. `reference` is in display
+    // form, such as "Romans 8:28–39", and `query` is what the operator typed. `translation` is the one it was
+    // looked up in, or the church's default for an entry saved before #637. The history is
     // saved, so a series read week to week is still there. It holds at most kMaxHistory
-    // entries, with each passage once.
+    // entries, with each passage once per translation.
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     // Whether Show mode lists the last looked-up passage, plus that passage's reference, slides
     // and live item id. The slides are in slideMaps form. While the passage is live they are the
@@ -46,11 +47,12 @@ public:
     PassageLookup(ServiceList *services, visualis::LiveState *live, BibleLibrary *bibles, QObject *parent = nullptr);
     static PassageLookup *create(QQmlEngine *qml, QJSEngine *);
 
-    // Takes `reference`, as typed, live from its first slide in the church's default
-    // translation. Adds it to the history and lists it in Show mode. Returns false when the
+    // Takes `reference`, as typed, live from its first slide in `translation`, or in the church's
+    // default when that's empty. Adds it to the history and lists it in Show mode. Returns false when the
     // reference can't be read or has nothing to show. Then nothing changes, and reported() says
-    // why.
-    Q_INVOKABLE bool show(const QString &reference);
+    // why. The default can show its fallback instead, as a reading does. A picked translation that can't show
+    // the passage is refused, because the operator asked for that one (#637).
+    Q_INVOKABLE bool show(const QString &reference, const QString &translation = {});
     // Takes the listed passage live at `slide`. Returns false when no passage is listed or
     // there's no such slide. When the passage can't be shown, reported() says why, as for show().
     Q_INVOKABLE bool goLive(int slide);
@@ -78,13 +80,16 @@ private:
     // Expands and renders the passage now. `refusal`, when given, says why it can't go live and
     // stays empty when it can.
     visualis::LiveItem render(const visualis::ServiceItem &item, QString *refusal = nullptr) const;
-    void remember(const QString &reference, const QString &query);
+    void remember(const QString &reference, const QString &query, const QString &translation);
+    QString defaultTranslation() const;
     bool refuse(const QString &why);   // reports it; false
     void report(const QStringList &warnings);   // what the banner says about the passage now
     bool isLive() const;   // the listed passage is what's on screen
 
     QPointer<ServiceList> m_services;
     QPointer<visualis::LiveState> m_live;
+    QPointer<BibleLibrary> m_bibles;
+    QString m_default;   // the default translation the history was last announced with
     bool m_wasShown = false;   // what `changed` last announced
     bool m_wasLive = false;
     bool m_warned = false;   // the last report was a warning about the live passage

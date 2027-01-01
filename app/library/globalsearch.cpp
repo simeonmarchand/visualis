@@ -7,7 +7,6 @@
 #include "scripture/biblelibrary.h"
 #include "scripture/biblesource.h"
 #include "scripture/reference.h"
-#include "scripture/translationstore.h"
 #include "song/songstore.h"
 #include "template/overrides.h"
 
@@ -57,6 +56,7 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
     }
     if (m_media)
         connect(m_media, &MediaLibrary::snapshotChanged, this, &GlobalSearch::refreshSoon);
+    m_passage.setBibles(bibles);
     if (m_bibles)
         connect(m_bibles, &BibleLibrary::changed, this, &GlobalSearch::refreshSoon);   // another default translation
 }
@@ -117,6 +117,7 @@ void GlobalSearch::clearResults()
     m_resultsKey.clear();
     m_results = {};
     m_versesFor = {};
+    m_passage.setText(m_query);
     emit resultsChanged();
 }
 
@@ -287,11 +288,9 @@ void GlobalSearch::findBible()
     m_results.bible.clear();
     // A chapter after the book's name, so a book alone ("John", "1 John") stays a song search.
     static const QRegularExpression chapter(QStringLiteral("\\p{L}.*\\d"));
-    if (const ReadReference read = readReference(m_query); read.ok() && chapter.match(read.written).hasMatch()) {
-        const QString translation = m_bibles ? m_bibles->defaultTranslation()
-                                             : QString::fromLatin1(TranslationStore::kDefaultTranslation);
-        m_results.bible << QVariantMap{{"reference", read.display}, {"query", read.written}, {"translation", translation}};
-    }
+    m_passage.setText(m_query);
+    if (m_passage.ok() && chapter.match(m_passage.query()).hasMatch())
+        m_results.bible << QVariantMap{{"reference", m_passage.reference()}, {"query", m_passage.query()}};
     m_results.totals.insert("bible", int(m_results.bible.size()));
 }
 

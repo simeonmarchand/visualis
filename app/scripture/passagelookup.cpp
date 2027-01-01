@@ -4,10 +4,14 @@
 #include "live/livestate.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/expansion.h"
+#include "scripture/itempassage.h"
 #include "scripture/reference.h"
+#include "scripture/translationstore.h"
 
 #include <QQmlEngine>
 #include <QSettings>
+
+#include <algorithm>
 
 using namespace visualis;
 
@@ -15,10 +19,23 @@ namespace {
 
 const QString kHistoryKey = QStringLiteral("scripture/lookupHistory");
 
+// The translation a looked-up passage names, or empty when it follows the church's default.
+QString pickedTranslation(const ServiceItem &item)
+{
+    return itempassage::translations(item.passage).value(0);
+}
+
+// Whether two history entries are the same passage in the same translation.
+bool sameEntry(const QVariantMap &a, const QVariantMap &b)
+{
+    return a.value("reference") == b.value("reference")
+           && a.value("translation").toString().compare(b.value("translation").toString(), Qt::CaseInsensitive) == 0;
+}
+
 } // namespace
 
 PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrary *bibles, QObject *parent)
-    : QObject(parent), m_services(services), m_live(live)
+    : QObject(parent), m_services(services), m_live(live), m_bibles(bibles), m_default(defaultTranslation())
 {
     // Only when the passage comes or goes: every service rebuild announces a selection, and
     // a grid read again starts from the top.
@@ -33,6 +50,11 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
         connect(bibles, &BibleLibrary::changed, this, [this] {
             if (!isLive())   // the live passage's slides don't depend on the Bibles
                 emit changed();
+            // An entry saved without a translation means the default.
+            if (const QString now = defaultTranslation(); now != m_default) {
+                m_default = now;
+                emit historyChanged();
+            }
         });
     // The passage coming onto or leaving the screen changes which slides are listed, and a
     // warning about it no longer applies once it has left.
@@ -61,17 +83,20 @@ PassageLookup *PassageLookup::create(QQmlEngine *qml, QJSEngine *)
                              qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
 }
 
-bool PassageLookup::show(const QString &reference)
+bool PassageLookup::show(const QString &reference, const QString &translation)
 {
     if (!m_services || !m_live)
         return false;
     const ReadReference read = readReference(reference);
     if (!read.ok())
         return refuse(read.error);
-    ServiceItem item;
+    ServiceItem item = m_services->newReading(read, translation);
     item.id = QUuid::createUuid();
-    item.kind = ServiceItem::Kind::Scripture;
-    setReadingReference(item, read);
+    const QString picked = pickedTranslation(item);
+    if (!picked.isEmpty() && m_bibles) {
+        if (const QString why = m_bibles->whyNotShown(picked, read.ranges); !why.isEmpty())
+            return refuse(why);
+    }
     QString refusal;
     const LiveItem live = render(item, &refusal);
     if (!refusal.isEmpty())
@@ -82,7 +107,7 @@ bool PassageLookup::show(const QString &reference)
     m_item = item;
     m_wasLive = true;
     report(live.warnings);
-    remember(item.title, item.body);
+    remember(item.title, item.body, picked.isEmpty() ? defaultTranslation() : picked);
     m_services->showPassage();
     emit changed();
     return true;
@@ -131,7 +156,7 @@ bool PassageLookup::listLive()
 
 bool PassageLookup::addToService()
 {
-    return shown() && m_services->addScripture(m_services->openId(), m_item.body);
+    return shown() && m_services->addScripture(m_services->openId(), m_item.body, -1, pickedTranslation(m_item));
 }
 
 QVariantList PassageLookup::history() const
@@ -140,8 +165,13 @@ QVariantList PassageLookup::history() const
     QVariantList kept;
     for (const QVariant &entry : QSettings().value(kHistoryKey).toList()) {
         const QVariantMap e = entry.toMap();
-        if (!e.value("reference").toString().isEmpty() && !e.value("query").toString().isEmpty())
-            kept << QVariantMap{{"reference", e.value("reference").toString()}, {"query", e.value("query").toString()}};
+        const QString translation = e.value("translation").toString();   // none before #637
+        const QVariantMap read{{"reference", e.value("reference").toString()}, {"query", e.value("query").toString()},
+                               {"translation", translation.isEmpty() ? defaultTranslation() : translation}};
+        // An entry without a translation can become the same as another when the default changes.
+        const bool listed = std::any_of(kept.cbegin(), kept.cend(), [&](const QVariant &k) { return sameEntry(k.toMap(), read); });
+        if (!read.value("reference").toString().isEmpty() && !read.value("query").toString().isEmpty() && !listed)
+            kept << read;
         if (kept.size() == kMaxHistory)
             break;
     }
@@ -190,11 +220,17 @@ QString PassageLookup::itemId() const
     return shown() ? m_item.id.toString(QUuid::WithoutBraces) : QString();
 }
 
-void PassageLookup::remember(const QString &reference, const QString &query)
+QString PassageLookup::defaultTranslation() const
+{
+    return m_bibles ? m_bibles->defaultTranslation() : QString::fromLatin1(TranslationStore::kDefaultTranslation);
+}
+
+void PassageLookup::remember(const QString &reference, const QString &query, const QString &translation)
 {
     QVariantList entries = history();
-    entries.removeIf([&](const QVariant &e) { return e.toMap().value("reference").toString() == reference; });
-    entries.prepend(QVariantMap{{"reference", reference}, {"query", query}});
+    const QVariantMap entry{{"reference", reference}, {"query", query}, {"translation", translation}};
+    entries.removeIf([&](const QVariant &e) { return sameEntry(e.toMap(), entry); });
+    entries.prepend(entry);
     QSettings().setValue(kHistoryKey, entries.mid(0, kMaxHistory));
     emit historyChanged();
 }

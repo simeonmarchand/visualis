@@ -496,7 +496,57 @@ private slots:
         const QVariantMap row = m_search->bible().value(0).toMap();
         QCOMPARE(row.value("reference").toString(), reference);
         QCOMPARE(row.value("query").toString(), query);   // added as written
-        QCOMPARE(row.value("translation").toString(), QStringLiteral("KJV"));
+        QCOMPARE(m_search->passage()->translation(), QStringLiteral("KJV"));
+        QCOMPARE(m_search->passage()->query(), query);
+    }
+
+    // #637: a translation typed after the reference is picked and isn't part of the reading. One the church doesn't
+    // have, or one after something else, leaves the query a search for songs.
+    void aTranslationTypedAfterTheReferenceIsPicked_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QString>("reference");
+        QTest::newRow("bare") << "John 3:16 WEB" << "John 3:16";
+        QTest::newRow("in parentheses") << "john 3:16 (web)" << "John 3:16";
+        QTest::newRow("not the church's") << "John 3:16 NLT" << "";
+        QTest::newRow("a book alone") << "John WEB" << "";
+        QTest::newRow("a one-chapter book alone") << "Jude WEB" << "";
+        QTest::newRow("a song") << "Charlotte's WEB" << "";
+    }
+
+    void aTranslationTypedAfterTheReferenceIsPicked()
+    {
+        QFETCH(QString, query);
+        QFETCH(QString, reference);
+        QVERIFY(useBibles());
+        m_search->setQuery(query);
+        m_search->searchNow();
+        QCOMPARE(m_search->bible().value(0).toMap().value("reference").toString(), reference);
+        if (!reference.isEmpty()) {
+            QCOMPARE(m_search->passage()->translation(), QStringLiteral("WEB"));
+            QCOMPARE(m_search->bible().value(0).toMap().value("query").toString().toLower(), QStringLiteral("john 3:16"));
+        }
+    }
+
+    // #637: a pick is for the passage only: verses are still searched in the church's default. Clearing the search
+    // ends it.
+    void aPickLeavesTheVersesInTheDefaultTranslation()
+    {
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
+        m_search->setQuery(QStringLiteral("John 3:16"));
+        m_search->searchNow();
+        m_search->passage()->pick(QStringLiteral("WEB"));
+        QCOMPARE(m_search->passage()->translation(), QStringLiteral("WEB"));
+
+        m_search->setQuery(QStringLiteral("so loved"));
+        m_search->searchNow();
+        QCOMPARE(m_search->verses().value(0).toMap().value("translation").toString(), QStringLiteral("KJV"));
+        QCOMPARE(m_search->verses().value(0).toMap().value("snippet").toString(), kKjvJohn);
+        QCOMPARE(bibles->defaultTranslation(), QStringLiteral("KJV"));
+
+        m_search->setQuery({});
+        QCOMPARE(m_search->passage()->translation(), QStringLiteral("KJV"));
     }
 
     // #239: a Verses group finds verses by their words in the church's default translation,

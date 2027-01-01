@@ -692,6 +692,68 @@ private slots:
         QCOMPARE(services.items().size(), 4);
     }
 
+    // #637: a reading in a picked translation stores it as Edit's picker does. One in the church's default
+    // stores none, so it follows the default.
+    void addScriptureTakesAPickedTranslation()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36"), -1, QStringLiteral("BSB")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36"), -1, QStringLiteral("kjv")));
+
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
+        QCOMPARE(attributionOf(services.slidesFor(1)), QStringLiteral("KJV"));
+        const Service stored = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
+        QCOMPARE(itempassage::translations(stored.items[0].passage), QStringList{"BSB"});
+        QCOMPARE(stored.items[1].passage, QJsonObject());
+        QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
+    }
+
+    // #637: the one answer to whether a translation can show a passage now, as the operator reads it.
+    void saysWhyATranslationCantShowAPassage_data()
+    {
+        QTest::addColumn<QString>("translation");
+        QTest::addColumn<QString>("reference");
+        QTest::addColumn<QString>("why");   // in the answer; empty: it can
+        QTest::newRow("it can") << "BSB" << "Acts 8:36" << "";
+        QTest::newRow("in any case") << "bsb" << "Acts 8:36" << "";
+        QTest::newRow("no such chapter") << "BSB" << "Acts 10:1" << "Acts has 9 chapters in BSB, not 10.";
+        QTest::newRow("no such book") << "BSB" << "John 3:16" << "BSB doesn't have John.";
+        QTest::newRow("a verse it leaves out") << "BSB" << "Acts 8:37" << "BSB leaves out Acts 8:37.";
+        QTest::newRow("one verse of several left out") << "BSB" << "Acts 8:36-38" << "";
+        QTest::newRow("only pasted text") << "NIV" << "Acts 8:36" << "NIV shows only text";
+        QTest::newRow("turned off") << "OFF" << "Acts 8:36" << "OFF is turned off";
+        QTest::newRow("unknown") << "XYZ" << "Acts 8:36" << "XYZ isn't in this library.";
+    }
+
+    void saysWhyATranslationCantShowAPassage()
+    {
+        QFETCH(QString, translation);
+        QFETCH(QString, reference);
+        QFETCH(QString, why);
+        SongLibrary songs;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        QVERIFY(songs.openLibrary(newLibrary()));
+        for (const char *abbrev : {"NIV", "OFF"}) {
+            BibleTranslation t;
+            t.abbrev = t.name = t.attributionShort = QString::fromLatin1(abbrev);
+            t.source = QStringLiteral("pasted");
+            t.licenseBasis = QStringLiteral("quotation_limits");
+            t.enabled = t.abbrev == QLatin1String("NIV");
+            QVERIFY(TranslationStore(*songs.library()).save(t).ok);
+        }
+        bibles.installedChanged(QStringLiteral("NIV"));   // reads the registry again
+
+        const QString answer = bibles.whyNotShown(translation, readReference(reference).ranges);
+        QCOMPARE(answer.isEmpty(), why.isEmpty());
+        QVERIFY2(answer.contains(why), qPrintable(answer));
+    }
+
     // #206: editing a reading's reference splits it again; a title that was the old reference
     // follows it, one the operator or Planning Center wrote stays.
     void aReadingsReferenceCanBeEdited()

@@ -764,7 +764,8 @@ ColumnLayout {
                          (name, body) => ServiceList.addText(serviceId, name, body))
             }
         }
-        // A reading (#206): its reference is read as it's typed, and OK waits until it reads.
+        // A reading (#206): its reference is read as it's typed, in the translation picked for it (#637), and OK
+        // waits until it reads.
         VMenuItem {
             objectName: "addScripture"
             text: "Scripture…"
@@ -772,15 +773,8 @@ ColumnLayout {
             onTriggered: {
                 const serviceId = addMenu.serviceId
                 pane.ask("New reading", "e.g. Romans 8:28-39", false, "",
-                         reference => ServiceList.addScripture(serviceId, reference, -1),
-                         {
-                             label: "Reference",
-                             check: text => {
-                                 const r = BibleLibrary.checkReference(text)
-                                 return { ok: r.ok, message: r.ok ? r.reference + " (" + BibleLibrary.defaultTranslation + ")"
-                                                                  : text.trim() === "" ? "" : r.error }
-                             }
-                         })
+                         () => ServiceList.addScripture(serviceId, newReading.query, -1, newReading.translation),
+                         { label: "Reference", passage: newReading })
             }
         }
         VMenuItem {
@@ -1100,10 +1094,15 @@ ColumnLayout {
         nameDialog.initialName = initial
         nameDialog.initialBody = options?.body ?? ""
         nameDialog.nameLabel = options?.label ?? (withBody ? "Title" : "Name")
-        nameDialog.check = options?.check ?? null
+        nameDialog.passage = options?.passage ?? null
         nameDialog.problem = ""
         pane.pendingChoice = then
         nameDialog.open()
+    }
+
+    PassageQuery {
+        id: newReading
+        bibles: BibleLibrary
     }
 
     NameDialog {

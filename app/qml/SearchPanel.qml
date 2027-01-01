@@ -111,9 +111,29 @@ Popup {
         return groupOf(row.group).scripture
     }
 
-    // Names a result within its group: a reading has no id, only its reference.
+    // Names a result within its group: a reading has no id, only its reference, and a recent one its translation.
     function keyOf(row: var): string {
-        return isScripture(row) ? row.data.reference : row.data.id
+        return row.group === "recent" ? titleOf(row) : isScripture(row) ? row.data.reference : row.data.id
+    }
+
+    // What a reading or a verse is added or shown in. The Bible row follows the pick (#637).
+    function translationOf(row: var): string {
+        return row.group === "bible" ? GlobalSearch.passage.translation : row.data.translation
+    }
+
+    // The operator picked a translation, so the passage is what they want: Return adds it, even when a song with
+    // the same title was highlighted.
+    function highlightPassage() {
+        current = rows.findIndex(r => r.group === "bible")
+        list.positionViewAtIndex(current, ListView.Contain)
+    }
+    Shortcut {
+        sequence: "Ctrl+T"
+        enabled: panel.visible && panel.field.activeFocus && GlobalSearch.bible.length > 0
+        onActivated: {
+            GlobalSearch.passage.pickNext()
+            panel.highlightPassage()
+        }
     }
 
     // Opens a result without taking it live: a song in Edit; a reading or verse, which has nothing
@@ -137,10 +157,12 @@ Popup {
     // Show takes a library song. A reading or verse goes live as a looked-up passage that
     // belongs to no service.
     function show(row: var) {
+        const translation = isScripture(row) ? translationOf(row) : ""   // before closing ends the pick
+        _lookupDone = true
         leaveRequested()
         showRequested()
         if (isScripture(row)) {
-            PassageLookup.show(row.data.query)
+            PassageLookup.show(row.data.query, translation)
             return
         }
         SongLibrary.select(row.data.id)
@@ -151,13 +173,18 @@ Popup {
     // Into the open service, after the selected item, as the sidebar adds them. The panel
     // stays up for the next one.
     function add(row: var) {
+        _lookupDone = true
         if (row.group === "songs")
             ServiceList.addSong(row.data.id)
         else if (isScripture(row))
-            ServiceList.addScripture(ServiceList.openId, row.data.query, -1)
+            ServiceList.addScripture(ServiceList.openId, row.data.query, -1, translationOf(row))
         else if (row.group === "media")
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.title, -1)
     }
+
+    // Something was added or shown since the panel opened, so closing it ends the pick (#637). Without that, the
+    // operator may come back to the same lookup, so the pick stays.
+    property bool _lookupDone: false
 
     // Open while the operator types in the field and it has something to search for, or while
     // it lists recent passages.
@@ -170,6 +197,10 @@ Popup {
     }
     // A press outside closed it: the operator has moved on, so the field lets go of the keys.
     onClosed: {
+        if (_lookupDone) {
+            _lookupDone = false
+            GlobalSearch.passage.startOver()
+        }
         if (field.activeFocus && _hasRows)
             leaveRequested()
     }
@@ -184,16 +215,19 @@ Popup {
     }
 
     function titleOf(row: var): string {
-        if (row.group === "recent")
-            return row.data.reference
-        if (row.group === "bible")
-            return "Add " + row.data.reference + " (" + row.data.translation + ")"
-        if (row.group === "verses")
-            return row.data.reference + " (" + row.data.translation + ")"
+        if (isScripture(row))
+            return (row.group === "bible" ? "Add " : "") + row.data.reference + " (" + translationOf(row) + ")"
         return row.group === "media" ? row.data.name : row.data.title
     }
 
+    // Why the passage can't show in the picked translation.
+    function problemOf(row: var): string {
+        return row.group === "bible" ? GlobalSearch.passage.problem : ""
+    }
+
     function detailOf(row: var): string {
+        if (problemOf(row) !== "")
+            return problemOf(row)
         if (row.group === "recent")
             return ServiceList.openId !== "" ? "" : "Open a service to add it"
         if (row.group === "bible")
@@ -259,12 +293,32 @@ Popup {
             required property int index
 
             width: ListView.view.width
-            implicitHeight: result.implicitHeight
+            implicitHeight: result.implicitHeight + (translations.active ? translations.height + Theme.xs * 2 : 0)
+
+            // The translations for the passage (#637), under its title.
+            Loader {
+                id: translations
+                active: row.modelData.group === "bible"
+                anchors {
+                    top: result.bottom
+                    left: parent.left
+                    right: parent.right
+                    topMargin: Theme.xs
+                    leftMargin: Theme.xs + 14 + Theme.sm   // the icon's place
+                    rightMargin: Theme.xs
+                }
+                sourceComponent: TranslationChips {
+                    passage: GlobalSearch.passage
+                    onPicked: panel.highlightPassage()
+                }
+            }
 
             AbstractButton {
                 id: result
                 objectName: panel.groupOf(row.modelData.group).prefix + row.modelData.index
-                anchors.fill: parent
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
                 implicitHeight: resultRow.implicitHeight + Theme.xs * 2
                 focusPolicy: Qt.NoFocus
                 hoverEnabled: true
@@ -310,7 +364,8 @@ Popup {
                             visible: text !== ""
                             text: panel.detailOf(row.modelData) ?? ""
                             font: Theme.fontCaption
-                            color: Theme.textSecondary
+                            color: panel.problemOf(row.modelData) !== "" ? Theme.warning : Theme.textSecondary
+                            wrapMode: panel.problemOf(row.modelData) !== "" ? Text.Wrap : Text.NoWrap
                             elide: Text.ElideRight
                         }
                     }

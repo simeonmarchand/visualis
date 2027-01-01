@@ -12,6 +12,8 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <memory>
+
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -67,6 +69,10 @@ public:
     // {ok, reference, error}: `text` read as a reference as it's typed (#206), with its display
     // form ("Romans 8:28–39") or why it can't be read.
     Q_INVOKABLE QVariantMap checkReference(const QString &text) const;
+    // Why `translation` can't show `ranges` now, as a sentence for the operator that names it. Empty when it can.
+    // Every place that asks before adding or showing a passage asks here (#637), so a translation whose text has
+    // to be fetched (#208) can answer "not yet"; `changed` then has them ask again.
+    QString whyNotShown(const QString &translation, const QList<visualis::VerseRange> &ranges);
     // For tests: Bibles from another bibles.sqlite, registered in the open library again.
     // ServiceList follows it (changed).
     void setBiblesPath(const QString &path);
@@ -95,6 +101,7 @@ private:
     bool locked() const { return m_chosenDefault.retrying() || m_chosenFallback.retrying(); }
     // Why `abbrev`'s text can't be shown, or empty when it can.
     QString missingText(const QString &abbrev) const;
+    const Entry *findEntry(const QString &abbrev) const;
 
     QPointer<SongLibrary> m_songs;
     QString m_biblesPath;
@@ -102,6 +109,7 @@ private:
     visualis::InstalledBibles m_installed;   // as last read, which a lock doesn't change
     QString m_installedPath;                 // where m_installed was read
     visualis::BibleTexts m_texts;
+    std::unique_ptr<visualis::BibleSource> m_source;   // whyNotShown's, opened on first use
     int m_revision = 0;      // of the installed texts
     QHash<QString, int> m_changes;   // InstalledText::changes, by abbreviation in one case
     QTimer m_retry;          // runs while an installed text couldn't be read

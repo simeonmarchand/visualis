@@ -163,9 +163,13 @@ public:
     // the selection, as the others).
     Q_INVOKABLE bool addMedia(const QString &serviceId, const QString &assetId, const QString &title, int at);
     // A reading (#206) of `reference` as written ("rom 8:28-39"), titled with its display form
-    // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
+    // ("Romans 8:28–39"), in `translation` as newReading has it, at `at` as addMedia. Refused,
     // with `report` saying why, when the reference can't be read.
-    Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
+    Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1,
+                                  const QString &translation = {});
+    // A reading of `read`, which must be ok(), in `translation`. When that's empty or the church's default, the
+    // reading stores none, so it follows the default (#637).
+    visualis::ServiceItem newReading(const visualis::ReadReference &read, const QString &translation) const;
     // Adds an item at `at`, as addMedia does, that shows a presentation already in the library
     // (#491). The item takes the presentation's title. Refuses when the presentation is gone,
     // and `report` gives the reason.
@@ -669,6 +673,7 @@ private:
     SavedText m_lastService;   // the id of the service to open when the library opens
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
+    QString churchDefault() const;   // the default translation
     QPointer<BibleLibrary> m_bibles;   // the church's default translation, for the Reading tab's picker
     std::unique_ptr<visualis::ScriptureExpander> m_scripture;   // null until followBibles
     qreal m_audienceAspect = 16.0 / 9.0;

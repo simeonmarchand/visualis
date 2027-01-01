@@ -656,7 +656,17 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
     return insert(item, at);
 }
 
-bool ServiceList::addScripture(const QString &serviceId, const QString &reference, int at)
+ServiceItem ServiceList::newReading(const ReadReference &read, const QString &translation) const
+{
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Scripture;
+    visualis::setReadingReference(item, read);
+    if (const QString byDefault = churchDefault(); translation.compare(byDefault, Qt::CaseInsensitive) != 0)
+        itempassage::chooseTranslation(item.passage, translation, true, byDefault);   // nothing for an empty one
+    return item;
+}
+
+bool ServiceList::addScripture(const QString &serviceId, const QString &reference, int at, const QString &translation)
 {
     if (!isOpen(serviceId))
         return false;
@@ -665,10 +675,7 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
         setReport(tr("Nothing was added: %1").arg(read.error));
         return false;
     }
-    ServiceItem item;
-    item.kind = ServiceItem::Kind::Scripture;
-    visualis::setReadingReference(item, read);
-    return insert(item, at);
+    return insert(newReading(read, translation), at);
 }
 
 bool ServiceList::addStoredPresentation(const QString &serviceId, const QString &presentationId, int at)
@@ -834,16 +841,19 @@ bool ServiceList::setReadingTranslations(const QString &serviceId, const QString
         tr("The translation wasn't changed: the library is in use by another program. Try again."));
 }
 
+QString ServiceList::churchDefault() const
+{
+    return m_bibles ? m_bibles->defaultTranslation() : QString::fromLatin1(TranslationStore::kDefaultTranslation);
+}
+
 bool ServiceList::chooseReadingTranslation(const QString &serviceId, const QString &itemId, const QString &abbrev,
                                            bool chosen)
 {
     // Applied to the reading as stored, so a change another program made meanwhile stays.
-    const QString churchDefault = m_bibles ? m_bibles->defaultTranslation()
-                                           : QString::fromLatin1(TranslationStore::kDefaultTranslation);
     return applyToReading(
         serviceId, itemId,
         [&](ServiceItem &item) {
-            itempassage::chooseTranslation(item.passage, abbrev, chosen, churchDefault);
+            itempassage::chooseTranslation(item.passage, abbrev, chosen, churchDefault());
             return QString();
         },
         tr("The translation wasn't changed: the library is in use by another program. Try again."));
