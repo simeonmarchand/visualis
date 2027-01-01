@@ -53,6 +53,8 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible result, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search results stay open and the search box keeps the keys. While the results are still showing, press Esc once to close them. If they've already closed, don't press Esc: in Show mode it's Clear All.
 
+   **Use another Bible translation.** When you type a reference, such as John 3:16, the available translations appear under it. Your church's default is already chosen. To choose another, click it, press ⌘T to move to the next one, or type it after the reference, as in "John 3:16 BSB". **Add to service**, Return and **Show live** all use the translation you choose. Your choice applies to this passage only and doesn't change your church's default. If the translation you choose doesn't have the passage, the result says so, and **Show live** leaves the screen as it is. Each recent passage shows the translation you used.
+
 ### Slide labels
 
 A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows on the slide's tile in Show and Edit mode. It never shows on an output. It doesn't change what's on screen, so you can label the live slide.
@@ -551,6 +553,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘⇧1 / ⌘⇧2 | Turn the audience / stage output off or on. ⌘⇧1 asks first while the audience sees something. |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Show / Edit / Reflow / Theme mode |
 | ⌘F | Search |
+| ⌘T | Choose the next Bible translation for the passage you're typing, in the search box or in **Scripture…** in the service's add menu. |
 | ⌘Return | In Reflow mode, apply the typing that Visualis is holding because the song is live. |
 | ⌘, | Settings |
 | ⌘N / ⇧⌘N | New service / new song |

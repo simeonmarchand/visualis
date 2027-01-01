@@ -4,10 +4,13 @@
 #include "live/livestate.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/expansion.h"
+#include "scripture/itempassage.h"
 #include "scripture/reference.h"
 
 #include <QQmlEngine>
 #include <QSettings>
+
+#include <algorithm>
 
 using namespace visualis;
 
@@ -15,10 +18,56 @@ namespace {
 
 const QString kHistoryKey = QStringLiteral("scripture/lookupHistory");
 
+// The translation stored with a looked-up passage, or empty when the passage uses the church's default.
+QString pickedTranslation(const ServiceItem &item)
+{
+    return itempassage::translations(item.passage).value(0);
+}
+
+// A saved entry with the translation to look it up in. That is its own, or the default for an entry from before #637.
+QVariantMap inItsTranslation(QVariantMap entry, const QString &churchDefault)
+{
+    if (entry.value("translation").toString().isEmpty())
+        entry["translation"] = churchDefault;
+    return entry;
+}
+
+// Whether `expansion` shows the passage's words in `translation`. It may show the fallback instead, or only the
+// number of a verse that `translation` leaves out.
+bool showsIn(const ScriptureExpansion &expansion, const QString &translation)
+{
+    return expansion.translations.value(0).compare(translation, Qt::CaseInsensitive) == 0
+           && std::any_of(expansion.verses.cbegin(), expansion.verses.cend(), [](const ReadingVerse &v) { return !v.text.isEmpty(); });
+}
+
+// Whether two history entries are the same passage in the same translation.
+bool sameEntry(const QVariantMap &a, const QVariantMap &b)
+{
+    return a.value("reference") == b.value("reference")
+           && a.value("translation").toString().compare(b.value("translation").toString(), Qt::CaseInsensitive) == 0;
+}
+
+// The saved entries, at most kMaxHistory. Another version or a hand edit may have left entries that aren't a
+// reference and a query. Entries from before #637 have no translation.
+QList<QVariantMap> storedHistory()
+{
+    QList<QVariantMap> kept;
+    for (const QVariant &entry : QSettings().value(kHistoryKey).toList()) {
+        const QVariantMap e = entry.toMap();
+        const QVariantMap read{{"reference", e.value("reference").toString()}, {"query", e.value("query").toString()},
+                               {"translation", e.value("translation").toString()}};
+        if (!read.value("reference").toString().isEmpty() && !read.value("query").toString().isEmpty())
+            kept << read;
+        if (kept.size() == PassageLookup::kMaxHistory)
+            break;
+    }
+    return kept;
+}
+
 } // namespace
 
 PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrary *bibles, QObject *parent)
-    : QObject(parent), m_services(services), m_live(live)
+    : QObject(parent), m_services(services), m_live(live), m_bibles(bibles), m_default(BibleLibrary::defaultOf(bibles))
 {
     // Only when the passage comes or goes: every service rebuild announces a selection, and
     // a grid read again starts from the top.
@@ -33,6 +82,11 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
         connect(bibles, &BibleLibrary::changed, this, [this] {
             if (!isLive())   // the live passage's slides don't depend on the Bibles
                 emit changed();
+            // An entry saved without a translation uses the default.
+            if (const QString now = m_bibles->defaultTranslation(); now != m_default) {
+                m_default = now;
+                emit historyChanged();
+            }
         });
     // The passage coming onto or leaving the screen changes which slides are listed, and a
     // warning about it no longer applies once it has left.
@@ -61,17 +115,15 @@ PassageLookup *PassageLookup::create(QQmlEngine *qml, QJSEngine *)
                              qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
 }
 
-bool PassageLookup::show(const QString &reference)
+bool PassageLookup::show(const QString &reference, const QString &translation)
 {
     if (!m_services || !m_live)
         return false;
     const ReadReference read = readReference(reference);
     if (!read.ok())
         return refuse(read.error);
-    ServiceItem item;
+    ServiceItem item = newReading(read, translation, BibleLibrary::defaultOf(m_bibles));
     item.id = QUuid::createUuid();
-    item.kind = ServiceItem::Kind::Scripture;
-    setReadingReference(item, read);
     QString refusal;
     const LiveItem live = render(item, &refusal);
     if (!refusal.isEmpty())
@@ -82,7 +134,8 @@ bool PassageLookup::show(const QString &reference)
     m_item = item;
     m_wasLive = true;
     report(live.warnings);
-    remember(item.title, item.body);
+    const QString picked = pickedTranslation(item);
+    remember(item.title, item.body, picked.isEmpty() ? BibleLibrary::defaultOf(m_bibles) : picked);
     m_services->showPassage();
     emit changed();
     return true;
@@ -90,15 +143,26 @@ bool PassageLookup::show(const QString &reference)
 
 LiveItem PassageLookup::render(const ServiceItem &item, QString *refusal) const
 {
-    LiveItem live = m_services->expandReading(item).live;
+    const RenderedItem reading = m_services->expandReading(item);
+    const LiveItem &live = reading.live;
     if (!refusal)
         return live;
-    if (!live.error.isEmpty())
+    if (const QString picked = pickedTranslation(item); !picked.isEmpty() && !showsIn(reading.expansion, picked))
+        *refusal = whyNotIn(picked, item);
+    else if (!live.error.isEmpty())
         *refusal = live.error;
     else if (live.slides.isEmpty())   // live with no slide, the screen would go blank
         *refusal = live.warnings.isEmpty() ? tr("%1 has no text to show.").arg(item.title)
                                            : live.warnings.join(QLatin1Char(' '));
     return live;
+}
+
+QString PassageLookup::whyNotIn(const QString &translation, const ServiceItem &item) const
+{
+    const QString why = m_bibles ? m_bibles->whyNotShown(translation, parseReference(item.body).ranges) : QString();
+    // There is no known reason why it can't show the passage. This happens while another program has the library or
+    // its text locked.
+    return why.isEmpty() ? tr("%1 can't show %2 right now. Try again in a moment.").arg(translation, item.title) : why;
 }
 
 bool PassageLookup::goLive(int slide)
@@ -131,21 +195,19 @@ bool PassageLookup::listLive()
 
 bool PassageLookup::addToService()
 {
-    return shown() && m_services->addScripture(m_services->openId(), m_item.body);
+    return shown() && m_services->addScripture(m_services->openId(), m_item.body, -1, pickedTranslation(m_item));
 }
 
 QVariantList PassageLookup::history() const
 {
-    // Another version or a hand edit may have left entries that aren't a reference and a query.
-    QVariantList kept;
-    for (const QVariant &entry : QSettings().value(kHistoryKey).toList()) {
-        const QVariantMap e = entry.toMap();
-        if (!e.value("reference").toString().isEmpty() && !e.value("query").toString().isEmpty())
-            kept << QVariantMap{{"reference", e.value("reference").toString()}, {"query", e.value("query").toString()}};
-        if (kept.size() == kMaxHistory)
-            break;
+    QVariantList listed;
+    for (const QVariantMap &stored : storedHistory()) {
+        const QVariantMap entry = inItsTranslation(stored, BibleLibrary::defaultOf(m_bibles));
+        // When the default changes, an entry without a translation can become the same as another entry.
+        if (std::none_of(listed.cbegin(), listed.cend(), [&](const QVariant &l) { return sameEntry(l.toMap(), entry); }))
+            listed << entry;
     }
-    return kept;
+    return listed;
 }
 
 bool PassageLookup::shown() const
@@ -190,11 +252,14 @@ QString PassageLookup::itemId() const
     return shown() ? m_item.id.toString(QUuid::WithoutBraces) : QString();
 }
 
-void PassageLookup::remember(const QString &reference, const QString &query)
+void PassageLookup::remember(const QString &reference, const QString &query, const QString &translation)
 {
-    QVariantList entries = history();
-    entries.removeIf([&](const QVariant &e) { return e.toMap().value("reference").toString() == reference; });
-    entries.prepend(QVariantMap{{"reference", reference}, {"query", query}});
+    const QVariantMap entry{{"reference", reference}, {"query", query}, {"translation", translation}};
+    QVariantList entries{entry};
+    for (const QVariantMap &stored : storedHistory()) {
+        if (!sameEntry(inItsTranslation(stored, BibleLibrary::defaultOf(m_bibles)), entry))
+            entries << stored;   // as it was saved, so that one without a translation goes on following the default
+    }
     QSettings().setValue(kHistoryKey, entries.mid(0, kMaxHistory));
     emit historyChanged();
 }

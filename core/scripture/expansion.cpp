@@ -254,6 +254,16 @@ void setReadingReference(ServiceItem &item, const ReadReference &read)
     item.body = read.written;
 }
 
+ServiceItem newReading(const ReadReference &read, const QString &translation, const QString &churchDefault)
+{
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Scripture;
+    setReadingReference(item, read);
+    if (!translation.isEmpty() && translation.compare(churchDefault, Qt::CaseInsensitive) != 0)
+        itempassage::setTranslations(item.passage, {translation});
+    return item;
+}
+
 QList<QStringList> readingTranslations(const QJsonObject &passage, const QString &churchDefault,
                                        const QString &fallback)
 {

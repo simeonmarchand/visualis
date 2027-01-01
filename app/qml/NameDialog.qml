@@ -5,8 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Asks for a name, and optionally some text: new and renamed services, headers, text items,
-// and a reading's reference (#206).
+// Asks for a name, and optionally some text, for new and renamed services, headers and text items.
 VDialog {
     id: dialog
     iconName: "edit"
@@ -15,11 +14,6 @@ VDialog {
     property bool withBody: false
     property string initialName: ""
     property string initialBody: ""
-    property string nameLabel: withBody ? "Title" : "Name"
-    // Reads the name as it's typed: (text) => {ok, message}. The message shows under the field
-    // (what it reads as, or why it can't be read), and OK waits until it's ok.
-    property var check: null
-    readonly property var checked: check ? check(nameField.text) : ({ ok: true, message: "" })
 
     // Why the last OK failed. A handler of `chosen` sets it. The dialog then stays open and keeps the
     // typed text, as PasteSongDialog does.
@@ -61,7 +55,7 @@ VDialog {
             spacing: Theme.xs + 2
 
             Label {
-                text: dialog.nameLabel
+                text: dialog.withBody ? "Title" : "Name"
                 font: Theme.fontSection
                 color: Theme.textTertiary
             }
@@ -82,7 +76,7 @@ VDialog {
                 rightPadding: Theme.md - 2
                 placeholderText: dialog.placeholder
                 KeyNavigation.tab: dialog.withBody ? bodyArea : null
-                onAccepted: if (dialog.checked.ok) dialog.accept()
+                onAccepted: dialog.accept()
 
                 background: Rectangle {
                     radius: Theme.radiusSm
@@ -99,16 +93,6 @@ VDialog {
                         }
                     }
                 }
-            }
-
-            Label {
-                objectName: "nameCheck"
-                Layout.fillWidth: true
-                visible: dialog.check !== null && text !== ""
-                text: dialog.checked.message
-                color: dialog.checked.ok ? Theme.textSecondary : Theme.warning
-                font: Theme.fontCaption
-                wrapMode: Text.WordWrap
             }
         }
 
@@ -182,7 +166,6 @@ VDialog {
             objectName: "nameOk"
             text: "OK"
             variant: "primary"
-            enabled: dialog.checked.ok
             onClicked: dialog.accept()
         }
     }
