@@ -163,32 +163,20 @@ Rectangle {
 
         // Turn Off comes last, because it changes what people see.
         menu: VMenu {
-            id: outputMenu
             objectName: pill.role + "OutputMenu"
 
             VMenu {
+                id: displayMenu
                 objectName: pill.role + "OutputDisplays"
                 title: "Display"
                 enabled: displays.count > 0
-                // The choices of the output's menu on the Displays page (OutputDisplayChoice).
-                Repeater {
+                ChoiceItems {
                     id: displays
-                    model: (pill.info.takesFreeDisplay ? [] : [{ ref: "", label: "None" }]).concat(OutputController.displays)
-                    delegate: VMenuItem {
-                        required property var modelData
-                        required property int index
-                        objectName: pill.role + "OutputDisplay" + index
-                        text: modelData.label
-                        inChoiceList: true
-                        chosen: modelData.ref === "" ? !OutputController.chosen.includes(pill.role)
-                                                     : modelData.ref === OutputController.assignments[pill.role]
-                        onTriggered: {
-                            if (modelData.ref === "")
-                                OutputController.unassign(pill.role)
-                            else
-                                OutputController.assign(pill.role, modelData.ref)
-                        }
-                    }
+                    menu: displayMenu
+                    entries: OutputController.displayChoices[pill.role]
+                    chosen: OutputController.displayChoice[pill.role]
+                    entryObjectNamePrefix: pill.role + "OutputDisplay_"
+                    onPicked: id => OutputController.chooseDisplay(pill.role, id)
                 }
             }
             VMenuItem {

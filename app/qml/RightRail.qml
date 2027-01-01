@@ -50,19 +50,15 @@ Rectangle {
             onTriggered: rightRail.showLiveRequested()
         }
         VMenu {
+            id: watchMenu
             objectName: "previewWatchMenu"
             title: "Watch"
-            Repeater {
-                model: PreviewLayout.options
-                delegate: VMenuItem {
-                    required property var modelData
-                    required property int index
-                    objectName: "previewWatch" + index
-                    text: modelData.name
-                    inChoiceList: true
-                    chosen: modelData.id === PreviewLayout.shownId
-                    onTriggered: PreviewLayout.choose(modelData.id)
-                }
+            ChoiceItems {
+                menu: watchMenu
+                entries: PreviewLayout.options
+                chosen: PreviewLayout.shownId
+                entryObjectNamePrefix: "previewWatch_"
+                onPicked: id => PreviewLayout.choose(id)
             }
         }
         VMenuSeparator {}
@@ -76,59 +72,46 @@ Rectangle {
         LiveItem { objectName: "previewClearLowerThird"; pill: clearLowerThirdPill }
         LiveItem { objectName: "previewClearProps"; pill: clearPropsPill }
         CoverItem { objectName: "previewBlack"; pill: blackPill }
-        CoverItem { objectName: "previewLogo"; pill: logoPill }
+        CoverItem {
+            objectName: "previewLogo"
+            pill: logoPill
+            label: "Logo"   // the button says "No Logo" or "Logo Missing", which doesn't read as a command
+            toolTip: logoPill.problem
+        }
         LiveItem { objectName: "previewClearAll"; pill: clearAllPill }
     }
 
     component RailPill: LayerClearPill {
         id: railPill
-        // Returns the button's menu, as MenuTarget.menuFor does. It is null for a button with no settings of its own,
-        // such as Black.
-        property var menuFor: null
+        property VMenu menu: null   // for a right-click, or null if the button has no settings of its own
         Layout.fillWidth: true
 
         MenuTarget {
             anchors.fill: parent
-            visible: railPill.menuFor !== null
+            visible: railPill.menu !== null
             key: "button:" + railPill.objectName
             markInset: 1   // the border shows that the layer is on
-            menuFor: () => railPill.menuFor()
+            menuFor: () => railPill.menu
         }
     }
 
     // The menu of a button that clears (#572): the operator's transitions that the clear uses (#414).
-    VMenu {
+    component ClearMenu: VMenu {
         id: clearMenu
-        objectName: "clearButtonMenu"
         property bool usesText: false
         property bool usesBackground: false
 
-        function menuFor(usesText: bool, usesBackground: bool): VMenu {
-            clearMenu.usesText = usesText
-            clearMenu.usesBackground = usesBackground
-            return clearMenu
-        }
-
         VMenuItem {
-            objectName: "clearButtonText"
+            objectName: "clearMenuText"
             text: "Text Transition…"
             offered: clearMenu.usesText
             onTriggered: rightRail.transitionRequested("content")
         }
         VMenuItem {
-            objectName: "clearButtonBackground"
+            objectName: "clearMenuBackground"
             text: "Background Transition…"
             offered: clearMenu.usesBackground
             onTriggered: rightRail.transitionRequested("background")
-        }
-    }
-    VMenu {
-        id: logoMenu
-        objectName: "logoButtonMenu"
-        VMenuItem {
-            objectName: "logoButtonSettings"
-            text: "Logo Settings…"
-            onTriggered: rightRail.settingsRequested("General")
         }
     }
 
@@ -356,7 +339,7 @@ Rectangle {
                     shortcutHint: "Esc"
                     layerActive: rightRail.clearable
                     onClicked: Commands.run("clear_all")
-                    menuFor: () => clearMenu.menuFor(true, true)
+                    menu: ClearMenu { objectName: "clearAllMenu"; usesText: true; usesBackground: true }
                 }
 
                 RowLayout {
@@ -370,7 +353,7 @@ Rectangle {
                         shortcutHint: "C"
                         layerActive: rightRail.textLive
                         onClicked: Commands.run("clear_text")
-                        menuFor: () => clearMenu.menuFor(true, false)
+                        menu: ClearMenu { objectName: "clearTextMenu"; usesText: true }
                     }
 
                     RailPill {
@@ -380,7 +363,7 @@ Rectangle {
                         shortcutHint: rightRail.backgroundRestorable ? "" : "B"
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
-                        menuFor: () => clearMenu.menuFor(false, true)
+                        menu: ClearMenu { objectName: "clearBackgroundMenu"; usesBackground: true }
                     }
                 }
 
@@ -430,14 +413,23 @@ Rectangle {
                         shortcutHint: "F12"
                         layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")
-                        menuFor: () => logoMenu
-
                         // Says where to set a logo, or why the logo didn't show.
+                        readonly property string problem: ChurchLogo.readProblem !== "" ? ChurchLogo.readProblem
+                            : hasLogo ? LiveState.logoAlert : "Set a logo in Settings \u2192 General"
+
+                        menu: VMenu {
+                            objectName: "logoButtonMenu"
+                            VMenuItem {
+                                objectName: "logoButtonSettings"
+                                text: "Logo Settings…"
+                                onTriggered: rightRail.settingsRequested("General")
+                            }
+                        }
+
                         VTooltip {
                             visible: logoPill.hovered && text !== ""
                             objectName: "logoTooltip"
-                            text: ChurchLogo.readProblem !== "" ? ChurchLogo.readProblem
-                                : logoPill.hasLogo ? LiveState.logoAlert : "Set a logo in Settings \u2192 General"
+                            text: logoPill.problem
                         }
                     }
                 }

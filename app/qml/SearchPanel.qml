@@ -155,7 +155,7 @@ Popup {
 
     // The right-click menu of a result (#641). The panel stays open behind it, and the field keeps its text and gets
     // the focus back when the menu closes.
-    VMenu {
+    ServiceMenu {
         id: resultMenu
         objectName: "searchResultMenu"
         property var row: null   // the result, as in `rows`. A new search can replace the list while the menu is open.
@@ -169,8 +169,8 @@ Popup {
 
         VMenuItem {
             objectName: "searchMenuAdd"
-            text: ServiceList.openId !== "" ? "Add to service" : "Add to service (open a service first)"
-            enabled: ServiceList.openId !== ""
+            text: resultMenu.addToServiceText
+            enabled: resultMenu.serviceId !== ""
             onTriggered: panel.add(resultMenu.row)
         }
         VMenuItem {
@@ -183,7 +183,7 @@ Popup {
         VMenuItem {
             objectName: "searchMenuShow"
             readonly property bool getting: resultMenu.row !== null && panel.isGetting(resultMenu.row)
-            text: "Show Live"
+            text: "Show live"
             offered: resultMenu.row !== null && resultMenu.row.group !== "media"
             enabled: !getting   // as the row's button
             toolTip: getting ? GlobalSearch.passage.progress : ""

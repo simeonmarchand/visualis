@@ -99,9 +99,22 @@ ColumnLayout {
         }
     }
 
-    QtObject {
-        readonly property VMenu background: VMenu {
-            id: backgroundMenu
+    // The menu of a card with a saved list (#572). It does what the card's + button does.
+    component AddMenu: VMenu {
+        id: addMenu
+        required property VIconButton button
+        objectName: button.objectName + "Menu"
+        ButtonItem {
+            objectName: addMenu.objectName + "Item"
+            button: addMenu.button
+            label: addMenu.button.tooltipText + "…"
+        }
+    }
+
+    // Background & Templates
+    SettingsCard {
+        objectName: "backgroundCard"
+        menu: VMenu {
             objectName: "backgroundMenu"
 
             ButtonItem { objectName: "backgroundMenuChoose"; button: chooseBackground }
@@ -149,55 +162,6 @@ ColumnLayout {
             }
             ButtonItem { objectName: "backgroundMenuNone"; button: noBackground }
         }
-    }
-
-    // The menu of a card with a saved list (#572). It does what the card's + button does.
-    component AddMenu: VMenu {
-        id: addMenu
-        required property VIconButton button
-        objectName: button.objectName + "Menu"
-        ButtonItem {
-            objectName: addMenu.objectName + "Item"
-            button: addMenu.button
-            label: addMenu.button.tooltipText + "…"
-        }
-    }
-    QtObject {
-        readonly property VMenu timers: AddMenu { id: addTimerMenu; button: addStageTimer }
-        readonly property VMenu props: AddMenu { id: addPropMenu; button: addProp }
-        readonly property VMenu messages: AddMenu { id: addMessageMenu; button: addStageMessage }
-        readonly property VMenu macros: AddMenu { id: addMacroMenu; button: addMacro }
-
-        // Edit Stage… comes first, because a layout changes the stage at once.
-        readonly property VMenu layouts: VMenu {
-            id: stageLayoutMenu
-            objectName: "stageLayoutMenu"
-
-            VMenuItem {
-                objectName: "stageLayoutEdit"
-                text: "Edit Stage…"
-                onTriggered: settings.editStageRequested()
-            }
-            VMenuSeparator {}
-            Repeater {
-                model: TemplateLibrary.stageEntries
-                delegate: VMenuItem {
-                    required property var modelData
-                    required property int index
-                    objectName: "stageLayout" + index
-                    text: modelData.name
-                    inChoiceList: true
-                    chosen: modelData.id === StageLayout.drawnId
-                    onTriggered: StageLayout.choose(modelData.id)
-                }
-            }
-        }
-    }
-
-    // Background & Templates
-    SettingsCard {
-        objectName: "backgroundCard"
-        menu: backgroundMenu
         title: "Background"
         iconName: "image"
         headerExtra: Label {
@@ -316,7 +280,25 @@ ColumnLayout {
     // Switch the active stage display's layout during a service (#396).
     SettingsCard {
         objectName: "stageLayoutCard"
-        menu: stageLayoutMenu
+        // Edit Stage… comes first, because a layout changes the stage at once.
+        menu: VMenu {
+            id: stageLayoutMenu
+            objectName: "stageLayoutMenu"
+
+            VMenuItem {
+                objectName: "stageLayoutEdit"
+                text: "Edit Stage…"
+                onTriggered: settings.editStageRequested()
+            }
+            VMenuSeparator {}
+            ChoiceItems {
+                menu: stageLayoutMenu
+                entries: TemplateLibrary.stageEntries
+                chosen: StageLayout.drawnId
+                entryObjectNamePrefix: "stageLayout_"
+                onPicked: id => StageLayout.choose(id)
+            }
+        }
         title: "Stage Layout"
         iconName: "monitor"
         headerExtra: Label {
@@ -362,7 +344,7 @@ ColumnLayout {
 
     SettingsCard {
         objectName: "stageTimersCard"
-        menu: addTimerMenu
+        menu: AddMenu { button: addStageTimer }
         title: "Stage Timers"
         iconName: "clock"
         headerExtra: VIconButton {
@@ -383,7 +365,7 @@ ColumnLayout {
 
     SettingsCard {
         objectName: "propsCard"
-        menu: addPropMenu
+        menu: AddMenu { button: addProp }
         title: "Props"
         iconName: "image"
         headerExtra: VIconButton {
@@ -404,7 +386,7 @@ ColumnLayout {
 
     SettingsCard {
         objectName: "stageMessagesCard"
-        menu: addMessageMenu
+        menu: AddMenu { button: addStageMessage }
         title: "Stage Messages"
         iconName: "edit-stage"
         headerExtra: VIconButton {
@@ -425,7 +407,7 @@ ColumnLayout {
 
     SettingsCard {
         objectName: "macrosCard"
-        menu: addMacroMenu
+        menu: AddMenu { button: addMacro }
         title: "Macros"
         iconName: "layers"
         headerExtra: VIconButton {

@@ -1,3 +1,4 @@
+#include "menuhelpers.h"
 #include "operatorharness.h"
 #include "background/backgroundplayer.h"
 #include "library/librarylocation.h"
@@ -474,6 +475,40 @@ private slots:
                      qPrintable(tip->property("text").toString()));
     }
 
+    // What the Displays page's pickers and the toolbar's menus offer for each output, and which choice is the current
+    // one (#572). Only the livestream offers None, because the others take a free display.
+    void anOutputsDisplayChoices()
+    {
+        saveChoice("audience", "Fake A");   // the operator's display, so the output is on a stand-in (#456)
+        Outputs outputs;
+        OutputController &controller = outputs.controller;
+        const auto offered = [&](const char *role) {
+            QStringList names;
+            for (const QVariant &choice : controller.displayChoices().value(role).toList())
+                names << choice.toMap().value("name").toString().left(6);
+            return names;
+        };
+        const auto current = [&](const char *role) { return controller.displayChoice().value(role); };
+        QCOMPARE(offered("audience"), (QStringList{"Fake B", "Fake C"}));
+        QCOMPARE(offered("stage"), (QStringList{"Fake B", "Fake C"}));
+        QCOMPARE(offered("livestream"), (QStringList{"None", "Fake B", "Fake C"}));
+        QVERIFY(!current("audience").isValid());   // none of them, and not None either
+        QCOMPARE(current("stage").toString(), outputs.ref("Fake C"));
+        QVERIFY(current("livestream").isValid());
+        QCOMPARE(current("livestream").toString(), QString());   // None
+
+        QSignalSpy changed(&controller, &OutputController::placementChanged);
+        controller.chooseDisplay("livestream", outputs.ref("Fake C"));
+        QVERIFY(changed.size() > 0);
+        QCOMPARE(current("livestream").toString(), outputs.ref("Fake C"));
+        QVERIFY(current("stage").toString() != outputs.ref("Fake C"));
+        QCOMPARE(outputs.livestream.screen()->name(), QStringLiteral("Fake C"));
+        controller.chooseDisplay("livestream", QString());
+        QVERIFY(!controller.chosen().contains("livestream"));
+        QCOMPARE(current("livestream").toString(), QString());
+        QVERIFY(!outputs.livestream.isVisible());
+    }
+
     // The pill's right-click menu moves the output to another display, as the Displays page does (#572).
     void theToolbarPillsMenuMovesTheOutput()
     {
@@ -486,9 +521,11 @@ private slots:
         QTRY_VERIFY(menu->property("opened").toBool());
         QVERIFY(clickCentre(window, submenuItem(menu, displays)));
         QTRY_VERIFY(displays->property("opened").toBool());
-        QVERIFY(popupItem(displays, "audienceOutputDisplay0")->property("chosen").toBool());
-        QVERIFY(!popupItem(displays, "audienceOutputDisplay1")->property("chosen").toBool());
-        QVERIFY(clickCentre(window, popupItem(displays, "audienceOutputDisplay1")));
+        QStringList entries = menuTexts(displays);
+        QCOMPARE(entries.size(), 2);
+        QVERIFY2(entries[0].startsWith("*Fake B") && entries[1].startsWith("Fake C"), qPrintable(entries.join(", ")));
+        const QString other = controller->displays()[1].toMap().value("ref").toString();
+        QVERIFY(clickCentre(window, popupItem(displays, "audienceOutputDisplay_" + other)));
         QTRY_COMPARE(window->findChild<QQuickWindow *>("audienceOutput")->screen()->name(), QStringLiteral("Fake C"));
         QVERIFY(controller->chosen().contains("audience"));
 
@@ -500,8 +537,6 @@ private slots:
         QTRY_VERIFY(window->findChild<QObject *>("audienceOffDialog")->property("opened").toBool());
         QCOMPARE(controller->turnedOff(), QStringList());
 
-        // The livestream is used only once it has a display, so its menu offers None.
-        QCOMPARE(window->findChild<QObject *>("livestreamOutputDisplays")->property("count").toInt(), 3);
     }
 
     // On the Displays page, an output that is off and on a stand-in display shows black. Its

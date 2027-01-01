@@ -391,6 +391,41 @@ QVariantMap OutputController::assignments() const
     return map;
 }
 
+QVariantMap OutputController::displayChoices()
+{
+    QVariantList displayed;
+    for (const QVariant &display : displays())
+        displayed.append(QVariantMap{{"id", display.toMap().value("ref")}, {"name", display.toMap().value("label")}});
+    QVariantMap map;
+    for (const Role &r : kRoleTable) {
+        QVariantList choices = displayed;
+        if (!r.takesFreeDisplay)
+            choices.prepend(QVariantMap{{"id", QString()}, {"name", tr("None")}});
+        map[r.role] = choices;
+    }
+    return map;
+}
+
+QVariantMap OutputController::displayChoice() const
+{
+    const QVariantMap assigned = assignments();
+    QVariantMap map;
+    for (const Role &r : kRoleTable) {
+        const QString ref = assigned.value(r.role).toString();
+        const bool none = !r.takesFreeDisplay && !m_choices.contains(r.role);
+        map[r.role] = none || !ref.isEmpty() ? QVariant(none ? QString() : ref) : QVariant();
+    }
+    return map;
+}
+
+void OutputController::chooseDisplay(const QString &role, const QString &id)
+{
+    if (id.isEmpty())
+        unassign(role);
+    else
+        assign(role, id);
+}
+
 QStringList OutputController::onDisplay() const
 {
     QStringList roles;

@@ -11,6 +11,7 @@
 #include "live/stagemessages.h"
 #include "live/stagetimers.h"
 #include "output/outputcontroller.h"
+#include "output/previewlayout.h"
 #include "output/stagelayout.h"
 #include "template/template.h"
 
@@ -259,6 +260,18 @@ private slots:
         QCOMPARE(m_live->cover(), LiveState::Cover::Black);
     }
 
+    // With no logo, the button says "No Logo", which as a command would mean something else. The item says why instead.
+    void theLivePreviewsLogoItemSaysWhatIsWrongInItsToolTip()
+    {
+        QQuickWindow *window = liveRailWindow();
+        m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->choose(QString());
+        QTRY_COMPARE(item(window, "logoButton")->property("text").toString(), "No Logo");
+        QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
+        const QObject *logo = menuEntry(window, "previewMenu", "previewLogo");
+        QCOMPARE(logo->property("text").toString(), "Logo");
+        QVERIFY2(logo->property("toolTip").toString().startsWith("Set a logo"), qPrintable(logo->property("toolTip").toString()));
+    }
+
     void theLivePreviewShowsTheLiveSlideInTheGrid()
     {
         QQuickWindow *window = liveRailWindow();
@@ -332,8 +345,10 @@ private slots:
         auto *watch = window->findChild<QObject *>("previewWatchMenu");
         QVERIFY(clickCentre(window, submenuItem(window->findChild<QObject *>("previewMenu"), watch)));
         QTRY_VERIFY(watch->property("opened").toBool());
-        QVERIFY(popupItem(watch, "previewWatch0")->property("chosen").toBool());
-        QVERIFY(clickCentre(window, popupItem(watch, "previewWatch1")));
+        auto *layouts = m_engine->singletonInstance<PreviewLayout *>("Visualis.Ui", "PreviewLayout");
+        QCOMPARE(menuTexts(watch).first(), "*Audience");
+        const QString stage = layouts->options()[1].toMap().value("id").toString();
+        QVERIFY(clickCentre(window, popupItem(watch, "previewWatch_" + stage)));
         QTRY_VERIFY(!item(window, "audiencePreview")->isVisible());
         QCOMPARE(item(window, "previewModeToggle")->property("currentIndex").toInt(), 1);
         QCOMPARE(onScreen(), before);
@@ -422,25 +437,37 @@ private slots:
 
     void theStageLayoutCardChangesTheLayout()
     {
-        visualis::Template band = visualis::builtInStageTemplate();
-        band.id = QUuid::createUuid();
-        band.name = "Band";
-        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(band).ok);
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        const auto addLayout = [&](const QString &name) {
+            visualis::Template layout = visualis::builtInStageTemplate();
+            layout.id = QUuid::createUuid();
+            layout.name = name;
+            return templates->save(layout).ok ? layout.id.toString(QUuid::WithoutBraces) : QString();
+        };
+        const QString band = addLayout("Band"), youth = addLayout("Youth");
         QQuickWindow *window = liveRailWindow();
         auto *layout = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
         QQuickItem *card = item(window, "stageLayoutCard");
         QCOMPARE(opensAt(window, heading(card), "stageLayoutMenu"), QString());
-        const QStringList entries = listed(window, "stageLayoutMenu");
-        QCOMPARE(entries.mid(0, 2), (QStringList{"Edit Stage…", "-"}));
-        QCOMPARE(entries.size(), 4);   // the built-in layout and Band
-        const int drawn = entries.indexOf(u'*' + layout->name()) - 2;
-        QVERIFY(drawn >= 0);
-        const int other = drawn == 0 ? 1 : 0;
-        QVERIFY(choose(window, "stageLayoutMenu", QStringLiteral("stageLayout%1").arg(other)));
-        QCOMPARE(layout->name(), entries[other + 2]);
-        QCOMPARE(item(window, "railStageLayoutChoice")->property("currentText").toString(), entries[other + 2]);
+        QCOMPARE(listed(window, "stageLayoutMenu"), (QStringList{"Edit Stage…", "-", u'*' + layout->name(), "Band", "Youth"}));
+        QVERIFY(choose(window, "stageLayoutMenu", "stageLayout_" + band));
+        QCOMPARE(layout->drawnId(), band);
+        QCOMPARE(item(window, "railStageLayoutChoice")->property("currentText").toString(), "Band");
+
+        // Another layout and another choice while the menu is open: nothing in it changes or moves, and the item still
+        // does what it says. The next menu has them.
+        QCOMPARE(opensAt(window, heading(card), "stageLayoutMenu"), QString());
+        const QStringList read = listed(window, "stageLayoutMenu");
+        QVERIFY(read.contains("*Band"));
+        QVERIFY(!addLayout("Camp").isEmpty());
+        layout->choose(QString());
+        QTest::qWait(50);
+        QCOMPARE(listed(window, "stageLayoutMenu"), read);
+        QVERIFY(choose(window, "stageLayoutMenu", "stageLayout_" + youth));
+        QCOMPARE(layout->drawnId(), youth);
 
         QCOMPARE(opensAt(window, heading(card), "stageLayoutMenu"), QString());
+        QVERIFY(listed(window, "stageLayoutMenu").contains("Camp"));
         QVERIFY(choose(window, "stageLayoutMenu", "stageLayoutEdit"));
         QTRY_COMPARE(window->property("mode").toString(), "theme");
     }
@@ -473,19 +500,21 @@ private slots:
     void aClearButtonsMenuHasItsTransitions_data()
     {
         QTest::addColumn<QString>("button");
+        QTest::addColumn<QString>("menuName");
         QTest::addColumn<QStringList>("items");
         QTest::addColumn<QString>("chosen");
         QTest::addColumn<QString>("popup");
-        QTest::newRow("text") << "clearTextButton" << QStringList{"Text Transition…"}
-                              << "clearButtonText" << "contentOperatorTransitionPopup";
-        QTest::newRow("background") << "clearBackgroundButton" << QStringList{"Background Transition…"}
-                                    << "clearButtonBackground" << "backgroundOperatorTransitionPopup";
-        QTest::newRow("all") << "clearAllButton" << QStringList{"Text Transition…", "Background Transition…"}
-                             << "clearButtonBackground" << "backgroundOperatorTransitionPopup";
+        QTest::newRow("text") << "clearTextButton" << "clearTextMenu" << QStringList{"Text Transition…"}
+                              << "clearMenuText" << "contentOperatorTransitionPopup";
+        QTest::newRow("background") << "clearBackgroundButton" << "clearBackgroundMenu" << QStringList{"Background Transition…"}
+                                    << "clearMenuBackground" << "backgroundOperatorTransitionPopup";
+        QTest::newRow("all") << "clearAllButton" << "clearAllMenu" << QStringList{"Text Transition…", "Background Transition…"}
+                             << "clearMenuBackground" << "backgroundOperatorTransitionPopup";
     }
     void aClearButtonsMenuHasItsTransitions()
     {
         QFETCH(QString, button);
+        QFETCH(QString, menuName);
         QFETCH(QStringList, items);
         QFETCH(QString, chosen);
         QFETCH(QString, popup);
@@ -494,9 +523,9 @@ private slots:
         const QVariantList before = onScreen();
         QPoint placed;
         QTRY_VERIFY(settled(item(window, button), placed));
-        QCOMPARE(opens(window, item(window, button), "clearButtonMenu"), QString());
-        QCOMPARE(listed(window, "clearButtonMenu"), items);
-        QVERIFY(choose(window, "clearButtonMenu", chosen));
+        QCOMPARE(opens(window, item(window, button), menuName), QString());
+        QCOMPARE(listed(window, menuName), items);
+        QVERIFY(choose(window, menuName, chosen));
         QTRY_VERIFY(window->findChild<QObject *>(popup)->property("opened").toBool());
         QCOMPARE(window->property("mode").toString(), "show");
         QCOMPARE(onScreen(), before);
@@ -592,9 +621,9 @@ private slots:
         QTest::addColumn<QString>("target");
         QTest::addColumn<QString>("menuName");
         QTest::newRow("live preview") << "livePreviewFrame" << "previewMenu";
-        QTest::newRow("Clear All") << "clearAllButton" << "clearButtonMenu";
-        QTest::newRow("Clear Text") << "clearTextButton" << "clearButtonMenu";
-        QTest::newRow("Clear Bg") << "clearBackgroundButton" << "clearButtonMenu";
+        QTest::newRow("Clear All") << "clearAllButton" << "clearAllMenu";
+        QTest::newRow("Clear Text") << "clearTextButton" << "clearTextMenu";
+        QTest::newRow("Clear Bg") << "clearBackgroundButton" << "clearBackgroundMenu";
         QTest::newRow("Logo") << "logoButton" << "logoButtonMenu";
         QTest::newRow("background") << "backgroundFade" << "backgroundMenu";
         QTest::newRow("stage layout") << "railStageLayoutChoice" << "stageLayoutMenu";
@@ -775,7 +804,7 @@ private slots:
         QTRY_VERIFY(panel->property("opened").toBool() && settled(item(window, "searchMedia0"), placed));
 
         QCOMPARE(opens(window, item(window, "searchSong0"), "searchResultMenu"), QString());
-        QCOMPARE(listed(window, "searchResultMenu"), (QStringList{"Add to service", "Edit…", "-", "Show Live"}));
+        QCOMPARE(listed(window, "searchResultMenu"), (QStringList{"Add to service", "Edit…", "-", "Show live"}));
         QVERIFY(open());
         QVERIFY(closeMenu(window, "searchResultMenu"));
         QVERIFY(open());
@@ -815,7 +844,7 @@ private slots:
                     && settled(item(window, "searchSong0"), placed));
         QCOMPARE(opens(window, item(window, "searchSong0"), "searchResultMenu"), QString());
         QCOMPARE(listed(window, "searchResultMenu"),
-                 (QStringList{"(Add to service (open a service first))", "Edit…", "-", "Show Live"}));
+                 (QStringList{"(Add to service (open a service first))", "Edit…", "-", "Show live"}));
         QVERIFY(choose(window, "searchResultMenu", "searchMenuEdit"));
         QTRY_COMPARE(window->property("mode").toString(), "edit");
         QCOMPARE(window->findChild<SongEditor *>()->songId(), grace);
