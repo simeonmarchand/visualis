@@ -17,6 +17,35 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
+    readonly property string changeFolderText: LibraryBackup.folder !== "" ? "Change…" : "Choose…"
+
+    VMenu {
+        id: folderMenu
+        objectName: "backupFolderMenu"
+        VMenuItem {
+            objectName: "chooseBackupFolderItem"
+            text: pane.changeFolderText
+            onTriggered: backupFolderDialog.open()
+        }
+        VMenuItem {
+            objectName: "backUpNowItem"
+            text: "Back Up Now"
+            enabled: LibraryBackup.canBackUp
+            onTriggered: LibraryBackup.backUpNow()
+        }
+    }
+    VMenu {
+        id: backupMenu
+        objectName: "backupMenu"
+        property string path: ""
+        VMenuItem {
+            objectName: "restoreBackupItem"
+            text: "Restore…"
+            enabled: LibraryRestore.canRestore
+            onTriggered: LibraryRestore.inspect(backupMenu.path)
+        }
+    }
+
     ColumnLayout {
         width: pane.availableWidth
         spacing: Theme.md
@@ -37,10 +66,16 @@ ScrollView {
                 font: Theme.fontBody
                 color: LibraryBackup.folder !== "" ? Theme.textPrimary : Theme.textTertiary
                 elide: Text.ElideMiddle
+
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "backupFolder"
+                    menuFor: () => folderMenu
+                }
             }
             VButton {
                 objectName: "chooseBackupFolder"
-                text: LibraryBackup.folder !== "" ? "Change…" : "Choose…"
+                text: pane.changeFolderText
                 iconName: "folder"
                 compact: true
                 onClicked: backupFolderDialog.open()
@@ -163,34 +198,50 @@ ScrollView {
         Repeater {
             model: LibraryBackup.backups
 
-            RowLayout {
+            Item {
                 id: backupRow
                 required property var modelData
                 required property int index
+                objectName: "backup" + index
                 Layout.fillWidth: true
-                spacing: Theme.sm
+                implicitHeight: backupColumns.implicitHeight
 
-                Label {
-                    Layout.fillWidth: true
-                    text: backupRow.modelData.created
-                    font: Theme.fontBody
-                    color: Theme.textPrimary
-                    elide: Text.ElideRight
+                RowLayout {
+                    id: backupColumns
+                    anchors.fill: parent
+                    spacing: Theme.sm
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: backupRow.modelData.created
+                        font: Theme.fontBody
+                        color: Theme.textPrimary
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        visible: text !== ""
+                        text: backupRow.modelData.beforeRestore ? "Before a restore"
+                              : SongLibrary.folder === "" ? ""
+                              : backupRow.modelData.thisLibrary ? "This library" : "Another library"
+                        font: Theme.fontCaption
+                        color: Theme.textTertiary
+                    }
+                    VButton {
+                        objectName: "restoreBackup" + backupRow.index
+                        text: "Restore…"
+                        compact: true
+                        enabled: LibraryRestore.canRestore
+                        onClicked: LibraryRestore.inspect(backupRow.modelData.path)
+                    }
                 }
-                Label {
-                    visible: text !== ""
-                    text: backupRow.modelData.beforeRestore ? "Before a restore"
-                          : SongLibrary.folder === "" ? ""
-                          : backupRow.modelData.thisLibrary ? "This library" : "Another library"
-                    font: Theme.fontCaption
-                    color: Theme.textTertiary
-                }
-                VButton {
-                    objectName: "restoreBackup" + backupRow.index
-                    text: "Restore…"
-                    compact: true
-                    enabled: LibraryRestore.canRestore
-                    onClicked: LibraryRestore.inspect(backupRow.modelData.path)
+
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "backup:" + backupRow.modelData.path
+                    menuFor: () => {
+                        backupMenu.path = backupRow.modelData.path
+                        return backupMenu
+                    }
                 }
             }
         }

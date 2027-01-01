@@ -61,6 +61,11 @@ public:
     // Where the log reads the time, for tests. The default is the system clock.
     void setClock(std::function<QDateTime()> clock) { m_clock = std::move(clock); }
 
+    // The entry as one line for the clipboard (#573), with a tab between its columns. "" if there is no such row.
+    Q_INVOKABLE QString rowText(int row) const;
+    // Every entry, newest first, a line each.
+    Q_INVOKABLE QString allText() const;
+
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;

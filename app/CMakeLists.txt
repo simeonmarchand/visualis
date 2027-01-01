@@ -392,6 +392,7 @@ qt_add_qml_module(visualis_ui
         midi/midiinputs.h midi/midiinputs.cpp
         midi/midicuelog.h midi/midicuelog.cpp
         input/inputmappings.h input/inputmappings.cpp
+        ui/clipboard.h ui/clipboard.cpp
         ui/deletekey.h ui/deletekey.cpp
         ui/fieldfocus.h ui/fieldfocus.cpp
         ui/mediapanesettings.h ui/mediapanesettings.cpp

@@ -1,5 +1,6 @@
 #include "fakeapibible.h"
 #include "installablebible.h"
+#include "menuhelpers.h"
 #include "operatorharness.h"
 #include "syntheticdeck.h"
 #include "testbibles.h"
@@ -106,6 +107,31 @@ private slots:
         m_bibles->setBiblesPath(bibles);
     }
     void cleanup() { m_engine.reset(); }
+
+    // #573. A bundled translation can't be removed.
+    void rightClickingATranslation()
+    {
+        installDirectly();
+        QQuickWindow *settings = biblesPage();
+        const auto open = [&](const QString &abbrev) {
+            return rightClickOpens(settings, centreOf(*item(settings, "translationRow" + abbrev)), settings, "translationMenu",
+                                   [&] { return QVariantList{m_bibles->property("defaultTranslation"), m_bibles->property("translations")}; });
+        };
+        const QString now = m_bibles->property("defaultTranslation").toString();
+        const QString other = now == "KJV" ? "BSB" : "KJV";
+        QCOMPARE(open(now), QString());
+        QCOMPARE(menuTexts(openMenu(settings)), QStringList({"(Make Default)"}));
+        QTest::keyClick(settings, Qt::Key_Escape);
+        QTRY_VERIFY(!openMenu(settings));
+        QCOMPARE(open(other), QString());
+        QVERIFY(chooseFromMenu(settings, openMenu(settings), "defaultTranslationItem"));
+        QCOMPARE(m_bibles->property("defaultTranslation").toString(), other);
+
+        QCOMPARE(open("VPX"), QString());
+        QCOMPARE(menuTexts(openMenu(settings)), QStringList({"Make Default", "-", "Remove…"}));
+        QVERIFY(chooseFromMenu(settings, openMenu(settings), "removeTranslationItem"));
+        QTRY_VERIFY(opened(settings, "removeTranslationDialog"));
+    }
 
     void aTranslationIsInstalledFromTheDialog()
     {

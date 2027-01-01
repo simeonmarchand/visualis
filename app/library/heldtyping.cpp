@@ -5,13 +5,12 @@
 #include "live/livedocument.h"
 #include "live/livestate.h"
 #include "song/songtext.h"
+#include "ui/clipboard.h"
 
-#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QQmlEngine>
 #include <QSignalBlocker>
@@ -223,7 +222,7 @@ QString HeldTyping::deletedMessage() const
 void HeldTyping::copyDeleted() const
 {
     if (const Entry *e = firstDeleted())
-        QGuiApplication::clipboard()->setText(e->typing.text);
+        Clipboard::copy(e->typing.text);
 }
 
 void HeldTyping::dismissDeleted()

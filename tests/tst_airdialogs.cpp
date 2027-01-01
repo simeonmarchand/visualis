@@ -1,5 +1,6 @@
 #include "library/heldtyping.h"
 #include "library/sheetprinter.h"
+#include "menuhelpers.h"
 #include "operatorharness.h"
 #include "output/airquestions.h"
 #include "output/outputcontroller.h"
@@ -253,12 +254,12 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // The pill, the key and the Displays page each ask before turning the audience output off (#580). Turning
+    // The pill, the key, the Displays page and its right-click menu each ask before turning the audience output off (#580). Turning
     // it back on doesn't ask. Turning the stage off or on never asks.
     void turningTheAudienceOffAsksFirst_data()
     {
         QTest::addColumn<QString>("way");
-        for (const char *way : {"pill", "key", "settings"})
+        for (const char *way : {"pill", "key", "settings", "rightClick"})
             QTest::newRow(way) << QString::fromLatin1(way);
     }
     void turningTheAudienceOffAsksFirst()
@@ -266,7 +267,7 @@ private slots:
         QFETCH(QString, way);
         QQuickWindow *window = liveOperatorWindow();
         auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-        QQuickWindow *settings = way == "settings" ? openDisplaysPage(window) : nullptr;
+        QQuickWindow *settings = way == "settings" || way == "rightClick" ? openDisplaysPage(window) : nullptr;
         QObject *question = settings ? settings->findChild<QObject *>("displaysAudienceOffDialog")
                                      : window->findChild<QObject *>("audienceOffDialog");
         QVERIFY(question);
@@ -275,8 +276,11 @@ private slots:
                 click(window, item(window, role + "OutputToggle"));
             else if (way == "key")
                 QTest::keyClick(window, role == "audience" ? Qt::Key_1 : Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
-            else
+            else if (way == "settings")
                 QMetaObject::invokeMethod(findItem(settings->contentItem(), role + "OnOffButton"), "clicked");
+            else
+                QVERIFY(clickCentre(settings, findItem(settings->contentItem(), role + "InWindowButton"), Qt::RightButton)
+                        && chooseFromMenu(settings, openMenu(settings), "toggleOutputItem"));
         };
         toggle("stage");
         QTRY_COMPARE(outputs->turnedOff(), QStringList{"stage"});

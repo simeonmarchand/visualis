@@ -76,6 +76,24 @@ QVariant MidiCueLog::data(const QModelIndex &index, int role) const
     return {};
 }
 
+QString MidiCueLog::rowText(int row) const
+{
+    if (row < 0 || row >= rowCount())
+        return {};
+    QStringList columns;
+    for (const int role : {TimeRole, InputRole, MessageRole, ResultRole})
+        columns << data(index(row), role).toString();
+    return columns.join(u'\t');
+}
+
+QString MidiCueLog::allText() const
+{
+    QStringList lines;
+    for (int row = 0; row < rowCount(); ++row)
+        lines << rowText(row);
+    return lines.join(u'\n');
+}
+
 QHash<int, QByteArray> MidiCueLog::roleNames() const
 {
     return {{TimeRole, "time"}, {InputRole, "input"}, {MessageRole, "message"}, {ResultRole, "result"}, {OutcomeRole, "outcome"}};

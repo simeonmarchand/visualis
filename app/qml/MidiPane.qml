@@ -17,6 +17,32 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
+    VMenu {
+        id: inputMenu
+        objectName: "midiInputMenu"
+        property var input: ({})   // as in MidiInputs.inputs
+        VMenuItem {
+            objectName: "toggleMidiInputItem"
+            text: inputMenu.input.chosen ? "Don't Use" : "Use"
+            onTriggered: MidiInputs.setChosen(inputMenu.input.key, !inputMenu.input.chosen)
+        }
+    }
+    VMenu {
+        id: cueMenu
+        objectName: "midiCueMenu"
+        property string copied
+        VMenuItem {
+            objectName: "copyCueItem"
+            text: "Copy"
+            onTriggered: Clipboard.copy(cueMenu.copied)
+        }
+        VMenuItem {
+            objectName: "copyAllCuesItem"
+            text: "Copy All"
+            onTriggered: Clipboard.copy(MidiCueLog.allText())
+        }
+    }
+
     ColumnLayout {
         width: pane.availableWidth
         spacing: Theme.md
@@ -59,6 +85,14 @@ ScrollView {
                     onToggled: {
                         MidiInputs.setChosen(inputRow.input.key, checked)
                         checked = Qt.binding(() => inputRow.input.chosen)
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: "midiInput:" + inputRow.input.key
+                        menuFor: () => {
+                            inputMenu.input = inputRow.input
+                            return inputMenu
+                        }
                     }
                 }
                 Label {
@@ -113,7 +147,7 @@ ScrollView {
                 text: "00:00:00"
             }
 
-            delegate: RowLayout {
+            delegate: Item {
                 id: entry
                 required property int index
                 required property string time
@@ -123,37 +157,53 @@ ScrollView {
                 required property int outcome
                 objectName: "midiCueLogEntry" + index
                 width: ListView.view.width
-                spacing: Theme.sm
+                height: columns.implicitHeight
 
-                Label {
-                    Layout.preferredWidth: timeWidth.advanceWidth
-                    text: entry.time
-                    font: Theme.fontMonoCaption
-                    color: Theme.textSecondary
+                RowLayout {
+                    id: columns
+                    anchors.fill: parent
+                    spacing: Theme.sm
+
+                    Label {
+                        Layout.preferredWidth: timeWidth.advanceWidth
+                        text: entry.time
+                        font: Theme.fontMonoCaption
+                        color: Theme.textSecondary
+                    }
+                    Label {
+                        Layout.preferredWidth: cueLog.width * 0.2
+                        text: entry.input
+                        font: Theme.fontCaption
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.preferredWidth: cueLog.width * 0.35
+                        text: entry.message
+                        font: Theme.fontCaption
+                        color: Theme.textPrimary
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        objectName: "midiCueResult"
+                        Layout.fillWidth: true
+                        text: entry.result
+                        font: Theme.fontCaption
+                        // Cues that ran show in plain text. A cue with nothing to do stands out, since no one saw it fail.
+                        color: entry.outcome === MidiCueLog.NothingToDo ? Theme.warning
+                             : entry.outcome === MidiCueLog.Ran ? Theme.textPrimary : Theme.textTertiary
+                        elide: Text.ElideRight
+                    }
                 }
-                Label {
-                    Layout.preferredWidth: cueLog.width * 0.2
-                    text: entry.input
-                    font: Theme.fontCaption
-                    color: Theme.textSecondary
-                    elide: Text.ElideRight
-                }
-                Label {
-                    Layout.preferredWidth: cueLog.width * 0.35
-                    text: entry.message
-                    font: Theme.fontCaption
-                    color: Theme.textPrimary
-                    elide: Text.ElideRight
-                }
-                Label {
-                    objectName: "midiCueResult"
-                    Layout.fillWidth: true
-                    text: entry.result
-                    font: Theme.fontCaption
-                    // Cues that ran show in plain text. A cue with nothing to do stands out, since no one saw it fail.
-                    color: entry.outcome === MidiCueLog.NothingToDo ? Theme.warning
-                         : entry.outcome === MidiCueLog.Ran ? Theme.textPrimary : Theme.textTertiary
-                    elide: Text.ElideRight
+
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "cue:" + entry.index
+                    menuFor: () => {
+                        // The text now, because a new cue moves the rows down.
+                        cueMenu.copied = MidiCueLog.rowText(entry.index)
+                        return cueMenu
+                    }
                 }
             }
         }
