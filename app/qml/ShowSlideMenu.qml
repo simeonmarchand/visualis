@@ -22,6 +22,8 @@ Item {
     required property ItemActions actions
 
     signal editRequested(string songId)
+    // A slide left this group of the song, so the keys of the group's other slides can name different slides now.
+    signal slidesRenumbered(string songId, string groupId)
     signal labelSettingsRequested()   // the list of slide labels in Settings
 
     // The slides the items act on, as a list of slide keys per song id, the way ShowSelection.keysBySong()
@@ -83,6 +85,8 @@ Item {
     // open them when no menu is open over the slide (#557).
     readonly property string firstLine: root.slideText.trim().split("\n")[0]
     readonly property string messageStart: firstLine !== "" ? "\"" + firstLine + "\" is" : "It's"
+    // Whether the Delete key and the Edit menu's keys act on this slide, so the menu can show them.
+    readonly property bool keysActHere: slideKey !== "" && DeleteKey.picked === SlidePicks.inShow(songId, slideKey)
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
 
     // Saves Quick Edit's typing, for ShowView's commitPending.
@@ -90,15 +94,15 @@ Item {
         quickEdit.commitPending()
     }
 
-    // The open menu is about several slides, so each of them is marked.
+    // The open menu is for several slides, so each of them is marked.
     readonly property bool openForSelection: menu.visible && count > 1
 
     // Sets the menu up for `target` and returns it, for a MenuTarget. `target` has `slides`, `refusal` and
-    // `itemBackground` as above. For one slide it also has `groupId`, `text`, `shownGroups` and `source`.
-    // If the session selected the one right-clicked slide, the keys now act on that slide (#560).
+    // `itemBackground` as above. For one slide it also has `groupId`, `text`, `shownGroups`, `source`
+    // and `picks`. If `picks` is true and the session selected the slide, the keys now act on that slide (#560).
     function menuFor(target: var): VMenu {
         root.show(target)
-        if (root.count === 1 && root.refusal === "")
+        if (target.picks && root.count === 1 && root.refusal === "")
             root.pick(root.slideKey)   // after show: opening its song in the session clears the pick
         return menu
     }
@@ -291,8 +295,8 @@ Item {
                     enabled: chosen || root.shownGroups.includes(modelData.id)
                     // At the end of the other group, where a drop on its header in Edit puts it.
                     onTriggered: {
-                        if (!chosen)
-                            root.session.moveSlide(root.slideKey, modelData.id, modelData.slideCount)
+                        if (!chosen && root.session.moveSlide(root.slideKey, modelData.id, modelData.slideCount))
+                            root.slidesRenumbered(root.songId, root.groupId)
                     }
                 }
             }
@@ -328,7 +332,7 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuCut"
             text: "Cut"
-            shortcutText: "\u2318X"
+            shortcutText: root.keysActHere ? "\u2318X" : ""
             enabled: root.canRemove
             toolTip: root.removeTip
             onTriggered: cutDialog.open()
@@ -336,14 +340,14 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuCopy"
             text: "Copy"
-            shortcutText: "\u2318C"
+            shortcutText: root.keysActHere ? "\u2318C" : ""
             enabled: root.ready
             onTriggered: root.session.copySlide(root.slideKey)
         }
         VMenuItem {
             objectName: "showSlideMenuPaste"
             text: "Paste"
-            shortcutText: "\u2318V"
+            shortcutText: root.keysActHere ? "\u2318V" : ""
             enabled: root.canInsert && root.session.hasCopiedSlide
             toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's live now." : ""
             onTriggered: root.paste()
@@ -352,7 +356,7 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuDelete"
             text: "Delete"
-            shortcutText: "\u232B"
+            shortcutText: root.keysActHere ? "\u232B" : ""
             enabled: root.canRemove
             toolTip: root.removeTip
             onTriggered: deleteDialog.open()
@@ -485,8 +489,8 @@ Item {
         title: "Delete this slide?"
         message: root.messageStart + " deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
         onAccepted: {
-            if (root.canRemove)
-                root.session.removeSlide(root.slideKey)
+            if (root.canRemove && root.session.removeSlide(root.slideKey))
+                root.slidesRenumbered(root.songId, root.groupId)
         }
     }
 
@@ -497,7 +501,11 @@ Item {
         message: root.messageStart + " removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you select, and Undo in Edit puts it back."
         acceptText: "Cut"
         onAccepted: {
-            if (root.canRemove && !root.session.cutSlide(root.slideKey))
+            if (!root.canRemove)
+                return
+            if (root.session.cutSlide(root.slideKey))
+                root.slidesRenumbered(root.songId, root.groupId)
+            else
                 refusedDialog.show("Couldn't cut the slide", root.session.error)
         }
     }

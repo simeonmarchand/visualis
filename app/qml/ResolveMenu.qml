@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// An imported song with no library song yet: confirm a suggestion, link the song picked
-// in the library (search there first), make it from pasted lyrics, or leave a blank slide.
+// The menu of an imported song with no library song yet. The operator can confirm a suggestion, link the song picked
+// in the library (after searching there), make the song from pasted lyrics, or leave a blank slide.
 ServiceMenu {
     id: resolveMenu
     forItem: true
@@ -45,7 +45,7 @@ ServiceMenu {
     VMenuItem {
         objectName: "removePlaceholderItem"
         text: "Remove from service"
-        shortcutText: resolveMenu.followsSelection ? "\u232B" : ""   // as in ItemMenu
+        shortcutText: resolveMenu.deleteKeyText
         enabled: resolveMenu.itemId !== ""
         onTriggered: resolveMenu.actions.removeItem(resolveMenu.serviceId, resolveMenu.itemId, resolveMenu.item?.title ?? "")
     }

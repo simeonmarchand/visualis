@@ -188,6 +188,7 @@ Rectangle {
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
                 itemBackground: item !== undefined && item.backgroundId !== "",
                 itemSlides: view.itemSlides(itemIndex, [slide.itemSlideKey], slide.liveIndex + 1),
+                picks: slideSelection.count === 0,
                 source: source
             }
         }
@@ -201,7 +202,7 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
     }
 
-    // The grid's empty space adds an item, and does what the buttons under the grid do (#570).
+    // The menu of the grid's empty space adds an item. It also has the commands of the buttons under the grid (#570).
     AddItemMenu {
         id: gridSpaceMenu
         objectName: "gridSpaceMenu"
@@ -282,14 +283,12 @@ Rectangle {
         }
     }
 
-    // Returns the slide menu, set up for the selection (#567), if the right-clicked `slide` is one of several
-    // selected. Otherwise it ends the selection and returns null, and the menu is for `slide` alone.
+    // If the right-clicked `slide` is one of several selected, returns the slide menu, set up for the selection
+    // (#567). Otherwise it returns null, and the menu is for `slide` alone. The selection stays, as in Finder (#570).
     // `itemIndex` is the service item the slide was clicked in, or -1 for a library song.
     function selectionMenu(slide: var, itemIndex: int): VMenu {
-        if (slideSelection.count < 2 || !slideSelection.contains(slide.songId ?? "", slide.slideKey ?? "")) {
-            slideSelection.clear()
+        if (slideSelection.count < 2 || !slideSelection.contains(slide.songId ?? "", slide.slideKey ?? ""))
             return null
-        }
         const slides = slideSelection.keysBySong()
         // An item's own background shows instead of the slides' backgrounds.
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
@@ -329,6 +328,10 @@ Rectangle {
         id: slideMenu
         session: view.session
         actions: view.itemActions
+        onSlidesRenumbered: (songId, groupId) => {
+            if (slideSelection.keysOf(songId).some(key => key.startsWith(groupId + "/")))
+                slideSelection.clear()
+        }
         onEditRequested: songId => view.editRequested(songId)
         onLabelSettingsRequested: view.labelSettingsRequested()
     }
@@ -543,6 +546,7 @@ Rectangle {
                 refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: slideGrid.slides.map(s => s.groupId ?? ""),
                 itemBackground: false,
+                picks: slideSelection.count === 0,
                 source: source
             }
         }

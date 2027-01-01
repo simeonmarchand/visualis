@@ -2,6 +2,7 @@
 #include "testbibles.h"
 #include "testbuild.h"
 #include "library/showselection.h"
+#include "library/songeditor.h"
 #include "live/stagemessages.h"
 #include "scripture/biblelibrary.h"
 
@@ -12,14 +13,14 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Each surface with a right-click menu opens its own menu through MenuTarget (#570). tst_menutarget tests the
-// behavior the surfaces share.
+// Tests that each tile, row and empty space with a right-click menu opens its own menu through MenuTarget (#570).
+// tst_menutarget tests the behavior they share.
 class RightClickMenusTest : public OperatorHarness
 {
     Q_OBJECT
 
 private:
-    // What the audience sees, as far as an operator's click can change it.
+    // The parts of what the audience sees that an operator's click can change.
     QVariantList onScreen() const
     {
         return {m_live->itemId(), m_live->itemIndex(), m_live->slideIndex(), m_live->textCleared(),
@@ -43,9 +44,9 @@ private:
         return m_services->addScripture(service, "John 11:35");
     }
 
-    // Presses the right button on `item` and lets go. Returns an empty string if the menu named `menu` was open
-    // as soon as the button was down and stayed open, the target was marked, nothing on screen changed, and Show
-    // didn't scroll.
+    // Presses the right button on `item` and lets go. Returns an empty string if all of this is true: the menu
+    // named `menu` opened as soon as the button was down and stayed open, the target was marked, nothing on screen
+    // changed, and Show didn't scroll.
     [[nodiscard]] QString opens(QQuickWindow *window, QQuickItem *item, const QString &menuName)
     {
         return item ? opensAt(window, centreOf(*item), menuName) : QStringLiteral("no such item");
@@ -96,8 +97,8 @@ private:
                && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
     }
 
-    // The targets that are marked, each as its key and its place in the window. In a row that a list is still
-    // building, the mark is visible but its target isn't marked. Qt doesn't draw such a row.
+    // The marked targets, each as its key and its place in the window. While a list is still building a row, the
+    // row's mark is visible but its target isn't marked. Qt doesn't draw such a row.
     static QStringList marks(QQuickWindow *window)
     {
         QStringList found;
@@ -110,7 +111,7 @@ private:
         return found;
     }
 
-    // Whether `item` is where it was at the last call, which `last` keeps.
+    // Whether `item` is where it was at the last call. `last` stores that place.
     static bool settled(const QQuickItem *item, QPoint &last)
     {
         const QPoint before = std::exchange(last, centreOf(*item));
@@ -149,7 +150,7 @@ private slots:
         click(window, serviceTile(window, 0, 1));
         QCOMPARE(m_live->slideIndex(), 1);
 
-        // The Delete key acts on the item that the menu is about, so the right-click selects it. Show doesn't scroll to it.
+        // The right-click selects the item, so the Delete key acts on the item the menu is for. Show doesn't scroll to it.
         click(window, "serviceItem1");
         QTRY_VERIFY(serviceTile(window, 1, 0)->property("isSelected").toBool());
         QQuickItem *grid = item(window, "serviceGrid");
@@ -195,7 +196,7 @@ private slots:
         QVERIFY(closeMenu(window, "showSlideMenu"));
     }
 
-    // On one of several selected slides, the menu is about all of them, and they stay selected.
+    // A right-click on one of several selected slides opens a menu for all of them, and they stay selected.
     void theMenuOfASelectionMarksAllOfIt()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -218,8 +219,94 @@ private slots:
         QCOMPARE(selection->keysBySong(), selected);
     }
 
-    // An item's header in Show has the item's menu from the sidebar and what the header's buttons do. It doesn't
-    // select the item, because that scrolls the grid.
+    // As in Finder, a right-click outside the selection is for that slide alone, and the selection stays. It ends only
+    // when the chosen item renumbers a selected slide, because its key then names another slide.
+    void aRightClickOutsideTheSelectionKeepsIt()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_songs->createFromPaste("Long", "Verse 1\nOne\n\nTwo\n\nThree\n\nFour\n\nChorus\nFive\n\nSix\n"));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nSeven\n"));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        m_services->select(0);
+        QQuickWindow *window = activeOperatorWindow();
+        const auto tile = [&](int slide) { return serviceTile(window, 0, slide); };
+        for (int slide : {2, 3})
+            QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, centreOf(*tile(slide)));
+        auto *selection = window->findChild<ShowSelection *>();
+        const QVariantMap selected = selection->keysBySong();
+        QCOMPARE(selection->count(), 2);
+
+        QCOMPARE(opens(window, tile(4), "showSlideMenu"), QString());   // it marks one slide
+        QCOMPARE(selection->keysBySong(), selected);
+        // The Delete key still has nothing to act on, so the menu doesn't show it.
+        QCOMPARE(menuEntry(window, "showSlideMenu", "showSlideMenuDelete")->property("shortcutText").toString(), QString());
+        QVERIFY(closeMenu(window, "showSlideMenu"));
+        QCOMPARE(selection->keysBySong(), selected);
+
+        QCOMPARE(opens(window, tile(4), "showSlideMenu"), QString());
+        QVERIFY(choose(window, "showSlideMenu", "showSlideMenuDisable"));
+        QTRY_COMPARE(m_services->slidesFor(0)[4].toMap()["liveIndex"].toInt(), -1);
+        QCOMPARE(selection->keysBySong(), selected);
+
+        const auto deletes = [&](int slide) {
+            auto *dialog = window->findChild<QObject *>("showSlideDeleteDialog");
+            const qsizetype slides = m_services->slidesFor(0).size();
+            return opens(window, tile(slide), "showSlideMenu").isEmpty()
+                   && choose(window, "showSlideMenu", "showSlideMenuDelete")
+                   && QTest::qWaitFor([&] { return dialog->property("opened").toBool(); })
+                   && selection->keysBySong() == selected   // the operator can still cancel
+                   && QMetaObject::invokeMethod(dialog, "accept")
+                   && QTest::qWaitFor([&] { return m_services->slidesFor(0).size() == slides - 1; })
+                   && QTest::qWaitFor([&] { return !dialog->property("visible").toBool(); });
+        };
+        QVERIFY(deletes(4));   // in the chorus, so the verse's slides keep their keys
+        QCOMPARE(selection->keysBySong(), selected);
+        QVERIFY(deletes(0));
+        QCOMPARE(selection->count(), 0);
+    }
+
+    // With nothing selected, a right-click picks the slide for the keys, and the menu shows them.
+    void theMenuShowsAKeyOnlyWhereItDoesTheSame()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const auto hint = [&](const QString &menu, const QString &entry) {
+            return menuEntry(window, menu, entry)->property("shortcutText").toString();
+        };
+        const QString deleteKey = QStringLiteral("\u232B");
+        QCOMPARE(opens(window, serviceTile(window, 0, 0), "showSlideMenu"), QString());
+        QCOMPARE(hint("showSlideMenu", "showSlideMenuDelete"), deleteKey);
+        QVERIFY(closeMenu(window, "showSlideMenu"));
+        QCOMPARE(opens(window, item(window, "serviceItem2"), "headerMenu"), QString());
+        QCOMPARE(hint("headerMenu", "headerRemove"), deleteKey);
+        QVERIFY(closeMenu(window, "headerMenu"));
+
+        // A right-click doesn't pick a service for the keys.
+        click(window, "drillBack");
+        QCOMPARE(opens(window, item(window, "serviceRow0"), "serviceMenu"), QString());
+        QCOMPARE(hint("serviceMenu", "deleteService"), QString());
+    }
+
+    // The operator types in the sidebar's filter and then right-clicks in Show. After that, the keys drive slides.
+    void aRightClickInShowLeavesTheFilter()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const auto typing = [&] { return window->property("editingText").toBool(); };
+        item(window, "songSearch")->forceActiveFocus();
+        QVERIFY(typing());
+        QCOMPARE(opens(window, serviceTile(window, 0, 0), "showSlideMenu"), QString());
+        QVERIFY(closeMenu(window, "showSlideMenu"));
+        QVERIFY(!typing());
+
+        item(window, "songSearch")->forceActiveFocus();
+        QVERIFY(typing());
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "gridItemMenu"), QString());
+        QVERIFY(closeMenu(window, "gridItemMenu"));
+        QVERIFY(!typing());
+    }
+
+    // The menu of an item's header in Show has what the item's sidebar menu has, and the commands of the header's
+    // buttons. The right-click doesn't select the item, because that scrolls the grid.
     void anItemsHeaderInShowOpensTheItemsMenu()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -257,7 +344,7 @@ private slots:
         QCOMPARE(listed(window, "itemMenu"),
                  (QStringList{"Template", "Background…", "Planned length…", "Slide timer…", "-", "(Relink media…)",
                               "(Remove missing background)", "-", "Remove from service"}));
-        // The Delete key removes the item that was right-clicked here, but in Show it acts on the picked slide or item.
+        // The Delete key removes the item that was right-clicked here. In Show it acts on the picked slide or item.
         const auto hint = [&](const QString &menu) {
             return menuEntry(window, menu, "removeServiceItem")->property("shortcutText").toString();
         };
@@ -285,7 +372,7 @@ private slots:
         QCOMPARE(window->findChild<QObject *>("gridHeaderMenu")->property("itemId").toString(), itemField(2, "id"));
     }
 
-    // A slide that isn't a song slide has no settings of its own, so its menu offers its item's.
+    // A slide that isn't a song slide has no settings of its own, so its menu has its item's settings.
     void aSlideThatIsNotASongSlideOffersItsItemsActions_data()
     {
         QTest::addColumn<QString>("kind");
@@ -451,6 +538,52 @@ private slots:
                     && settled(tile, placed) && placed.x() < 300);
         QCOMPARE(opens(window, tile, "slideContextMenu"), QString());
         QVERIFY(closeMenu(window, "slideContextMenu"));
+    }
+
+    // In Edit's strip too. An item that works on the selection selects the clicked slide first.
+    void aRightClickInTheStripKeepsTheSelection()
+    {
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nFirst\n\nSecond\n\nThird\n"));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songs->selectedId())));
+        const auto tile = [&](int i) { return findItem(item(window, "slideStrip"), QStringLiteral("previewTile%1").arg(i)); };
+        QPoint placed;
+        QTRY_VERIFY(tile(2) && tile(2)->isVisible() && settled(tile(2), placed) && placed.x() < 300);
+        auto *session = window->findChild<SongEditor *>();
+        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*tile(0)));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, centreOf(*tile(1)));
+        const QStringList selected = session->selectedKeys();
+        QCOMPARE(selected.size(), 2);
+        const auto enabled = [&](const QString &name) {
+            return popupItem(window->findChild<QObject *>("slideContextMenu"), name)->isEnabled();
+        };
+
+        // On one of them, the menu is for both, and what acts on one slide is off.
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*tile(1)));
+        QTRY_VERIFY(window->findChild<QObject *>("slideContextMenu")->property("opened").toBool());
+        QCOMPARE(marks(window).size(), 2);
+        for (const char *name : {"insertSlideItem", "duplicateSlideItem", "copySlideStyleItem", "deleteSlideItem"})
+            QVERIFY2(!enabled(QLatin1String(name)), name);
+        QVERIFY(enabled("toggleSlideEnabledItem"));
+        QVERIFY(closeMenu(window, "slideContextMenu"));
+        QCOMPARE(session->selectedKeys(), selected);
+
+        QCOMPARE(opens(window, tile(2), "slideContextMenu"), QString());   // it marks one slide
+        QCOMPARE(session->selectedKeys(), selected);
+        QVERIFY(enabled("deleteSlideItem"));
+        QVERIFY(closeMenu(window, "slideContextMenu"));
+        QCOMPARE(session->selectedKeys(), selected);
+
+        QCOMPARE(opens(window, tile(2), "slideContextMenu"), QString());
+        QVERIFY(choose(window, "slideContextMenu", "copySlideStyleItem"));
+        QCOMPARE(session->selectedKeys(), selected);
+        QCOMPARE(opens(window, tile(2), "slideContextMenu"), QString());
+        QVERIFY(choose(window, "slideContextMenu", "toggleSlideEnabledItem"));
+        const QString third = session->previewSlides()[2].toMap()["key"].toString();
+        QCOMPARE(session->selectedKeys(), QStringList{third});
+        QVERIFY(!session->slideEnabled());
+        QVERIFY(session->selectSlidesOf(session->songId(), selected));
+        QVERIFY(session->slideEnabled() && !session->slideEnabledMixed());
     }
 };
 

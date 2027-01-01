@@ -35,6 +35,7 @@ Rectangle {
     // As ServiceGridView's.
     required property var slideMenuFor   // without the item index
     required property ItemActions itemActions
+    // The same as ServiceGridView's.
     // The menu of the song or passage shown, for the empty space and for a passage's slides (#570).
     readonly property alias spaceMenu: spaceMenu
     property bool selectionMenuOpen: false
@@ -97,7 +98,7 @@ Rectangle {
         ThumbnailSizeItem { control: zoomControls; grows: true }
     }
 
-    // For the empty space while nothing is listed and no service is open.
+    // The menu of the empty space when nothing is listed and no service is open.
     NewServiceMenu {
         id: newServiceMenu
         objectName: "slideGridNewServiceMenu"
@@ -251,15 +252,18 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: VScrollBar {}
 
-                // Behind the tiles, so this is the empty space. With nothing listed and a service open, there's
-                // nothing to offer.
+                // This is behind the tiles, so it covers only the empty space. It has no menu when nothing is listed
+                // and a service is open.
                 MenuTarget {
                     parent: grid
                     anchors.fill: parent
                     z: -1
                     key: "space:slides"
-                    menuFor: () => pane.songId !== "" || pane.addable ? pane.spaceMenu
-                        : ServiceList.openId === "" ? newServiceMenu : null
+                    menuFor: () => {
+                        pane.forceActiveFocus()   // as in ServiceGridView
+                        return pane.songId !== "" || pane.addable ? pane.spaceMenu
+                            : ServiceList.openId === "" ? newServiceMenu : null
+                    }
                 }
 
                 delegate: SlideTile {
@@ -303,7 +307,10 @@ Rectangle {
                         alsoMarked: pane.selectionMenuOpen && tile.inSelection
                         markInset: tile.borderWidth
                         markRadius: Theme.radiusMd - markInset
-                        menuFor: () => pane.slideMenuFor(tile.modelData, tile)
+                        menuFor: () => {
+                            pane.forceActiveFocus()   // as in ServiceGridView
+                            return pane.slideMenuFor(tile.modelData, tile)
+                        }
                     }
                 }
             }

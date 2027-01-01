@@ -28,12 +28,12 @@ ListView {
     // Media dropped on slide `slideKey` of song `songId` (#513).
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
     // A function that returns the menu for slide `slide` of item `itemIndex` (#514), as MenuTarget.menuFor does.
-    // `slide` is a map from ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source`
+    // `slide` is a map from ServiceList::slidesFor. Its ids are "" for a slide that isn't a song slide. `source`
     // is the tile or row that Quick Edit opens over (#530).
     required property var slideMenuFor
     required property ItemActions itemActions
     required property VMenu spaceMenu   // of the empty space
-    // The open slide menu is about all the selected slides.
+    // The open slide menu acts on all the selected slides.
     property bool selectionMenuOpen: false
     signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
 
@@ -340,8 +340,8 @@ ListView {
         return SlidePicks.inShow(slide?.songId ?? "", slide?.slideKey ?? "")
     }
 
-    // The key of a slide's MenuTarget. A song slide's own key can't name it, because a repeated section has
-    // the same slides. `item` comes from the row: every tile reads this, and ServiceList.items builds the whole list.
+    // The key of a slide's MenuTarget. It can't be the song slide's own key, because a repeated section has the
+    // same slides. `item` comes from the row, because every tile reads this and ServiceList.items builds the whole list.
     function menuKeyOf(item: var, slide: int): string {
         return "slide:" + (item?.id ?? "") + ":" + slide
     }
@@ -358,13 +358,16 @@ ListView {
         return liveIndex >= 0 && itemIndex === markedItem && liveIndex === markedSlide
     }
 
-    // Behind the rows, so this is the empty space.
+    // This is behind the rows, so it covers only the empty space.
     MenuTarget {
         parent: list
         anchors.fill: parent
         z: -1
         key: "space:show"
-        menuFor: () => list.spaceMenu
+        menuFor: () => {
+            list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+            return list.spaceMenu
+        }
     }
 
     model: ServiceGridModel {
@@ -399,7 +402,10 @@ ListView {
             onReadingEditRequested: itemId => list.readingEditRequested(itemId)
             onTextEditRequested: list.itemActions.editText(ServiceList.openId, headerItem.item)
             onSettingsRequested: button => list.headerMenuFor(headerItem).popup(button, 0, button.height)
-            menuFor: () => list.headerMenuFor(headerItem)
+            menuFor: () => {
+                list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                return list.headerMenuFor(headerItem)
+            }
         }
     }
 
@@ -477,7 +483,10 @@ ListView {
                                 alsoMarked: list.selectionMenuOpen && tile.inSelection
                                 markInset: tile.borderWidth
                                 markRadius: Theme.radiusMd - markInset
-                                menuFor: () => list.slideMenuFor(slideRow.itemIndex, tile.slideData, tile)
+                                menuFor: () => {
+                                    list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                                    return list.slideMenuFor(slideRow.itemIndex, tile.slideData, tile)
+                                }
                             }
 
                             // Accepts an image or video from the media bin as the background set on
@@ -575,7 +584,10 @@ ListView {
                         alsoMarked: list.selectionMenuOpen && slideCard.inSelection
                         markInset: slideCard.border.width
                         markRadius: Theme.radiusMd - markInset
-                        menuFor: () => list.slideMenuFor(slideItem.itemIndex, slideItem.slideData, slideCard)
+                        menuFor: () => {
+                            list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                            return list.slideMenuFor(slideItem.itemIndex, slideItem.slideData, slideCard)
+                        }
                     }
                 }
             }

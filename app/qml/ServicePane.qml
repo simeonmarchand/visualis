@@ -7,7 +7,7 @@ import Visualis.Ui
 // The open service's items (#51): add the library's selected song, headers, and text or
 // blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
 // to see its slides. Drop media or a song from the library to add it at the drop position
-// (#99, #263), or drop a file on an item that can show it (#622). 
+// (#99, #263), or drop a file on an item that can show it (#622).
 // The service menu opens from the sidebar's rows (#157).
 ColumnLayout {
     id: pane
@@ -377,7 +377,7 @@ ColumnLayout {
             }
         }
 
-        // Behind the rows, so this is the empty space.
+        // This is behind the rows, so it covers only the empty space.
         MenuTarget {
             parent: list
             anchors.fill: parent
@@ -600,7 +600,7 @@ ColumnLayout {
         function onImportRequested() { pane.importFromPlanningCenter() }
     }
 
-    // The menus of the selected item, which a right-click selects first.
+    // The menus of the selected item. A right-click selects the item first.
     ItemMenu {
         id: itemMenu
         objectName: "itemMenu"
@@ -713,7 +713,6 @@ ColumnLayout {
             objectName: "deleteService"
             text: "Delete…"
             enabled: serviceMenu.forService
-            shortcutText: "\u232B"
             onTriggered: pane.askDeleteService(serviceMenu.serviceId, serviceMenu.serviceTitle)
         }
     }

@@ -1860,7 +1860,7 @@ private slots:
         QTRY_VERIFY(findItem(settings->contentItem(), "slideLabelsPane")->isVisible());
         settings->close();
 
-        // Only song slides can have a label. Another slide opens its item's menu, which has none (#570).
+        // Only song slides can have a label. Any other slide opens its item's menu, which has no labels (#570).
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QTRY_VERIFY(serviceTile(window, 5, 0));
         QVERIFY(clickCentre(window, serviceTile(window, 5, 0), Qt::RightButton));
@@ -1959,8 +1959,10 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
 
         // A right-click on a slide outside the selection opens the menu for that slide alone.
+        const int selected = selection->count();
+        QVERIFY(selected > 1);
         QVERIFY(openSlideMenu(window, 1, 1));
-        QCOMPARE(selection->count(), 0);
+        QCOMPARE(selection->count(), selected);
         QCOMPARE(session->selectedKeys().size(), 1);
         QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
     }

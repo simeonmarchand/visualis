@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The menu of a service header (#412), from its settings button in Show and from a right-click. It holds the colors
-// from Theme.headerColors, Rename and Remove.
+// The menu of a service header (#412). The header's settings button in Show opens it, and so does a right-click. It
+// has the colors from Theme.headerColors, Rename and Remove.
 ServiceMenu {
     id: headerMenu
     minimumWidth: 200
@@ -51,6 +51,7 @@ ServiceMenu {
     VMenuItem {
         objectName: "headerRemove"
         text: "Remove from service"
+        shortcutText: headerMenu.deleteKeyText
         onTriggered: ServiceList.removeItem(headerMenu.serviceId, headerMenu.itemId)
     }
 }

@@ -93,7 +93,7 @@ ColumnLayout {
             }
         }
 
-        // Behind the rows, so this is the empty space.
+        // This is behind the rows, so it covers only the empty space.
         MenuTarget {
             parent: grid
             anchors.fill: parent
@@ -169,12 +169,11 @@ ColumnLayout {
         VMenuItem {
             objectName: "deletePresentation"
             text: "Delete…"
-            shortcutText: "\u232B"
             onTriggered: deleteDialog.ask(tileMenu.presentationId, tileMenu.presentationTitle)
         }
     }
 
-    // A deck is imported into the open service, which also adds it to the library.
+    // Importing a deck into the open service also adds it to the library.
     ServiceMenu {
         id: spaceMenu
         objectName: "presentationSpaceMenu"

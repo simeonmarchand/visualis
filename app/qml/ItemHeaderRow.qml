@@ -175,7 +175,7 @@ Item {
                         if (header.isReading)
                             header.readingEditRequested(header.itemId)
                         else if (header.isText)
-                            header.textEditRequested(header.itemId)
+                            header.textEditRequested()
                         else
                             header.editRequested(header.songId)
                     }

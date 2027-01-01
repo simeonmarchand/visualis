@@ -27,6 +27,7 @@ ServiceMenu {
     signal removeRequested()   // from the playlist
     signal deleteRequested()   // from the library
 
+    // menuFor() sets these.
     // Sets the menu up for a tile and returns it, for a MenuTarget.
     function menuFor(tileFile: var, tilePlace: int): VMenu {
         file = tileFile
@@ -140,7 +141,6 @@ ServiceMenu {
     PlaylistItem {
         objectName: "removeFromPlaylist"
         text: "Remove from Playlist"
-        shortcutText: "\u232B"
         onTriggered: tileMenu.removeRequested()
     }
     VMenuItem {
@@ -148,7 +148,6 @@ ServiceMenu {
         // The label is written in full because the item is below Remove from Playlist, and the operator
         // could confuse the two.
         text: tileMenu.inPlaylist ? "Delete from Library…" : "Delete…"
-        shortcutText: tileMenu.inPlaylist ? "" : "\u232B"   // the key's action in this list
         onTriggered: tileMenu.deleteRequested()
     }
 }
