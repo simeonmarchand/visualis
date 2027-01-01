@@ -14,7 +14,7 @@ Q_LOGGING_CATEGORY(lcApiBibleStore, "visualis.bible.store")
 
 namespace {
 
-constexpr int kMaxReads = 4;
+constexpr int kFirstReads = 4;   // before the store opens without the text in the file
 constexpr int kLastTries = 3;   // each can wait a second for another program's lock, and quitting waits for them
 
 // Writes a file for the last time. Nothing retries this write if it fails.
@@ -40,9 +40,9 @@ ApiBibleStore::ApiBibleStore(QObject *parent)
     : QObject(parent)
 {
     m_files.setMaxThreadCount(1);
-    m_saveAgain.setSingleShot(true);
-    m_saveAgain.setInterval(30s);
-    m_saveAgain.callOnTimeout(this, &ApiBibleStore::save);
+    m_tryAgain.setSingleShot(true);
+    m_tryAgain.setInterval(30s);
+    m_tryAgain.callOnTimeout(this, [this] { m_read ? save() : read(); });
 }
 
 ApiBibleStore::~ApiBibleStore()
@@ -59,23 +59,27 @@ void ApiBibleStore::open(const QString &path)
 
 void ApiBibleStore::close()
 {
-    if (!m_open && (m_removal.all || !m_removal.bibles.isEmpty())) {
-        m_files.start([path = m_path, removal = m_removal] {
+    if (!m_read && (!m_removal.isEmpty() || !m_chapters.isEmpty())) {
+        m_files.start([path = m_path, removal = m_removal, fetched = m_chapters] {
             ApiBiblesFile file = readApiBibles(path);
-            if (removal.applyTo(file.chapters) || file.state == ApiBiblesFile::State::Unreadable)
-                writeLast(path, file.chapters);
+            // What can't be read may be good text. It's given up only when some of it has to go.
+            if (file.state == ApiBiblesFile::State::Unreadable && removal.isEmpty())
+                return;
+            removal.applyTo(file.chapters);
+            file.chapters.insert(fetched);
+            writeLast(path, file.chapters);
         });
     } else if ((m_unsaved || m_saving) && !m_readOnly) {   // the save that is running may still fail
         m_files.start([path = m_path, chapters = m_chapters] { writeLast(path, chapters); });
     }
     ++m_opening;
     m_path.clear();
-    m_open = false;
+    m_open = m_read = false;
     m_reads = 0;
     m_removal = {};
     m_chapters.clear();
-    m_unsaved = m_saving = m_readOnly = false;
-    m_saveAgain.stop();
+    m_unsaved = m_saving = m_readOnly = m_damaged = false;
+    m_tryAgain.stop();
 }
 
 void ApiBibleStore::read()
@@ -89,23 +93,30 @@ void ApiBibleStore::read()
 
 void ApiBibleStore::wasRead(const ApiBiblesFile &file)
 {
-    if (file.state == ApiBiblesFile::State::Unreadable && ++m_reads < kMaxReads) {
+    const bool unreadable = file.state == ApiBiblesFile::State::Unreadable;
+    if (unreadable && ++m_reads < kFirstReads) {
         QTimer::singleShot(500ms * m_reads, this, [this, opening = m_opening] {
             if (opening == m_opening)
                 read();
         });
         return;
     }
-    if (file.state != ApiBiblesFile::State::Ok)
+    if (file.state != ApiBiblesFile::State::Ok && !m_open)
         qCWarning(lcApiBibleStore) << "the fetched Bible text couldn't be read:" << int(file.state);
-    m_open = true;
+    if (unreadable) {
+        m_tryAgain.start();
+        if (!std::exchange(m_open, true))
+            emit opened();
+        return;
+    }
+    m_open = m_read = true;
     m_readOnly = file.state == ApiBiblesFile::State::TooNew;
-    m_chapters = file.chapters;
-    const Removal removal = std::exchange(m_removal, {});
-    const bool removed = removal.applyTo(m_chapters);
-    // An unreadable file may still contain the removed text, so the new file is written without its contents.
-    const bool unseen = file.state == ApiBiblesFile::State::Unreadable && (removal.all || !removal.bibles.isEmpty());
-    if (!deleteOld() && (removed || unseen))
+    m_damaged = file.state == ApiBiblesFile::State::Damaged;
+    FetchedChapters chapters = file.chapters;
+    const bool removed = m_removal.applyTo(chapters) || (m_damaged && !m_removal.isEmpty());
+    chapters.insert(m_chapters);   // fetched since, so they're newer
+    m_chapters = chapters;
+    if (!deleteOld() && (removed || m_unsaved))
         changed();
     emit opened();
 }
@@ -118,18 +129,21 @@ void ApiBibleStore::keep(const ChapterId &id, const FetchedChapter &chapter)
 
 void ApiBibleStore::remove(const QString &bibleId)
 {
-    const Removal removal{false, {bibleId}};
-    if (!m_open)
-        m_removal.bibles << bibleId;
-    else if (removal.applyTo(m_chapters))
-        changed();
+    remove(Removal{false, {bibleId}});
 }
 
 void ApiBibleStore::removeAll()
 {
-    if (!m_open)
-        m_removal.all = true;
-    else if (Removal{true, {}}.applyTo(m_chapters))
+    remove(Removal{true, {}});
+}
+
+void ApiBibleStore::remove(const Removal &removal)
+{
+    if (!m_read) {
+        m_removal.all |= removal.all;
+        m_removal.bibles |= removal.bibles;
+    }
+    if (removal.applyTo(m_chapters) || m_damaged)
         changed();
 }
 
@@ -149,7 +163,7 @@ void ApiBibleStore::changed()
 
 void ApiBibleStore::save()
 {
-    if (!m_unsaved || m_saving || m_readOnly)
+    if (!m_unsaved || m_saving || !m_read || m_readOnly)
         return;
     m_unsaved = false;
     m_saving = true;
@@ -159,10 +173,12 @@ void ApiBibleStore::save()
         if (opening != m_opening)   // close() wrote it again
             return;
         m_saving = false;
-        if (error.isEmpty())
-            return save();   // what changed meanwhile
+        if (error.isEmpty()) {
+            m_damaged = false;   // it was replaced
+            return save();       // what changed meanwhile
+        }
         qCWarning(lcApiBibleStore).noquote() << error;
         m_unsaved = true;
-        m_saveAgain.start();
+        m_tryAgain.start();
     });
 }

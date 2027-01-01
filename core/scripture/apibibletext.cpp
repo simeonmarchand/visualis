@@ -194,7 +194,8 @@ ApiBiblesFile readApiBibles(const QString &path)
     if (!QFileInfo::exists(path))
         return out;
     QSqlError opened;
-    const QString error = withConnection(path, QStringLiteral("QSQLITE_OPEN_READONLY;") + QLatin1String(kBusyTimeout), [&](QSqlDatabase &db) {
+    // Not read-only: when the power failed during a save, SQLite has to undo it from the journal first.
+    const QString error = withConnection(path, QString::fromLatin1(kBusyTimeout), [&](QSqlDatabase &db) {
         QSqlQuery q(db);
         out.state = readVersion(q);
         if (out.state != ApiBiblesFile::State::Ok)

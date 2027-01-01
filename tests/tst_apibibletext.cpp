@@ -4,6 +4,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -175,6 +176,35 @@ private slots:
         QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);
         QCOMPARE(readApiBibles(m_path).chapters.size(), 1);
+    }
+
+    // The power can fail during a save. SQLite then finds the journal beside the file, and has to undo the save.
+    void readsAFileWhoseSaveWasCutOff()
+    {
+        FetchedChapters chapters;
+        for (int c = 1; c <= 50; ++c)
+            chapters.insert({kBible, "PSA", c}, chapter("PSA", c, QStringList(40, "Words of a verse.")));
+        QCOMPARE(writeApiBibles(m_path, chapters, kNow), "");
+        const auto bytesOf = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray saved = bytesOf(m_path);
+        const QString crashed = m_dir->filePath("crashed.sqlite");
+        QCOMPARE(withConnection(m_path, {}, [&](QSqlDatabase &db) {
+            QSqlQuery q(db);
+            // With these, SQLite writes to the file before the commit. macOS turns cache_spill off.
+            for (const char *sql : {"PRAGMA cache_spill = 1", "PRAGMA cache_size = 5", "BEGIN IMMEDIATE", "UPDATE chapter SET verses = zeroblob(9000)"})
+                if (!q.exec(QString::fromLatin1(sql)))
+                    return q.lastError().text();
+            return QFile::copy(m_path, crashed) && QFile::copy(m_path + "-journal", crashed + "-journal")
+                ? QString() : QStringLiteral("not copied");
+        }), "");
+        QVERIFY(bytesOf(crashed) != saved);   // it was cut off halfway
+        QVERIFY(bytesOf(crashed + "-journal").size() > 512);
+        const ApiBiblesFile read = readApiBibles(crashed);
+        QCOMPARE(read.state, ApiBiblesFile::State::Ok);
+        QCOMPARE(read.chapters, chapters);
     }
 
     void leavesANewerVisualissFileAlone()

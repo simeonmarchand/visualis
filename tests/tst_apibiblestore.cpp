@@ -2,6 +2,7 @@
 
 #include "library/libraryfiles.h"
 
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -140,6 +141,72 @@ private slots:
         else
             QTRY_COMPARE(store->chapters().keys(), QList<ChapterId>{kOther});
         QTRY_COMPARE(inFile().keys(), QList<ChapterId>{kOther});
+    }
+
+    // Another program can have the file at launch. Its text still comes back, and nothing replaces it meanwhile.
+    void textFromAFileThatWasLockedAtLaunchComesBack()
+    {
+        ApiBibleStore store;
+        store.setRetryMs(20);
+        QSignalSpy opened(&store, &ApiBibleStore::opened);
+        const ChapterId third{"third-01", "JHN", 3};
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        {
+            const Lock lock(m_path);
+            QVERIFY(lock.held());
+            store.open(m_path);
+            QVERIFY(opened.wait(15'000));   // it gives up waiting, so that readings can be fetched
+            QVERIFY(store.chapters().isEmpty());
+            store.keep(third, chapter("Third."));
+            store.keep(kOther, chapter("Other, newer."));
+            store.remove("mine-01");
+        }
+        QTRY_COMPARE(opened.size(), 2);
+        QCOMPARE(store.chapters().size(), 2);
+        QCOMPARE(store.chapters().value(kOther).verses.first().text, "Other, newer.");
+        QTRY_COMPARE(inFile(), store.chapters());
+    }
+
+    void closingWhileTheFileWasNeverReadKeepsItsText_data()
+    {
+        QTest::addColumn<bool>("removed");
+        QTest::newRow("nothing was removed") << false;
+        QTest::newRow("a Bible was removed") << true;
+    }
+    void closingWhileTheFileWasNeverReadKeepsItsText()
+    {
+        QFETCH(const bool, removed);
+        auto store = std::make_unique<ApiBibleStore>();
+        store->setRetryMs(60'000);
+        QSignalSpy opened(store.get(), &ApiBibleStore::opened);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        {
+            const Lock lock(m_path);
+            QVERIFY(lock.held());
+            store->open(m_path);
+            QVERIFY(opened.wait(15'000));
+        }
+        const ChapterId third{"third-01", "JHN", 3};
+        store->keep(third, chapter("Third."));
+        if (removed)
+            store->remove("mine-01");
+        store.reset();
+        QCOMPARE(inFile().size(), removed ? 2 : 3);
+        QVERIFY(inFile().contains(third) && inFile().contains(kOther));
+        QCOMPARE(inFile().contains(kMine), !removed);
+    }
+
+    // Nobody can say what a damaged file still holds, so a removal replaces it.
+    void aRemovalReplacesADamagedFile()
+    {
+        QFile file(m_path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(8192, 'x'));
+        file.close();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        const auto store = opened();
+        store->removeAll();
+        QTRY_COMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);
     }
 
     void deletesOldTextWhenItOpens()
