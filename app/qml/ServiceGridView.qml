@@ -321,9 +321,9 @@ ListView {
     }
 
     // The key of a slide's MenuTarget. A song slide's own key can't name it, because a repeated section has
-    // the same slides.
-    function menuKeyOf(itemIndex: int, slide: int): string {
-        return "slide:" + (ServiceList.items[itemIndex]?.id ?? "") + ":" + slide
+    // the same slides. `item` comes from the row: every tile reads this, and ServiceList.items builds the whole list.
+    function menuKeyOf(item: var, slide: int): string {
+        return "slide:" + (item?.id ?? "") + ":" + slide
     }
 
     // Where the grid lists a song slide, from ServiceGridModel::findSlide.
@@ -418,6 +418,7 @@ ListView {
             Item {
                 id: slideRow
                 required property int itemIndex
+                required property var item
                 required property int firstSlide
                 required property var slides
                 required property bool lastRow
@@ -475,7 +476,7 @@ ListView {
                             }
                             MenuTarget {
                                 anchors.fill: parent
-                                key: slideRow !== null && tile.slideData ? list.menuKeyOf(slideRow.itemIndex, tile.slide) : ""
+                                key: slideRow !== null && tile.slideData ? list.menuKeyOf(slideRow.item, tile.slide) : ""
                                 alsoMarked: list.selectionMenuOpen && tile.inSelection
                                 markInset: tile.borderWidth
                                 markRadius: Theme.radiusMd - markInset
@@ -529,6 +530,7 @@ ListView {
             Item {
                 id: slideItem
                 required property int itemIndex
+                required property var item
                 required property int firstSlide
                 required property var slides
                 required property bool lastRow
@@ -572,7 +574,7 @@ ListView {
                     }
                     MenuTarget {
                         anchors.fill: parent
-                        key: list.menuKeyOf(slideItem.itemIndex, slideItem.firstSlide)
+                        key: list.menuKeyOf(slideItem.item, slideItem.firstSlide)
                         alsoMarked: list.selectionMenuOpen && slideCard.inSelection
                         markInset: slideCard.border.width
                         markRadius: Theme.radiusMd - markInset
