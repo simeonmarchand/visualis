@@ -1,6 +1,8 @@
+#include "fakeapibible.h"
 #include "testbibles.h"
 
 #include "library/songlibrary.h"
+#include "scripture/apibibles.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/passagequery.h"
 #include "scripture/translationstore.h"
@@ -10,6 +12,24 @@
 #include <QtTest>
 
 using namespace visualis;
+
+namespace {
+
+class FakeKey : public CredentialStore
+{
+public:
+    FakeKey() : CredentialStore(QStringLiteral("fake")) {}
+    std::optional<QByteArray> loadSecret(QString *) const override { return QByteArray("synthetic-key"); }
+};
+
+const QString kNxt = QStringLiteral("nxt-01");
+
+QByteArray chapterPath(const QString &chapter)
+{
+    return QStringLiteral("/v1/bibles/%1/chapters/%2").arg(kNxt, chapter).toLatin1();
+}
+
+} // namespace
 
 // A passage as the operator types it, with the translation picked for it (#637). The fixture has Psalms 1 and 2, and
 // Acts 8 and 9.
@@ -36,6 +56,21 @@ class PassageQueryTest : public QObject
         const bool saved = TranslationStore(*m_songs->library()).save(t).ok;
         m_bibles->installedChanged(abbrev);   // reads the registry again
         return saved;
+    }
+
+    // Registers NXT, which comes from `server`, and has the query follow it.
+    std::unique_ptr<ApiBibles> fetchFrom(const FakeApiBible &server, int pauseMs = 50, int slowMs = 60'000)
+    {
+        BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", "Notice", true};
+        if (!TranslationStore(*m_songs->library()).save(t).ok)
+            qFatal("not registered");
+        m_bibles->registryChanged();
+        auto api = std::make_unique<ApiBibles>(m_songs.get(), m_bibles.get(), nullptr,
+                                               [](const QString &) { return std::make_shared<FakeKey>(); });
+        api->setBaseUrl(server.url());
+        m_query->setWaits(pauseMs, slowMs);
+        m_query->setFetcher(api.get());
+        return api;
     }
 
     QStringList listed() const
@@ -277,6 +312,95 @@ private slots:
         QVERIFY2(m_query->problem().contains("WEB"), qPrintable(m_query->problem()));
         m_query->setText("Acts 10:");   // can't be read: `error` says why
         QCOMPARE(m_query->problem(), QString());
+    }
+
+    // #208: "Psalm 1", "Psalm 11" and "Psalm 119" are three chapters, and a church has a monthly limit.
+    void asksForATypedPassageOnceTheTypingPauses()
+    {
+        FakeApiBible server;
+        server.on(chapterPath("PSA.119"), {200, FakeApiBible::chapter("PSA", 119, {"One.", "Two."}), {}, true});
+        const auto api = fetchFrom(server, 200);
+        QVERIFY(m_bibles->setDefaultTranslation("NXT"));
+        for (const char *text : {"Psalm", "Psalm 1", "Psalm 11", "Psalm 119", "Psalm 119:2"})
+            m_query->setText(text);
+        QVERIFY(m_query->getting());
+        QCOMPARE(m_query->progress(), QStringLiteral("Getting Psalm 119:2 (NXT)…"));
+        QCOMPARE(m_query->problem(), QString());
+        QTRY_COMPARE(server.requests.size(), 1);
+        server.release();
+        QTRY_VERIFY(!m_query->getting());
+        QCOMPARE(m_query->problem(), QString());
+        QCOMPARE(m_query->progress(), QString());
+        QCOMPARE(server.paths(), QList<QByteArray>{chapterPath("PSA.119")});
+
+        m_query->setText("Ruth 1-4");   // a whole book is never fetched for being typed
+        QVERIFY(!m_query->getting());
+        QVERIFY(!m_query->problem().isEmpty());
+        QTest::qWait(300);
+        QCOMPARE(server.requests.size(), 1);
+    }
+
+    void asksAtOnceForAClickedTranslation()
+    {
+        FakeApiBible server;
+        server.on(chapterPath("PSA.1"), {200, FakeApiBible::chapter("PSA", 1, {"One."})});
+        const auto api = fetchFrom(server, 60'000);
+        m_query->setText("Psalm 1");
+        QVERIFY(!m_query->getting());   // the KJV is here
+        m_query->pick("NXT");
+        QVERIFY(m_query->getting());
+        QTRY_VERIFY(!m_query->getting());
+        QCOMPARE(m_query->problem(), QString());
+        QCOMPARE(m_query->translation(), QStringLiteral("NXT"));
+    }
+
+    void offersAnotherTranslationWhenTheAnswerIsSlow()
+    {
+        FakeApiBible server;
+        server.on(chapterPath("PSA.1"), {200, FakeApiBible::chapter("PSA", 1, {"One."}), {}, true});
+        const auto api = fetchFrom(server, 10, 300);
+        QVERIFY(m_bibles->setDefaultTranslation("NXT"));
+        m_query->setText("Psalm 1");
+        QCOMPARE(m_query->instead(), QString());
+        QTRY_COMPARE(m_query->instead(), QStringLiteral("BSB"));   // the default is the one that's missing
+        QVERIFY(m_query->getting());
+        QCOMPARE(m_query->progress(), QStringLiteral("API.Bible hasn't answered yet. Getting Psalm 1 (NXT)…"));
+        m_query->pick(m_query->instead());
+        QVERIFY(!m_query->getting());
+        QCOMPARE(m_query->instead(), QString());
+        QCOMPARE(m_query->problem(), QString());
+        m_query->pick("NXT");
+        QCOMPARE(m_query->instead(), QString());   // the time starts again
+        server.release();
+        QTRY_VERIFY(!m_query->getting());
+    }
+
+    void saysAtOnceWhatIsWrong()
+    {
+        FakeApiBible server;
+        server.on(chapterPath("PSA.1"), {503, "{}"});
+        server.on(chapterPath("PSA.2"), {200, FakeApiBible::chapter("PSA", 2, {"One."})});
+        const auto api = fetchFrom(server, 10);
+        m_query->setText("Psalm 1 NXT");
+        QTRY_COMPARE(m_query->problem(), QStringLiteral("API.Bible answered with an error (HTTP 503)."));
+        QVERIFY(!m_query->getting());
+        QCOMPARE(m_query->instead(), QStringLiteral("KJV"));
+        QTest::qWait(100);
+        QCOMPARE(server.requests.size(), 1);   // ApiBibles tries this one again later
+        m_query->setText("Psalm 2 NXT");       // but another passage doesn't wait for that
+        QTRY_VERIFY(!m_query->getting() && m_query->problem().isEmpty());
+
+        server.on(chapterPath("ACT.8"), {401, "{}"});
+        m_query->setText("Acts 8 NXT");
+        QTRY_COMPARE(m_query->problem(), QStringLiteral("API.Bible rejected the key. Check it in Settings > Bibles."));
+        const qsizetype asked = server.requests.size();
+        m_query->setText("Acts 9 NXT");
+        QCOMPARE(m_query->instead(), QStringLiteral("KJV"));
+        QTest::qWait(100);
+        QCOMPARE(server.requests.size(), asked);
+        server.on(chapterPath("ACT.9"), {200, FakeApiBible::chapter("ACT", 9, {"One."})});
+        api->keyChanged(false);
+        QTRY_VERIFY(!m_query->getting() && m_query->problem().isEmpty());
     }
 };
 

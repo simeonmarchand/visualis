@@ -51,7 +51,8 @@ public:
     // default when that's empty. Adds it to the history and lists it in Show mode. Returns false when the
     // reference can't be read or has nothing to show. Then nothing changes, and reported() says
     // why. The default can show its fallback instead, as a reading does. A picked translation that can't show
-    // the passage is refused, because the operator asked for that translation (#637).
+    // the passage is refused, because the operator asked for that translation (#637). So is one from API.Bible whose
+    // text isn't here, also when it's the default. This never fetches it.
     Q_INVOKABLE bool show(const QString &reference, const QString &translation = {});
     // Takes the listed passage live at `slide`. Returns false when no passage is listed or
     // there's no such slide. When the passage can't be shown, reported() says why, as for show().

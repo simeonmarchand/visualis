@@ -21,6 +21,7 @@ VDialog {
     PassageQuery {
         id: reading
         bibles: BibleLibrary
+        fetcher: ApiBibles
         text: referenceField.text
     }
 
@@ -62,6 +63,8 @@ VDialog {
             text: {
                 if (!reading.ok)
                     return reading.query === "" ? "" : reading.error
+                if (reading.getting)
+                    return reading.progress
                 return reading.problem !== "" ? reading.problem : reading.reference + " (" + reading.translation + ")"
             }
             color: reading.ok && reading.problem === "" ? Theme.textSecondary : Theme.warning

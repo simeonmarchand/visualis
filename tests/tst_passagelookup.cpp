@@ -635,6 +635,30 @@ private slots:
         QCOMPARE(kept.first(), QStringLiteral("Psalm 1:1"));
         QCOMPARE(kept.last(), QStringLiteral("Acts 8:36–37"));   // "Acts 8:36" dropped
     }
+
+    // #208: search offers the default from API.Bible by its name. Its fallback would be another translation than the
+    // row said, a moment before the text arrives.
+    void aPassageThatApiBibleHasntSentIsRefused()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", "Notice", true};
+        QVERIFY(TranslationStore(*app.songs.library()).save(t).ok);
+        app.bibles.registryChanged();
+        QVERIFY(app.bibles.setDefaultTranslation("NXT"));
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
+        QVERIFY(!app.lookup.show("Acts 8:36", "NXT"));
+        QVERIFY(!app.live.hasSlide());
+        QCOMPARE(reported.takeFirst().first().toString(),
+                 QStringLiteral("Nothing was shown: Acts 8 in NXT hasn't been fetched from API.Bible yet."));
+
+        const Verse verse{"ACT", 8, 36, 36, true, "Fetched.", "Fetched."};
+        app.bibles.setFetched(std::make_shared<const FetchedChapters>(
+            FetchedChapters{{{"nxt-01", "ACT", 8}, {QDateTime::currentDateTimeUtc(), false, {verse}}}}));
+        QVERIFY(!app.live.hasSlide());   // arriving text changes nothing on screen
+        QVERIFY(app.lookup.show("Acts 8:36", "NXT"));
+        QVERIFY(app.live.content().regions.value("main").text.contains("Fetched."));
+    }
 };
 
 QTEST_MAIN(PassageLookupTest)

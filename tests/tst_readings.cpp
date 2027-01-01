@@ -1,12 +1,15 @@
+#include "fakeapibible.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
 #include "testbibles.h"
 #include "testbuild.h"
+#include "testkeychain.h"
 
 #include "library/globalsearch.h"
 #include "library/templatelibrary.h"
 #include "template/template.h"
 #include "live/cuttext.h"
+#include "scripture/apibibles.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
 #include "scripture/itempassage.h"
@@ -343,6 +346,56 @@ private slots:
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(m_services->items().size(), 1);
         QCOMPARE(attributionOf(0), QStringLiteral("BSB"));
+    }
+
+    // #208: Show live waits while API.Bible sends the passage, and "Use" picks a translation that is here.
+    void searchWaitsForAPassageFromApiBible()
+    {
+        requireTestKeychain();
+        const auto key = BibleKeys::keychainStores()(BibleKeys::kApiBible);
+        QVERIFY(key->saveSecret("synthetic-key").ok);
+        const auto removeKey = qScopeGuard([&key] { key->remove(); });
+        FakeApiBible server;
+        server.on("/v1/bibles/nxt-01/chapters/ROM.8", {200, FakeApiBible::chapter("ROM", 8, QStringList(39, "Fetched words.")), {}, true});
+        auto *api = m_engine->singletonInstance<ApiBibles *>("Visualis.Ui", "ApiBibles");
+        api->setBaseUrl(server.url());
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", "Notice", true};
+        QVERIFY(TranslationStore(*m_songs->library()).save(t).ok);
+        bibles->registryChanged();
+        auto *search = m_engine->singletonInstance<GlobalSearch *>("Visualis.Ui", "GlobalSearch");
+        search->passage()->setWaits(PassageQuery::kPauseMs, 50);
+
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "Rom 8:28");
+        QVERIFY(findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
+        click(window, chip(window, "NXT"));
+        QTRY_COMPARE(server.requests.size(), 1);
+        QVERIFY(!findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
+        QTest::keyClick(window, Qt::Key_Return);   // adding never waits
+        QTRY_COMPARE(m_services->items().size(), 1);
+        QTRY_VERIFY(!window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+        snapshot(window, "reading-not-here");
+
+        searchFor(window, "Rom 8:28");
+        click(window, chip(window, "NXT"));
+        QQuickItem *instead = nullptr;
+        QTRY_VERIFY((instead = item(window, "searchInstead")) && instead->isVisible());
+        QCOMPARE(instead->property("text").toString(), "Use " + bibles->defaultTranslation());
+        QVERIFY(hasText(item(window, "searchPassageState"), "API.Bible hasn't answered yet. Getting Romans 8:28 (NXT)…"));
+        snapshot(window, "search-getting");
+        click(window, instead);
+        QTRY_VERIFY(hasText(item(window, "searchBible0"), "Add Romans 8:28 (" + bibles->defaultTranslation() + ")"));
+        QVERIFY(findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
+
+        click(window, chip(window, "NXT"));
+        QVERIFY(!findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
+        server.release();
+        QTRY_VERIFY(findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
+        QVERIFY(!m_live->hasSlide());   // nothing goes live by arriving
+        click(window, findItem(item(window, "searchBible0"), "searchShow"));
+        QTRY_VERIFY(m_live->hasSlide());
+        QVERIFY(m_live->content().regions.value("main").text.contains("Fetched words."));
     }
 
     // #637: the translations wrap onto more rows, and none is cut off.

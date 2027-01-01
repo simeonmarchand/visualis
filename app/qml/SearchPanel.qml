@@ -54,6 +54,12 @@ Popup {
     function groupOf(group: string): var {
         return _groupInfo[group]
     }
+    function headerOf(group: string): string {
+        const label = groupOf(group).label
+        return group === "verses" && GlobalSearch.versesInstead !== ""
+            ? label + " in " + GlobalSearch.versesInstead + ". " + BibleLibrary.defaultTranslation + " can't be searched."
+            : label
+    }
     // This doesn't bind to field.text directly. A new groups list on each keystroke would move
     // the highlight to the top.
     readonly property bool _nothingTyped: field.text === ""
@@ -271,7 +277,8 @@ Popup {
             Text {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.sm
-                text: panel.groupOf(header.section).label
+                text: panel.headerOf(header.section)
+                elide: Text.ElideRight
                 font: Theme.fontSection
                 color: Theme.textSecondary
             }
@@ -289,6 +296,7 @@ Popup {
             required property var modelData
             required property int index
             readonly property bool isPassage: modelData.group === "bible"
+            readonly property bool getting: isPassage && GlobalSearch.passage.getting   // from API.Bible (#208)
             // Why the passage can't show in the picked translation (#637).
             // A recent one is asked about again whenever the translations change, and only while the panel shows.
             readonly property string problem: {
@@ -327,13 +335,28 @@ Popup {
                     }
                 }
                 Text {
+                    objectName: "searchPassageState"
                     visible: text !== ""
                     width: parent.width
-                    text: row.problem
+                    text: row.getting ? GlobalSearch.passage.progress : row.problem
                     textFormat: Text.PlainText
                     font: Theme.fontCaption
-                    color: Theme.warning
+                    color: row.getting ? Theme.textSecondary : Theme.warning
                     wrapMode: Text.Wrap
+                }
+                VButton {
+                    objectName: "searchInstead"
+                    visible: row.isPassage && GlobalSearch.passage.instead !== ""
+                    text: "Use " + GlobalSearch.passage.instead
+                    variant: "secondary"
+                    compact: true
+                    implicitHeight: 22
+                    font: Theme.fontCaption
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        GlobalSearch.passage.pick(GlobalSearch.passage.instead)
+                        panel.current = row.index
+                    }
                 }
             }
 
@@ -418,6 +441,7 @@ Popup {
                             id: showButton
                             objectName: "searchShow"
                             visible: row.modelData.group !== "media"
+                            enabled: !row.getting   // it shows what the row says, once that is here
                             text: "Show live"
                             variant: "live"
                             compact: true

@@ -1,13 +1,58 @@
 #include "scripture/passagequery.h"
 
+#include "scripture/apibibles.h"
+#include "scripture/books.h"
+
 #include <algorithm>
 
 using namespace visualis;
 
+namespace {
+
+constexpr int kMaxChapters = 10;
+
+// Whether typing `ranges` is reason enough to fetch them. A whole book or a long stretch of one is more likely a
+// reference that isn't finished. Adding the passage to a service fetches it in any case.
+bool worthAsking(const QList<VerseRange> &ranges)
+{
+    const bool wholeBook = std::any_of(ranges.cbegin(), ranges.cend(), [](const VerseRange &r) {
+        const ScriptureBook *book = scriptureBookByCode(r.book);
+        return book && book->chapters > 1 && r.startChapter == 1 && r.endChapter == book->chapters && !r.startVerse && !r.endVerse;
+    });
+    return !wholeBook && chaptersIn(ranges).size() <= kMaxChapters;
+}
+
+} // namespace
+
 PassageQuery::PassageQuery(QObject *parent)
     : QObject(parent)
 {
+    m_ask.setSingleShot(true);
+    m_ask.callOnTimeout(this, &PassageQuery::ask);
+    m_slow.setSingleShot(true);
+    m_slow.callOnTimeout(this, [this] {
+        m_isSlow = true;
+        update();
+    });
+    setWaits(kPauseMs, kSlowMs);
     biblesChanged();
+}
+
+ApiBibles *PassageQuery::fetcher() const
+{
+    return m_fetcher;
+}
+
+void PassageQuery::setFetcher(ApiBibles *fetcher)
+{
+    if (fetcher == m_fetcher)
+        return;
+    if (m_fetcher)
+        disconnect(m_fetcher, nullptr, this, nullptr);
+    m_fetcher = fetcher;
+    if (fetcher)
+        connect(fetcher, &ApiBibles::changed, this, &PassageQuery::update);
+    update();
 }
 
 void PassageQuery::setBibles(BibleLibrary *bibles)
@@ -102,7 +147,62 @@ void PassageQuery::update()
     if (!offers(m_typed))
         m_typed.clear();
     m_problem = m_read.ok() && m_bibles ? m_bibles->whyNotShown(translation(), m_read.ranges) : QString();
+    followText();
     emit changed();
+}
+
+void PassageQuery::followText()
+{
+    const QString now = translation();
+    const bool another = now != m_followed || m_read.ranges != m_followedRanges;
+    m_followed = now;
+    m_followedRanges = m_read.ranges;
+    using Outlook = ApiBibles::Outlook;
+    const Outlook outlook = m_fetcher && m_read.ok() ? m_fetcher->outlook(now, m_read.ranges) : Outlook{};
+    const bool canAsk = worthAsking(m_read.ranges);
+
+    m_getting = outlook.kind == Outlook::OnTheWay || (outlook.kind == Outlook::NotAsked && canAsk);
+    if (m_getting)
+        m_problem.clear();
+    else if (!outlook.why.isEmpty())
+        m_problem = outlook.why;
+
+    if (another || outlook.kind == Outlook::NotMissing)
+        m_ask.stop();
+    // After an error, only another passage asks again. ApiBibles tries this one again by itself.
+    if (canAsk && !m_ask.isActive() && (outlook.kind == Outlook::NotAsked || (another && outlook.kind == Outlook::Later)))
+        m_ask.start();
+
+    if (another || !m_getting) {
+        m_slow.stop();
+        m_isSlow = false;
+    }
+    if (m_getting && !m_isSlow && !m_slow.isActive())
+        m_slow.start();
+    m_instead = m_isSlow || !outlook.why.isEmpty() ? findInstead() : QString();
+}
+
+QString PassageQuery::findInstead() const
+{
+    for (const QString &abbrev : {m_default, m_bibles ? m_bibles->fallbackTranslation() : QString()})
+        if (abbrev != translation() && offers(abbrev) && m_bibles && m_bibles->whyNotShown(abbrev, m_read.ranges).isEmpty())
+            return abbrev;
+    return {};
+}
+
+void PassageQuery::ask()
+{
+    m_ask.stop();
+    if (m_fetcher && m_read.ok() && worthAsking(m_read.ranges))
+        m_fetcher->want(translation(), m_read.ranges);
+}
+
+QString PassageQuery::progress() const
+{
+    if (!m_getting)
+        return {};
+    const QString getting = tr("Getting %1 (%2)…").arg(reference(), translation());
+    return m_isSlow ? tr("API.Bible hasn't answered yet.") + u' ' + getting : getting;
 }
 
 void PassageQuery::endClick()
@@ -113,6 +213,13 @@ void PassageQuery::endClick()
 }
 
 void PassageQuery::pick(const QString &abbrev)
+{
+    choose(abbrev);
+    if (m_ask.isActive())
+        ask();   // a click isn't followed by more typing
+}
+
+void PassageQuery::choose(const QString &abbrev)
 {
     if (!offers(abbrev))
         return;
@@ -125,7 +232,7 @@ void PassageQuery::pickNext()
 {
     const QString now = translation();
     const auto picked = std::find_if(m_choices.cbegin(), m_choices.cend(), [&](const Choice &c) { return c.abbrev == now; });
-    pick(m_choices[(picked - m_choices.cbegin() + 1) % m_choices.size()].abbrev);
+    choose(m_choices[(picked - m_choices.cbegin() + 1) % m_choices.size()].abbrev);
 }
 
 void PassageQuery::setUsed(bool used)

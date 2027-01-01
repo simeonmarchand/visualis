@@ -551,6 +551,23 @@ private slots:
         QCOMPARE(row.value("snippet").toString(), kKjvJohn);
     }
 
+    // #208: only the chapters that readings name are here, so a search of NXT would find nothing and not say why.
+    void versesComeFromTheFallbackWhileTheDefaultIsFromApiBible()
+    {
+        QVERIFY(useBibles());
+        m_search->setQuery(QStringLiteral("so loved the world"));
+        QTRY_COMPARE(m_search->verses().size(), 1);
+        QCOMPARE(m_search->versesInstead(), QString());
+        BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", "Notice", true};
+        QVERIFY(TranslationStore(*m_songs->library()).save(t).ok);
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        bibles->registryChanged();
+        QVERIFY(bibles->setDefaultTranslation("NXT"));
+        m_search->setQuery(QStringLiteral("breathed"));
+        QTRY_COMPARE(m_search->versesInstead(), bibles->fallbackTranslation());
+        QCOMPARE(m_search->verses().value(0).toMap().value("translation").toString(), bibles->fallbackTranslation());
+    }
+
     // A merged verse shows as its range, and adds as the same verses.
     void aMergedVerseIsItsRange()
     {
