@@ -44,6 +44,23 @@ InspectorFrame {
             inspector.tab = inspector._lastBoxTab
     }
 
+    // Selects the name so that the user can type a new one.
+    function editName() {
+        inspector.openTab("template")
+        nameField.forceActiveFocus()
+        nameField.selectAll()
+    }
+
+    // Opens the same thing as the Template tab's Background control.
+    function pickBackground() {
+        if (inspector.stageKind) {
+            stageBackgroundDialog.selectedColor = inspector.editor.backgroundColor
+            stageBackgroundDialog.open()
+        } else {
+            templateBackgroundPicker.pick(inspector.editor.backgroundId, id => inspector.editor.setBackgroundId(id))
+        }
+    }
+
     function applyName() {
         if (nameField.text !== inspector.editor.name)
             inspector.editor.rename(nameField.text)
@@ -181,10 +198,7 @@ InspectorFrame {
                     objectName: "stageBackgroundSwatch"
                     color: inspector.editor.backgroundColor
                     tooltipText: "Stage background color"
-                    onClicked: {
-                        stageBackgroundDialog.selectedColor = color
-                        stageBackgroundDialog.open()
-                    }
+                    onClicked: inspector.pickBackground()
                 }
                 // No alpha, so the stage output can't show through.
                 VColorDialog {
@@ -228,7 +242,7 @@ InspectorFrame {
                         text: inspector.editor.backgroundId !== "" ? "Background set ✓" : "Choose background…"
                         iconName: "image"
                         compact: true
-                        onClicked: templateBackgroundPicker.pick(inspector.editor.backgroundId, id => inspector.editor.setBackgroundId(id))
+                        onClicked: inspector.pickBackground()
                     }
                     BackgroundPicker {
                         id: templateBackgroundPicker

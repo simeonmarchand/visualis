@@ -116,6 +116,32 @@ Item {
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
 
+    TemplateBoxMenu {
+        id: boxMenu
+        objectName: "templateBoxMenu"
+        editor: view.templateEditor
+        regions: view.regions
+        keyDeletes: view.boxArmed && boxId === view.templateEditor.regionId
+        onBoxPicked: id => view.focusBoxes(id)
+        onRenameRequested: id => templateList.renameBox(id)
+        onRemoveRequested: view.removeBox()
+    }
+
+    TemplateSurfaceMenu {
+        id: templateSpaceMenu
+        objectName: "templateSurfaceMenu"
+        editor: view.templateEditor
+        onBoxAddRequested: source => {
+            view.commitPending()
+            templateList.addBox(source)
+        }
+        onBackgroundRequested: {
+            view.commitPending()
+            inspector.pickBackground()
+        }
+        onDuplicateRequested: templateList.duplicateTemplate()
+    }
+
     DeleteConfirm {
         id: confirmDelete
         objectName: "confirmDeleteTemplate"
@@ -137,6 +163,9 @@ Item {
             editor: view.templateEditor
             regions: view.regions
             boxArmed: view.boxArmed
+            boxMenuFor: id => boxMenu.forBox(id)
+            spaceMenu: templateSpaceMenu
+            onRenameRequested: inspector.editName()
             onBeforeMutate: view.commitPending()
             onTemplatePicked: id => view.pick(id)
             onTemplateAdded: inspector.openTab("template")
@@ -153,6 +182,8 @@ Item {
             regions: view.regions
             aspect: view.templateEditor.canvasAspect
             aspectLocked: view.aspectLocked
+            boxMenuFor: id => boxMenu.forBox(id)
+            surfaceMenu: templateSpaceMenu
             onBoxPicked: id => view.focusBoxes(id)
         }
 

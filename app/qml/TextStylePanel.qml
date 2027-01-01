@@ -212,6 +212,7 @@ ColumnLayout {
         mixed: panel.formatMixed
         resetObjectName: "reset_format"
         resetTooltip: "Reset italic, underline & strikeout"
+        resetMenuText: "Reset Italic, Underline & Strikeout"
         onResetRequested: {
             if (panel.isOverridden("italic"))
                 panel.resetRequested("italic")

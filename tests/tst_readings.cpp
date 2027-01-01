@@ -1,4 +1,5 @@
 #include "fakeapibible.h"
+#include "menuhelpers.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
 #include "testbibles.h"
@@ -1277,6 +1278,39 @@ private slots:
         QTRY_COMPARE(m_services->slidesFor(0).size(), started ? before - 1 : before + 1);
 
         click(window, item(window, "resetReadingBreaks"));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), before);
+    }
+
+    // A verse's right-click menu moves its break, as its box does. The menu below the verses has only the reset (#571).
+    void aVersesMenuMovesItsBreak()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31-33")));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);
+        const int before = m_services->slidesFor(0).size();
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        QQuickItem *verses = item(window, "reflowVerses");
+        QTRY_VERIFY(verses->height() > 0);
+        QQuickItem *verse33 = waitForPlacedNamed(verses, "verseBreak_ROM.8.33");
+        QVERIFY(verse33);
+        auto *menu = window->findChild<QObject *>("readingBreaksMenu");
+        const auto open = [&](QPoint at) {
+            return rightClickOpens(window, at, window, "readingBreaksMenu",
+                                   [&] { return QVariantList{m_services->slidesFor(0).size()}; });
+        };
+
+        const bool started = verse33->property("checked").toBool();
+        QCOMPARE(open(centreOf(*verse33)), QString());
+        QCOMPARE(popupItem(menu, "moveBreakItem")->property("text").toString(),
+                 started ? QStringLiteral("Join the Slide Before") : QStringLiteral("Start a Slide Here"));
+        QVERIFY(!popupItem(menu, "resetBreaksItem")->isEnabled());
+        QVERIFY(chooseFromMenu(window, menu, "moveBreakItem"));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), started ? before - 1 : before + 1);
+
+        QCOMPARE(open(verses->mapToScene(QPointF(40, verses->height() - 6)).toPoint()), QString());
+        QVERIFY(!popupItem(menu, "moveBreakItem")->isVisible());
+        QVERIFY(chooseFromMenu(window, menu, "resetBreaksItem"));
         QTRY_COMPARE(m_services->slidesFor(0).size(), before);
     }
 

@@ -169,6 +169,12 @@ public:
     Q_INVOKABLE virtual void setSlideProperty(const QString &path, const QVariant &value) = 0;
     Q_INVOKABLE virtual void resetSlideProperty(const QString &path) = 0;
     Q_INVOKABLE virtual void resetSlides() = 0;
+    // For the canvas's menus (#571). These apply to the selected slides. If none is selected, they apply to the active
+    // slide, because the menus select that one before they act.
+    // Returns {box, text}, which say whether resetSlideFrame and resetSlideRegionText would change anything once
+    // `regionId` is the selected region.
+    Q_INVOKABLE virtual QVariantMap boxResets(const QString &regionId) const = 0;
+    Q_INVOKABLE virtual bool shownSlidesResettable() const = 0;   // whether resetSlides would change anything
     Q_INVOKABLE virtual void setSlideTransition(const QVariantMap &change) = 0;
     Q_INVOKABLE virtual void resetSlideTransition() = 0;
     Q_INVOKABLE virtual void setSlideEnabled(bool enabled) = 0;
@@ -263,6 +269,8 @@ public:
     void setSlideProperty(const QString &, const QVariant &) override {}
     void resetSlideProperty(const QString &) override {}
     void resetSlides() override {}
+    QVariantMap boxResets(const QString &) const override { return {}; }
+    bool shownSlidesResettable() const override { return false; }
     void setSlideTransition(const QVariantMap &) override {}
     void resetSlideTransition() override {}
     void setSlideEnabled(bool) override {}

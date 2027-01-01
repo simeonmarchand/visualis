@@ -1,30 +1,19 @@
 // SlideEditorShell (#181): the slide editor works for any SlideSession, not just songs. A fake
 // non-song session with three regions (a scripture-style main + reference + attribution) drives
 // the shell's Objects panel, canvas selection, and Box/Text inspector.
-#include "fakeslidesession.h"
 #include "live/liveitem.h"
-#include "quickitems.h"
+#include "slideeditorshellharness.h"
 #include "template/templatejson.h"
 
 #include <QFile>
-#include <QQmlApplicationEngine>
-#include <QQmlComponent>
-#include <QQuickItem>
-#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QtQml/qqmlextensionplugin.h>
-#include <QtTest>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
 namespace {
-
-void click(QQuickWindow *window, QQuickItem *item)
-{
-    QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-}
 
 QStringList tabTexts(QQuickItem *tabs)
 {
@@ -36,52 +25,13 @@ QStringList tabTexts(QQuickItem *tabs)
 
 } // namespace
 
-class SlideEditorShellTest : public QObject
+class SlideEditorShellTest : public SlideEditorShellHarness
 {
     Q_OBJECT
 
 private slots:
-    void init()
-    {
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_session = std::make_unique<FakeSlideSession>();
-        QQmlComponent component(m_engine.get());
-        component.setData(R"(
-            import QtQuick
-            import Visualis.Ui
-            Window {
-                width: 1280; height: 800; visible: true
-                required property SlideSession session
-                SlideEditorShell {
-                    objectName: "shell"
-                    anchors.fill: parent
-                    session: parent.Window.window.session
-                    documentTabTitle: "Passage"
-                    documentPanel: Component {
-                        Rectangle {
-                            objectName: "passagePanel"
-                            implicitHeight: 40
-                            property int applied: 0
-                            function applyPendingFields() { ++applied }
-                        }
-                    }
-                }
-            }
-        )", QUrl(QStringLiteral("qrc:/tst_slideeditorshell.qml")));
-        m_window.reset(qobject_cast<QQuickWindow *>(
-            component.createWithInitialProperties({{"session", QVariant::fromValue<QObject *>(m_session.get())}})));
-        QVERIFY2(m_window, qPrintable(component.errorString()));
-        QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
-        m_shell = findItem(m_window->contentItem(), "shell");
-        QVERIFY(m_shell);
-    }
-
-    void cleanup()
-    {
-        m_window.reset();
-        m_engine.reset();
-        m_session.reset();
-    }
+    void init() { QVERIFY(openShell()); }
+    void cleanup() { closeShell(); }
 
     // With nothing on the canvas selected, the first inspector tab is the document's own panel.
     void documentTabShowsTheSuppliedPanel()
@@ -974,11 +924,6 @@ private:
         click(m_window.get(), box);
         QTRY_VERIFY(m_shell->property("objectSelected").toBool());
     }
-
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    std::unique_ptr<FakeSlideSession> m_session;
-    std::unique_ptr<QQuickWindow> m_window;
-    QQuickItem *m_shell = nullptr;
 };
 
 QTEST_MAIN(SlideEditorShellTest)

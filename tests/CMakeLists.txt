@@ -37,6 +37,7 @@ target_include_directories(tst_testkeychain PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_uistartup Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_uicomponents Qt6::Quick Qt6::QuickControls2 visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_menutarget Qt6::Quick visualis_ui visualis_uiplugin)
+visualis_add_test(tst_textmenu Qt6::Quick visualis_ui visualis_uiplugin)
 visualis_add_test(tst_secondclickfilter Qt6::Quick visualis_ui)
 visualis_add_test(tst_deletekey Qt6::Quick visualis_ui)
 visualis_add_test(tst_slidepick visualis_ui)
@@ -247,6 +248,8 @@ visualis_add_test(tst_rightclickmenus Qt6::Quick visualis_ui visualis_uiplugin v
 target_include_directories(tst_rightclickmenus PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_livemenus Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_livemenus PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_editormenus Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_editormenus PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_mediapane Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_mediapane PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_sidebar Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
@@ -344,6 +347,9 @@ visualis_add_test(tst_slideeditorshell Qt6::Quick visualis_ui visualis_uiplugin 
 target_sources(tst_slideeditorshell PRIVATE fakeslidesession.h)   # listed so AUTOMOC sees its Q_OBJECT
 target_include_directories(tst_slideeditorshell PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_compile_definitions(tst_slideeditorshell PRIVATE QML_DIR="${CMAKE_SOURCE_DIR}/app/qml")
+visualis_add_test(tst_slideeditormenus Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_sources(tst_slideeditormenus PRIVATE fakeslidesession.h)   # listed so AUTOMOC sees its Q_OBJECT
+target_include_directories(tst_slideeditormenus PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_editshape Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_sources(tst_editshape PRIVATE fakeslidesession.h)   # listed so AUTOMOC sees its Q_OBJECT
 target_include_directories(tst_editshape PRIVATE ${CMAKE_SOURCE_DIR}/app)

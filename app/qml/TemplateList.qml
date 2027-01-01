@@ -17,10 +17,15 @@ Rectangle {
     // The Delete key acts on the picked box (#553), even after a click on the open template's row.
     property bool boxArmed: false
 
+    // Takes a box's id and returns its right-click menu.
+    required property var boxMenuFor
+    required property VMenu spaceMenu   // of the space below the boxes
+
     // Applies what the user is typing elsewhere. Each change made here calls this first.
     signal beforeMutate()
     signal templatePicked(string templateId)
     signal templateAdded()
+    signal renameRequested()   // for the open template
     signal deleteRequested(string note)
     signal boxPicked(string regionId)
     signal boxAdded()
@@ -49,11 +54,21 @@ Rectangle {
         }
     }
 
+    function createTemplate(name: string, kind: string) {
+        list.beforeMutate()
+        if (list.editor.create(name, kind) !== "")
+            list.templateAdded()
+    }
+
     // Called by the section headers' Duplicate button and the Edit menu's Duplicate (#558).
     function duplicateTemplate() {
         list.beforeMutate()
         if (list.editor.duplicate() !== "")
             list.templateAdded()
+    }
+
+    function renameBox(regionId: string) {
+        boxesList.startRename(regionId)
     }
 
     function addBox(source: string) {
@@ -114,7 +129,9 @@ Rectangle {
         required property string kind
         required property string title
         required property string iconName
+        // The new template's name, which is also the New button's text.
         required property string newName
+        required property string newItemText   // in the menus
         required property var entries
         // The text the delete confirmation shows about the items that use the template.
         required property string deleteNote
@@ -141,11 +158,7 @@ Rectangle {
                     objectName: "new" + section.infix + "TemplateButton"
                     iconName: "plus"
                     tooltipText: section.newName
-                    onClicked: {
-                        list.beforeMutate()
-                        if (list.editor.create(section.newName, section.kind) !== "")
-                            list.templateAdded()
-                    }
+                    onClicked: list.createTemplate(section.newName, section.kind)
                 },
                 HeaderButton {
                     objectName: "duplicate" + section.infix + "TemplateButton"
@@ -163,6 +176,12 @@ Rectangle {
                     onClicked: list.deleteRequested(section.deleteNote)
                 }
             ]
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "templateKind:" + section.kind
+                menuFor: () => templateMenu.forSection(section, null)
+            }
         }
         ColumnLayout {
             objectName: section.prefix + "List"
@@ -192,6 +211,11 @@ Rectangle {
                         key: "template:" + templateRow.modelData.id
                         enabled: templateRow.selected && !list.editor.builtIn
                         onRequested: list.deleteRequested(section.deleteNote)
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: deleteTarget.key
+                        menuFor: () => templateMenu.forSection(section, templateRow.modelData)
                     }
                 }
             }
@@ -223,39 +247,56 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: VScrollBar {}
 
+            MenuTarget {
+                parent: sectionsScroll
+                anchors.fill: parent
+                z: -1
+                key: "space:templates"
+                menuFor: () => newTemplateMenu
+                markRadius: 0
+            }
+
             ColumnLayout {
                 id: sectionsColumn
                 width: sectionsScroll.width
                 spacing: 0
                 TemplateSection {
+                    id: lyricsSection
                     kind: "lyrics"
                     title: "Lyrics"
                     iconName: "type"
                     newName: "New template"
+                    newItemText: "New Template"
                     entries: TemplateLibrary.entries
                     deleteNote: "Songs using it show with the built-in template instead."
                 }
                 TemplateSection {
+                    id: scriptureSection
                     kind: "scripture"
                     title: "Scripture"
                     iconName: "file-text"
                     newName: "New scripture template"
+                    newItemText: "New Scripture Template"
                     entries: TemplateLibrary.scriptureEntries
                     deleteNote: "Readings using it show with the built-in Scripture template instead."
                 }
                 TemplateSection {
+                    id: titleSection
                     kind: "title"
                     title: "Titles"
                     iconName: "file-text"
                     newName: "New title template"
+                    newItemText: "New Title Template"
                     entries: TemplateLibrary.titleEntries
                     deleteNote: "Text items using it show with the built-in Title template instead."
                 }
                 TemplateSection {
+                    id: lowerThirdSection
                     kind: "lower_third"
                     title: "Lower Thirds"
                     iconName: "layers"
                     newName: "New lower third"
+                    newItemText: "New Lower Third"
                     entries: TemplateLibrary.lowerThirdEntries
                     deleteNote: "Items using it fall back to their default template instead."
                 }
@@ -265,6 +306,7 @@ Rectangle {
                     title: "Stage"
                     iconName: "monitor"
                     newName: "New stage layout"
+                    newItemText: "New Stage Layout"
                     entries: TemplateLibrary.stageEntries
                     deleteNote: "A stage display using it shows the built-in Default instead."
                 }
@@ -272,6 +314,7 @@ Rectangle {
         }
 
         TemplateObjectsList {
+            id: boxesList
             SplitView.preferredHeight: 200
             SplitView.minimumHeight: 100
             SplitView.maximumHeight: 360
@@ -280,6 +323,8 @@ Rectangle {
             editable: !list.editor.builtIn
             canHide: list.editor.kind === "stage"
             maxNameLength: list.editor.maxTextLength
+            boxMenuFor: list.boxMenuFor
+            spaceMenu: list.spaceMenu
             onPicked: id => list.boxPicked(id)
             // A name being typed is saved to the box it was typed for.
             onRenamed: (id, name) => {
@@ -343,16 +388,75 @@ Rectangle {
         }
     }
 
-    VMenu {
+    AddBoxMenu {
         id: addBoxMenu
-        minimumWidth: 180
+        editor: list.editor
+        onChosen: source => list.addBox(source)
+    }
+
+    // The right-click menu of a template and of a kind's heading (#571). The template needn't be the open one.
+    VMenu {
+        id: templateMenu
+        objectName: "templateMenu"
+        property TemplateSection section: null
+        property var entry: null   // the template, as in `section.entries`, or null for the heading
+
+        function forSection(ofSection: TemplateSection, template: var): VMenu {
+            section = ofSection
+            entry = template
+            return templateMenu
+        }
+        // Opens the template before an item acts on it. While the library is busy, the current template stays open.
+        function act(action: var) {
+            const id = templateMenu.entry.id
+            list.templatePicked(id)
+            if (list.editor.templateId === id)
+                action()
+        }
+
+        VMenuItem {
+            objectName: "newTemplateItem"
+            text: templateMenu.section?.newItemText ?? ""
+            onTriggered: list.createTemplate(templateMenu.section.newName, templateMenu.section.kind)
+        }
+        VMenuItem {
+            objectName: "duplicateTemplateItem"
+            text: "Duplicate"
+            offered: templateMenu.entry !== null
+            onTriggered: templateMenu.act(() => list.duplicateTemplate())
+        }
+        VMenuItem {
+            objectName: "renameTemplateItem"
+            text: "Rename…"
+            offered: templateMenu.entry?.builtIn === false
+            onTriggered: templateMenu.act(() => list.renameRequested())
+        }
+        VMenuItem {
+            objectName: "foldTemplatesItem"
+            text: templateMenu.section?.open ? "Collapse" : "Expand"
+            offered: templateMenu.entry === null
+            onTriggered: list.editor.setKindOpen(templateMenu.section.kind, !templateMenu.section.open)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "deleteTemplateItem"
+            text: "Delete…"
+            offered: templateMenu.entry?.builtIn === false
+            onTriggered: templateMenu.act(() => list.deleteRequested(templateMenu.section.deleteNote))
+        }
+    }
+
+    // The right-click menu of the space below the templates.
+    VMenu {
+        id: newTemplateMenu
+        objectName: "newTemplateMenu"
         Repeater {
-            model: list.editor.sources
+            model: [lyricsSection, scriptureSection, titleSection, lowerThirdSection, stageSection]
             delegate: VMenuItem {
-                required property var modelData
-                objectName: "addStageBox_" + modelData.source
-                text: modelData.name
-                onTriggered: list.addBox(modelData.source)
+                required property TemplateSection modelData
+                objectName: "newTemplateItem_" + modelData.kind
+                text: modelData.newItemText
+                onTriggered: list.createTemplate(modelData.newName, modelData.kind)
             }
         }
     }

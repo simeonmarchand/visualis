@@ -56,8 +56,8 @@ private:
     {
         const auto state = [&] { return onScreen() << item(window, "serviceGrid")->property("contentY"); };
         const QString problem = rightClickOpens(window, at, window, menuName, state, [&] {
-            const qsizetype marked = marks(window);
-            return marked == 1 ? QString() : QStringLiteral("%1 things were marked").arg(marked);
+            const QStringList marked = marks(window);
+            return marked.size() == 1 ? QString() : QStringLiteral("marked: ") + marked.join(", ");
         });
         if (problem.isEmpty())
             snapshot(window, menuName);
@@ -70,24 +70,6 @@ private:
     bool choose(QQuickWindow *window, const QString &menuName, const QString &itemName)
     {
         return chooseFromMenu(window, window->findChild<QObject *>(menuName), itemName);
-    }
-
-    // Returns how many targets have a visible mark.
-    static qsizetype marks(QQuickWindow *window)
-    {
-        qsizetype found = 0;
-        forEachItem(window->contentItem(), [&](QQuickItem *i) {
-            if (i->objectName() == QLatin1String("menuMark") && i->isVisible() && i->parentItem()->property("marked").toBool())
-                ++found;
-        });
-        return found;
-    }
-
-    // Returns whether `item` is where it was at the last call. `last` stores that place.
-    static bool settled(const QQuickItem *item, QPoint &last)
-    {
-        const QPoint before = std::exchange(last, centreOf(*item));
-        return !last.isNull() && last == before;
     }
 
     // Waits until `grid` stops scrolling. Show resets its scroll position a moment after it lists another service.
@@ -109,7 +91,7 @@ private:
     static bool closed(QQuickWindow *window, const QString &menuName)
     {
         auto *menu = window->findChild<QObject *>(menuName);
-        return QTest::qWaitFor([&] { return !menu->property("visible").toBool() && marks(window) == 0; })
+        return QTest::qWaitFor([&] { return !menu->property("visible").toBool() && marks(window).isEmpty(); })
                && !dialogOpen(window);
     }
     static bool closeMenu(QQuickWindow *window, const QString &menuName)
@@ -566,7 +548,7 @@ private slots:
         const QVariantList before = onScreen();
         for (const char *name : {"blackButton", "clearPropsButton", "clearLowerThirdButton"}) {
             QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, name)));
-            QVERIFY2(!dialogOpen(window) && marks(window) == 0 && onScreen() == before, name);
+            QVERIFY2(!dialogOpen(window) && marks(window).isEmpty() && onScreen() == before, name);
         }
     }
 

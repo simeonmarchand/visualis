@@ -217,8 +217,68 @@ Rectangle {
             createArrangement(text)
     }
 
+    function deleteActive() {
+        deleteDialog.active = true
+        const question = deleteDialog.item as ArrangementDeleteDialog
+        question.ask(bar.songId, editor.activeArrangementId, editor.activeArrangementName, editor.activeIsDefault)
+    }
+
+    // The right-click menus (#571). They load on first use, as the dialogs do.
+    function loadedMenu(loader: Loader): VMenu {
+        loader.active = true
+        return loader.item as VMenu
+    }
+    // What an open menu acts on. The menu closes when this changes, because its items would then act on something else.
+    // For example, the whole-service grid can reuse the row for another item, or an import can change the order.
+    readonly property string menuSubject: [itemId, songId, editor.activeArrangementId, ...editor.groups.map(g => g.id),
+                                           "order", ...stepGroupIds()].join()
+    onMenuSubjectChanged: closeMenus()
+    function closeMenus() {
+        for (const loader of [barMenu, groupMenu, stepMenu])
+            (loader.item as VMenu)?.dismiss()
+    }
+    // The start of each right-click target's key. It tells the bars apart, because the whole-service grid has a bar for
+    // each song.
+    readonly property string menuKey: "arrangement:" + (bar.itemId !== "" ? bar.itemId : bar.songId)
+
+    Loader {
+        id: barMenu
+        active: false
+        sourceComponent: ArrangementBarMenu {
+            objectName: "arrangementBarMenu"
+            named: editor.activeIsNamed
+            isDefault: editor.activeIsDefault
+            onCreateRequested: bar.beginCreate()
+            onRenameRequested: bar.beginRename()
+            onDefaultRequested: bar.makeDefault(editor.arrangements[bar.activeComboIndex])
+            onResetRequested: bar.resetOrder()
+            onDeleteRequested: bar.deleteActive()
+        }
+    }
+
+    Loader {
+        id: groupMenu
+        active: false
+        sourceComponent: ArrangementGroupMenu {
+            objectName: "arrangementGroupMenu"
+            onAppendRequested: bar.insertStep(group.id, group.label, -1)
+        }
+    }
+
+    Loader {
+        id: stepMenu
+        active: false
+        sourceComponent: ArrangementStepMenu {
+            objectName: "arrangementStepMenu"
+            stepCount: editor.sequence.length
+            onMoveRequested: to => bar.moveStep(index, to, step.label)
+            onRemoveRequested: bar.removeStep(index, step.groupId, step.label)
+        }
+    }
+
     function resetTransientState() {
         closeQuestions()
+        closeMenus()
         cancelDrag()
         focusCancelTimer.stop()
         if (nameMode !== "") {
@@ -418,6 +478,15 @@ Rectangle {
         return editor.arrangements.length > 0 ? 0 : -1
     }
 
+    // This target is under the controls. The controls take only the left button, so a right-click on one opens the
+    // bar's menu.
+    MenuTarget {
+        anchors.fill: parent
+        key: bar.menuKey
+        menuFor: () => bar.nameMode === "" && editor.loaded ? bar.loadedMenu(barMenu) : null
+        markRadius: 0
+    }
+
     ColumnLayout {
         id: contentCol
         anchors.left: parent.left
@@ -585,12 +654,7 @@ Rectangle {
                     iconName: "trash"
                     tooltipText: "Delete arrangement"
                     focusPolicy: Qt.NoFocus
-                    onClicked: {
-                        deleteDialog.active = true
-                        const question = deleteDialog.item as ArrangementDeleteDialog
-                        question.ask(bar.songId, editor.activeArrangementId, editor.activeArrangementName,
-                                     editor.activeIsDefault)
-                    }
+                    onClicked: bar.deleteActive()
                 }
             }
 
@@ -675,6 +739,17 @@ Rectangle {
                         chipLabel: masterChip.modelData.label ?? ""
                         chipAccent: masterChip.accentCol
                         clickAppends: true
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: bar.menuKey + ":group:" + masterChip.modelData.id
+                        menuFor: () => {
+                            if (bar.nameMode !== "")
+                                return null   // the menu would take the focus, which ends the naming
+                            const menu = bar.loadedMenu(groupMenu) as ArrangementGroupMenu
+                            menu.group = masterChip.modelData
+                            return menu
+                        }
                     }
                 }
             }
@@ -822,6 +897,19 @@ Rectangle {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: bar.removeStep(stepChip.index, stepChip.modelData.groupId, stepChip.modelData.label)
                                     }
+                                }
+                            }
+
+                            MenuTarget {
+                                anchors.fill: parent
+                                key: bar.menuKey + ":step:" + stepChip.index + ":" + stepChip.modelData.groupId
+                                menuFor: () => {
+                                    if (bar.nameMode !== "")
+                                        return null   // the menu would take the focus, which ends the naming
+                                    const menu = bar.loadedMenu(stepMenu) as ArrangementStepMenu
+                                    menu.index = stepChip.index
+                                    menu.step = stepChip.modelData
+                                    return menu
                                 }
                             }
                         }

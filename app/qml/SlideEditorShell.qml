@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import Visualis.Ui
 
 // The slide editor (#177-#181) for any SlideSession: songs, and readings (#206), whose slides
@@ -30,6 +31,8 @@ FocusScope {
     property string documentTabTitle: "Document"
     property string documentTabObjectName: "documentInspectorTab"
     property var groupPresets: []   // labels for the strip's Add Group menu
+    property alias groupActions: slideStrip.groupActions
+    readonly property var documentItem: inspector.documentItem   // what documentPanel made
     // Set once, not bound: a binding would follow `changed` before onChanged could compare.
     property string _trackedDocumentId
     Component.onCompleted: _trackedDocumentId = session.documentId
@@ -71,6 +74,54 @@ FocusScope {
     function commitPending() {
         shell.applyTyping()
         shell.session.flush()
+    }
+
+    // Selects a box for the canvas and the inspector. If no slide is selected, it also selects the slide on the canvas.
+    function pickBox(regionId: string) {
+        if (shell.session.activeSlideKey === "")
+            return
+        if (!shell.session.slidesEditable) {   // shown, not edited
+            shell.session.regionId = regionId
+            return
+        }
+        shell.pickShownSlide()
+        shell.session.regionId = regionId
+        shell.objectSelected = true
+        stageCanvas.forceActiveFocus()
+    }
+
+    // Selects the slide on the canvas if no slide is selected.
+    function pickShownSlide() {
+        stageCanvas.commitInlineEdit()
+        if (shell.session.selectedKeys.length === 0) {
+            inspector.applyPendingFields()
+            shell.session.selectSlide(shell.session.activeSlideKey, false)
+        }
+    }
+
+    SlideSurfaceMenu {
+        id: slideMenu
+        objectName: "slideSurfaceMenu"
+        session: shell.session
+        activeSlide: shell.activeSlide
+        onSlidePicked: shell.pickShownSlide()
+        onBackgroundRequested: backgroundPicker.pick(shell.session.slideBackgroundId,
+                                                     id => shell.session.setSlideBackground(id),
+                                                     shell.session.slideBackgroundMixed)
+    }
+
+    SlideBoxMenu {
+        id: boxMenu
+        objectName: "slideBoxMenu"
+        session: shell.session
+        onBoxPicked: id => shell.pickBox(id)
+        onTextEditRequested: stageCanvas.startInlineEdit()
+    }
+
+    // Shows the document tab and puts the focus in one of its fields.
+    function editInDocument(field: TextField) {
+        shell.objectSelected = false
+        inspector.editInDocument(field)
     }
 
     // Runs the Edit menu's command on a slide (#558).
@@ -149,22 +200,8 @@ FocusScope {
                 shell.applyTyping()
             }
             onSlideEnabledRequested: enabled => shell.setSlideEnabled(enabled)
-            onRegionPicked: id => {
-                if (shell.session.activeSlideKey === "")
-                    return
-                if (!shell.session.slidesEditable) {   // shown, not edited
-                    shell.session.regionId = id
-                    return
-                }
-                stageCanvas.commitInlineEdit()
-                if (shell.session.selectedKeys.length === 0) {
-                    inspector.applyPendingFields()
-                    shell.session.selectSlide(shell.session.activeSlideKey, false)
-                }
-                shell.session.regionId = id
-                shell.objectSelected = true
-                stageCanvas.forceActiveFocus()
-            }
+            onRegionPicked: id => shell.pickBox(id)
+            boxMenuFor: id => boxMenu.forBox(id)
             onRegionCleared: {
                 stageCanvas.commitInlineEdit()
                 shell.objectSelected = false
@@ -186,6 +223,9 @@ FocusScope {
             problems: shell.problems
             live: liveDocument.live
             emptyContent: shell.emptyContent
+            boxMenuFor: id => boxMenu.forBox(id)
+            // A reading's slides can't be changed, so a right-click there opens the canvas's menu.
+            surfaceMenu: shell.activeSlide && shell.session.slidesEditable ? slideMenu : null
             onBeforeMutate: inspector.applyPendingFields()
             onObjectPicked: regionId => {
                 shell.session.regionId = regionId
