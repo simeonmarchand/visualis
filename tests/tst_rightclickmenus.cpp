@@ -96,12 +96,13 @@ private:
                && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
     }
 
-    // The targets that are marked, each as its key and its place in the window.
+    // The targets that are marked, each as its key and its place in the window. In a row that a list is still
+    // building, the mark is visible but its target isn't marked. Qt doesn't draw such a row.
     static QStringList marks(QQuickWindow *window)
     {
         QStringList found;
         forEachItem(window->contentItem(), [&](QQuickItem *i) {
-            if (i->objectName() != QLatin1String("menuMark") || !i->isVisible())
+            if (i->objectName() != QLatin1String("menuMark") || !i->isVisible() || !i->parentItem()->property("marked").toBool())
                 return;
             const QPoint at = i->mapToScene(QPointF()).toPoint();
             found << QStringLiteral("%1 at %2,%3").arg(i->parentItem()->property("key").toString()).arg(at.x()).arg(at.y());
