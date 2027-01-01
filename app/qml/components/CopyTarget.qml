@@ -8,5 +8,5 @@ MenuTarget {
     required property string text   // copied whole, even if the message is cut off on screen
 
     key: "copy:" + target   // the object itself, because two messages can read the same
-    menuFor: () => text !== "" ? RightClick.copyMenu(text, target) : null
+    menuFor: () => text !== "" ? RightClick.copyMenu(text) : null
 }

@@ -4817,18 +4817,17 @@ private slots:
             QTest::keyClick(main, key);
         main->grabWindow();
         const auto state = [&] { return QVariantList{windowEditor->slideNotes(), notes->property("text")}; };
-        const auto rightClickATile = [&] {
-            QTest::mouseClick(main, Qt::RightButton, {}, centreOf(*slideTile(strip, 1)));
-            return openMenu(main) != nullptr;
-        };
         const QVariantList typed{QString(), QStringLiteral("wait")};
         QCOMPARE(state(), typed);
-        QVERIFY(rightClickATile());
-        QCOMPARE(state(), typed);
-        QTest::keyClick(main, Qt::Key_Escape);
-        QTRY_VERIFY(!openMenu(main));
-        QCOMPARE(state(), typed);
-        QVERIFY(notes->hasActiveFocus());
+        for (QQuickItem *at : {slideTile(strip, 1), findItem(main->contentItem(), "audienceOutputToggle")}) {
+            QVERIFY(clickCentre(main, at, Qt::RightButton));
+            QVERIFY(openMenu(main));
+            QCOMPARE(state(), typed);
+            QTest::keyClick(main, Qt::Key_Escape);
+            QTRY_VERIFY(!openMenu(main));
+            QCOMPARE(state(), typed);
+            QVERIFY(notes->hasActiveFocus());
+        }
         QVERIFY(clickCentre(main, slideTile(strip, 1)));   // a left click saves it, as before
         notes->setProperty("focus", false);
         QTRY_COMPARE(windowEditor->slideNotes(), QStringLiteral("wait"));

@@ -61,6 +61,8 @@ Right-click almost anything in Visualis to open a menu of actions for it. You ca
 
 - **A slide.** If you right-click one of several selected slides, the menu applies to all of them. If you right-click a slide outside the selection, the menu is for that slide only, and the selection stays. Some commands still end the selection, such as **Paste**. For a slide of a reading, text item, presentation or media item, the menu has the commands that apply to its item.
 - **An item's header in Show mode.** The menu has the same commands as the item's menu in the sidebar. It also has commands to edit the item or hide its slides.
+- **The live preview.** You can choose what the preview shows, find the live slide in the grid, or clear the screen.
+- **Other menus.** You can also right-click search results, the cards and buttons in the right rail, and the Audience, Stage and MIDI buttons.
 - **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
 - **A box in Edit or Theme.** The menu applies to the box under the pointer, even if another box is selected. If boxes overlap, it applies to the top one. To change the slide's background, right-click the slide where there's no box. To zoom or to show rulers and guides, right-click the area around the slide.
 - **A text field.** The menu has **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete** and **Select All**. You can't copy a password or an API key.

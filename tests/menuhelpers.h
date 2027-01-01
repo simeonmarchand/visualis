@@ -7,8 +7,9 @@
 #include <QVariantList>
 
 #include <functional>
+#include <utility>
 
-// Steps for the tests of right-click menus (#570, #571).
+// Steps for the tests of right-click menus (#570 to #573).
 
 // Right-clicks the point `at`. Returns "" if the menu named `menuName` under `scope` opened as soon as the button was
 // down and stayed open, and `state` returned the same value before and after. `state` returns what the click must not
@@ -87,4 +88,26 @@ inline QList<QQuickItem *> textEditors(QQuickItem *item)
     for (QQuickItem *child : item->childItems())
         found += textEditors(child);
     return found;
+}
+
+// Returns the marked targets in `item`, each as its key and its place in the window. While a list is still building a
+// row, the row's mark is visible but its target isn't marked. Qt doesn't draw such a row.
+inline QStringList marks(const QQuickItem *item)
+{
+    QStringList found;
+    if (item->objectName() == QLatin1String("menuMark") && item->isVisible() && item->parentItem()->property("marked").toBool()) {
+        const QPoint at = item->mapToScene(QPointF()).toPoint();
+        found << QStringLiteral("%1 at %2,%3").arg(item->parentItem()->property("key").toString()).arg(at.x()).arg(at.y());
+    }
+    for (const QQuickItem *child : item->childItems())
+        found << marks(child);
+    return found;
+}
+inline QStringList marks(const QQuickWindow *window) { return marks(window->contentItem()); }
+
+// Returns whether `item` is where it was at the last call. `last` stores that place.
+inline bool settled(const QQuickItem *item, QPoint &last)
+{
+    const QPoint before = std::exchange(last, centreOf(*item));
+    return !last.isNull() && last == before;
 }

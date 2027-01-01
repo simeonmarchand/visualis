@@ -19,17 +19,19 @@ QtObject {
     function open(target: MenuTarget, x: real, y: real) {
         _fieldFocus.hold(target)   // first, because menuFor can take the focus out of a field
         const menu = target.menuFor(Qt.point(x, y)) as VMenu
-        // The menu keeps its own parent. If the target were its parent, the menu would close when a list
-        // rebuilds the target's row.
         if (menu)
-            _show(menu, menu.parent ?? target.Window.contentItem, target.key, target, x, y)
+            _show(menu, target.key, target, x, y)
         else
             _fieldFocus.release()
     }
 
     // The menu's corner is a pixel away from (x, y) in `item`, so the pointer isn't on the menu and another right-click
     // there opens the menu again.
-    function _show(menu: VMenu, parent: Item, key: string, item: Item, x: real, y: real) {
+    function _show(menu: VMenu, key: string, item: Item, x: real, y: real) {
+        // The parent is the window's content, which doesn't move. Qt moves an open menu along with its parent, and a
+        // cue can move what the item or the menu is in (#572). With the item as the parent, the menu would also close
+        // when a list rebuilds the item's row.
+        const parent = item.Window.contentItem
         const at = parent.mapFromItem(item, x, y)
         _fieldFocus.hold(item)
         _key = key
@@ -89,11 +91,10 @@ QtObject {
     readonly property FieldFocusHold _fieldFocus: FieldFocusHold {}
 
     // The menu that copies `text`. Every CopyTarget shares it, so that a message needs no menu of its own.
-    function copyMenu(text: string, item: Item): VMenu {
+    function copyMenu(text: string): VMenu {
         if (!_copyMenu)
             _copyMenu = _newCopyMenu.createObject(rightClick) as VMenu
         _copyMenu.copied = text
-        _copyMenu.parent = item.Window.contentItem
         return _copyMenu
     }
     property var _copyMenu: null
@@ -134,7 +135,7 @@ QtObject {
         else
             _textMenu = _newTextMenu.createObject(rightClick, { editor: editor }) as TextMenu
         _textMenu.aimAt(at)
-        _show(_textMenu, editor.Window.contentItem, "textField", editor, at.x, at.y)
+        _show(_textMenu, "textField", editor, at.x, at.y)
     }
     readonly property MenuMark _textMark: MenuMark {
         parent: rightClick.key === "textField" ? rightClick._textMenu.editor : null

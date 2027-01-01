@@ -1,3 +1,4 @@
+#include "menuhelpers.h"
 #include "operatorharness.h"
 #include "background/backgroundplayer.h"
 #include "library/librarylocation.h"
@@ -472,6 +473,135 @@ private slots:
         auto *tip = window->findChild<QObject *>("audienceOutputTip");
         QTRY_VERIFY2(tip->property("text").toString().contains("showing black"),
                      qPrintable(tip->property("text").toString()));
+    }
+
+    // Tests what the Displays page's pickers and the toolbar's menus offer for each output, and which choice is current
+    // (#572). Only the livestream offers None, because the other outputs take a free display.
+    void anOutputsDisplayChoices()
+    {
+        saveChoice("audience", "Fake A");   // the operator's display, so the output is on a stand-in (#456)
+        Outputs outputs;
+        OutputController &controller = outputs.controller;
+        const auto offered = [&](const char *role) {
+            QStringList names;
+            for (const QVariant &choice : controller.displayChoices().value(role).toList())
+                names << choice.toMap().value("name").toString().left(6);
+            return names;
+        };
+        const auto current = [&](const char *role) { return controller.displayChoice().value(role); };
+        QCOMPARE(offered("audience"), (QStringList{"Fake B", "Fake C"}));
+        QCOMPARE(offered("stage"), (QStringList{"Fake B", "Fake C"}));
+        QCOMPARE(offered("livestream"), (QStringList{"None", "Fake B", "Fake C"}));
+        QVERIFY(!current("audience").isValid());   // none of them, and not None either
+        QCOMPARE(current("stage").toString(), outputs.ref("Fake C"));
+        QVERIFY(current("livestream").isValid());
+        QCOMPARE(current("livestream").toString(), QString());   // None
+
+        // Which other output uses each display, also as a stand-in. The toolbar doesn't offer to take that display.
+        const QString b = outputs.ref("Fake B"), c = outputs.ref("Fake C");
+        const auto users = [&](const char *role) { return controller.otherDisplayUsers().value(role).toMap(); };
+        QCOMPARE(users("audience"), (QVariantMap{{c, "Stage"}}));
+        QCOMPARE(users("stage"), (QVariantMap{{b, "Audience"}}));
+        QCOMPARE(users("livestream"), (QVariantMap{{b, "Audience"}, {c, "Stage"}}));
+        controller.setTurnedOff("stage", true);   // it keeps its display, which shows black
+        QCOMPARE(users("audience"), (QVariantMap{{c, "Stage"}}));
+        controller.setTurnedOff("stage", false);
+
+        QSignalSpy changed(&controller, &OutputController::placementChanged);
+        controller.chooseDisplay("livestream", outputs.ref("Fake C"));
+        QVERIFY(changed.size() > 0);
+        QCOMPARE(current("livestream").toString(), outputs.ref("Fake C"));
+        QVERIFY(current("stage").toString() != outputs.ref("Fake C"));
+        QCOMPARE(outputs.livestream.screen()->name(), QStringLiteral("Fake C"));
+        QCOMPARE(users("stage").value(c).toString(), "Livestream");
+        controller.chooseDisplay("livestream", QString());
+        QVERIFY(!controller.chosen().contains("livestream"));
+        QCOMPARE(current("livestream").toString(), QString());
+        QVERIFY(!outputs.livestream.isVisible());
+    }
+
+    // The pill's right-click menu moves the output to a free display, as the Displays page does (#572).
+    void theToolbarPillsMenuMovesTheOutput()
+    {
+        QSettings settings;
+        settings.setValue("outputs/stage", "Unplugged");   // so Fake C is free
+        settings.setValue("outputs/stage-position", QPoint(3000, 0));
+        QQuickWindow *window = liveOperatorWindow();
+        auto *controller = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        const QQuickWindow *audience = window->findChild<QQuickWindow *>("audienceOutput");
+        QCOMPARE(audience->screen()->name(), QStringLiteral("Fake B"));
+        auto *menu = window->findChild<QObject *>("audienceOutputMenu");
+        QObject *displays = openDisplayMenu(window);
+        QVERIFY(displays);
+        const QStringList entries = menuTexts(displays);
+        QCOMPARE(entries.size(), 2);
+        QVERIFY2(entries[0].startsWith("*Fake B") && entries[1].startsWith("Fake C"), qPrintable(entries.join(", ")));
+        const QString other = controller->displays()[1].toMap().value("ref").toString();
+        QVERIFY(clickCentre(window, popupItem(displays, "audienceOutputDisplay_" + other)));
+        QTRY_COMPARE(audience->screen()->name(), QStringLiteral("Fake C"));
+        QVERIFY(controller->chosen().contains("audience"));
+
+        // Turn Off asks first, as the pill does, because something is live (#580).
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "audienceOutputToggle")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "audienceOutputTurn")));
+        QTRY_VERIFY(window->findChild<QObject *>("audienceOffDialog")->property("opened").toBool());
+        QCOMPARE(controller->turnedOff(), QStringList());
+    }
+
+    // The menu doesn't take a display from another output. That is one slip away during a service, so it's left to the
+    // Displays page.
+    void theToolbarPillsMenuTakesNoOutputsDisplay()
+    {
+        QQuickWindow *window = liveOperatorWindow();   // the stage is on Fake C
+        auto *controller = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        const QString stageDisplay = controller->displays()[1].toMap().value("ref").toString();
+        QObject *displays = openDisplayMenu(window);
+        QVERIFY(displays);
+        QQuickItem *taken = popupItem(displays, "audienceOutputDisplay_" + stageDisplay);
+        QVERIFY(taken && !taken->isEnabled());
+        const QString why = taken->property("toolTip").toString();
+        QVERIFY2(why.contains("Stage") && why.contains("Settings \u2192 Displays"), qPrintable(why));
+        QVERIFY(clickCentre(window, taken));
+        QTest::qWait(50);   // nothing to wait for: show that nothing moves
+        QCOMPARE(controller->assignments().value("stage").toString(), stageDisplay);
+        QCOMPARE(window->findChild<QQuickWindow *>("audienceOutput")->screen()->name(), QStringLiteral("Fake B"));
+    }
+
+    // While the audience's display drops out and comes back, no output is on it. An open menu still doesn't offer it
+    // to the stage, or the audience would lose it, also for the next launch.
+    void theToolbarPillsMenuWaitsForTheDisplaysToSettle()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *controller = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        const QString audienceDisplay = controller->assignments().value("audience").toString();
+        QObject *displays = openDisplayMenu(window, "stage");
+        QVERIFY(displays);
+        const QQuickItem *taken = popupItem(displays, "stageOutputDisplay_" + audienceDisplay);
+        QVERIFY(taken && !taken->isEnabled());
+
+        emit qGuiApp->screenRemoved(screenNamed("Fake B"));
+        QVERIFY(controller->settling());
+        QVERIFY(!controller->onDisplay().contains("audience"));
+        QVERIFY(!taken->isEnabled());
+        const QString why = taken->property("toolTip").toString();
+        QVERIFY2(why.contains("changing"), qPrintable(why));
+
+        QTRY_VERIFY(!controller->settling());
+        QCOMPARE(controller->assignments().value("audience").toString(), audienceDisplay);
+        QVERIFY(!taken->isEnabled());
+        QVERIFY(taken->property("toolTip").toString().contains("Audience"));
+    }
+
+    // Opens the Display submenu in the right-click menu of the output's pill and returns it, or null.
+    static QObject *openDisplayMenu(QQuickWindow *window, const QString &role = QStringLiteral("audience"))
+    {
+        auto *menu = window->findChild<QObject *>(role + "OutputMenu");
+        auto *displays = window->findChild<QObject *>(role + "OutputDisplays");
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, role + "OutputToggle")));
+        const auto opened = [](const QObject *m) { return QTest::qWaitFor([m] { return m->property("opened").toBool(); }); };
+        return opened(menu) && clickCentre(window, submenuItem(menu, displays)) && opened(displays) ? displays : nullptr;
     }
 
     // On the Displays page, an output that is off and on a stand-in display shows black. Its

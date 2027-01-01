@@ -29,7 +29,7 @@ Popup {
     padding: Theme.xs
     modal: false
     focus: false
-    closePolicy: Popup.CloseOnPressOutsideParent
+    closePolicy: resultMenu.visible ? Popup.NoAutoClose : Popup.CloseOnPressOutsideParent   // the menu is outside it
 
     // Show live closes the panel on the first click of a double-click. The second click would then
     // land on the item under the panel, such as a slide tile (#493).
@@ -148,6 +148,49 @@ Popup {
         }
     }
 
+    // Says whether the passage is still loading from API.Bible (#208). It can't go live until it has loaded.
+    function isGetting(row: var): bool {
+        return row.group === "bible" && GlobalSearch.passage.getting
+    }
+
+    // This is the right-click menu of a result (#641). The panel stays open behind the menu, and the field keeps its
+    // text. The field gets the focus back when the menu closes.
+    ServiceMenu {
+        id: resultMenu
+        objectName: "searchResultMenu"
+        property var row: null   // the result, as in `rows`. A new search can replace the list while the menu is open.
+        readonly property bool isSong: row?.group === "songs"
+
+        // This moves the focus out of the field, so it waits until the closing menu has given the focus back.
+        function leaveWith(action: var) {
+            const chosen = row
+            Qt.callLater(() => action(chosen))
+        }
+
+        VMenuItem {
+            objectName: "searchMenuAdd"
+            text: resultMenu.addToServiceText
+            enabled: resultMenu.serviceId !== ""
+            onTriggered: panel.add(resultMenu.row)
+        }
+        VMenuItem {
+            objectName: "searchMenuEdit"
+            text: "Edit…"
+            offered: resultMenu.isSong
+            onTriggered: resultMenu.leaveWith(panel.openResult)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "searchMenuShow"
+            readonly property bool getting: resultMenu.row !== null && panel.isGetting(resultMenu.row)
+            text: "Show live"
+            offered: resultMenu.row !== null && resultMenu.row.group !== "media"
+            enabled: !getting   // as the row's button
+            toolTip: getting ? GlobalSearch.passage.progress : ""
+            onTriggered: resultMenu.leaveWith(panel.show)
+        }
+    }
+
     // Opens a result without taking it live: a song in Edit; a reading or verse, which has nothing
     // else to open, goes into the service and closes the panel, so a second Return can't add
     // it twice. Media has no Open yet: #164 decides what a click on library media does.
@@ -203,7 +246,7 @@ Popup {
     // it lists recent passages.
     readonly property bool _hasRows: !_nothingTyped || PassageLookup.history.length > 0
     function sync() {
-        if (field.FieldFocus.active && _hasRows)
+        if ((field.FieldFocus.active || resultMenu.visible) && _hasRows)
             open()
         else
             close()
@@ -299,7 +342,7 @@ Popup {
             required property var modelData
             required property int index
             readonly property bool isPassage: modelData.group === "bible"
-            readonly property bool getting: isPassage && GlobalSearch.passage.getting   // from API.Bible (#208)
+            readonly property bool getting: panel.isGetting(modelData)
             // Why the passage can't show in the picked translation (#637).
             // A recent one is asked about again whenever the translations change, and only while the panel shows.
             readonly property string problem: {
@@ -454,6 +497,15 @@ Popup {
                             onClicked: panel.show(row.modelData)
                         }
                     }
+                }
+            }
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "result:" + row.modelData.group + ":" + panel.keyOf(row.modelData)
+                menuFor: () => {
+                    resultMenu.row = row.modelData
+                    return resultMenu
                 }
             }
         }

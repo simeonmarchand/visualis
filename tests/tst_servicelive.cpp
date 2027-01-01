@@ -46,6 +46,37 @@ private slots:
         QCOMPARE(m_live->itemIndex(), 0);
     }
 
+    // Tests whether Show can list what's live. A deleted item stays live on screen, but Show can't list it.
+    void whatIsLiveCanBeListedWhileItExists()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QVERIFY(!m_services->canListLive());   // nothing is live
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]) && m_services->addSong(songs[0]));
+        QVERIFY(m_services->goLive(0));
+        QVERIFY(m_services->canListLive());
+        QVERIFY(m_services->createService("Evening"));
+        QVERIFY(m_services->canListLive());   // in the service that isn't open
+
+        QVERIFY(m_services->openService(sunday));
+        QVERIFY(m_services->removeItem(sunday, m_live->itemIdString()));
+        QVERIFY(m_live->hasSlide());
+        QVERIFY(!m_services->canListLive());
+        QVERIFY(m_services->createService("Night"));
+        QVERIFY(!m_services->canListLive());
+        QVERIFY(m_services->openService(sunday) && m_services->goLive(0));
+        QVERIFY(m_services->canListLive());
+        QVERIFY(m_services->removeService(sunday));
+        QVERIFY(!m_services->canListLive());
+
+        m_songs->select(songs[1]);
+        m_songs->goLive(0);
+        QVERIFY(m_services->canListLive());
+        QVERIFY(m_songs->removeSong(songs[1]));
+        QVERIFY(!m_services->canListLive());
+    }
+
     // Show shows the whole open service until the operator picks a library song. It shows the
     // service again once the operator picks an item or opens a service.
     void aPickedLibrarySongIsShownUntilTheServiceIsPickedAgain()
