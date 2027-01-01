@@ -153,6 +153,44 @@ private slots:
         QTRY_COMPARE(m_live->slideIndex(), 2);
     }
 
+    // "Show in the Grid" on the live preview and "Show slides" on the callout both scroll to the live slide (#572).
+    void theLivePassageIsListedAgainAtItsLiveSlide_data()
+    {
+        QTest::addColumn<bool>("fromPreview");
+        QTest::newRow("the preview's menu") << true;
+        QTest::newRow("the callout") << false;
+    }
+    void theLivePassageIsListedAgainAtItsLiveSlide()
+    {
+        QFETCH(bool, fromPreview);
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Esther 8:9")));
+        QQuickWindow *window = activeOperatorWindow();
+        window->resize(1000, 480);
+        QVERIFY(lookup()->show(QStringLiteral("Rom 8:28-39")));
+        const int last = m_live->slideCount() - 1;
+        QVERIFY(m_live->goToSlide(last));
+        m_services->select(0);
+        QQuickItem *grid = item(window, "slideGrid");
+        QTRY_VERIFY(!grid->isVisible() && item(window, "serviceGrid")->height() < 400);
+
+        if (fromPreview) {
+            QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "livePreviewFrame")));
+            auto *menu = window->findChild<QObject *>("previewMenu");
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QVERIFY(clickCentre(window, popupItem(menu, "previewShowLive")));
+        } else {
+            click(window, "listLivePassage");
+        }
+        QTRY_VERIFY(grid->isVisible());
+        QVERIFY(grid->property("contentHeight").toDouble() > grid->height());   // it has to scroll
+        const auto liveTileInView = [&] {
+            const QQuickItem *tile = findItem(grid, QStringLiteral("slideTile%1").arg(last));
+            return tile && QRectF(0, 0, grid->width(), grid->height()).contains(tile->mapRectToItem(grid, tile->boundingRect()));
+        };
+        QTRY_VERIFY(liveTileInView());
+        QCOMPARE(m_live->slideIndex(), last);
+    }
+
     // #416 review: a lookup that can't go live says why in the banner, whatever page the
     // sidebar is on.
     void aRefusedLookupIsShownInTheBanner()
@@ -391,8 +429,18 @@ private slots:
 
         click(window, chip(window, "NXT"));
         QVERIFY(!findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
+        // "Show live" in the result's menu follows the same rule (#641).
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*findItem(item(window, "searchBible0"), "searchSnippet")));
+        auto *menu = window->findChild<QObject *>("searchResultMenu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QObject *show = menuEntry(window, "searchResultMenu", "searchMenuShow");
+        QVERIFY(!show->property("enabled").toBool());
+        QVERIFY(show->property("toolTip").toString().contains("Getting Romans 8:28"));
         server.release();
         QTRY_VERIFY(findItem(item(window, "searchBible0"), "searchShow")->isEnabled());
+        QVERIFY(show->property("enabled").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
         QVERIFY(!m_live->hasSlide());   // nothing goes live by arriving
         click(window, findItem(item(window, "searchBible0"), "searchShow"));
         QTRY_VERIFY(m_live->hasSlide());

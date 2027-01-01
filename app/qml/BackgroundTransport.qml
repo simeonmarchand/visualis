@@ -13,6 +13,10 @@ ColumnLayout {
     spacing: Theme.xs
 
     required property BackgroundPlayer player
+    // The card's right-click menu uses this (#572).
+    readonly property alias playButton: play
+    readonly property alias muteButton: mute
+    readonly property alias loopButton: loop
     // The asset of the background on screen. It is read again whenever the library's assets change.
     readonly property var asset: MediaLibrary.revision >= 0 ? MediaLibrary.asset(player.showingId) : ({})
 
@@ -21,6 +25,7 @@ ColumnLayout {
         spacing: Theme.xs + 2
 
         VIconButton {
+            id: play
             objectName: "backgroundPlayPause"
             iconName: transport.player.paused ? "play" : "pause"
             tooltipText: transport.player.paused ? "Play" : "Pause"
@@ -67,6 +72,7 @@ ColumnLayout {
         // looking at the button. The reason stays until the next click or until another background
         // goes live.
         VIconButton {
+            id: loop
             objectName: "backgroundLoop"
             readonly property bool goesOn: transport.asset.atEnd === "next"   // through its playlist (#574)
             readonly property bool playsOnce: transport.asset.atEnd === "hold" || goesOn
@@ -95,6 +101,7 @@ ColumnLayout {
         spacing: Theme.xs + 2
 
         VIconButton {
+            id: mute
             objectName: "backgroundMute"
             // mute_background does nothing until the layer's next background is on screen.
             enabled: LiveState.backgroundId === transport.player.showingId

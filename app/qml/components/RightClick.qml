@@ -19,9 +19,10 @@ QtObject {
         const menu = target.menuFor(Qt.point(x, y)) as VMenu
         if (!menu)
             return
-        // The menu keeps its own parent. If the target were its parent, the menu would close when a list
-        // rebuilds the target's row.
-        const parent = menu.parent ?? target.Window.contentItem
+        // The parent is the window's content, which doesn't move. Qt moves an open menu along with its parent, and a
+        // cue can move what the target or the menu is in (#572). With the target as the parent, the menu would also
+        // close when a list rebuilds the target's row.
+        const parent = target.Window.contentItem
         const at = parent.mapFromItem(target, x, y)
         _key = target.key
         _menu = menu

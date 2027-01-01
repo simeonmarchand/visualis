@@ -1772,11 +1772,14 @@ private slots:
     void theLiveItemKeepsItsService()
     {
         LiveState live;
+        QCOMPARE(live.origin(), LiveState::Origin::Nowhere);
         const QUuid sunday = QUuid::createUuid();
         const QUuid evening = QUuid::createUuid();
         live.setService(sunday, service());
         QCOMPARE(live.liveServiceIdString(), QString());
+        QCOMPARE(live.origin(), LiveState::Origin::Nowhere);   // a service is open, but nothing is live
         QVERIFY(live.goToItem(1));
+        QCOMPARE(live.origin(), LiveState::Origin::Service);
         QCOMPARE(live.liveServiceIdString(), sunday.toString(QUuid::WithoutBraces));
 
         live.setService(evening, service());   // other items
@@ -1793,11 +1796,11 @@ private slots:
         lookedUp.source->id = QUuid::createUuid();
         QVERIFY(live.show(lookedUp));
         QCOMPARE(live.liveServiceIdString(), QString());
-        QVERIFY(live.fromNoService());
+        QCOMPARE(live.origin(), LiveState::Origin::Passage);
         QVERIFY(live.goToItem(1));
-        QVERIFY(!live.fromNoService());
+        QCOMPARE(live.origin(), LiveState::Origin::Service);
         live.show(libraryItem(sample()));
-        QVERIFY(!live.fromNoService());   // a library song isn't a service item at all
+        QCOMPARE(live.origin(), LiveState::Origin::Library);
 
         // A recovery names the service the item came from.
         const QList<LiveItem> items = service();
