@@ -247,6 +247,32 @@ private slots:
         QVERIFY(!source.takeUnreadable());
     }
 
+    // #208
+    void fetchedTextComesFromMemory()
+    {
+        BibleTexts texts = m_texts;
+        texts.api = {{"NXT", "id-01"}, {"KJV", "id-02"}};
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const Verse word{"JHN", 1, 1, 1, true, "Fetched word.", "Fetched <i>word</i>."};
+        texts.fetched = std::make_shared<const FetchedChapters>(
+            FetchedChapters{{{"id-01", "JHN", 1}, {now, false, {word}}}, {{"id-01", "JHN", 2}, {now.addDays(-31), false, {word}}}});
+        BibleSource source(texts);
+        QCOMPARE(source.verses("nxt", kJohn).passage.verses, QList<Verse>{word});
+        QCOMPARE(source.verses("NXT", {VerseRange{"JHN", 2, 1, 2, 1}}).error,
+                 "John 2 in NXT is over 30 days old, so it has to be fetched again.");
+        QCOMPARE(source.verses("NXT", {VerseRange{"JHN", 3, 1, 3, 1}}).error,
+                 "John 3 in NXT hasn't been fetched from API.Bible yet.");
+        // The registry says which text a translation has, even when a bundled one has its abbreviation.
+        QVERIFY(!source.verses("KJV", kJohn).ok());
+        QCOMPARE(source.findVerses("NXT", "fetched", 10).total, 0);
+        QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");
+        QVERIFY(!source.takeUnreadable());
+
+        texts.fetched = nullptr;   // before the file was read
+        source.setTexts(texts);
+        QCOMPARE(textOf(source, "NXT"), "John 1 in NXT hasn't been fetched from API.Bible yet.");
+    }
+
     void withNoneInstalledItReadsTheBundledOnes()
     {
         BibleSource source({m_texts.bundledPath});
