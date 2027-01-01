@@ -63,6 +63,7 @@ Right-click almost anything in Show mode, Edit, Theme or the sidebar to open a m
 - **An item's header in Show mode.** The menu has the same commands as the item's menu in the sidebar. It also has commands to edit the item or hide its slides.
 - **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
 - **A box in Edit or Theme.** The menu applies to the box under the pointer, even if another box is selected. If boxes overlap, it applies to the top one. To change the slide's background, right-click the slide where there's no box. To zoom or to show rulers and guides, right-click the area around the slide.
+- **Copying a box in Theme.** The menu can cut, copy, paste or duplicate the box, and bring it to the front or send it to the back. You can paste a box into another template: open that template, right-click the slide and choose **Paste Box**. If a command is dimmed, point at it to see why. Visualis keeps the copied box until you copy another one or open another library. If the template is in use, the change shows on screen at once.
 
 A right-click doesn't change what's on screen, with one exception. If you're typing in a field in Edit's or Theme's right-hand panel, opening a menu applies what you've typed, as clicking elsewhere does. If what you're editing is live, the change can show at once. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
 
@@ -593,8 +594,8 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘I | Import a PowerPoint file. |
 | ⇧⌘I | Import from Planning Center. |
 | ⌘Z / ⇧⌘Z | Undo / redo. When you aren't typing, these keys act on the song in Edit and Reflow modes, and on the template in Theme mode. |
-| ⌘X / ⌘C / ⌘V | Cut / copy / paste. While you type, these keys act on the text. When you aren't typing, they act on the selected slide in Show and Edit modes. ⌘V pastes the slide after the selected one. |
-| ⌘D | Duplicate the selected slide in Show and Edit modes, or the selected template in Theme mode. This key doesn't work while you type. |
+| ⌘X / ⌘C / ⌘V | Cut / copy / paste. While you type, these keys act on the text. When you aren't typing, they act on the selected slide in Show and Edit modes. ⌘V pastes the slide after the selected one. In Theme mode, they act on the box you clicked. |
+| ⌘D | Duplicate the selected slide in Show and Edit modes, or the box you clicked in Theme mode. If you haven't clicked a box there, it duplicates the template. The Edit menu says which one it is. This key doesn't work while you type. |
 | ⌘A | Select all. While you type, ⌘A selects all the text. When you aren't typing, it selects all the slides in Edit mode, or the current item's slides in Show mode. In Show mode, press ⌘A again to select the slides of every song in the service. |
 | ⌘-click | Add a slide to the selection in Show and Edit modes, or take it out of the selection. In Show mode, a ⌘-click doesn't take the slide live. |
 | ⇧-click | In Show mode, select every slide from the last one you clicked to this one. This doesn't take the slide live. In Edit mode, a ⇧-click does the same as a ⌘-click. |
