@@ -1860,11 +1860,12 @@ private slots:
         QTRY_VERIFY(findItem(settings->contentItem(), "slideLabelsPane")->isVisible());
         settings->close();
 
-        // Only song slides can have a label.
+        // Only song slides can have a label. Another slide opens its item's menu, which has none (#570).
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QTRY_VERIFY(serviceTile(window, 5, 0));
-        QVERIFY(openSlideMenu(window, 5, 0));
-        QVERIFY(!labelMenu->property("enabled").toBool());
+        QVERIFY(clickCentre(window, serviceTile(window, 5, 0), Qt::RightButton));
+        QTRY_VERIFY(window->findChild<QObject *>("slideItemMenu")->property("opened").toBool());
+        QVERIFY(!menu->property("visible").toBool());
     }
 
     // After a confirmation question, one label is set on the selected slides of several songs (#405).
