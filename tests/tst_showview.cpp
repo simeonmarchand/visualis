@@ -1967,6 +1967,42 @@ private slots:
         QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
     }
 
+    // The outline goes with the menu, and a right-click outside a selection leaves the selection highlighted.
+    // So a dialog's title says which slides it's for (#570).
+    void theSlideMenusDialogsNameTheirSlides()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *selection = window->findChild<ShowSelection *>();
+        QVERIFY(menu && selection);
+        const auto title = [&](int item, const char *entry, const char *dialogName) {
+            auto *dialog = window->findChild<QObject *>(dialogName);
+            if (!dialog || !openSlideMenu(window, item, 0) || !clickCentre(window, popupItem(menu, entry))
+                || !QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); }))
+                return QStringLiteral("didn't open");
+            const QString text = dialog->property("title").toString();
+            QMetaObject::invokeMethod(dialog, "close");
+            return QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); })
+                       ? text : QStringLiteral("didn't close");
+        };
+        const auto transition = [&](int item) { return title(item, "showSlideMenuTransitions", "showSlideTransitionDialog"); };
+        const auto background = [&](int item) { return title(item, "showSlideMenuMedia", "showSlideMenuBackgroundPicker"); };
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 3);
+        QCOMPARE(transition(1), QStringLiteral("Transition of \"Amazing grace how sweet the sound\""));
+        QCOMPARE(background(1), QStringLiteral("Background of \"Amazing grace how sweet the sound\""));
+        QCOMPARE(title(1, "showSlideMenuHotKey", "showSlideHotKeyDialog"),
+                 QStringLiteral("Hot key for \"Amazing grace how sweet the sound\""));
+        QCOMPARE(selection->count(), 3);
+        QCOMPARE(transition(0), QStringLiteral("Transition of 3 slides"));
+        QCOMPARE(background(0), QStringLiteral("Background of 3 slides"));
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 12);
+        QCOMPARE(background(0), QStringLiteral("Background of 12 slides in 4 songs"));
+    }
+
     // A change to several songs asks first, because it can't be undone (#567). Cancel changes nothing.
     void theSlideMenuAsksBeforeChangingSeveralSongs()
     {

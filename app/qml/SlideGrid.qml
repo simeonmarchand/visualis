@@ -35,7 +35,6 @@ Rectangle {
     // As ServiceGridView's.
     required property var slideMenuFor   // without the item index
     required property ItemActions itemActions
-    // The same as ServiceGridView's.
     // The menu of the song or passage shown, for the empty space and for a passage's slides (#570).
     readonly property alias spaceMenu: spaceMenu
     property bool selectionMenuOpen: false

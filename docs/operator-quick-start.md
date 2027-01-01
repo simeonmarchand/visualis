@@ -59,7 +59,7 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 Right-click almost anything in Show mode, Edit, Theme or the sidebar to open a menu of what you can do with it. You can also Ctrl-click, or click the trackpad with two fingers. An outline shows what the menu applies to.
 
-- **A slide.** If you right-click one of several selected slides, the menu applies to all of them. If you right-click a slide outside the selection, the menu is for that slide only, and the selection stays. For a slide of a reading, text item, presentation or media item, the menu has the commands that apply to its item.
+- **A slide.** If you right-click one of several selected slides, the menu applies to all of them. If you right-click a slide outside the selection, the menu is for that slide only, and the selection stays. Some commands still end the selection, such as **Paste**. For a slide of a reading, text item, presentation or media item, the menu has the commands that apply to its item.
 - **An item's header in Show mode.** The menu has the same commands as the item's menu in the sidebar. It also has commands to edit the item or hide its slides.
 - **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
 - **A box in Edit or Theme.** The menu is for the box under the pointer, even if another box is selected. If boxes overlap, it's for the top one. Right-click the slide where there's no box to change its background, or right-click around the slide to zoom and to show rulers and guides.

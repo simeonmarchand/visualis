@@ -72,7 +72,7 @@ Rectangle {
         strip.session.removeSlide(slideKey)
     }
 
-    // The section of the last clicked tile. Each section of a repeated group lists the group's slides.
+    // The section of the tile that was picked last. Each section of a repeated group lists the group's slides.
     property string pickedSection: ""
 
     // Runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558). A key gives no
@@ -647,8 +647,10 @@ Rectangle {
                                 slideContextMenu.target = rowItem.slide
                                 slideContextMenu.targetSection = rowItem.modelData.sectionKey
                                 slideContextMenu.onSelection = rowItem.isSelected
-                                if (rowItem.isSelected && slideContextMenu.oneSlide)
+                                if (rowItem.isSelected && slideContextMenu.oneSlide) {
+                                    strip.pickedSection = rowItem.modelData.sectionKey
                                     DeleteKey.pick(deleteTarget)
+                                }
                                 return slideContextMenu
                             }
                         }
