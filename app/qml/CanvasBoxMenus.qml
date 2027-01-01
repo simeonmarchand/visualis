@@ -13,9 +13,10 @@ Item {
     // Takes a box's id and returns its menu.
     required property var boxMenuFor
 
-    readonly property var ids: Object.keys(content.regions)
-        .filter(id => content.regions[id].text !== "" || id === selectedId)
-        .sort((a, b) => content.regions[a].order - content.regions[b].order)
+    readonly property var regions: content.regions   // read once per change, because each read builds the map anew
+    readonly property var ids: Object.keys(regions)
+        .filter(id => regions[id].text !== "" || id === selectedId)
+        .sort((a, b) => regions[a].order - regions[b].order)
 
     Repeater {
         model: boxes.ids.length
@@ -23,7 +24,7 @@ Item {
             id: box
             required property int index
             readonly property string boxId: boxes.ids[index] ?? ""
-            readonly property var style: boxes.content.regions[boxId]?.style ?? null
+            readonly property var style: boxes.regions[boxId]?.style ?? null
             readonly property rect frame: style?.frame ?? Qt.rect(0, 0, 0, 0)
 
             objectName: "boxMenuTarget_" + boxId
