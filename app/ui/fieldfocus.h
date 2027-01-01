@@ -15,6 +15,9 @@ class FieldFocus : public QObject
     QML_UNCREATABLE("FieldFocus is attached to a text field")
     QML_ATTACHED(FieldFocus)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    // Whether the field gets the focus back when a menu closes and the operator chose nothing. A search field turns this
+    // off, because the keys drive the slides again once the operator turns to something else.
+    Q_PROPERTY(bool resumesAfterMenu MEMBER m_resumesAfterMenu NOTIFY resumesAfterMenuChanged)
 
 public:
     explicit FieldFocus(QObject *field);
@@ -25,10 +28,12 @@ public:
 
 signals:
     void activeChanged();
+    void resumesAfterMenuChanged();
 
 private:
     QQuickItem *const m_field;   // its owner
     bool m_active = false;
+    bool m_resumesAfterMenu = true;
 };
 
 // Keeps the edit in a text field going while a right-click menu has the focus. The field doesn't hear that it lost the

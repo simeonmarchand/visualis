@@ -1,12 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import Visualis.Ui
 
 // Compact search field with leading search icon, inline clear button, and accent focus ring (spec §5).
 TextField {
     id: control
 
     signal cleared()
+    FieldFocus.resumesAfterMenu: false
 
     implicitHeight: 28
     font: Theme.fontBody

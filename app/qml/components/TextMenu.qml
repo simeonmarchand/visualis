@@ -7,8 +7,9 @@ VMenu {
     id: root
 
     required property var editor   // not an Item, whose type has none of the text properties
-    // Undo and Redo are for the field's own text. Where the menu bar's Undo also steps back through the song, this is
-    // false and the menu leaves them out.
+    // Undo and Redo are for the field's own text. On the canvas and in Reflow this is false and the menu leaves them out,
+    // because the menu bar's Undo goes on from the text to the song's history there. It asks a question when the slide is
+    // live, which these items wouldn't.
     property bool undoes: true
     minimumWidth: 170
 

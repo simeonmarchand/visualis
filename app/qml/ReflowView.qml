@@ -188,7 +188,7 @@ SongSessionView {
                         menu: TextMenu {
                             objectName: "reflowTextMenu"
                             editor: lyricsArea
-                            undoes: false   // the menu bar's Undo also steps back through the song
+                            undoes: false   // TextMenu says why
                         }
                     }
                 }

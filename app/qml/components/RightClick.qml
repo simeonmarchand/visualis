@@ -80,10 +80,10 @@ QtObject {
         target: rightClick._menu
         function onClosed() {
             rightClick._menu = null
-            // The operator chose nothing, so a field being typed in goes on as it was. Some targets take the focus out
-            // of a search field for good, so that the keys drive the slides again.
+            // The operator chose nothing, so a field being typed in goes on as it was. In a search field, the focus
+            // stays where the menu's target put it.
             const field = rightClick._fieldFocus.field()
-            if (field?.visible && !(field instanceof VSearchField))
+            if (field?.visible && field.FieldFocus.resumesAfterMenu)
                 field.forceActiveFocus(Qt.PopupFocusReason)
             rightClick._fieldFocus.release()
         }

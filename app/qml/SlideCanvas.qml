@@ -377,7 +377,7 @@ FocusScope {
                         id: inlineMenu
                         objectName: "canvasTextMenu"
                         editor: inlineEditor
-                        undoes: false   // the menu bar's Undo also steps back through the song
+                        undoes: false   // TextMenu says why
                         VMenuSeparator {}
                         VMenuItem {
                             objectName: "splitSlideHere"
