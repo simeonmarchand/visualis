@@ -168,6 +168,7 @@ VDialog {
                 anchors.margins: Theme.xs
                 clip: true
                 spacing: 2
+                bottomMargin: Theme.xs   // room for the outline of the last use
                 model: SongUsageReport.songs
                 ScrollBar.vertical: VScrollBar {}
 
