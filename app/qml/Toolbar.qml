@@ -176,6 +176,11 @@ Rectangle {
                     entries: OutputController.displayChoices[pill.role]
                     chosen: OutputController.displayChoice[pill.role]
                     entryObjectNamePrefix: pill.role + "OutputDisplay_"
+                    // One slip here during a service must not take the audience's display away.
+                    refusalOf: id => {
+                        const user = OutputController.otherDisplayUsers[pill.role][id]
+                        return user ? user + " uses this display. You can change that in Settings \u2192 Displays." : ""
+                    }
                     onPicked: id => OutputController.chooseDisplay(pill.role, id)
                 }
             }
@@ -218,7 +223,7 @@ Rectangle {
         onShowRequested: toolbar.showRequested()
     }
 
-    // Under the toolbar's controls, so it gets a right-click only where no control has a menu of its own (#572).
+    // This is under the toolbar's controls, so it gets a right-click only where no control has its own menu (#572).
     MenuTarget {
         anchors.fill: parent
         key: "toolbar"
@@ -473,6 +478,13 @@ Rectangle {
                 tag: LiveMark.covered ? LiveMark.outputText : ""
                 reservedTag: LiveMark.longestCoverText
                 onClicked: Commands.run("clear_all")
+
+                // No menu, and not the toolbar's either, because that isn't about this button. The rail's Clear All has one.
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "button:toolbarClearAll"
+                    menuFor: () => null
+                }
 
                 VTooltip {
                     objectName: "toolbarClearAllTip"

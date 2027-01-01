@@ -418,6 +418,21 @@ QVariantMap OutputController::displayChoice() const
     return map;
 }
 
+QVariantMap OutputController::otherDisplayUsers() const
+{
+    QVariantMap map;
+    for (const Role &role : kRoleTable) {
+        QVariantMap users;
+        for (const Role &other : kRoleTable) {
+            const OutputPlacement p = m_placements.value(other.role);
+            if (other.role != role.role && p.isPlaced())
+                users[refOf(p.display)] = other.title;
+        }
+        map[role.role] = users;
+    }
+    return map;
+}
+
 void OutputController::chooseDisplay(const QString &role, const QString &id)
 {
     if (id.isEmpty())
