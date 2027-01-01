@@ -243,85 +243,35 @@ Rectangle {
     Loader {
         id: barMenu
         active: false
-        sourceComponent: VMenu {
+        sourceComponent: ArrangementBarMenu {
             objectName: "arrangementBarMenu"
-            VMenuItem {
-                objectName: "newArrangementItem"
-                text: "New Arrangement…"
-                onTriggered: bar.beginCreate()
-            }
-            VMenuItem {
-                objectName: "renameArrangementItem"
-                text: "Rename…"
-                offered: editor.activeIsNamed
-                onTriggered: bar.beginRename()
-            }
-            VMenuItem {
-                objectName: "defaultArrangementItem"
-                text: "Set Default"
-                offered: editor.activeIsNamed
-                enabled: !editor.activeIsDefault
-                onTriggered: bar.makeDefault(editor.arrangements[bar.activeComboIndex])
-            }
-            VMenuItem {
-                objectName: "resetOrderItem"
-                text: "Reset Order"
-                offered: editor.activeIsNamed
-                onTriggered: bar.resetOrder()
-            }
-            VMenuSeparator {}
-            VMenuItem {
-                objectName: "deleteArrangementItem"
-                text: "Delete…"
-                offered: editor.activeIsNamed
-                onTriggered: bar.deleteActive()
-            }
+            named: editor.activeIsNamed
+            isDefault: editor.activeIsDefault
+            onCreateRequested: bar.beginCreate()
+            onRenameRequested: bar.beginRename()
+            onDefaultRequested: bar.makeDefault(editor.arrangements[bar.activeComboIndex])
+            onResetRequested: bar.resetOrder()
+            onDeleteRequested: bar.deleteActive()
         }
     }
 
     Loader {
         id: groupMenu
         active: false
-        sourceComponent: GroupMenu { objectName: "arrangementGroupMenu" }
-    }
-
-    component GroupMenu: VMenu {
-        id: groupActions
-        property var group: ({})   // as in editor.groups
-        VMenuItem {
-            objectName: "appendGroupItem"
-            text: "Add to the End"
-            onTriggered: bar.insertStep(groupActions.group.id, groupActions.group.label, -1)
+        sourceComponent: ArrangementGroupMenu {
+            objectName: "arrangementGroupMenu"
+            onAppendRequested: bar.insertStep(group.id, group.label, -1)
         }
     }
 
     Loader {
         id: stepMenu
         active: false
-        sourceComponent: StepMenu { objectName: "arrangementStepMenu" }
-    }
-
-    component StepMenu: VMenu {
-        id: steps
-        property int index: -1
-        property var step: ({})   // as in editor.sequence
-        VMenuItem {
-            objectName: "moveStepLeft"
-            text: "Move Left"
-            enabled: steps.index > 0
-            onTriggered: bar.moveStep(steps.index, steps.index - 1, steps.step.label)
-        }
-        VMenuItem {
-            objectName: "moveStepRight"
-            text: "Move Right"
-            enabled: steps.index < editor.sequence.length - 1
-            onTriggered: bar.moveStep(steps.index, steps.index + 1, steps.step.label)
-        }
-        VMenuSeparator {}
-        VMenuItem {
-            objectName: "removeStepItem"
-            text: "Remove"
-            onTriggered: bar.removeStep(steps.index, steps.step.groupId, steps.step.label)
+        sourceComponent: ArrangementStepMenu {
+            objectName: "arrangementStepMenu"
+            stepCount: editor.sequence.length
+            onMoveRequested: to => bar.moveStep(index, to, step.label)
+            onRemoveRequested: bar.removeStep(index, step.groupId, step.label)
         }
     }
 
@@ -792,7 +742,7 @@ Rectangle {
                         anchors.fill: parent
                         key: bar.menuKey + ":group:" + masterChip.modelData.id
                         menuFor: () => {
-                            const menu = bar.loadedMenu(groupMenu) as GroupMenu
+                            const menu = bar.loadedMenu(groupMenu) as ArrangementGroupMenu
                             menu.group = masterChip.modelData
                             return menu
                         }
@@ -950,7 +900,7 @@ Rectangle {
                                 anchors.fill: parent
                                 key: bar.menuKey + ":step:" + stepChip.index + ":" + stepChip.modelData.groupId
                                 menuFor: () => {
-                                    const menu = bar.loadedMenu(stepMenu) as StepMenu
+                                    const menu = bar.loadedMenu(stepMenu) as ArrangementStepMenu
                                     menu.index = stepChip.index
                                     menu.step = stepChip.modelData
                                     return menu

@@ -159,6 +159,9 @@ qt_add_qml_module(visualis_ui
         qml/LiveQuestionDialog.qml
         qml/OutputOffDialog.qml
         qml/ArrangementDeleteDialog.qml
+        qml/ArrangementBarMenu.qml
+        qml/ArrangementGroupMenu.qml
+        qml/ArrangementStepMenu.qml
         qml/ArrangementDefaultDialog.qml
         qml/AirEditDialog.qml
         qml/UndoDialog.qml
