@@ -55,7 +55,7 @@ AbstractButton {
             iconName: "more-horizontal"
             tooltipText: "Edit, move or delete"
             focusPolicy: Qt.NoFocus
-            onClicked: row.list.openMenu(row.itemId, row.index, this)
+            onClicked: row.list.menuFor(row.itemId, row.index).popup(this)
         }
     }
 
@@ -67,8 +67,11 @@ AbstractButton {
         border.color: row.up ? (row.upLive ? Theme.live : Theme.next) : row.hovered ? Theme.borderStrong : Theme.borderSubtle
     }
 
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: row.list.openMenu(row.itemId, row.index, row)
+    // This is in `data` because the default property puts children in the row's content.
+    data: MenuTarget {
+        anchors.fill: parent
+        key: row.list.itemName + ":" + row.itemId
+        markInset: 1   // the row's border shows that the item is up
+        menu: () => row.list.menuFor(row.itemId, row.index)
     }
 }

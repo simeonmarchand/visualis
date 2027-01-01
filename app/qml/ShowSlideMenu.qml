@@ -90,14 +90,17 @@ Item {
         quickEdit.commitPending()
     }
 
-    // Opens the menu for `target`, which has `slides`, `refusal` and `itemBackground` as above. For one
+    // The open menu is about several slides, so each of them is marked.
+    readonly property bool openForSelection: menu.visible && count > 1
+
+    // Sets the menu up for `target` and returns it, for a MenuTarget. `target` has `slides`, `refusal` and `itemBackground` as above. For one
     // slide it also has `groupId`, `text`, `shownGroups` and `source`.
     // If the session selected the one right-clicked slide, the keys now act on that slide (#560).
-    function openFor(target: var) {
+    function menuFor(target: var): VMenu {
         root.show(target)
         if (root.count === 1 && root.refusal === "")
             root.pick(root.slideKey)   // after show: opening its song in the session clears the pick
-        menu.popup()
+        return menu
     }
 
     // Makes `change`, a SlideChange, to the slides. For several songs it asks first. `question` is the
@@ -110,7 +113,7 @@ Item {
     }
 
     // Handles the Delete key on a slide (#557), with the menu's own checks and confirmation. `slide`
-    // is the same as for openFor.
+    // is the same as for menuFor.
     function askDelete(slide: var) {
         root.show(slide)
         if (root.refusal !== "")

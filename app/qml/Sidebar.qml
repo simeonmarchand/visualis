@@ -266,7 +266,7 @@ ColumnLayout {
                 SourceList {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
+                    menuFor: serviceId => servicePane.serviceMenuFor(serviceId)
                     onNewServiceRequested: servicePane.popupNewServiceMenu()
                     onServiceClicked: serviceId => leftRail.showService(serviceId)
                     onServiceDeleteRequested: (serviceId, title) => servicePane.askDeleteService(serviceId, title)
@@ -334,7 +334,7 @@ ColumnLayout {
                             // Out of the filter, or focus goes back to it when the menu closes
                             // and the keys stop driving the output.
                             onPressed: leftRail.forceActiveFocus()
-                            onClicked: servicePane.popupServiceMenu(ServiceList.openId)
+                            onClicked: servicePane.serviceMenuFor(ServiceList.openId).popup()
                         }
                     }
 

@@ -21,6 +21,7 @@ Item {
     property alias overlays: frame.data
     // The thumbnail's area, which sets the size of a drag's image.
     readonly property alias frame: frame
+    readonly property int cardInset: Theme.xs + 2   // to just inside the card's border, for a MenuTarget's mark
     readonly property bool hovered: hover.hovered
     // The text that the tile doesn't show in full, followed by the note and the hint.
     readonly property string tooltip: [captionLabel.truncated ? caption : "",

@@ -311,6 +311,8 @@ private slots:
         for (int step = 1; step <= 5; ++step)
             QTest::mouseMove(t.window, t.at("b") + QPoint(step * 8, 0));
         const bool dragged = t.item("tile_b")->property("dragging").toBool();
+        t.rightPress(t.at("b") + QPoint(40, 0));   // a slip during the drag
+        t.rightRelease(t.at("b") + QPoint(40, 0));
         QTest::mouseRelease(t.window, Qt::LeftButton, {}, t.at("b") + QPoint(40, 0));
         QVERIFY(dragged);
         QVERIFY(!Tiles::isOpen(t.tileMenu));

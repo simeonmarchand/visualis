@@ -159,10 +159,9 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
-        onSlideMenuRequested: (itemIndex, slide, source) => {
-            if (!view.openSelectionMenu(slide, itemIndex))
-                slideMenu.openFor(menuSlide(itemIndex, slide, source))
-        }
+        slideMenuFor: (itemIndex, slide, source) => view.selectionMenu(slide, itemIndex)
+            ?? slideMenu.menuFor(menuSlide(itemIndex, slide, source))
+        selectionMenuOpen: slideMenu.openForSelection
         onSlideDeleteRequested: (itemIndex, slide, source) => slideMenu.askDelete(menuSlide(itemIndex, slide, source))
 
         function menuSlide(itemIndex: int, slide: var, source: Item): var {
@@ -234,13 +233,13 @@ Rectangle {
         }
     }
 
-    // Opens the slide menu for the selection (#567) if the right-clicked `slide` is one of several
-    // selected. Otherwise it ends the selection and returns false, and the menu opens for `slide` alone.
+    // Returns the slide menu, set up for the selection (#567), if the right-clicked `slide` is one of several
+    // selected. Otherwise it ends the selection and returns null, and the menu is for `slide` alone.
     // `itemIndex` is the service item the slide was clicked in, or -1 for a library song.
-    function openSelectionMenu(slide: var, itemIndex: int): bool {
+    function selectionMenu(slide: var, itemIndex: int): VMenu {
         if (slideSelection.count < 2 || !slideSelection.contains(slide.songId ?? "", slide.slideKey ?? "")) {
             slideSelection.clear()
-            return false
+            return null
         }
         const slides = slideSelection.keysBySong()
         // An item's own background shows instead of the slides' backgrounds.
@@ -249,9 +248,8 @@ Rectangle {
         // Read `refusal` after everything that reads the selection. It can save an edit the session holds, and
         // the save ends the selection. Read `itemSlides` after `refusal`, to get the slides as they are after
         // that edit.
-        slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides),
-                            itemSlides: view.itemSlides(itemIndex, [].concat(...Object.values(slides)), slide.liveIndex + 1) })
-        return true
+        return slideMenu.menuFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides),
+                                   itemSlides: view.itemSlides(itemIndex, [].concat(...Object.values(slides)), slide.liveIndex + 1) })
     }
 
     // Where Show lists a song slide. The result's `slide` is undefined if Show doesn't list it.
@@ -480,10 +478,9 @@ Rectangle {
             else
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }
-        onSlideMenuRequested: (slide, source) => {
-            if (!slideGrid.passage && !view.openSelectionMenu(slide, -1))
-                slideMenu.openFor(menuSlide(slide, source))
-        }
+        slideMenuFor: (slide, source) => slideGrid.passage ? null
+            : view.selectionMenu(slide, -1) ?? slideMenu.menuFor(menuSlide(slide, source))
+        selectionMenuOpen: slideMenu.openForSelection
         onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))
 
         function menuSlide(slide: var, source: Item): var {

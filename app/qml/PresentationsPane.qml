@@ -71,19 +71,22 @@ ColumnLayout {
                 thumbnail: tile.modelData.thumbnail
                 ghostWidth: tile.frame.width
                 ghostHeight: tile.frame.height
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onDraggingChanged: pane.dragging = dragging
                 // A reload during a drag rebuilds the tile, and the drag then ends and changes nothing.
                 Component.onDestruction: if (dragging) pane.dragging = false
                 onPressed: pane.forceActiveFocus()
-                onClicked: mouse => {
-                    if (mouse.button !== Qt.RightButton) {
-                        DeleteKey.pick(deleteTarget)
-                        return
-                    }
+                onClicked: DeleteKey.pick(deleteTarget)
+            }
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "presentation:" + tile.modelData.id
+                markInset: tile.cardInset
+                menu: () => {
+                    pane.forceActiveFocus()
                     tileMenu.presentationId = tile.modelData.id
                     tileMenu.presentationTitle = tile.modelData.title
-                    tileMenu.popup()
+                    return tileMenu
                 }
             }
         }

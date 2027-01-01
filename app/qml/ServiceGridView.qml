@@ -27,10 +27,12 @@ ListView {
     signal readingEditRequested(string itemId)   // #206
     // Media dropped on slide `slideKey` of song `songId` (#513).
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
-    // Slide `slide` of item `itemIndex` was right-clicked (#514). `slide` is a map from
-    // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source` is the
-    // tile or row that Quick Edit opens over (#530).
-    signal slideMenuRequested(int itemIndex, var slide, Item source)
+    // A function that returns the menu for slide `slide` of item `itemIndex` (#514), as MenuTarget.menu does.
+    // `slide` is a map from ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source`
+    // is the tile or row that Quick Edit opens over (#530).
+    required property var slideMenuFor
+    // The open slide menu is about all the selected slides.
+    property bool selectionMenuOpen: false
     signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
@@ -301,6 +303,12 @@ ListView {
         return SlidePicks.inShow(slide?.songId ?? "", slide?.slideKey ?? "")
     }
 
+    // The key of a slide's MenuTarget. A song slide's own key can't name it, because a repeated section has
+    // the same slides.
+    function menuKeyOf(itemIndex: int, slide: int): string {
+        return "slide:" + (ServiceList.items[itemIndex]?.id ?? "") + ":" + slide
+    }
+
     // Where the grid lists a song slide, from ServiceGridModel::findSlide.
     function findSlide(songId: string, slideKey: string): var {
         return gridModel.findSlide(songId, slideKey)
@@ -521,8 +529,6 @@ ListView {
                                 || deleteTarget.picked || inSelection
                             inSelection: list.selection.revision >= 0 && list.selection.contains(slideData?.songId ?? "", slideData?.slideKey ?? "")
                             onClicked: modifiers => list.tileClicked(slideRow.itemIndex, tile.slide, tile.slideData, deleteTarget, modifiers)
-                            rightClickable: true
-                            onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData, tile)
                             dropHighlighted: mediaDrop.containsDrag
 
                             DeleteTarget {
@@ -530,6 +536,14 @@ ListView {
                                 anchors.fill: parent
                                 key: list.deleteKeyOf(tile.slideData)
                                 onRequested: list.slideDeleteRequested(slideRow.itemIndex, tile.slideData, tile)
+                            }
+                            MenuTarget {
+                                anchors.fill: parent
+                                key: tile.slideData ? list.menuKeyOf(slideRow.itemIndex, tile.slide) : ""
+                                alsoMarked: list.selectionMenuOpen && tile.inSelection
+                                markInset: tile.borderWidth
+                                markRadius: Theme.radiusMd - markInset
+                                menu: () => list.slideMenuFor(slideRow.itemIndex, tile.slideData, tile)
                             }
 
                             // Accepts an image or video from the media bin as the background set on
@@ -613,13 +627,20 @@ ListView {
                         || slideDeleteTarget.picked || inSelection
                     inSelection: list.selection.revision >= 0 && list.selection.contains(slideItem.slideData.songId, slideItem.slideData.slideKey)
                     onClicked: modifiers => list.tileClicked(slideItem.itemIndex, slideItem.firstSlide, slideItem.slideData, slideDeleteTarget, modifiers)
-                    onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
 
                     DeleteTarget {
                         id: slideDeleteTarget
                         anchors.fill: parent
                         key: list.deleteKeyOf(slideItem.slideData)
                         onRequested: list.slideDeleteRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: list.menuKeyOf(slideItem.itemIndex, slideItem.firstSlide)
+                        alsoMarked: list.selectionMenuOpen && slideCard.inSelection
+                        markInset: slideCard.border.width
+                        markRadius: Theme.radiusMd - markInset
+                        menu: () => list.slideMenuFor(slideItem.itemIndex, slideItem.slideData, slideCard)
                     }
                 }
             }

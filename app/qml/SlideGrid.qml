@@ -32,7 +32,9 @@ Rectangle {
           + (offSlideCount > 0 ? " · " + offSlideCount + " off" : "")
 
     signal tileClicked(int index)
-    signal slideMenuRequested(var slide, Item source)
+    // As ServiceGridView's.
+    required property var slideMenuFor   // without the item index
+    property bool selectionMenuOpen: false
     signal slideDeleteRequested(var slide, Item source)   // the Delete key (#557)
     signal editRequested(string songId)
     signal addRequested()
@@ -213,7 +215,6 @@ Rectangle {
                     groupStart: modelData.groupStart
                     slideLabel: modelData.label
                     dimmed: liveIndex < 0
-                    rightClickable: pane.songId !== ""
                     isCurrent: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex
                     isNext: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex + 1
                     onClicked: modifiers => {
@@ -225,7 +226,6 @@ Rectangle {
                         else
                             DeleteKey.pick(deleteTarget)   // as ServiceGridView's tiles do
                     }
-                    onRightClicked: pane.slideMenuRequested(tile.modelData, tile)
                     inSelection: pane.selection.revision >= 0 && pane.selection.contains(tile.modelData.songId ?? "", tile.modelData.slideKey ?? "")
                     isSelected: deleteTarget.picked || inSelection
 
@@ -234,6 +234,14 @@ Rectangle {
                         anchors.fill: parent
                         key: pane.songId !== "" ? SlidePicks.inShow(tile.modelData.songId, tile.modelData.slideKey) : ""
                         onRequested: pane.slideDeleteRequested(tile.modelData, tile)
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: "slide:" + pane.songId + ":" + tile.index
+                        alsoMarked: pane.selectionMenuOpen && tile.inSelection
+                        markInset: tile.borderWidth
+                        markRadius: Theme.radiusMd - markInset
+                        menu: () => pane.slideMenuFor(tile.modelData, tile)
                     }
                 }
             }

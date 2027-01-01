@@ -50,9 +50,6 @@ Item {
     property bool dropHighlighted: false
 
     signal clicked(int modifiers)
-    // Only while rightClickable, so a right-click elsewhere still reaches the item under the tile.
-    signal rightClicked()
-    property bool rightClickable: false
 
     readonly property color accentColor: Theme.groupFill(groupColor)
     readonly property bool onScreen: isCurrent && LiveMark.onScreen
@@ -302,13 +299,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        acceptedButtons: tile.rightClickable ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton)
-                tile.rightClicked()
-            else
-                tile.clicked(mouse.modifiers)
-        }
+        onClicked: mouse => tile.clicked(mouse.modifiers)
     }
 
     CutTextBadge {

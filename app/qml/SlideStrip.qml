@@ -532,27 +532,34 @@ Rectangle {
 
                         MouseArea {
                             anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
                                 strip.beforeMutate()
                                 strip.pickedSection = rowItem.modelData.sectionKey
-                                if (mouse.button === Qt.RightButton && strip.session.slidesEditable) {
-                                    if (!rowItem.isSelected)
-                                        strip.session.selectSlide(rowItem.slide.key, false)
-                                    slideContextMenu.targetKey = rowItem.slide.key
-                                    slideContextMenu.targetGroupId = rowItem.slide.groupId
-                                    slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
-                                    slideContextMenu.targetEnabled = !rowItem.isDisabled
-                                    DeleteKey.pick(deleteTarget)
-                                    slideContextMenu.popup()
-                                } else if (mouse.button === Qt.RightButton) {
+                                const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
+                                strip.session.selectSlide(rowItem.slide.key, extend)
+                                DeleteKey.pick(deleteTarget)
+                            }
+                        }
+                        MenuTarget {
+                            anchors.fill: parent
+                            key: SlidePicks.inEdit(rowItem.slide.key)
+                            alsoMarked: slideContextMenu.visible && rowItem.isSelected
+                            menu: () => {
+                                strip.beforeMutate()
+                                strip.pickedSection = rowItem.modelData.sectionKey
+                                if (!strip.session.slidesEditable) {
                                     strip.session.selectSlide(rowItem.slide.key, false)   // nothing to edit: it's only picked
-                                } else {
-                                    const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
-                                    strip.session.selectSlide(rowItem.slide.key, extend)
-                                    DeleteKey.pick(deleteTarget)
+                                    return null
                                 }
+                                if (!rowItem.isSelected)
+                                    strip.session.selectSlide(rowItem.slide.key, false)
+                                slideContextMenu.targetKey = rowItem.slide.key
+                                slideContextMenu.targetGroupId = rowItem.slide.groupId
+                                slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
+                                slideContextMenu.targetEnabled = !rowItem.isDisabled
+                                DeleteKey.pick(deleteTarget)
+                                return slideContextMenu
                             }
                         }
                     }

@@ -13,7 +13,7 @@ ServiceMenu {
     property bool canReorder: false   // the grid shows all of the playlist, so places are known
     property int lastPlace: -1        // the last tile's place in the grid
 
-    // Set by popupFor().
+    // Set by menuFor().
     property var file: ({})           // as MediaLibrary.assets has it
     property int place: -1            // the tile's place in the grid
 
@@ -27,11 +27,12 @@ ServiceMenu {
     signal removeRequested()   // from the playlist
     signal deleteRequested()   // from the library
 
-    function popupFor(tileFile: var, tilePlace: int) {
+    // Sets the menu up for a tile and returns it, for a MenuTarget.
+    function menuFor(tileFile: var, tilePlace: int): VMenu {
         file = tileFile
         place = tilePlace
         addToPlaylist.listFor(tileFile.id)
-        popup()
+        return tileMenu
     }
 
     // An item that shows only in a playlist.

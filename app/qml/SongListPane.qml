@@ -88,13 +88,16 @@ ColumnLayout {
             }
 
             // The row's menu (#263). Opening it doesn't pick the song or take it live.
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: {
+            MenuTarget {
+                anchors.fill: parent
+                key: "song:" + row.modelData.id
+                markInset: 1
+                markSideInset: Theme.sm
+                menu: () => {
                     pane.forceActiveFocus()
                     rowMenu.songId = row.modelData.id
                     rowMenu.songTitle = row.modelData.title
-                    rowMenu.popup()
+                    return rowMenu
                 }
             }
         }

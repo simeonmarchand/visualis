@@ -174,7 +174,10 @@ ColumnLayout {
                 if (pane.clicksGoLive)
                     LiveState.pickBackground(modelData.id, pane.playlistId)
             }
-            onMenuRequested: tileMenu.popupFor(modelData, index)
+            menu: () => {
+                pane.forceActiveFocus()
+                return tileMenu.menuFor(modelData, index)
+            }
             onRemoveRequested: pane.removeTile(modelData)
             // The move rebuilds the grid, so it waits until the drag has ended.
             onMoveRequested: (assetId, to) => Qt.callLater(pane.moveInPlaylist, assetId, to)

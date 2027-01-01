@@ -331,22 +331,19 @@ ColumnLayout {
 
             MouseArea {
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 property real pressY: 0
                 onPressed: mouse => {
                     pressY = mouse.y
                     pane.forceActiveFocus()   // out of the search field, so keys drive slides again
                 }
                 onPositionChanged: mouse => {
-                    if (!(mouse.buttons & Qt.LeftButton))
-                        return
                     if (pane.dragFrom < 0 && Math.abs(mouse.y - pressY) < 6)
                         return
                     pane.dragFrom = row.index
                     const y = mapToItem(list.contentItem, mouse.x, mouse.y).y
                     pane.dropAt = Math.max(0, Math.min(list.count - 1, Math.floor(y / pane.rowHeight)))
                 }
-                onReleased: mouse => {
+                onReleased: {
                     if (pane.dragFrom >= 0) {
                         const to = pane.moveTarget(pane.dragFrom, pane.dropAt)
                         ServiceList.moveItem(pane.rows[pane.dragFrom].itemIndex, to)
@@ -355,13 +352,25 @@ ColumnLayout {
                     } else {
                         ServiceList.pick(row.itemIndex)
                         DeleteKey.pick(deleteTarget)
-                        if (mouse.button === Qt.RightButton)
-                            (row.modelData.songPlaceholder ? resolveMenu : itemMenu).popup()
                     }
                 }
                 onCanceled: {
                     pane.dragFrom = -1
                     pane.dropAt = -1
+                }
+            }
+
+            // A right-click picks the item, so the menu and the Delete key act on the same one.
+            MenuTarget {
+                anchors.fill: parent
+                key: "item:" + row.modelData.id
+                markInset: 1
+                markSideInset: Theme.sm
+                menu: () => {
+                    pane.forceActiveFocus()
+                    ServiceList.pick(row.itemIndex)
+                    DeleteKey.pick(deleteTarget)
+                    return row.modelData.songPlaceholder ? resolveMenu : itemMenu
                 }
             }
         }
@@ -519,9 +528,9 @@ ColumnLayout {
     }
 
     // The sidebar's service rows (#157) open this menu for their service.
-    function popupServiceMenu(serviceId: string) {
+    function serviceMenuFor(serviceId: string): VMenu {
         serviceMenu.forServiceId = serviceId
-        serviceMenu.popup()
+        return serviceMenu
     }
 
     // Used by the menu's Delete… and by the Delete key on a service's row (#557).

@@ -16,8 +16,10 @@ Item {
     required property var menu
     // The menu is also about this one, as one of several selected.
     property bool alsoMarked: false
+    // Where the mark goes. The sides have their own inset because a sidebar row's background is narrower than the row.
     property real markRadius: Theme.radiusSm
     property real markInset: 0
+    property real markSideInset: markInset
     readonly property bool marked: alsoMarked || (key !== "" && RightClick.key === key)
 
     MouseArea {
@@ -26,6 +28,8 @@ Item {
         acceptedButtons: Qt.RightButton
         preventStealing: true   // a list must not scroll with it
         onPressed: mouse => {
+            if (mouse.buttons !== Qt.RightButton)
+                return   // the left button is down, and may be dragging something
             RightClick.open(target, mouse.x, mouse.y)
             slip.restart()
         }
@@ -52,6 +56,8 @@ Item {
         visible: target.marked
         anchors.fill: parent
         anchors.margins: target.markInset
+        anchors.leftMargin: target.markSideInset
+        anchors.rightMargin: target.markSideInset
         radius: target.markRadius
         color: "transparent"
         border.width: 2
