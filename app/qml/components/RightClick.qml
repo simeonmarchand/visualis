@@ -88,6 +88,28 @@ QtObject {
     }
     readonly property FieldFocusHold _fieldFocus: FieldFocusHold {}
 
+    // The menu that copies `text`. Every CopyTarget shares it, so that a message needs no menu of its own.
+    function copyMenu(text: string, item: Item): VMenu {
+        if (!_copyMenu)
+            _copyMenu = _newCopyMenu.createObject(rightClick) as VMenu
+        _copyMenu.copied = text
+        _copyMenu.parent = item.Window.contentItem
+        return _copyMenu
+    }
+    property var _copyMenu: null
+    readonly property Component _newCopyMenu: Component {
+        VMenu {
+            id: copyMenu
+            objectName: "copyMenu"
+            property string copied
+            VMenuItem {
+                objectName: "copyMenuCopy"
+                text: "Copy"
+                onTriggered: Clipboard.copy(copyMenu.copied)
+            }
+        }
+    }
+
     // Whether a text field is under (x, y) of `target`, in what the target covers.
     function isOverText(target: MenuTarget, x: real, y: real): bool {
         return TextFieldClicks.editorAt(target.covers, target.mapToItem(target.covers, x, y)) !== null

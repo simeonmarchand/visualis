@@ -95,4 +95,10 @@ Rectangle {
             }
         }
     }
+
+    CopyTarget {
+        anchors.fill: parent
+        text: root.text
+        markRadius: root.radius
+    }
 }

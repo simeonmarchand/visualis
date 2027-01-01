@@ -43,6 +43,11 @@ ColumnLayout {
             elide: Text.ElideRight
             font: Theme.fontCaption
             color: Theme.textSecondary
+
+            CopyTarget {
+                anchors.fill: parent
+                text: line.text
+            }
         }
         VIconButton {
             objectName: line.name + "Close"
