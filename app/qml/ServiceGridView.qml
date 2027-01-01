@@ -154,6 +154,11 @@ ListView {
             list.showRow(gridModel.firstRowOf(index), ListView.Beginning)
             list.scrolled = true   // also when that row was already at the top
         }
+        // A right-click in the sidebar selects an item without picking it (#570).
+        function onSelectionChanged() {
+            if (!LiveState.inAutoStep() && list.pickedItem !== ServiceList.selectedIndex)
+                list.pickedItemId = ""
+        }
     }
 
     // Every live change that someone made brings the live slide into view, however the operator
@@ -470,7 +475,7 @@ ListView {
                             }
                             MenuTarget {
                                 anchors.fill: parent
-                                key: tile.slideData ? list.menuKeyOf(slideRow.itemIndex, tile.slide) : ""
+                                key: slideRow !== null && tile.slideData ? list.menuKeyOf(slideRow.itemIndex, tile.slide) : ""
                                 alsoMarked: list.selectionMenuOpen && tile.inSelection
                                 markInset: tile.borderWidth
                                 markRadius: Theme.radiusMd - markInset

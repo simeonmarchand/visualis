@@ -150,7 +150,7 @@ private slots:
         QVERIFY(Tiles::isOpen(t.tileMenu));
         QCOMPARE(t.about(), "b");
         auto *popup = t.tileMenu->property("contentItem").value<QQuickItem *>()->parentItem();
-        QCOMPARE(popup->mapToScene(QPointF()).toPoint(), at);
+        QCOMPARE(popup->mapToScene(QPointF()).toPoint(), at + QPoint(1, 1));
 
         t.rightRelease(at);
         QTest::qWait(50);   // nothing to wait for: show that it stays open
@@ -217,8 +217,11 @@ private slots:
 
         QTest::mouseClick(t.window, Qt::LeftButton, {}, centreOf(*submenuItem(t.tileMenu, t.subMenu)));
         QTRY_VERIFY(t.subMenu->property("opened").toBool());
-        const QPoint space(700, 550);
-        t.rightClick(space);
+        t.rightClick(t.at("b"));   // where the menu opened
+        QVERIFY(Tiles::isOpen(t.tileMenu) && !Tiles::isOpen(t.subMenu));
+        QTest::mouseClick(t.window, Qt::LeftButton, {}, centreOf(*submenuItem(t.tileMenu, t.subMenu)));
+        QTRY_VERIFY(t.subMenu->property("opened").toBool());
+        t.rightClick(QPoint(700, 550));
         QVERIFY(!Tiles::isOpen(t.subMenu));
         QVERIFY(!Tiles::isOpen(t.tileMenu));
         QVERIFY(Tiles::isOpen(t.spaceMenu));

@@ -370,7 +370,7 @@ ColumnLayout {
                 markSideInset: Theme.sm
                 menu: () => {
                     pane.forceActiveFocus()
-                    ServiceList.pick(row.itemIndex)
+                    ServiceList.selectForMenu(row.itemIndex)
                     DeleteKey.pick(deleteTarget)
                     return pane.itemMenus.menuForSelected(row.modelData)
                 }

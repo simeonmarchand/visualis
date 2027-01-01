@@ -8,7 +8,8 @@ TemplateChoiceMenu {
     property var item: null   // as ServiceList.items has it
 
     title: "Reference"
-    offered: item?.kind === "scripture"
+    enabled: item?.kind === "scripture"
+    offered: enabled
     chosen: item?.referenceTemplateId ?? ""
     noneText: "Same as the verse"
     canChoose: item !== null

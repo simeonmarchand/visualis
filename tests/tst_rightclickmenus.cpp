@@ -140,8 +140,15 @@ private slots:
         click(window, serviceTile(window, 0, 1));
         QCOMPARE(m_live->slideIndex(), 1);
 
-        QCOMPARE(opens(window, item(window, "serviceItem1"), "itemMenu"), QString());
-        QCOMPARE(m_services->selectedIndex(), 1);   // the Delete key acts on the item the menu is about
+        // The Delete key acts on the item that the menu is about, so the right-click selects it. Show doesn't scroll to it.
+        click(window, "serviceItem1");
+        QTRY_VERIFY(serviceTile(window, 1, 0)->property("isSelected").toBool());
+        QQuickItem *grid = item(window, "serviceGrid");
+        const double scrolledTo = grid->property("contentY").toDouble();
+        QCOMPARE(opens(window, item(window, "serviceItem4"), "itemMenu"), QString());
+        QCOMPARE(m_services->selectedIndex(), 4);
+        QCOMPARE(grid->property("contentY").toDouble(), scrolledTo);
+        QCOMPARE(grid->property("pickedItemId").toString(), QString());   // Return takes item 4 live now, not item 1
         QVERIFY(closeMenu(window, "itemMenu"));
         click(window, "drillBack");
         QCOMPARE(opens(window, item(window, "serviceRow0"), "serviceMenu"), QString());

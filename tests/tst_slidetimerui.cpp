@@ -69,8 +69,10 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(timer(), QStringLiteral("0 stay"));
 
-        QVERIFY(open(2));   // the header
-        QVERIFY(!entry->property("enabled").toBool());
+        // A header has its own menu, without a slide timer (#570).
+        rightClick(window, item(window, "serviceItem2"));
+        QTRY_VERIFY(window->findChild<QObject *>("headerMenu")->property("opened").toBool());
+        QVERIFY(!menu->property("visible").toBool());
     }
 
     // The strip appears when a slide goes live, and the Clear buttons stay where they are.

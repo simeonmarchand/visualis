@@ -1037,6 +1037,13 @@ private slots:
         m.submenu->setProperty("offered", true);
         QTest::keyClick(m.window, Qt::Key_Down);
         QTRY_COMPARE(m.menu->property("currentIndex").toInt(), 1);
+
+        // Offered again after it was disabled, the submenu stays disabled.
+        m.submenu->setProperty("offered", false);
+        m.submenu->setProperty("enabled", false);
+        m.submenu->setProperty("offered", true);
+        QVERIFY(title->isVisible());
+        QVERIFY(!title->isEnabled());
     }
 
     // #570: a left click outside an open menu only closes it, and the rest of a double-click there does nothing

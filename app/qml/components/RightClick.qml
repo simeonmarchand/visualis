@@ -13,7 +13,8 @@ QtObject {
     property VMenu _menu: null
     property string _key: ""
 
-    // Opens the menu of `target` with its corner at (x, y) in the target. It doesn't need a mouse event.
+    // Opens the menu of `target` at (x, y) in the target. It doesn't need a mouse event. The corner is a pixel away,
+    // so that the pointer isn't on the menu, and another right-click there opens the menu again.
     function open(target: MenuTarget, x: real, y: real) {
         const menu = target.menu() as VMenu
         if (!menu)
@@ -24,7 +25,7 @@ QtObject {
         const at = parent.mapFromItem(target, x, y)
         _key = target.key
         _menu = menu
-        menu.popup(parent, at.x, at.y)
+        menu.popup(parent, at.x + 1, at.y + 1)
     }
 
     // The pointer moved over the menu with the button held since the press that opened it.

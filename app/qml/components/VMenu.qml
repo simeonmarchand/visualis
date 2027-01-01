@@ -55,6 +55,12 @@ Menu {
         }
     }
 
+    // Qt hides an open submenu with its parent menu but doesn't close it, so it would show again the next time.
+    onAboutToHide: {
+        for (let i = 0; i < count; ++i)
+            (itemAt(i) as VMenuItem)?.subMenu?.close()
+    }
+
     // Whether the menu or one of its open submenus covers a point of the window.
     function covers(scenePosition: point): bool {
         const box = contentItem.parent
@@ -82,6 +88,7 @@ Menu {
     property bool offered: true
     delegate: VMenuItem {
         offered: (subMenu as VMenu)?.offered ?? true
+        enabled: subMenu?.enabled ?? true
         onSubMenuChanged: {
             const sub = subMenu as VMenu
             if (sub)
