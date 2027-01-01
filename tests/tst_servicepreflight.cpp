@@ -904,7 +904,7 @@ private slots:
         click(window, "itemWarning1");
         QTRY_VERIFY(menu->property("visible").toBool());
         QCOMPARE(m_services->selectedIndex(), 1);
-        auto *relink = window->findChild<QObject *>("relinkMedia");
+        auto *relink = menuEntry(window, "itemMenu", "relinkMedia");
         QVERIFY(relink && relink->property("enabled").toBool());
     }
 
@@ -1158,8 +1158,8 @@ private slots:
 
         QQuickWindow *window = loadOperatorWindow();
         auto *menu = window->findChild<QObject *>("itemMenu");
-        auto *relink = window->findChild<QObject *>("relinkMedia");
-        auto *removeMissing = window->findChild<QObject *>("removeMissingMedia");
+        auto *relink = menuEntry(window, "itemMenu", "relinkMedia");
+        auto *removeMissing = menuEntry(window, "itemMenu", "removeMissingMedia");
         QVERIFY(menu && relink && removeMissing);
 
         m_services->select(0);
@@ -1209,8 +1209,8 @@ private slots:
         QTRY_VERIFY(!m_services->preflightChecking());
 
         auto *menu = window->findChild<QObject *>("itemMenu");
-        auto *relink = window->findChild<QObject *>("relinkMedia");
-        auto *removeMissing = window->findChild<QObject *>("removeMissingMedia");
+        auto *relink = menuEntry(window, "itemMenu", "relinkMedia");
+        auto *removeMissing = menuEntry(window, "itemMenu", "removeMissingMedia");
         auto *picker = window->findChild<QObject *>("serviceBackgroundPicker");
         QVERIFY(menu && relink && removeMissing && picker);
         auto openMenuOn = [&](int index) {

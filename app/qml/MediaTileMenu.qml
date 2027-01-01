@@ -13,7 +13,7 @@ ServiceMenu {
     property bool canReorder: false   // the grid shows all of the playlist, so places are known
     property int lastPlace: -1        // the last tile's place in the grid
 
-    // Set by popupFor().
+    // Set by menuFor().
     property var file: ({})           // as MediaLibrary.assets has it
     property int place: -1            // the tile's place in the grid
 
@@ -27,18 +27,18 @@ ServiceMenu {
     signal removeRequested()   // from the playlist
     signal deleteRequested()   // from the library
 
-    function popupFor(tileFile: var, tilePlace: int) {
+    // menuFor() sets these.
+    // Sets the menu up for a tile and returns it, for a MenuTarget.
+    function menuFor(tileFile: var, tilePlace: int): VMenu {
         file = tileFile
         place = tilePlace
         addToPlaylist.listFor(tileFile.id)
-        popup()
+        return tileMenu
     }
 
-    // An item that shows only in a playlist. Elsewhere it's disabled too, so the arrow keys pass over it.
+    // An item that shows only in a playlist.
     component PlaylistItem: VMenuItem {
-        visible: tileMenu.inPlaylist
-        enabled: tileMenu.inPlaylist
-        height: visible ? implicitHeight : 0
+        offered: tileMenu.inPlaylist
     }
 
     // A submenu with a few fixed choices. The file's current choice is checked.
@@ -137,10 +137,10 @@ ServiceMenu {
         enabled: tileMenu.canReorder && tileMenu.place < tileMenu.lastPlace
         onTriggered: tileMenu.moveRequested(tileMenu.place + 1)
     }
+    VMenuSeparator {}
     PlaylistItem {
         objectName: "removeFromPlaylist"
         text: "Remove from Playlist"
-        shortcutText: "\u232B"
         onTriggered: tileMenu.removeRequested()
     }
     VMenuItem {
@@ -148,7 +148,6 @@ ServiceMenu {
         // The label is written in full because the item is below Remove from Playlist, and the operator
         // could confuse the two.
         text: tileMenu.inPlaylist ? "Delete from Library…" : "Delete…"
-        shortcutText: tileMenu.inPlaylist ? "" : "\u232B"   // the key's action in this list
         onTriggered: tileMenu.deleteRequested()
     }
 }

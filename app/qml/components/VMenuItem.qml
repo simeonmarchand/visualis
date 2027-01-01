@@ -18,12 +18,24 @@ MenuItem {
     property string toolTip: ""
     // The key that does the same thing as this item, shown at the right edge.
     property string shortcutText: ""
+    // When this is false, the menu leaves the item out, because the item never applies to what the menu is for. An
+    // item that is only unavailable for now is disabled instead.
+    property bool offered: true
 
     // This width fits the whole label, so the VMenu can grow to show it.
     implicitWidth: leftPadding + row.leftPadding + (hasSwatch ? swatchBox.width + row.spacing : 0)
                    + label.implicitWidth + row.rightPadding + rightPadding
                    + (shortcutText !== "" ? shortcut.implicitWidth + Theme.lg : 0)
     implicitHeight: 28
+    visible: offered
+    // This doesn't use `visible`, which is false until the menu shows. If it did, the items would move under the
+    // pointer just after the menu opens.
+    height: offered ? implicitHeight : 0
+    // The arrow keys skip a disabled item, but they don't skip a hidden one.
+    Binding on enabled {
+        when: !menuItem.offered
+        value: false
+    }
     leftPadding: Theme.sm + 2
     rightPadding: Theme.sm + 2
     topPadding: 0

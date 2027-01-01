@@ -1799,9 +1799,21 @@ void ServiceList::select(int index)
 void ServiceList::pick(int index)
 {
     select(index);
+    rememberEditPick();
+    emit operatorPicked(m_selected);
+}
+
+void ServiceList::selectForMenu(int index)
+{
+    m_selected = validIndex(index);
+    rememberEditPick();
+    emit selectionChanged();
+}
+
+void ServiceList::rememberEditPick()
+{
     m_pickedReadingId = selectedReadingId();
     m_pickedSongId = selectedSongId();
-    emit operatorPicked(m_selected);
 }
 
 QVariantMap ServiceList::takeEditTarget(const QString &targetMode, const QString &currentMode,
@@ -1978,9 +1990,14 @@ std::optional<LiveItem> ServiceList::keptLive(bool render, LiveLicense license) 
                                      license == LiveLicense::New && m_songs ? m_songs->ccliLicense() : live.ccliLicense));
 }
 
+int ServiceList::validIndex(int index) const
+{
+    return m_open && index >= 0 && index < m_open->items.size() ? index : -1;
+}
+
 void ServiceList::setSelection(int index)
 {
-    m_selected = m_open && index >= 0 && index < m_open->items.size() ? index : -1;
+    m_selected = validIndex(index);
     m_shows = ShowSource::Service;
     emit selectionChanged();
 }

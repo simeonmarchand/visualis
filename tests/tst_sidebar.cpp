@@ -803,7 +803,7 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
 
         auto *menu = window->findChild<QObject *>("itemMenu");
-        auto *remove = window->findChild<QObject *>("removeServiceItem");
+        auto *remove = menuEntry(window, "itemMenu", "removeServiceItem");
         const auto removeWithMenu = [&](const QString &row) {
             rightClick(window, item(window, row));
             return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
@@ -967,7 +967,7 @@ private slots:
         QVERIFY(m_services->openService(sunday));
         QQuickWindow *window = activeOperatorWindow();
         QObject *menu = window->findChild<QObject *>("itemMenu");
-        QObject *entry = window->findChild<QObject *>("itemPlannedLength");
+        QObject *entry = menuEntry(window, "itemMenu", "itemPlannedLength");
         QObject *dialog = window->findChild<QObject *>("plannedLengthDialog");
         QVERIFY(menu && entry && dialog);
         const auto planned = [this] { return m_services->items()[0].toMap().value("ownPlannedSeconds").toInt(); };
@@ -1104,7 +1104,7 @@ private slots:
             QObject *entry = window->findChild<QObject *>(name);
             QVERIFY2(entry && entry->property("menu").value<QObject *>() == menu, name);
         }
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceItem"), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menuEntry(window, "newServiceMenu", "newServiceItem"), "triggered"));
         QTRY_VERIFY(nameDialog->property("visible").toBool());
         nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Pentecost");
         QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
@@ -1202,7 +1202,7 @@ private slots:
         showServiceList(window);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceImport"), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menuEntry(window, "newServiceMenu", "newServiceImport"), "triggered"));
         QTRY_VERIFY(prompt->property("visible").toBool());
         QVERIFY(!picker->property("visible").toBool());
         QTest::keyClick(window, Qt::Key_Space);
@@ -1223,11 +1223,11 @@ private slots:
         QQuickWindow *window = activeOperatorWindow();
         QObject *action = window->findChild<QObject *>("importFromPlanningCenterAction");
         QObject *rowEntry = window->findChild<QObject *>("importFromPlanningCenter");
-        QObject *menuEntry = window->findChild<QObject *>("newServiceImport");
-        QVERIFY(action && rowEntry && menuEntry);
+        QObject *importEntry = menuEntry(window, "newServiceMenu", "newServiceImport");
+        QVERIFY(action && rowEntry && importEntry);
         QVERIFY(action->property("enabled").toBool());
         QVERIFY(rowEntry->property("enabled").toBool());
-        QVERIFY(menuEntry->property("enabled").toBool());
+        QVERIFY(importEntry->property("enabled").toBool());
 
         QFile file(m_dir.filePath("not-a-folder"));
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -1237,7 +1237,7 @@ private slots:
         QTRY_VERIFY(!item(window, "newService")->isEnabled());
         QVERIFY(!action->property("enabled").toBool());
         QVERIFY(!rowEntry->property("enabled").toBool());
-        QVERIFY(!menuEntry->property("enabled").toBool());
+        QVERIFY(!importEntry->property("enabled").toBool());
     }
 
     // The Import… buttons on the Songs and Media tabs open their menu of import sources (#281).
@@ -1341,7 +1341,7 @@ private slots:
         QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
         QVERIFY(action && prompt && nameDialog);
 
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceItem"), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menuEntry(window, "newServiceMenu", "newServiceItem"), "triggered"));
         QTRY_VERIFY(nameDialog->property("visible").toBool());
         QTRY_VERIFY(!action->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(nameDialog, "reject"));

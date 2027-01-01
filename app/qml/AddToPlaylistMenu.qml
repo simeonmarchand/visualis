@@ -32,10 +32,7 @@ VMenu {
         onObjectAdded: (index, object) => playlistsMenu.insertItem(index, object)
         onObjectRemoved: (index, object) => playlistsMenu.removeItem(object)
     }
-    VMenuSeparator {
-        visible: playlistsMenu.entries.length > 0
-        height: visible ? implicitHeight : 0
-    }
+    VMenuSeparator {}
     VMenuItem {
         objectName: "addToNewPlaylist"
         text: "New Playlist…"

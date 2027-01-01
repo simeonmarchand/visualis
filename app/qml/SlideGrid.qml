@@ -32,7 +32,13 @@ Rectangle {
           + (offSlideCount > 0 ? " · " + offSlideCount + " off" : "")
 
     signal tileClicked(int index)
-    signal slideMenuRequested(var slide, Item source)
+    // As ServiceGridView's.
+    required property var slideMenuFor   // without the item index
+    required property ItemActions itemActions
+    // The same as ServiceGridView's.
+    // The menu of the song or passage shown, for the empty space and for a passage's slides (#570).
+    readonly property alias spaceMenu: spaceMenu
+    property bool selectionMenuOpen: false
     signal slideDeleteRequested(var slide, Item source)   // the Delete key (#557)
     signal editRequested(string songId)
     signal addRequested()
@@ -50,6 +56,54 @@ Rectangle {
     onSongIdChanged: {
         if (songId === "")
             arrangementsOpen = false
+    }
+
+    ServiceMenu {
+        id: spaceMenu
+        objectName: "slideGridMenu"
+        VMenuItem {
+            objectName: "slideGridEdit"
+            text: "Edit…"
+            offered: pane.songId !== ""
+            onTriggered: pane.editRequested(pane.songId)
+        }
+        VMenuItem {
+            objectName: "slideGridArrangements"
+            text: "Arrangements"
+            offered: pane.songId !== ""
+            onTriggered: pane.arrangementsOpen = !pane.arrangementsOpen
+        }
+        VMenuItem {
+            objectName: "slideGridAdd"
+            text: pane.spaceMenu.addToServiceText
+            enabled: pane.spaceMenu.serviceId !== ""
+            onTriggered: {
+                if (pane.addable)
+                    pane.addRequested()
+                else
+                    ServiceList.addSong(pane.songId, -1)
+            }
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            text: "New service…"
+            shortcutText: "\u2318N"
+            offered: pane.spaceMenu.serviceId === ""
+            enabled: SongLibrary.error === ""
+            onTriggered: pane.itemActions.newService()
+        }
+        OpenServiceMenu { offered: pane.spaceMenu.serviceId === "" && hasServices }
+        VMenuSeparator {}
+        ThumbnailSizeItem { control: zoomControls }
+        ThumbnailSizeItem { control: zoomControls; grows: true }
+    }
+
+    // The menu of the empty space when nothing is listed and no service is open.
+    NewServiceMenu {
+        id: newServiceMenu
+        objectName: "slideGridNewServiceMenu"
+        actions: pane.itemActions
+        offersOpening: true
     }
 
     implicitWidth: contentLayout.implicitWidth
@@ -198,6 +252,20 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: VScrollBar {}
 
+                // This is behind the tiles, so it covers only the empty space. It has no menu when nothing is listed
+                // and a service is open.
+                MenuTarget {
+                    parent: grid
+                    anchors.fill: parent
+                    z: -1
+                    key: "space:slides"
+                    menuFor: () => {
+                        pane.forceActiveFocus()   // as in ServiceGridView
+                        return pane.songId !== "" || pane.addable ? pane.spaceMenu
+                            : ServiceList.openId === "" ? newServiceMenu : null
+                    }
+                }
+
                 delegate: SlideTile {
                     id: tile
                     required property int index
@@ -213,7 +281,6 @@ Rectangle {
                     groupStart: modelData.groupStart
                     slideLabel: modelData.label
                     dimmed: liveIndex < 0
-                    rightClickable: pane.songId !== ""
                     isCurrent: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex
                     isNext: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex + 1
                     onClicked: modifiers => {
@@ -225,7 +292,6 @@ Rectangle {
                         else
                             DeleteKey.pick(deleteTarget)   // as ServiceGridView's tiles do
                     }
-                    onRightClicked: pane.slideMenuRequested(tile.modelData, tile)
                     inSelection: pane.selection.revision >= 0 && pane.selection.contains(tile.modelData.songId ?? "", tile.modelData.slideKey ?? "")
                     isSelected: deleteTarget.picked || inSelection
 
@@ -234,6 +300,17 @@ Rectangle {
                         anchors.fill: parent
                         key: pane.songId !== "" ? SlidePicks.inShow(tile.modelData.songId, tile.modelData.slideKey) : ""
                         onRequested: pane.slideDeleteRequested(tile.modelData, tile)
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: "slide:" + pane.songId + ":" + tile.index
+                        alsoMarked: pane.selectionMenuOpen && tile.inSelection
+                        markInset: tile.borderWidth
+                        markRadius: Theme.radiusMd - markInset
+                        menuFor: () => {
+                            pane.forceActiveFocus()   // as in ServiceGridView
+                            return pane.slideMenuFor(tile.modelData, tile)
+                        }
                     }
                 }
             }

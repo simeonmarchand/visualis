@@ -730,6 +730,8 @@ ApplicationWindow {
         OutputController.addOutput("livestream", livestreamOutput)
     }
 
+    ItemActions { id: serviceItemActions }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -779,6 +781,7 @@ ApplicationWindow {
                 id: sidebar
                 objectName: "sidebar"
                 visible: !root.editorFillsWindow
+                itemActions: serviceItemActions
                 mediaClicksGoLive: root.mode === "show"
                 SplitView.preferredWidth: 270
                 SplitView.minimumWidth: 220
@@ -806,6 +809,7 @@ ApplicationWindow {
 
                 ShowView {
                     id: showView
+                    itemActions: serviceItemActions
                     onEditRequested: songId => root.editSong(songId)
                     onLabelSettingsRequested: settings.bringToFront("Labels")
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")

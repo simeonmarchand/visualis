@@ -1231,13 +1231,13 @@ private slots:
         QCOMPARE(session->selectedKeys(), QStringList{key});
         QCOMPARE(m_services->slidesFor(0).size(), slides);
 
-        // A slide that isn't a song slide gets the menu with its items disabled.
+        // A slide that isn't a song slide opens its item's menu, and the session keeps its slide (#570).
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QQuickItem *media = serviceTile(window, 5, 0);
         QVERIFY(media);
         QVERIFY(clickCentre(window, media, Qt::RightButton));
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QTRY_VERIFY(window->findChild<QObject *>("slideItemMenu")->property("opened").toBool());
+        QVERIFY(!menu->property("visible").toBool());
         QCOMPARE(session->selectedKeys(), QStringList{key});
     }
 
@@ -1860,11 +1860,12 @@ private slots:
         QTRY_VERIFY(findItem(settings->contentItem(), "slideLabelsPane")->isVisible());
         settings->close();
 
-        // Only song slides can have a label.
+        // Only song slides can have a label. Any other slide opens its item's menu, which has no labels (#570).
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QTRY_VERIFY(serviceTile(window, 5, 0));
-        QVERIFY(openSlideMenu(window, 5, 0));
-        QVERIFY(!labelMenu->property("enabled").toBool());
+        QVERIFY(clickCentre(window, serviceTile(window, 5, 0), Qt::RightButton));
+        QTRY_VERIFY(window->findChild<QObject *>("slideItemMenu")->property("opened").toBool());
+        QVERIFY(!menu->property("visible").toBool());
     }
 
     // After a confirmation question, one label is set on the selected slides of several songs (#405).
@@ -1958,8 +1959,10 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
 
         // A right-click on a slide outside the selection opens the menu for that slide alone.
+        const int selected = selection->count();
+        QVERIFY(selected > 1);
         QVERIFY(openSlideMenu(window, 1, 1));
-        QCOMPARE(selection->count(), 0);
+        QCOMPARE(selection->count(), selected);
         QCOMPARE(session->selectedKeys().size(), 1);
         QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
     }

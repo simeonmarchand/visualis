@@ -501,7 +501,7 @@ private slots:
         QQuickWindow *window = loadOperatorWindow();
         QObject *menu = window->findChild<QObject *>("addMenu");
         QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
-        QObject *menuItem = window->findChild<QObject *>("addPresentation");
+        QObject *menuItem = menuEntry(window, "addMenu", "addPresentation");
         QVERIFY(menuItem);
         QVERIFY(menuItem->property("enabled").toBool());
         QMetaObject::invokeMethod(menuItem, "triggered");
@@ -526,7 +526,7 @@ private slots:
         QQuickWindow *window = loadOperatorWindow();
         QObject *menu = window->findChild<QObject *>("addMenu");
         QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
-        QObject *menuItem = window->findChild<QObject *>("addSlideImages");
+        QObject *menuItem = menuEntry(window, "addMenu", "addSlideImages");
         QVERIFY(menuItem);
         QVERIFY(menuItem->property("enabled").toBool());
         QMetaObject::invokeMethod(menuItem, "triggered");
@@ -934,7 +934,7 @@ private slots:
         QObject *menu = window->findChild<QObject *>("itemMenu");
         QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
         QTRY_VERIFY(menu->property("visible").toBool());
-        QObject *menuItem = window->findChild<QObject *>("reimportDeck");
+        QObject *menuItem = menuEntry(window, "itemMenu", "reimportDeck");
         QVERIFY(menuItem);
         QTRY_VERIFY(menuItem->property("enabled").toBool());
         qputenv(fakesoffice::kMode, "fail");

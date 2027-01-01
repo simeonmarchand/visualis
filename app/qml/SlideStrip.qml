@@ -191,53 +191,81 @@ Rectangle {
     VMenu {
         id: slideContextMenu
         objectName: "slideContextMenu"
-        property string targetKey: ""
-        property string targetGroupId: ""
-        property int targetIndexInGroup: -1
-        property bool targetEnabled: true
+        property var target: ({})   // the right-clicked slide, as slideRows has it
+        property string targetSection: ""
+        // The slide is one of those selected, and the menu is for all of them. Otherwise it's for the slide alone, and the
+        // selection stays until an item that works on it is chosen (#570).
+        property bool onSelection: false
+        readonly property string targetKey: target.key ?? ""
+        readonly property bool oneSlide: !onSelection || strip.session.selectedKeys.length < 2
+        // Whether the keys act on this slide, so the menu can show them.
+        readonly property bool keysActHere: DeleteKey.picked === SlidePicks.inEdit(targetKey)
+
+        // For an item that works on the session's selected slides.
+        function selectTarget() {
+            if (!onSelection)
+                strip.session.selectSlide(targetKey, false)
+        }
         minimumWidth: 170
         VMenuItem {
+            objectName: "insertSlideItem"
             text: "Insert Slide After"
+            enabled: slideContextMenu.oneSlide
             onTriggered: {
                 strip.beforeMutate()
-                strip.session.addSlide(slideContextMenu.targetGroupId, slideContextMenu.targetIndexInGroup)
+                strip.session.addSlide(slideContextMenu.target.groupId, slideContextMenu.target.indexInGroup)
             }
         }
         VMenuItem {
             objectName: "duplicateSlideItem"
             text: "Duplicate Slide"
-            shortcutText: "\u2318D"
-            onTriggered: strip.duplicateSlide(slideContextMenu.targetKey)
+            shortcutText: slideContextMenu.keysActHere ? "\u2318D" : ""
+            enabled: slideContextMenu.oneSlide
+            onTriggered: {
+                strip.pickedSection = slideContextMenu.targetSection
+                strip.duplicateSlide(slideContextMenu.targetKey)
+            }
         }
         VMenuItem {
             objectName: "toggleSlideEnabledItem"
-            text: slideContextMenu.targetEnabled ? "Disable Slide" : "Enable Slide"
-            onTriggered: strip.slideEnabledRequested(!slideContextMenu.targetEnabled)
+            readonly property bool enables: slideContextMenu.target.enabled === false
+            text: enables ? "Enable Slide" : "Disable Slide"
+            onTriggered: {
+                slideContextMenu.selectTarget()
+                strip.slideEnabledRequested(enables)
+            }
         }
         SlideLabelMenu {
             objectName: "slideStripLabelMenu"
-            settings: strip.session.slideSettings
+            settings: slideContextMenu.onSelection ? strip.session.slideSettings : { label: slideContextMenu.target.label }
             onChose: slideLabel => {
                 strip.beforeMutate()
+                slideContextMenu.selectTarget()
                 strip.session.changeSlides({ label: slideLabel })
             }
             onEditLabelsRequested: strip.labelSettingsRequested()
         }
         VMenuSeparator {}
         VMenuItem {
+            objectName: "copySlideStyleItem"
             text: "Copy Style"
+            enabled: slideContextMenu.oneSlide
             onTriggered: strip.session.copySlideStyle(slideContextMenu.targetKey)
         }
         VMenuItem {
             text: "Paste Style"
             enabled: strip.session.hasCopiedStyle
-            onTriggered: strip.session.pasteSlideStyle()
+            onTriggered: {
+                slideContextMenu.selectTarget()
+                strip.session.pasteSlideStyle()
+            }
         }
         VMenuSeparator {}
         VMenuItem {
             objectName: "deleteSlideItem"
             text: "Delete Slide"
-            shortcutText: "\u232B"
+            shortcutText: slideContextMenu.keysActHere ? "\u232B" : ""
+            enabled: slideContextMenu.oneSlide
             onTriggered: strip.deleteSlide(slideContextMenu.targetKey)
         }
     }
@@ -532,27 +560,29 @@ Rectangle {
 
                         MouseArea {
                             anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
                                 strip.beforeMutate()
                                 strip.pickedSection = rowItem.modelData.sectionKey
-                                if (mouse.button === Qt.RightButton && strip.session.slidesEditable) {
-                                    if (!rowItem.isSelected)
-                                        strip.session.selectSlide(rowItem.slide.key, false)
-                                    slideContextMenu.targetKey = rowItem.slide.key
-                                    slideContextMenu.targetGroupId = rowItem.slide.groupId
-                                    slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
-                                    slideContextMenu.targetEnabled = !rowItem.isDisabled
+                                const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
+                                strip.session.selectSlide(rowItem.slide.key, extend)
+                                DeleteKey.pick(deleteTarget)
+                            }
+                        }
+                        MenuTarget {
+                            anchors.fill: parent
+                            key: SlidePicks.inEdit(rowItem.slide.key)
+                            alsoMarked: slideContextMenu.visible && slideContextMenu.onSelection && rowItem.isSelected
+                            menuFor: () => {
+                                strip.beforeMutate()
+                                if (!strip.session.slidesEditable)
+                                    return null
+                                slideContextMenu.target = rowItem.slide
+                                slideContextMenu.targetSection = rowItem.modelData.sectionKey
+                                slideContextMenu.onSelection = rowItem.isSelected
+                                if (rowItem.isSelected && slideContextMenu.oneSlide)
                                     DeleteKey.pick(deleteTarget)
-                                    slideContextMenu.popup()
-                                } else if (mouse.button === Qt.RightButton) {
-                                    strip.session.selectSlide(rowItem.slide.key, false)   // nothing to edit: it's only picked
-                                } else {
-                                    const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
-                                    strip.session.selectSlide(rowItem.slide.key, extend)
-                                    DeleteKey.pick(deleteTarget)
-                                }
+                                return slideContextMenu
                             }
                         }
                     }

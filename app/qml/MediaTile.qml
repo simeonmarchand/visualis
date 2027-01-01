@@ -15,13 +15,13 @@ LibraryTile {
     property bool isSelected: false
     property bool acceptsMoves: false  // another tile can be dropped here to take this place
     property bool stacked: false       // each line has one tile, so files are above and below each other
+    required property var menuFor      // as MenuTarget's
 
     readonly property alias dragging: dragged.dragging
     readonly property bool isLive: modelData.id === LiveState.backgroundId && !LiveState.backgroundCleared
 
     signal pressed()
     signal picked()   // a click, not a drag
-    signal menuRequested()
     signal removeRequested()   // the Delete key
     signal moveRequested(string assetId, int to)
 
@@ -65,13 +65,8 @@ LibraryTile {
         // A row's thumbnail is too small to show the title that the dragged picture has.
         ghostWidth: tile.asRow ? 128 : tile.frame.width
         ghostHeight: tile.asRow ? 72 : tile.frame.height
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: tile.pressed()
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton) {
-                tile.menuRequested()
-                return
-            }
+        onClicked: {
             DeleteKey.pick(deleteTarget)
             tile.picked()
         }
@@ -83,6 +78,12 @@ LibraryTile {
         key: tile.playlistId !== "" ? "playlistMedia:" + tile.playlistId + ":" + tile.modelData.id
                                     : "media:" + tile.modelData.id
         onRequested: tile.removeRequested()
+    }
+    MenuTarget {
+        anchors.fill: parent
+        key: "media:" + tile.modelData.id
+        markInset: tile.cardInset
+        menuFor: tile.menuFor
     }
     // Accepts another tile of the open playlist and moves its file to this tile's place (#419).
     DropArea {

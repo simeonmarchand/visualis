@@ -11,6 +11,7 @@ ColumnLayout {
     id: leftRail
     spacing: 0
 
+    required property ItemActions itemActions
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     property string tab: "songs"   // "songs", "media" or "services"
@@ -241,6 +242,7 @@ ColumnLayout {
 
                     PresentationsPane {
                         id: presentationsPane
+                        actions: leftRail.itemActions
                         anchors.fill: parent
                         visible: leftRail.mediaKind === "presentations" || dragging
                         onExportRequested: (presentationId, title) =>
@@ -266,8 +268,8 @@ ColumnLayout {
                 SourceList {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
-                    onNewServiceRequested: servicePane.popupNewServiceMenu()
+                    menuFor: serviceId => servicePane.serviceMenuFor(serviceId)
+                    actions: leftRail.itemActions
                     onServiceClicked: serviceId => leftRail.showService(serviceId)
                     onServiceDeleteRequested: (serviceId, title) => servicePane.askDeleteService(serviceId, title)
                 }
@@ -334,7 +336,7 @@ ColumnLayout {
                             // Out of the filter, or focus goes back to it when the menu closes
                             // and the keys stop driving the output.
                             onPressed: leftRail.forceActiveFocus()
-                            onClicked: servicePane.popupServiceMenu(ServiceList.openId)
+                            onClicked: servicePane.serviceMenuFor(ServiceList.openId).popup()
                         }
                     }
 
@@ -349,6 +351,7 @@ ColumnLayout {
 
                 ServicePane {
                     id: servicePane
+                    actions: leftRail.itemActions
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()
