@@ -4552,6 +4552,7 @@ private slots:
                    && clickCentre(main, popupItem(menu, "deleteSlideItem"))
                    && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
         };
+        QVERIFY(clickSlide(1));   // the menu's Delete is off while several slides are selected (#570)
         QVERIFY(deleteWithMenu(1));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(slides(), all);
