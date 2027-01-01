@@ -20,7 +20,7 @@ InspectorFrame {
     property Component documentPanel
     property string documentTabTitle: "Document"
     property string documentTabObjectName: "documentInspectorTab"
-    readonly property var _documentItem: documentLoader.item
+    readonly property var documentItem: documentLoader.item
     property bool objectSelected: false
 
     // Active tab inside each context.
@@ -92,9 +92,22 @@ InspectorFrame {
     // Reads every pending document-tab & Slide Notes text field before any save/rename/navigation.
     function applyPendingFields() {
         commitSlideNotes()
-        const item = inspector._documentItem
+        const item = inspector.documentItem
         if (item)
             item.applyPendingFields()
+    }
+
+    // Shows the document tab scrolled to one of its fields, with the field's text selected.
+    function editInDocument(field: TextField) {
+        if (!field)
+            return
+        inspector.contextATab = "document"
+        const scroller = documentScroll.contentItem as Flickable
+        const top = field.mapToItem(scroller.contentItem, 0, 0).y
+        if (top < scroller.contentY || top + field.height > scroller.contentY + scroller.height)
+            scroller.contentY = Math.max(0, Math.min(top - Theme.lg, scroller.contentHeight - scroller.height))
+        field.forceActiveFocus()
+        field.selectAll()
     }
 
     component SectionLabel: Label {
@@ -213,6 +226,7 @@ InspectorFrame {
 
     // Context A1: the document tab (EditView's is the Song tab).
     ScrollView {
+        id: documentScroll
         objectName: inspector.documentTabObjectName
         anchors.fill: parent
         anchors.margins: Theme.md

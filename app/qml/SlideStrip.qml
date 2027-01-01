@@ -20,6 +20,10 @@ Rectangle {
     // The live slide's index in the session's previewSlides, or -1 (#578).
     property int liveRow: -1
 
+    // Whether the document's groups can be renamed, colored and so on. The adapter then does groupCommandRequested.
+    property bool groupsEditable: false
+    // `command` is "rename", "color", "background" or "remove".
+    signal groupCommandRequested(string command, string groupId)
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
 
@@ -191,6 +195,46 @@ Rectangle {
         }
     }
 
+    // The right-click menu of a group's heading (#571).
+    VMenu {
+        id: groupMenu
+        objectName: "stripGroupMenu"
+        property string groupId: ""
+        property string sectionKey: ""
+        readonly property bool editable: strip.groupsEditable && strip.session.slidesEditable
+        component GroupItem: VMenuItem {
+            required property string command
+            objectName: command + "GroupItem"
+            offered: groupMenu.editable
+            onTriggered: {
+                strip.beforeMutate()
+                strip.groupCommandRequested(command, groupMenu.groupId)
+            }
+        }
+
+        VMenuItem {
+            objectName: "addSlideToGroupItem"
+            text: "Add Slide"
+            offered: strip.session.slidesEditable
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.addSlide(groupMenu.groupId)
+            }
+        }
+        GroupItem { command: "rename"; text: "Rename…" }
+        VMenuSeparator {}
+        GroupItem { command: "color"; text: "Color…" }
+        GroupItem { command: "background"; text: "Background…" }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "foldGroupItem"
+            text: strip.isSectionCollapsed(groupMenu.sectionKey) ? "Expand" : "Collapse"
+            onTriggered: strip.toggleSection(groupMenu.sectionKey)
+        }
+        VMenuSeparator {}
+        GroupItem { command: "remove"; text: "Remove Group" }
+    }
+
     VMenu {
         id: slideContextMenu
         objectName: "slideContextMenu"
@@ -251,12 +295,12 @@ Rectangle {
         VMenuSeparator {}
         VMenuItem {
             objectName: "copySlideStyleItem"
-            text: "Copy Style"
+            text: "Copy Text Style"
             enabled: slideContextMenu.oneSlide
             onTriggered: strip.session.copySlideStyle(slideContextMenu.targetKey)
         }
         VMenuItem {
-            text: "Paste Style"
+            text: "Paste Text Style"
             enabled: strip.session.hasCopiedStyle
             onTriggered: {
                 slideContextMenu.selectTarget()
@@ -352,6 +396,16 @@ Rectangle {
                 model: strip.slideRows
                 ScrollBar.vertical: VScrollBar {}
 
+                MenuTarget {
+                    parent: slideList
+                    anchors.fill: parent
+                    z: -1
+                    enabled: strip.session.slidesEditable
+                    key: "strip"
+                    menuFor: () => addMenu
+                    markRadius: 0
+                }
+
                 delegate: Column {
                     id: rowItem
                     required property var modelData
@@ -405,6 +459,16 @@ Rectangle {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: strip.toggleSection(rowItem.modelData.sectionKey)
+                        }
+                        MenuTarget {
+                            anchors.fill: parent
+                            key: "stripGroup:" + rowItem.modelData.sectionKey
+                            menuFor: () => {
+                                groupMenu.groupId = rowItem.slide.groupId
+                                groupMenu.sectionKey = rowItem.modelData.sectionKey
+                                return groupMenu
+                            }
+                            markRadius: 0
                         }
                     }
 

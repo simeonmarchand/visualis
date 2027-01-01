@@ -56,6 +56,18 @@ ColumnLayout {
         panel.session.setCredits(panel.typedCredits())
     }
 
+    function pickGroupBackground(group: var) {
+        panel.backgroundPickRequested(group.backgroundId, id => panel.session.setGroupBackground(group.id, id))
+    }
+
+    // The field with a group's name, in its row.
+    function groupField(groupId: string): TextField {
+        panel.groupsExpanded = true
+        groupList.forceLayout()
+        const row = groupList.itemAtIndex(panel.session.groups.findIndex(g => g.id === groupId)) as GroupRow
+        return row?.labelField ?? null
+    }
+
     // Each of these asks first if it would take the live slide's group off the screen (#580).
     function removeGroup(groupId: string, label: string) {
         const songId = panel.session.songId
@@ -372,12 +384,7 @@ ColumnLayout {
                     compact: true
                     active: groupRow.modelData.backgroundId !== ""
                     tooltipText: groupRow.modelData.backgroundId !== "" ? "Background (set)" : "Background…"
-                    onClicked: {
-                        const groupId = groupRow.modelData.id
-                        panel.backgroundPickRequested(
-                            groupRow.modelData.backgroundId,
-                            id => panel.session.setGroupBackground(groupId, id))
-                    }
+                    onClicked: panel.pickGroupBackground(groupRow.modelData)
                 }
                 VIconButton {
                     objectName: "removeGroup_" + groupRow.index

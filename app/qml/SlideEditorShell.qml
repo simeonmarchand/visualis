@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import Visualis.Ui
 
 // The slide editor (#177-#181) for any SlideSession: songs, and readings (#206), whose slides
@@ -30,6 +31,9 @@ FocusScope {
     property string documentTabTitle: "Document"
     property string documentTabObjectName: "documentInspectorTab"
     property var groupPresets: []   // labels for the strip's Add Group menu
+    property alias groupsEditable: slideStrip.groupsEditable
+    readonly property var documentItem: inspector.documentItem   // what documentPanel made
+    signal groupCommandRequested(string command, string groupId)   // as the strip's
     // Set once, not bound: a binding would follow `changed` before onChanged could compare.
     property string _trackedDocumentId
     Component.onCompleted: _trackedDocumentId = session.documentId
@@ -115,6 +119,12 @@ FocusScope {
         onTextEditRequested: stageCanvas.startInlineEdit()
     }
 
+    // Shows the document tab, and puts the focus in one of its fields.
+    function editInDocument(field: TextField) {
+        shell.objectSelected = false
+        inspector.editInDocument(field)
+    }
+
     // Runs the Edit menu's command on a slide (#558).
     function runOnSlide(command: string, slideKey: string) {
         slideStrip.run(command, slideKey)
@@ -187,6 +197,7 @@ FocusScope {
             liveRow: liveDocument.row
             objectSelected: shell.objectSelected
             groupPresets: shell.groupPresets
+            onGroupCommandRequested: (command, groupId) => shell.groupCommandRequested(command, groupId)
             onBeforeMutate: {
                 shell.applyTyping()
             }

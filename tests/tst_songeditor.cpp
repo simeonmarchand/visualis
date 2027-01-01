@@ -4407,6 +4407,60 @@ private slots:
         QVERIFY(shortIsDefault());
     }
 
+    // A group's heading in the strip has a menu that does what the group's row in the Song tab does (#571).
+    void aGroupHeadingsMenuReachesTheSongTab()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        const auto labels = [&] { return strings(windowEditor->groups(), "label"); };
+        const QStringList groups = labels();
+        QVERIFY(m_songs->goLive(0));   // the Intro
+        auto *menu = strip->findChild<QObject *>("stripGroupMenu");
+        QVERIFY(menu);
+        const auto open = [&] {
+            main->grabWindow();   // lays the strip out
+            const QPoint at = centreOf(*findItem(strip, "slideGroupHeader_0"));
+            const QStringList selected = windowEditor->selectedKeys();
+            QTest::mousePress(main, Qt::RightButton, {}, at);
+            const bool onPress = menu->property("visible").toBool();
+            QTest::mouseRelease(main, Qt::RightButton, {}, at);
+            return onPress && QTest::qWaitFor([&] { return menu->property("opened").toBool(); })
+                   && windowEditor->selectedKeys() == selected;
+        };
+        const auto choose = [&](const QString &entry) {
+            return clickCentre(main, popupItem(menu, entry))
+                   && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
+        };
+        QTRY_VERIFY(findItem(strip, "slideGroupHeader_0"));
+
+        // Renaming goes to the group's field, also from the Slide tab.
+        windowEditor->selectSlide(windowEditor->activeSlideKey(), false);
+        QVERIFY(open());
+        QVERIFY(choose("renameGroupItem"));
+        QQuickItem *field = findItem(edit, "groupLabel0");
+        QTRY_VERIFY(field->isVisible() && field->hasActiveFocus());
+        QCOMPARE(field->property("selectedText").toString(), groups[0]);
+
+        // The live slide is in this group, so removing it asks first.
+        QVERIFY(open());
+        QVERIFY(choose("removeGroupItem"));
+        auto *question = edit->findChild<QObject *>("removeLiveGroupDialog");
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(labels(), groups);
+        QVERIFY(QMetaObject::invokeMethod(question, "reject"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+
+        const qsizetype slides = windowEditor->previewSlides().size();
+        QVERIFY(open());
+        QVERIFY(choose("addSlideToGroupItem"));
+        QCOMPARE(windowEditor->previewSlides().size(), slides + 1);
+        QVERIFY(open());
+        QVERIFY(choose("backgroundGroupItem"));
+        QTRY_VERIFY(edit->findChild<QObject *>("slideEditorBackgroundPicker")->property("opened").toBool());
+    }
+
     // The Song tab asks before it removes the live slide's group from the song or the order. It also asks
     // before it deletes an arrangement (#580).
     void takingTheLiveGroupOffAsksFirst()

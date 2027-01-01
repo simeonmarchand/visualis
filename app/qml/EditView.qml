@@ -78,6 +78,22 @@ SongSessionView {
         documentTabTitle: "Song"
         documentTabObjectName: "songInspectorTab"
         groupPresets: GroupLibrary.names
+        groupsEditable: true
+        // What the group's row in the Song tab does.
+        onGroupCommandRequested: (command, groupId) => {
+            const panel = shell.documentItem as SongDocumentPanel
+            const group = view.session.groups.find(g => g.id === groupId)
+            if (!panel || !group)
+                return
+            if (command === "rename")
+                shell.editInDocument(panel.groupField(groupId))
+            else if (command === "color")
+                panel.groupColorPickRequested(groupId, Theme.groupFill(group.color))
+            else if (command === "background")
+                panel.pickGroupBackground(group)
+            else if (command === "remove")
+                panel.removeGroup(groupId, group.label)
+        }
         documentPanel: Component {
             SongDocumentPanel {
                 session: view.session
