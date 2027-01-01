@@ -11,20 +11,23 @@ import Visualis.Ui
 // The song session holds one song. The items change slides of one song through the session, so Undo in
 // Edit reverts every item. The view that opens the menu selects the slides in the session first. For
 // slides of several songs, the menu asks first and SongLibrary makes the change. For one song, every item
-// is disabled unless the session holds exactly those slides. It doesn't hold them if the slide isn't a
-// song slide or if the session refused the selection. Time on Screen (#602) and Run Macro (#604) change
-// the service item, not the song, so they also work for a slide that isn't a song slide.
+// is disabled unless the session holds exactly those slides. It doesn't hold them if it refused the selection.
+// Time on Screen (#602) and Run Macro (#604) change the service item, not the song. A slide that isn't a song slide
+// has its item's menu instead, an ItemMenu (#570).
 Item {
     id: root
 
     // Edit's song session.
     required property SongEditor session
+    required property ItemActions actions
 
     signal editRequested(string songId)
+    // A slide left this group of the song, so the keys of the group's other slides can name different slides now.
+    signal slidesRenumbered(string songId, string groupId)
     signal labelSettingsRequested()   // the list of slide labels in Settings
 
     // The slides the items act on, as a list of slide keys per song id, the way ShowSelection.keysBySong()
-    // gives them. It's {} for a slide that isn't a song slide.
+    // gives them.
     property var slides: ({})
     readonly property var songIds: Object.keys(slides)
     readonly property int count: songIds.reduce((sum, id) => sum + slides[id].length, 0)
@@ -41,8 +44,7 @@ Item {
     // The tile or row that was right-clicked. Quick Edit opens over it.
     property Item source: null
     // The slides that Time on Screen (#602) and Run Macro (#604) change, from ShowView.itemSlides(). It's null
-    // for slides that aren't in a service. The two commands don't use the session, so they also work for a slide
-    // that isn't a song slide.
+    // for slides that aren't in a service. The two commands don't use the session.
     property var itemSlides: null
     // Whether Time on Screen and Run Macro can change the slides. The slides must all be in one item. After a
     // refusal, the slide's key can name another slide, either now or once a held edit is saved.
@@ -83,6 +85,10 @@ Item {
     // open them when no menu is open over the slide (#557).
     readonly property string firstLine: root.slideText.trim().split("\n")[0]
     readonly property string messageStart: firstLine !== "" ? "\"" + firstLine + "\" is" : "It's"
+    // The slides, for the dialogs' titles. Once the menu closes, nothing else says which slides they're for.
+    readonly property string slidesName: count > 1 ? countText : firstLine !== "" ? "\"" + firstLine + "\"" : "this slide"
+    // Whether the Delete key and the Edit menu's keys act on this slide, so the menu can show them.
+    readonly property bool keysActHere: slideKey !== "" && DeleteKey.picked === SlidePicks.inShow(songId, slideKey)
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
 
     // Saves Quick Edit's typing, for ShowView's commitPending.
@@ -90,14 +96,17 @@ Item {
         quickEdit.commitPending()
     }
 
-    // Opens the menu for `target`, which has `slides`, `refusal` and `itemBackground` as above. For one
-    // slide it also has `groupId`, `text`, `shownGroups` and `source`.
-    // If the session selected the one right-clicked slide, the keys now act on that slide (#560).
-    function openFor(target: var) {
+    // The open menu is for several slides, so each of them is marked.
+    readonly property bool openForSelection: menu.visible && count > 1
+
+    // Sets the menu up for `target` and returns it, for a MenuTarget. `target` has `slides`, `refusal` and
+    // `itemBackground` as above. For one slide it also has `groupId`, `text`, `shownGroups`, `source`
+    // and `picks`. If `picks` is true and the session selected the slide, the keys now act on that slide (#560).
+    function menuFor(target: var): VMenu {
         root.show(target)
-        if (root.count === 1 && root.refusal === "")
+        if (target.picks && root.count === 1 && root.refusal === "")
             root.pick(root.slideKey)   // after show: opening its song in the session clears the pick
-        menu.popup()
+        return menu
     }
 
     // Makes `change`, a SlideChange, to the slides. For several songs it asks first. `question` is the
@@ -110,7 +119,7 @@ Item {
     }
 
     // Handles the Delete key on a slide (#557), with the menu's own checks and confirmation. `slide`
-    // is the same as for openFor.
+    // is the same as for menuFor.
     function askDelete(slide: var) {
         root.show(slide)
         if (root.refusal !== "")
@@ -181,15 +190,13 @@ Item {
             objectName: "showSlideMenuRefusal"
             text: root.refusal
             toolTip: root.refusal   // in full, if the menu is too narrow for it
-            visible: root.refusal !== ""
-            height: visible ? implicitHeight : 0
+            offered: root.refusal !== ""
             enabled: false
         }
         VMenuItem {
             objectName: "showSlideMenuCount"
             text: root.countText
-            visible: root.count > 1
-            height: visible ? implicitHeight : 0
+            offered: root.count > 1
             enabled: false
         }
         // Edits the slide's text in a box over its tile, without leaving Show mode (#530). On the live
@@ -241,16 +248,11 @@ Item {
             enabled: root.targetReady
             onTriggered: transitionDialog.open()
         }
-        VMenuItem {
+        SlideTimeItem {
             objectName: "showSlideMenuTime"
-            text: "Time on Screen…"
-            visible: root.itemSlides !== null
-            height: visible ? implicitHeight : 0
-            enabled: root.itemReady && root.itemSlides.item.advanceSeconds > 0
-            toolTip: root.itemSlides === null || root.refusal !== "" || enabled ? ""
-                : root.itemReady ? "This item has no slide timer. Set one first with Slide timer… in the item's menu in the service list."
-                : "The selected slides aren't all in this item."
-            onTriggered: timeDialog.openFor(root.itemSlides)
+            actions: root.actions
+            target: root.itemSlides
+            usable: root.refusal === ""
         }
         SlideMacroMenu {
             objectName: "showSlideMenuMacro"
@@ -295,8 +297,8 @@ Item {
                     enabled: chosen || root.shownGroups.includes(modelData.id)
                     // At the end of the other group, where a drop on its header in Edit puts it.
                     onTriggered: {
-                        if (!chosen)
-                            root.session.moveSlide(root.slideKey, modelData.id, modelData.slideCount)
+                        if (!chosen && root.session.moveSlide(root.slideKey, modelData.id, modelData.slideCount))
+                            root.slidesRenumbered(root.songId, root.groupId)
                     }
                 }
             }
@@ -332,7 +334,7 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuCut"
             text: "Cut"
-            shortcutText: "\u2318X"
+            shortcutText: root.keysActHere ? "\u2318X" : ""
             enabled: root.canRemove
             toolTip: root.removeTip
             onTriggered: cutDialog.open()
@@ -340,34 +342,33 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuCopy"
             text: "Copy"
-            shortcutText: "\u2318C"
+            shortcutText: root.keysActHere ? "\u2318C" : ""
             enabled: root.ready
             onTriggered: root.session.copySlide(root.slideKey)
         }
         VMenuItem {
             objectName: "showSlideMenuPaste"
             text: "Paste"
-            shortcutText: "\u2318V"
+            shortcutText: root.keysActHere ? "\u2318V" : ""
             enabled: root.canInsert && root.session.hasCopiedSlide
             toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's live now." : ""
             onTriggered: root.paste()
         }
+        VMenuSeparator {}
         VMenuItem {
             objectName: "showSlideMenuDelete"
             text: "Delete"
-            shortcutText: "\u232B"
+            shortcutText: root.keysActHere ? "\u232B" : ""
             enabled: root.canRemove
             toolTip: root.removeTip
             onTriggered: deleteDialog.open()
         }
     }
 
-    SlideTimeDialog { id: timeDialog }
-
     VDialog {
         id: transitionDialog
         objectName: "showSlideTransitionDialog"
-        title: "Slide transition"
+        title: "Transition of " + root.slidesName
         iconName: "sparkles"
         preferredWidth: 380
 
@@ -421,7 +422,7 @@ Item {
     VDialog {
         id: hotKeyDialog
         objectName: "showSlideHotKeyDialog"
-        title: "Hot key"
+        title: "Hot key for " + root.slidesName
         preferredWidth: 380
 
         // Reading keyRows first makes the binding re-evaluate when the profile changes.
@@ -481,6 +482,7 @@ Item {
     BackgroundPicker {
         id: backgroundPicker
         objectName: "showSlideMenuBackgroundPicker"
+        title: "Background of " + root.slidesName
     }
 
     // A song slide belongs to the song in every service that uses it, as in Edit.
@@ -490,8 +492,8 @@ Item {
         title: "Delete this slide?"
         message: root.messageStart + " deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
         onAccepted: {
-            if (root.canRemove)
-                root.session.removeSlide(root.slideKey)
+            if (root.canRemove && root.session.removeSlide(root.slideKey))
+                root.slidesRenumbered(root.songId, root.groupId)
         }
     }
 
@@ -502,7 +504,11 @@ Item {
         message: root.messageStart + " removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you select, and Undo in Edit puts it back."
         acceptText: "Cut"
         onAccepted: {
-            if (root.canRemove && !root.session.cutSlide(root.slideKey))
+            if (!root.canRemove)
+                return
+            if (root.session.cutSlide(root.slideKey))
+                root.slidesRenumbered(root.songId, root.groupId)
+            else
                 refusedDialog.show("Couldn't cut the slide", root.session.error)
         }
     }

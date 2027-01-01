@@ -12,6 +12,8 @@ ColumnLayout {
     id: pane
     spacing: Theme.sm
 
+    required property ItemActions actions
+
     // True while a tile is being dragged. The sidebar then keeps this pane shown beneath the
     // service, because hiding the pane would cancel the drag.
     property bool dragging: false
@@ -71,20 +73,35 @@ ColumnLayout {
                 thumbnail: tile.modelData.thumbnail
                 ghostWidth: tile.frame.width
                 ghostHeight: tile.frame.height
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onDraggingChanged: pane.dragging = dragging
                 // A reload during a drag rebuilds the tile, and the drag then ends and changes nothing.
                 Component.onDestruction: if (dragging) pane.dragging = false
                 onPressed: pane.forceActiveFocus()
-                onClicked: mouse => {
-                    if (mouse.button !== Qt.RightButton) {
-                        DeleteKey.pick(deleteTarget)
-                        return
-                    }
+                onClicked: DeleteKey.pick(deleteTarget)
+            }
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "presentation:" + tile.modelData.id
+                markInset: tile.cardInset
+                menuFor: () => {
+                    pane.forceActiveFocus()
                     tileMenu.presentationId = tile.modelData.id
                     tileMenu.presentationTitle = tile.modelData.title
-                    tileMenu.popup()
+                    return tileMenu
                 }
+            }
+        }
+
+        // This is behind the rows, so it covers only the empty space.
+        MenuTarget {
+            parent: grid
+            anchors.fill: parent
+            z: -1
+            key: "space:presentations"
+            menuFor: () => {
+                pane.forceActiveFocus()
+                return spaceMenu
             }
         }
 
@@ -148,11 +165,36 @@ ColumnLayout {
             enabled: !SlideExporter.running
             onTriggered: pane.slidesExportRequested(tileMenu.presentationId, tileMenu.presentationTitle)
         }
+        VMenuSeparator {}
         VMenuItem {
             objectName: "deletePresentation"
             text: "Delete…"
-            shortcutText: "\u232B"
             onTriggered: deleteDialog.ask(tileMenu.presentationId, tileMenu.presentationTitle)
+        }
+    }
+
+    // Importing a deck into the open service also adds it to the library.
+    ServiceMenu {
+        id: spaceMenu
+        objectName: "presentationSpaceMenu"
+        component ImportItem: VMenuItem {
+            enabled: spaceMenu.serviceId !== "" && !DeckImporter.busy
+            toolTip: spaceMenu.serviceId === "" ? "Open a service first. The presentation is added to it." : ""
+        }
+        ImportItem {
+            objectName: "spacePresentation"
+            text: "Presentation…"
+            onTriggered: pane.actions.addPresentation(spaceMenu.serviceId)
+        }
+        ImportItem {
+            text: "Folder of slide images…"
+            onTriggered: pane.actions.addSlideImages(spaceMenu.serviceId)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            text: deleteUnusedButton.text
+            enabled: deleteUnusedButton.enabled
+            onTriggered: unusedDialog.open()
         }
     }
 

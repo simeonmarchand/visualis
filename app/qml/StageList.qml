@@ -28,10 +28,10 @@ ColumnLayout {
     signal editRequested(string id)
     signal deleteRequested(string id)
 
-    function openMenu(id: string, row: int, at: Item) {
+    function menuFor(id: string, row: int): VMenu {
         rowMenu.itemId = id
         rowMenu.row = row
-        rowMenu.popup(at)
+        return rowMenu
     }
 
     component Note: Label {

@@ -27,14 +27,48 @@ ListView {
     signal readingEditRequested(string itemId)   // #206
     // Media dropped on slide `slideKey` of song `songId` (#513).
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
-    // Slide `slide` of item `itemIndex` was right-clicked (#514). `slide` is a map from
-    // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source` is the
-    // tile or row that Quick Edit opens over (#530).
-    signal slideMenuRequested(int itemIndex, var slide, Item source)
+    // A function that returns the menu for slide `slide` of item `itemIndex` (#514), as MenuTarget.menuFor does.
+    // `slide` is a map from ServiceList::slidesFor. Its ids are "" for a slide that isn't a song slide. `source`
+    // is the tile or row that Quick Edit opens over (#530).
+    required property var slideMenuFor
+    required property ItemActions itemActions
+    required property VMenu spaceMenu   // of the empty space
+    // The open slide menu acts on all the selected slides.
+    property bool selectionMenuOpen: false
     signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
+    function toggleArrangements(itemId: string) {
+        openArrangementsItemId = openArrangementsItemId === itemId ? "" : itemId
+    }
+
+    ItemMenu {
+        id: itemMenu
+        objectName: "gridItemMenu"
+        actions: list.itemActions
+        onEditRequested: songId => list.editRequested(songId)
+        onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+        onArrangementsToggled: itemId => list.toggleArrangements(itemId)
+    }
+    ResolveMenu {
+        id: resolveMenu
+        objectName: "gridResolveMenu"
+        actions: list.itemActions
+    }
+    HeaderMenu {
+        id: headerMenu
+        objectName: "gridHeaderMenu"
+        actions: list.itemActions
+    }
+    // The menu of an item's header. It doesn't select the item, because that scrolls the grid.
+    function headerMenuFor(header: ItemHeaderRow): VMenu {
+        const menu = header.isHeader ? headerMenu : header.item.songPlaceholder ? resolveMenu : itemMenu
+        menu.forItemId = header.itemId
+        if (menu === itemMenu)
+            itemMenu.gridHeader = { collapsed: header.collapsed, slideCount: header.slideCount }
+        return menu
+    }
 
     Connections {
         target: ServiceList
@@ -139,6 +173,11 @@ ListView {
             list.pickedItemId = ServiceList.items[index].id
             list.showRow(gridModel.firstRowOf(index), ListView.Beginning)
             list.scrolled = true   // also when that row was already at the top
+        }
+        // A right-click in the sidebar selects an item without picking it (#570).
+        function onSelectionChanged() {
+            if (!LiveState.inAutoStep() && list.pickedItem !== ServiceList.selectedIndex)
+                list.pickedItemId = ""
         }
     }
 
@@ -301,6 +340,12 @@ ListView {
         return SlidePicks.inShow(slide?.songId ?? "", slide?.slideKey ?? "")
     }
 
+    // The key of a slide's MenuTarget. It can't be the song slide's own key, because a repeated section has the
+    // same slides. `item` comes from the row, because every tile reads this and ServiceList.items builds the whole list.
+    function menuKeyOf(item: var, slide: int): string {
+        return "slide:" + (item?.id ?? "") + ":" + slide
+    }
+
     // Where the grid lists a song slide, from ServiceGridModel::findSlide.
     function findSlide(songId: string, slideKey: string): var {
         return gridModel.findSlide(songId, slideKey)
@@ -313,116 +358,16 @@ ListView {
         return liveIndex >= 0 && itemIndex === markedItem && liveIndex === markedSlide
     }
 
-    // The header settings menu (#412) holds the colors from Theme.headerColors, Rename and Remove.
-    // Its items act on the service and header the menu opened for. The menu closes if that service
-    // closes or the header is removed.
-    VMenu {
-        id: headerMenu
-        objectName: "headerMenu"
-        minimumWidth: 200
-        property string serviceId: ""
-        property string itemId: ""
-        property string itemTitle: ""
-        property string itemColor: ""
-
-        function openFor(id: string, button: Item) {
-            const item = ServiceList.items[list.indexOfItem(id)]
-            if (!item)
-                return
-            serviceId = ServiceList.openId
-            itemId = id
-            readItem(item)
-            popup(button, 0, button.height)
+    // This is behind the rows, so it covers only the empty space.
+    MenuTarget {
+        parent: list
+        anchors.fill: parent
+        z: -1
+        key: "space:show"
+        menuFor: () => {
+            list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+            return list.spaceMenu
         }
-
-        function readItem(item: var) {
-            itemTitle = item.title
-            itemColor = item.color ?? ""
-        }
-
-        Connections {
-            target: ServiceList
-            function onServiceChanged() {
-                if (!headerMenu.visible)
-                    return
-                const item = ServiceList.openId === headerMenu.serviceId
-                    ? ServiceList.items[list.indexOfItem(headerMenu.itemId)] : undefined
-                if (item)
-                    headerMenu.readItem(item)
-                else
-                    headerMenu.dismiss()
-            }
-        }
-
-        VMenu {
-            id: colorMenu
-            objectName: "headerColorMenu"
-            title: "Color"
-            minimumWidth: 160
-
-            VMenuItem {
-                objectName: "headerColorNone"
-                text: "None"
-                inChoiceList: true
-                chosen: headerMenu.itemColor === ""
-                onTriggered: ServiceList.setHeaderColor(headerMenu.serviceId, headerMenu.itemId, "")
-            }
-            Instantiator {
-                model: Theme.headerColors
-                delegate: VMenuItem {
-                    required property var modelData
-                    objectName: "headerColor" + modelData.name
-                    text: modelData.name
-                    swatch: modelData.color
-                    inChoiceList: true
-                    chosen: headerMenu.itemColor !== "" && Qt.colorEqual(headerMenu.itemColor, modelData.color)
-                    onTriggered: ServiceList.setHeaderColor(headerMenu.serviceId, headerMenu.itemId,
-                                                            modelData.color.toString())
-                }
-                onObjectAdded: (index, object) => colorMenu.insertItem(index + 1, object)
-                onObjectRemoved: (index, object) => colorMenu.removeItem(object)
-            }
-        }
-        VMenuItem {
-            objectName: "headerRename"
-            text: "Rename…"
-            onTriggered: headerNameDialog.open()
-        }
-        VMenuItem {
-            objectName: "headerRemove"
-            text: "Remove from service"
-            onTriggered: ServiceList.removeItem(headerMenu.serviceId, headerMenu.itemId)
-        }
-    }
-
-    NameDialog {
-        id: headerNameDialog
-        objectName: "headerNameDialog"
-        title: "Rename header"
-        placeholder: "Header, e.g. Worship"
-        initialName: headerMenu.itemTitle
-        onChosen: name => ServiceList.renameHeader(headerMenu.serviceId, headerMenu.itemId, name)
-    }
-
-    NameDialog {
-        id: textEditDialog
-        objectName: "textEditDialog"
-        title: "Edit text slide"
-        placeholder: "Title"
-        withBody: true
-        property string serviceId: ""
-        property string itemId: ""
-        function openFor(id: string) {
-            const item = ServiceList.items[list.indexOfItem(id)]
-            if (!item || item.kind !== "text")
-                return
-            serviceId = ServiceList.openId
-            itemId = id
-            initialName = item.title ?? ""
-            initialBody = item.body ?? ""
-            open()
-        }
-        onChosen: (name, body) => ServiceList.editText(serviceId, itemId, name, body)
     }
 
     model: ServiceGridModel {
@@ -451,14 +396,16 @@ ListView {
             live: itemIndex === list.liveItem
             serviceId: ServiceList.openId
             arrangementsOpen: itemId !== "" && list.openArrangementsItemId === itemId
-            onArrangementsToggled: id => {
-                list.openArrangementsItemId = (list.openArrangementsItemId === id ? "" : id)
-            }
+            onArrangementsToggled: id => list.toggleArrangements(id)
             onFocusRestored: list.forceActiveFocus()
             onEditRequested: songId => list.editRequested(songId)
             onReadingEditRequested: itemId => list.readingEditRequested(itemId)
-            onTextEditRequested: itemId => textEditDialog.openFor(itemId)
-            onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
+            onTextEditRequested: list.itemActions.editText(ServiceList.openId, headerItem.item)
+            onSettingsRequested: button => list.headerMenuFor(headerItem).popup(button, 0, button.height)
+            menuFor: () => {
+                list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                return list.headerMenuFor(headerItem)
+            }
         }
     }
 
@@ -474,6 +421,7 @@ ListView {
             Item {
                 id: slideRow
                 required property int itemIndex
+                required property var item
                 required property int firstSlide
                 required property var slides
                 required property bool lastRow
@@ -521,8 +469,6 @@ ListView {
                                 || deleteTarget.picked || inSelection
                             inSelection: list.selection.revision >= 0 && list.selection.contains(slideData?.songId ?? "", slideData?.slideKey ?? "")
                             onClicked: modifiers => list.tileClicked(slideRow.itemIndex, tile.slide, tile.slideData, deleteTarget, modifiers)
-                            rightClickable: true
-                            onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData, tile)
                             dropHighlighted: mediaDrop.containsDrag
 
                             DeleteTarget {
@@ -530,6 +476,17 @@ ListView {
                                 anchors.fill: parent
                                 key: list.deleteKeyOf(tile.slideData)
                                 onRequested: list.slideDeleteRequested(slideRow.itemIndex, tile.slideData, tile)
+                            }
+                            MenuTarget {
+                                anchors.fill: parent
+                                key: slideRow !== null && tile.slideData ? list.menuKeyOf(slideRow.item, tile.slide) : ""
+                                alsoMarked: list.selectionMenuOpen && tile.inSelection
+                                markInset: tile.borderWidth
+                                markRadius: Theme.radiusMd - markInset
+                                menuFor: () => {
+                                    list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                                    return list.slideMenuFor(slideRow.itemIndex, tile.slideData, tile)
+                                }
                             }
 
                             // Accepts an image or video from the media bin as the background set on
@@ -579,6 +536,7 @@ ListView {
             Item {
                 id: slideItem
                 required property int itemIndex
+                required property var item
                 required property int firstSlide
                 required property var slides
                 required property bool lastRow
@@ -613,13 +571,23 @@ ListView {
                         || slideDeleteTarget.picked || inSelection
                     inSelection: list.selection.revision >= 0 && list.selection.contains(slideItem.slideData.songId, slideItem.slideData.slideKey)
                     onClicked: modifiers => list.tileClicked(slideItem.itemIndex, slideItem.firstSlide, slideItem.slideData, slideDeleteTarget, modifiers)
-                    onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
 
                     DeleteTarget {
                         id: slideDeleteTarget
                         anchors.fill: parent
                         key: list.deleteKeyOf(slideItem.slideData)
                         onRequested: list.slideDeleteRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: list.menuKeyOf(slideItem.item, slideItem.firstSlide)
+                        alsoMarked: list.selectionMenuOpen && slideCard.inSelection
+                        markInset: slideCard.border.width
+                        markRadius: Theme.radiusMd - markInset
+                        menuFor: () => {
+                            list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                            return list.slideMenuFor(slideItem.itemIndex, slideItem.slideData, slideCard)
+                        }
                     }
                 }
             }

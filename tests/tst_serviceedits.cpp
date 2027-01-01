@@ -466,15 +466,15 @@ private slots:
         QVERIFY(!item(window, "gridHeaderSettings1")->isVisible());
         ServiceStore store(*m_songs->library());
         const auto stored = [&] { return store.load(QUuid::fromString(sunday))->items[0]; };
-        auto *menu = window->findChild<QObject *>("headerMenu");
+        auto *menu = window->findChild<QObject *>("gridHeaderMenu");
         QVERIFY(menu);
 
         click(window, "gridHeaderSettings0");
         QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerColorBlue"), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menuEntry(window, "gridHeaderMenu", "headerColorBlue"), "triggered"));
         QCOMPARE(stored().color, QStringLiteral("#4A90E2"));
 
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerRename"), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menuEntry(window, "gridHeaderMenu", "headerRename"), "triggered"));
         auto *dialog = window->findChild<QObject *>("headerNameDialog");
         QTRY_VERIFY(dialog->property("visible").toBool());
         QCOMPARE(dialog->findChild<QObject *>("nameField")->property("text").toString(), QStringLiteral("Worship"));
@@ -482,7 +482,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(stored().title, QStringLiteral("Praise"));
 
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerRemove"), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menuEntry(window, "gridHeaderMenu", "headerRemove"), "triggered"));
         QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
 
         // The menu acts on the service it opened for, so it closes when another service opens.
@@ -508,7 +508,7 @@ private slots:
         int colors = 0;
         for (const QVariant &entry : palette) {
             const QString name = entry.toMap().value("name").toString();
-            QObject *choice = window->findChild<QObject *>("headerColor" + name);
+            QObject *choice = menuEntry(window, "gridHeaderMenu", "headerColor" + name);
             QVERIFY2(choice, qPrintable(name));
             QVERIFY(QMetaObject::invokeMethod(choice, "triggered"));
             const QColor fill = choice->property("swatch").value<QColor>();
@@ -539,7 +539,7 @@ private slots:
         QVERIFY(item(window, "gridEdit0")->isVisible());
         QVERIFY(!item(window, "gridEdit1")->isVisible());
         click(window, "gridEdit0");
-        QObject *gridDialog = window->findChild<QObject *>("textEditDialog");
+        QObject *gridDialog = window->findChild<QObject *>("serviceNameDialog");
         QVERIFY(gridDialog);
         QTRY_VERIFY(gridDialog->property("visible").toBool());
         QCOMPARE(gridDialog->findChild<QObject *>("nameField")->property("text").toString(),
@@ -555,15 +555,8 @@ private slots:
 
         // Entry point 2: Service item context menu's Edit text… item.
         QObject *menu = window->findChild<QObject *>("itemMenu");
-        QObject *editEntry = window->findChild<QObject *>("editTextItem");
+        QObject *editEntry = menuEntry(window, "itemMenu", "editTextItem");
         QVERIFY(menu && editEntry);
-
-        m_services->select(1);   // header: disabled
-        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
-        QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(!editEntry->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
-        QTRY_VERIFY(!menu->property("visible").toBool());
 
         m_services->select(0);   // text item: enabled and pre-filled
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
@@ -592,7 +585,7 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         const QString sunday = m_services->openId();
         QVERIFY(m_services->addText(sunday, "Speaker", "Pastor Jane Doe"));
-        QVERIFY(m_services->addHeader(sunday, "Welcome"));
+        QVERIFY(m_services->addText(sunday, "Welcome", "Hello"));
         const QString textId = itemId(0);
         const QString ltId = builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces);
 
@@ -619,14 +612,14 @@ private slots:
         // for others, and sets/resets the override.
         QQuickWindow *window = activeOperatorWindow();
         QObject *menu = window->findChild<QObject *>("itemMenu");
-        QObject *routeMenu = window->findChild<QObject *>("itemLowerThirdRouteMenu");
-        QObject *routeBoth = window->findChild<QObject *>("itemRoute_both");
-        QObject *routeMain = window->findChild<QObject *>("itemRoute_main");
-        QObject *routeStream = window->findChild<QObject *>("itemRoute_livestream");
-        QObject *routeDefault = window->findChild<QObject *>("itemRouteDefault");
+        QObject *routeMenu = menuEntry(window, "itemMenu", "itemLowerThirdRouteMenu");
+        QObject *routeBoth = menuEntry(window, "itemMenu", "itemRoute_both");
+        QObject *routeMain = menuEntry(window, "itemMenu", "itemRoute_main");
+        QObject *routeStream = menuEntry(window, "itemMenu", "itemRoute_livestream");
+        QObject *routeDefault = menuEntry(window, "itemMenu", "itemRouteDefault");
         QVERIFY(menu && routeMenu && routeBoth && routeMain && routeStream && routeDefault);
 
-        m_services->select(1);   // header: disabled
+        m_services->select(1);   // a text item that uses a title template: disabled
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
         QTRY_VERIFY(menu->property("visible").toBool());
         QVERIFY(!routeMenu->property("enabled").toBool());

@@ -22,14 +22,14 @@ QtObject {
 
     // Cancels the dialogs that the operator may have left open. Main emits this with null when the operator
     // goes back to a window that the output keys drive, or changes mode. A side window emits it with itself
-    // when it closes, and only its own dialogs and dropdowns are cancelled.
+    // when it closes, and only its own dialogs, dropdowns and menus are cancelled.
     // It cancels:
     // - Every open VColorDialog (#442), but not when a side window closes. On macOS the colour picker is the
     //   native colour panel, which doesn't block the main window. The operator can click back into the main
     //   window with the picker still open, and the picker would keep blocking the output keys. The picker
     //   applies its colour only on OK.
-    // - Every open VDialog and VComboBox in a side window, such as Settings (#614). Anything typed in the
-    //   dialog is lost.
+    // - Every open VDialog, VComboBox and VMenu in a side window, such as Settings (#614, #570). Anything
+    //   typed in the dialog is lost.
     signal cancelUnattended(closedWindow: var)
 
     function track(dialog: QtObject, open: bool) {

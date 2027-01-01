@@ -93,7 +93,7 @@ private slots:
         QVERIFY(!item(window, "converterMissing")->isVisible());
         QVERIFY(!item(window, "downloadLibreOffice")->isVisible());
         // This uses the exact name of the + menu item, so renaming that item fails this test.
-        QObject *addPresentation = window->findChild<QObject *>("addPresentation");
+        QObject *addPresentation = menuEntry(window, "addMenu", "addPresentation");
         QVERIFY(addPresentation);
         QQuickItem *howToAdd = item(window, "converterHowToAdd");
         QVERIFY(howToAdd && howToAdd->isVisible());

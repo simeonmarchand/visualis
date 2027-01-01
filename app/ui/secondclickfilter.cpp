@@ -101,6 +101,8 @@ bool SecondClickFilter::eventFilter(QObject *watched, QEvent *event)
     switch (event->type()) {
     case QEvent::MouseButtonPress: {
         const auto &press = static_cast<const QMouseEvent &>(*event);
+        if (press.button() == Qt::RightButton && m_open)
+            emit rightPressed(press.scenePosition());
         if (press.button() != Qt::LeftButton)
             return false;
         if (m_open) {

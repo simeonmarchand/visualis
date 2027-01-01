@@ -1231,13 +1231,13 @@ private slots:
         QCOMPARE(session->selectedKeys(), QStringList{key});
         QCOMPARE(m_services->slidesFor(0).size(), slides);
 
-        // A slide that isn't a song slide gets the menu with its items disabled.
+        // A slide that isn't a song slide opens its item's menu, and the session keeps its slide (#570).
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QQuickItem *media = serviceTile(window, 5, 0);
         QVERIFY(media);
         QVERIFY(clickCentre(window, media, Qt::RightButton));
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QTRY_VERIFY(window->findChild<QObject *>("slideItemMenu")->property("opened").toBool());
+        QVERIFY(!menu->property("visible").toBool());
         QCOMPARE(session->selectedKeys(), QStringList{key});
     }
 
@@ -1860,11 +1860,12 @@ private slots:
         QTRY_VERIFY(findItem(settings->contentItem(), "slideLabelsPane")->isVisible());
         settings->close();
 
-        // Only song slides can have a label.
+        // Only song slides can have a label. Any other slide opens its item's menu, which has no labels (#570).
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QTRY_VERIFY(serviceTile(window, 5, 0));
-        QVERIFY(openSlideMenu(window, 5, 0));
-        QVERIFY(!labelMenu->property("enabled").toBool());
+        QVERIFY(clickCentre(window, serviceTile(window, 5, 0), Qt::RightButton));
+        QTRY_VERIFY(window->findChild<QObject *>("slideItemMenu")->property("opened").toBool());
+        QVERIFY(!menu->property("visible").toBool());
     }
 
     // After a confirmation question, one label is set on the selected slides of several songs (#405).
@@ -1958,10 +1959,48 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
 
         // A right-click on a slide outside the selection opens the menu for that slide alone.
+        const int selected = selection->count();
+        QVERIFY(selected > 1);
         QVERIFY(openSlideMenu(window, 1, 1));
-        QCOMPARE(selection->count(), 0);
+        QCOMPARE(selection->count(), selected);
         QCOMPARE(session->selectedKeys().size(), 1);
         QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
+    }
+
+    // The outline goes with the menu, and a right-click outside a selection leaves the selection highlighted.
+    // So a dialog's title says which slides it's for (#570).
+    void theSlideMenusDialogsNameTheirSlides()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *selection = window->findChild<ShowSelection *>();
+        QVERIFY(menu && selection);
+        const auto title = [&](int item, const char *entry, const char *dialogName) {
+            auto *dialog = window->findChild<QObject *>(dialogName);
+            if (!dialog || !openSlideMenu(window, item, 0) || !clickCentre(window, popupItem(menu, entry))
+                || !QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); }))
+                return QStringLiteral("didn't open");
+            const QString text = dialog->property("title").toString();
+            QMetaObject::invokeMethod(dialog, "close");
+            return QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); })
+                       ? text : QStringLiteral("didn't close");
+        };
+        const auto transition = [&](int item) { return title(item, "showSlideMenuTransitions", "showSlideTransitionDialog"); };
+        const auto background = [&](int item) { return title(item, "showSlideMenuMedia", "showSlideMenuBackgroundPicker"); };
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 3);
+        QCOMPARE(transition(1), QStringLiteral("Transition of \"Amazing grace how sweet the sound\""));
+        QCOMPARE(background(1), QStringLiteral("Background of \"Amazing grace how sweet the sound\""));
+        QCOMPARE(title(1, "showSlideMenuHotKey", "showSlideHotKeyDialog"),
+                 QStringLiteral("Hot key for \"Amazing grace how sweet the sound\""));
+        QCOMPARE(selection->count(), 3);
+        QCOMPARE(transition(0), QStringLiteral("Transition of 3 slides"));
+        QCOMPARE(background(0), QStringLiteral("Background of 3 slides"));
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 12);
+        QCOMPARE(background(0), QStringLiteral("Background of 12 slides in 4 songs"));
     }
 
     // A change to several songs asks first, because it can't be undone (#567). Cancel changes nothing.

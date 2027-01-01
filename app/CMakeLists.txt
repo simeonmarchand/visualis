@@ -2,6 +2,7 @@ set_source_files_properties(
     qml/components/Theme.qml
     qml/components/Icons.qml
     qml/components/OpenDialogs.qml
+    qml/components/RightClick.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 )
 
@@ -46,6 +47,8 @@ qt_add_qml_module(visualis_ui
         qml/components/VDialog.qml
         qml/components/VDialogFooter.qml
         qml/components/VColorDialog.qml
+        qml/components/RightClick.qml
+        qml/components/MenuTarget.qml
         qml/components/VMenu.qml
         qml/components/VMenuItem.qml
         qml/components/VMenuSeparator.qml
@@ -126,9 +129,19 @@ qt_add_qml_module(visualis_ui
         qml/ServiceDropArea.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/ItemActions.qml
+        qml/ItemMenu.qml
+        qml/ResolveMenu.qml
+        qml/HeaderMenu.qml
+        qml/AddItemMenu.qml
+        qml/NewServiceMenu.qml
+        qml/OpenServiceMenu.qml
+        qml/ItemTemplateMenu.qml
+        qml/ItemReferenceMenu.qml
         qml/LengthDialog.qml
         qml/PlannedLengthDialog.qml
         qml/SlideTimeDialog.qml
+        qml/SlideTimeItem.qml
         qml/SlideTimerDialog.qml
         qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml
@@ -205,6 +218,7 @@ qt_add_qml_module(visualis_ui
         qml/PickedSlide.qml
         qml/QuickEditPopup.qml
         qml/ThumbnailSizeControl.qml
+        qml/ThumbnailSizeItem.qml
         qml/SongDocumentPanel.qml
         qml/PassageDocumentPanel.qml
         qml/SongPreview.qml

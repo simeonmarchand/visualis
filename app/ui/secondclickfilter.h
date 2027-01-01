@@ -43,6 +43,9 @@ signals:
     void itemChanged();
     void openChanged();
     void withinChanged();
+    // The operator pressed the right button while `open` is true (#570). Qt hasn't delivered the press yet, so if a
+    // handler closes the popup, the item under it gets the press.
+    void rightPressed(QPointF scenePosition);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

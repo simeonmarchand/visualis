@@ -32,7 +32,6 @@ Rectangle {
     property int thumbnailWidth: 176
 
     signal clicked(int modifiers)
-    signal rightClicked()
 
     readonly property bool blank: text.trim() === ""
     // The text a media slide's row shows in place of slide text: the media's kind, length, and trouble.
@@ -61,9 +60,7 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        // The thumbnail takes only left clicks, so this gets its right-clicks too.
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => mouse.button === Qt.RightButton ? row.rightClicked() : row.clicked(mouse.modifiers)
+        onClicked: mouse => row.clicked(mouse.modifiers)
     }
 
     // The text view's group accent. The list view uses the tile's accent instead.

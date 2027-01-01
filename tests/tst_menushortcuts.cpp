@@ -496,6 +496,27 @@ private slots:
         QVERIFY(!slideShown(window, 0));
     }
 
+    // A right-click on the slide in its other place counts as that click (#570).
+    void duplicateKeepsToTheRepeatRightClicked()
+    {
+        QStringList stanzas;
+        for (int i = 0; i < 8; ++i)
+            stanzas << QStringLiteral("Slide %1").arg(i);
+        QQuickWindow *window = editSong("Chorus\nSing\n\nVerse 1\n" + stanzas.join("\n\n") + "\n\nChorus\n");
+        QVERIFY(showSlide(window, 0));
+        QVERIFY(clickSlide(window, 0));
+        QVERIFY(showSlide(window, 9));
+        auto *menu = item(window, "editView")->findChild<QObject *>("slideContextMenu");
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*slideShown(window, 9)));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        press(window, Qt::Key_D);
+        QCOMPARE(texts(session(window)).count("Sing"), 4);
+        QTRY_VERIFY(slideShown(window, 11));
+        QVERIFY(!slideShown(window, 0));
+    }
+
     // The slide menu's Duplicate selects the new slide for the keys, as the Duplicate key does.
     void theKeyFollowsTheMenusDuplicate()
     {

@@ -88,14 +88,29 @@ ColumnLayout {
             }
 
             // The row's menu (#263). Opening it doesn't pick the song or take it live.
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: {
+            MenuTarget {
+                anchors.fill: parent
+                key: "song:" + row.modelData.id
+                markInset: 1
+                markSideInset: Theme.sm
+                menuFor: () => {
                     pane.forceActiveFocus()
                     rowMenu.songId = row.modelData.id
                     rowMenu.songTitle = row.modelData.title
-                    rowMenu.popup()
+                    return rowMenu
                 }
+            }
+        }
+
+        // This is behind the rows, so it covers only the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:songs"
+            menuFor: () => {
+                pane.forceActiveFocus()
+                return spaceMenu
             }
         }
 
@@ -171,13 +186,30 @@ ColumnLayout {
         onClosed: SongLibrary.clearReport()
     }
 
-    VMenu {
-        id: importMenu
-        objectName: "songImportMenu"
+    component ImportMenu: VMenu {
+        title: "Import"
+        enabled: SongLibrary.error === "" && !SongLibrary.importing
         minimumWidth: 240
 
         VMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
         VMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
+    }
+    ImportMenu {
+        id: importMenu
+        objectName: "songImportMenu"
+    }
+    VMenu {
+        id: spaceMenu
+        objectName: "songSpaceMenu"
+
+        VMenuItem {
+            objectName: "spaceNewSong"
+            text: "New song…"
+            shortcutText: "\u21E7\u2318N"
+            enabled: SongLibrary.error === ""
+            onTriggered: pane.newSong()
+        }
+        ImportMenu {}
     }
 
     ServiceMenu {

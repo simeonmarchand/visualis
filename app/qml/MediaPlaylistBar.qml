@@ -89,24 +89,18 @@ Button {
         entries: MediaPlaylists.entries
         onPicked: entry => bar.playlistId = entry.id
 
-        VMenuSeparator {
-            visible: MediaPlaylists.entries.length > 0   // else it would follow the one below All Media
-            height: visible ? implicitHeight : 0
-        }
+        VMenuSeparator {}
         VMenuItem {
             objectName: "newMediaPlaylist"
             text: "New Playlist…"
             inChoiceList: true
             onTriggered: bar.askNew([])
         }
-        // The items below are also disabled while they're hidden, so the arrow keys pass over them.
         VMenuItem {
             objectName: "renameMediaPlaylist"
             text: "Rename Playlist…"
             inChoiceList: true
-            visible: bar.playlistId !== ""
-            enabled: bar.playlistId !== ""
-            height: visible ? implicitHeight : 0
+            offered: bar.playlistId !== ""
             onTriggered: {
                 renameDialog.playlistId = bar.playlistId
                 renameDialog.initialName = bar.playlistName
@@ -117,19 +111,14 @@ Button {
             objectName: "playlistStillLength"
             text: "How Long Stills Stay Up…"
             inChoiceList: true
-            readonly property bool offered: bar.playlistId !== "" && bar.hasStills
-            visible: offered
-            enabled: offered
-            height: visible ? implicitHeight : 0
+            offered: bar.playlistId !== "" && bar.hasStills
             onTriggered: bar.stillLengthRequested()
         }
         VMenuItem {
             objectName: "deleteMediaPlaylist"
             text: "Delete Playlist…"
             inChoiceList: true
-            visible: bar.playlistId !== ""
-            enabled: bar.playlistId !== ""
-            height: visible ? implicitHeight : 0
+            offered: bar.playlistId !== ""
             onTriggered: {
                 deleteDialog.playlistId = bar.playlistId
                 deleteDialog.playlistName = bar.playlistName
