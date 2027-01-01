@@ -569,12 +569,37 @@ private slots:
         QCOMPARE(window->findChild<QQuickWindow *>("audienceOutput")->screen()->name(), QStringLiteral("Fake B"));
     }
 
-    // Opens the Display submenu in the right-click menu of the Audience pill and returns it, or null.
-    static QObject *openDisplayMenu(QQuickWindow *window)
+    // While the audience's display drops out and comes back, no output is on it. An open menu still doesn't offer it
+    // to the stage, or the audience would lose it, also for the next launch.
+    void theToolbarPillsMenuWaitsForTheDisplaysToSettle()
     {
-        auto *menu = window->findChild<QObject *>("audienceOutputMenu");
-        auto *displays = window->findChild<QObject *>("audienceOutputDisplays");
-        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "audienceOutputToggle")));
+        QQuickWindow *window = liveOperatorWindow();
+        auto *controller = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        const QString audienceDisplay = controller->assignments().value("audience").toString();
+        QObject *displays = openDisplayMenu(window, "stage");
+        QVERIFY(displays);
+        const QQuickItem *taken = popupItem(displays, "stageOutputDisplay_" + audienceDisplay);
+        QVERIFY(taken && !taken->isEnabled());
+
+        emit qGuiApp->screenRemoved(screenNamed("Fake B"));
+        QVERIFY(controller->settling());
+        QVERIFY(!controller->onDisplay().contains("audience"));
+        QVERIFY(!taken->isEnabled());
+        const QString why = taken->property("toolTip").toString();
+        QVERIFY2(why.contains("changing"), qPrintable(why));
+
+        QTRY_VERIFY(!controller->settling());
+        QCOMPARE(controller->assignments().value("audience").toString(), audienceDisplay);
+        QVERIFY(!taken->isEnabled());
+        QVERIFY(taken->property("toolTip").toString().contains("Audience"));
+    }
+
+    // Opens the Display submenu in the right-click menu of the output's pill and returns it, or null.
+    static QObject *openDisplayMenu(QQuickWindow *window, const QString &role = QStringLiteral("audience"))
+    {
+        auto *menu = window->findChild<QObject *>(role + "OutputMenu");
+        auto *displays = window->findChild<QObject *>(role + "OutputDisplays");
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, role + "OutputToggle")));
         const auto opened = [](const QObject *m) { return QTest::qWaitFor([m] { return m->property("opened").toBool(); }); };
         return opened(menu) && clickCentre(window, submenuItem(menu, displays)) && opened(displays) ? displays : nullptr;
     }

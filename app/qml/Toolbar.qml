@@ -176,8 +176,11 @@ Rectangle {
                     entries: OutputController.displayChoices[pill.role]
                     chosen: OutputController.displayChoice[pill.role]
                     entryObjectNamePrefix: pill.role + "OutputDisplay_"
-                    // One slip here during a service must not take the audience's display away.
+                    // One slip here during a service must not take the audience's display away. While displays
+                    // reconnect, an output can be off its display for a moment, so none is offered.
                     refusalOf: id => {
+                        if (OutputController.settling)
+                            return "The displays are changing. Try again in a few seconds."
                         const user = OutputController.otherDisplayUsers[pill.role][id]
                         return user ? user + " uses this display. You can change that in Settings \u2192 Displays." : ""
                     }
