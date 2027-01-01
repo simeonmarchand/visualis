@@ -38,7 +38,7 @@ FieldFocusHold::~FieldFocusHold()
 void FieldFocusHold::hold(QQuickItem *item)
 {
     QQuickItem *focused = item && item->window() ? item->window()->activeFocusItem() : nullptr;
-    // One menu can open while another is still open. The focus is then in the first menu, and the edit goes on.
+    // One menu can open while another is still open. The first menu then has the focus, and the edit continues.
     if (!focused || !TextFieldClicks::isTextEditor(focused))
         return;
     if (focused != s_held) {
@@ -56,13 +56,14 @@ void FieldFocusHold::release()
         return;
     field->removeEventFilter(this);
     if (field->hasActiveFocus() && !(field->isVisible() && field->isEnabled())) {
-        // It was hidden while the menu was open. Qt gives the focus back to it anyway, where no one sees the typing.
+        // The field was hidden while the menu was open. Qt still gives the focus back to it, and the operator can't see
+        // what they type there.
         field->setFocus(false);
     } else if (lost && !field->hasActiveFocus()) {
         QFocusEvent out(QEvent::FocusOut, m_reason);
         QCoreApplication::sendEvent(field, &out);
     }
-    // The field can go as it saves.
+    // The field can be destroyed as it saves.
     if (auto *focus = field ? qobject_cast<FieldFocus *>(qmlAttachedPropertiesObject<FieldFocus>(field, false)) : nullptr)
         focus->update();
 }

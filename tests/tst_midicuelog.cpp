@@ -72,7 +72,7 @@ private slots:
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Ran));
     }
 
-    // What Copy and Copy All in Settings put on the clipboard (#573).
+    // This is the text that Copy and Copy All in Settings put on the clipboard (#573).
     void theTextOfTheLog()
     {
         MidiCueLog log(m_midi.get());
@@ -86,7 +86,8 @@ private slots:
         QCOMPARE(log.rowText(2), QString());
     }
 
-    // A cue's serial stays the same as later cues move its row, and no other cue has it. The mark of an open menu uses it.
+    // A cue's serial stays the same when later cues move its row, and no other cue has the same serial. The mark of an
+    // open menu uses the serial.
     void aCueKeepsItsSerial()
     {
         MidiCueLog log(m_midi.get());

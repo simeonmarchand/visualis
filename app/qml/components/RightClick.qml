@@ -16,8 +16,8 @@ QtObject {
     on_MenuChanged: {
         if (_menu !== null)
             return
-        // The operator chose nothing, so a field being typed in goes on as it was. In a search field, the focus stays
-        // where the menu's target put it.
+        // The operator chose nothing, so the edit in a field continues. In a search field, the focus stays where the
+        // menu's target put it.
         const field = _fieldFocus.field()
         if (field?.visible && field.FieldFocus.resumesAfterMenu)
             field.forceActiveFocus(Qt.PopupFocusReason)
@@ -35,11 +35,11 @@ QtObject {
             _fieldFocus.release()
     }
 
-    // The menu's corner is a pixel away from (x, y) in `item`, so the pointer isn't on the menu and another right-click
-    // there opens the menu again.
+    // The menu's corner is one pixel away from (x, y) in `item`. The pointer is then outside the menu, and another
+    // right-click there opens the menu again.
     function _show(menu: VMenu, key: string, item: Item, x: real, y: real) {
         // The parent is the window's content, which doesn't move. Qt moves an open menu along with its parent, and a
-        // cue can move what the item or the menu is in (#572). With the item as the parent, the menu would also close
+        // cue can move what the item or the menu is in (#572). If the item were the parent, the menu would also close
         // when a list rebuilds the item's row.
         const parent = item.Window.contentItem
         const at = parent.mapFromItem(item, x, y)
@@ -49,10 +49,11 @@ QtObject {
         menu.popup(parent, at.x + 1, at.y + 1)
     }
 
-    // As in Mac menus, the operator can press, drag to an item and let go. A small movement during a click must
-    // not choose an item, so the operator must hold the button for a moment and move the pointer.
-    // Near the window's edge the menu opens over the pointer, so without the move a long press would choose an item.
-    // These take a point of the window, because a list can move the target under a still pointer.
+    // As in Mac menus, the operator can press, drag to an item and release. A small movement during a click must not
+    // choose an item, so the operator must hold the button for a moment and move the pointer.
+    // Near the window's edge the menu opens over the pointer. Without the required move, a long press would choose an
+    // item there.
+    // These take a point in the window, because a list can move the target while the pointer is still.
     function pressed(at: point) {
         _pressedAt = at
         _slip.restart()
@@ -78,8 +79,8 @@ QtObject {
         interval: Application.styleHints.mouseDoubleClickInterval
     }
 
-    // Every menu item calls this before it acts. A field being typed in then saves, as it does when the operator
-    // clicks elsewhere, unless the menu is the one for its text.
+    // Every menu item calls this before it acts. A field that the operator is typing in then saves, as it does when the
+    // operator clicks elsewhere. The field doesn't save if the menu is the one for its text.
     function choosing() {
         if (!(_menu instanceof TextMenu))
             _fieldFocus.release()
@@ -92,7 +93,7 @@ QtObject {
     }
     readonly property FieldFocusHold _fieldFocus: FieldFocusHold {}
 
-    // The menu that copies `text`. Every CopyTarget shares it, so that a message needs no menu of its own.
+    // This menu copies `text`. Every CopyTarget shares it, so a message needs no menu of its own.
     function copyMenu(text: string): VMenu {
         if (!_copyMenu)
             _copyMenu = _newCopyMenu.createObject(rightClick) as CopyMenu
@@ -104,7 +105,7 @@ QtObject {
         CopyMenu { objectName: "copyMenu" }
     }
 
-    // Whether a text field is under (x, y) of `target`, in what the target covers.
+    // Returns whether a text field is under (x, y) of `target`, within what the target covers.
     function isOverText(target: MenuTarget, x: real, y: real): bool {
         return TextFieldClicks.editorAt(target.covers, target.mapToItem(target.covers, x, y)) !== null
     }

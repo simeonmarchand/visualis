@@ -108,7 +108,7 @@ private slots:
     }
     void cleanup() { m_engine.reset(); }
 
-    // #573. A bundled translation can't be removed.
+    // A bundled translation can't be removed (#573).
     void rightClickingATranslation()
     {
         installDirectly();

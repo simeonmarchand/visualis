@@ -101,7 +101,7 @@ ColumnLayout {
         colorDialog.open()
     }
     function remove(labelId: string) {
-        // The focus can still be in a name field. Saving it first keeps the removed row from reporting its name later.
+        // A name field can still have the focus. Saving it first keeps the removed row from reporting its name later.
         pane.forceActiveFocus()
         SlideLabels.remove(labelId)
     }

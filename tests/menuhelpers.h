@@ -9,7 +9,7 @@
 #include <functional>
 #include <utility>
 
-// Steps for the tests of right-click menus (#570 to #573).
+// These are steps for the tests of right-click menus (#570 to #573).
 
 // Right-clicks the point `at`. Returns "" if the menu named `menuName` under `scope` opened as soon as the button was
 // down and stayed open, and `state` returned the same value before and after. `state` returns what the click must not
@@ -60,12 +60,12 @@ inline QStringList menuTexts(QObject *menu)
            && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
 }
 
-// Returns the menu that's open in `window`, or null.
+// Returns the menu that is open in `window`, or null.
 inline QObject *openMenu(const QQuickWindow *window)
 {
     std::function<QObject *(const QQuickItem *)> find = [&find](const QQuickItem *item) -> QObject * {
         for (const QQuickItem *child : item->childItems()) {
-            // A menu's list has its menu as its QObject parent.
+            // The QObject parent of a menu's list is the menu.
             if (child->isVisible() && child->parent() && child->parent()->inherits("QQuickMenu")
                 && child->parent()->property("visible").toBool())
                 return child->parent();

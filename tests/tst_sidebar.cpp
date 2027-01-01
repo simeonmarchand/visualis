@@ -1974,8 +1974,8 @@ private slots:
     }
 
 private:
-    // The sidebar's menus, without submenus and a dialog's menus, which open only from their menu or dialog.
-    // tst_settingsmenus opens the dialogs' menus (#573).
+    // These are the sidebar's menus. Submenus and a dialog's menus are left out, because they open only from their menu
+    // or dialog. tst_settingsmenus opens the dialogs' menus (#573).
     static QList<QObject *> sidebarMenus(QQuickWindow *window)
     {
         QList<QObject *> menus = item(window, "sidebar")->findChildren<QObject *>();

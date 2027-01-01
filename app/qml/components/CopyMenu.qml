@@ -1,13 +1,13 @@
 import QtQuick
 import Visualis.Ui
 
-// The right-click menu that copies a message or a row of a list (#573). Items declared in a CopyMenu come after the
-// items here.
+// This right-click menu copies a message or a row of a list (#573). Items declared in a CopyMenu come after the items
+// here.
 VMenu {
     id: root
 
     property string copied   // what Copy copies, as it was when the menu opened
-    // A function that returns every row's text, or null if there is only the one.
+    // This function returns every row's text. It is null if there is only one text to copy.
     property var allText: null
 
     VMenuItem {

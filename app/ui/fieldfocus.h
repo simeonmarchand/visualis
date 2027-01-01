@@ -5,9 +5,9 @@
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
 
-// Attached to a text field, `FieldFocus.active` says whether the operator is typing in it. It's the field's activeFocus,
-// except that it stays true while a right-click menu has the focus (#573). A field that saves, resets or closes when it
-// loses the focus uses this instead of activeFocus, because a right-click alone must change nothing.
+// Attached to a text field, `FieldFocus.active` says whether the operator is typing in it. It equals the field's
+// activeFocus, except that it stays true while a right-click menu has the focus (#573). A field that saves, resets or
+// closes when it loses the focus uses this instead of activeFocus, because a right-click alone must change nothing.
 class FieldFocus : public QObject
 {
     Q_OBJECT
@@ -15,8 +15,8 @@ class FieldFocus : public QObject
     QML_UNCREATABLE("FieldFocus is attached to a text field")
     QML_ATTACHED(FieldFocus)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
-    // Whether the field gets the focus back when a menu closes and the operator chose nothing. A search field turns this
-    // off, because the keys drive the slides again once the operator turns to something else.
+    // This says whether the field gets the focus back when a menu closes and the operator chose nothing. A search field
+    // turns this off, because the keys control the slides again once the operator moves on to something else.
     Q_PROPERTY(bool resumesAfterMenu MEMBER m_resumesAfterMenu NOTIFY resumesAfterMenuChanged)
 
 public:
@@ -36,8 +36,8 @@ private:
     bool m_resumesAfterMenu = true;
 };
 
-// Keeps the edit in a text field going while a right-click menu has the focus. The field doesn't hear that it lost the
-// focus, so it sends no editingFinished and keeps its selection. RightClick has the only one.
+// Keeps the edit in a text field open while a right-click menu has the focus. The field isn't told that it lost the
+// focus, so it sends no editingFinished and keeps its selection. RightClick has the only instance.
 class FieldFocusHold : public QObject
 {
     Q_OBJECT
@@ -49,12 +49,13 @@ public:
 
     static bool isHeld(const QQuickItem *field) { return field && field == s_held; }
 
-    // The field whose edit goes on, or null.
+    // This is the field whose edit is kept open, or null.
     Q_INVOKABLE QQuickItem *field() const { return s_held; }
     // Call this just before a menu opens in the window of `item`. It does nothing if no text field there has the focus.
     Q_INVOKABLE void hold(QQuickItem *item);
     // Call this when the menu closes, and when the operator chooses an item that isn't about the field's text. If the
-    // field doesn't have the focus then, it hears now that it lost it, so it saves as it does on a left click elsewhere.
+    // field doesn't have the focus then, this tells it that it lost the focus. The field then saves as it does on a left
+    // click elsewhere.
     Q_INVOKABLE void release();
 
 protected:

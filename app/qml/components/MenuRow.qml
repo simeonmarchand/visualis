@@ -2,12 +2,12 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A row of a list with a right-click menu over all of it (#573). What's declared in a MenuRow goes in a RowLayout. The
-// MenuTarget can't go in there too, because the layout would give it a place beside the rest.
+// This is a list row with a right-click menu over all of it (#573). Items declared in a MenuRow go in a RowLayout. The
+// MenuTarget can't go in the RowLayout, because the layout would place it beside the other items.
 Item {
     id: root
 
-    // As in MenuTarget.
+    // This is the same as in MenuTarget.
     required property string key
     required property var menuFor
     default property alias content: columns.data

@@ -2,18 +2,19 @@ import QtQuick
 import Visualis.Ui
 
 // The right-click menu of a text editor (#571), which is a TextEdit, TextArea, TextInput or TextField. Items declared
-// in a TextMenu come after the items here. RightClick opens it for most fields, and a TextMenuTarget for the rest.
+// in a TextMenu come after the items here. RightClick opens it for most fields, and a TextMenuTarget opens it for the
+// rest.
 VMenu {
     id: root
 
     required property var editor   // not an Item, whose type has none of the text properties
-    // Undo and Redo are for the field's own text. On the canvas and in Reflow this is false and the menu leaves them out,
-    // because the menu bar's Undo goes on from the text to the song's history there. It asks a question when the slide is
-    // live, which these items wouldn't.
+    // This says whether the menu has Undo and Redo, which act on the field's own text. It is false on the canvas and in
+    // Reflow, because the menu bar's Undo there continues from the text to the song's history. The menu bar's Undo asks
+    // a question when the slide is live, and these items wouldn't.
     property bool undoes: true
     minimumWidth: 170
 
-    // A field can go while the menu still names it.
+    // A field can be destroyed while the menu still refers to it.
     readonly property bool hasSelection: (editor?.selectionStart ?? 0) !== (editor?.selectionEnd ?? 0)
     readonly property bool changeable: !(editor?.readOnly ?? true)
     // A password can't be copied.
@@ -26,13 +27,13 @@ VMenu {
         change()
     }
 
-    // Readies the editor for a right-click at a point of it. This works as in Mac text fields. A click in the selection
+    // Prepares the editor for a right-click at a point in it. This works as in Mac text fields. A click in the selection
     // keeps the selection. A click elsewhere puts the caret there.
     function aimAt(at: point) {
         root.editor.forceActiveFocus(Qt.MouseFocusReason)
         const caret = root.editor.positionAt(at.x, at.y)
         // `caret` is the gap nearest to the click, which can be on either side of the clicked character. A TextInput can
-        // tell which character was clicked, but a TextEdit can't. Only a TextEdit counts its padding in
+        // tell which character was clicked, but a TextEdit can't. Only a TextEdit includes its padding in
         // positionToRectangle.
         const clicked = root.editor.echoMode !== undefined
             ? root.editor.positionAt(at.x, at.y, TextInput.CursorOnCharacter)

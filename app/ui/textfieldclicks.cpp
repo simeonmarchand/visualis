@@ -33,7 +33,7 @@ QQuickItem *TextFieldClicks::editorAt(QQuickItem *item, QPointF at)
 
 bool TextFieldClicks::eventFilter(QObject *watched, QEvent *event)
 {
-    // Every event in the app passes here, so the cheap checks come first.
+    // Every event in the app passes through here, so the cheap checks come first.
     const QEvent::Type type = event->type();
     if (type != QEvent::MouseButtonPress && type != QEvent::MouseMove && type != QEvent::MouseButtonRelease
         && type != QEvent::MouseButtonDblClick)

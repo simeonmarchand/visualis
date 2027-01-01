@@ -15,8 +15,8 @@
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 // Tests the right-click menu of text being edited (#571, #573), and that an open menu doesn't end an edit. The bare
-// TextEdit has a TextMenuTarget, and the other fields have the menu that every field shares. tst_menutarget tests what
-// it shares with every other right-click menu.
+// TextEdit has a TextMenuTarget, and the other fields have the menu that every field shares. tst_menutarget tests the
+// behavior that this menu shares with every other right-click menu.
 class TextMenuTest : public QObject
 {
     Q_OBJECT
@@ -43,7 +43,7 @@ private:
         return menu && menu->property("opened").toBool()
                && menu->property("editor").value<QQuickItem *>() == editor(name);
     }
-    // Right-clicks a field at a character and chooses an entry. Returns whether the menu then closed.
+    // Right-clicks a field at a character and chooses an item. Returns whether the menu then closed.
     bool choose(const QString &name, int position, const QString &entry)
     {
         rightClick(at(editor(name), position));
@@ -112,7 +112,7 @@ private slots:
                     TextField { objectName: "inRow"; x: 20; y: 15; width: 200; text: "Amazing grace" }
                     MenuTarget { anchors.fill: parent; key: "row"; menuFor: () => rowMenu }
                 }
-                // Takes the focus, as the sidebar's rows do.
+                // This takes the focus, as the sidebar's rows do.
                 Rectangle {
                     id: taking
                     objectName: "taking"
@@ -235,7 +235,8 @@ private slots:
         QVERIFY(!enabled("empty", "textMenuSelectAll") && enabled("empty", "textMenuPaste"));
     }
 
-    // A field can act on each edit that the operator makes, such as a search. The menu's edits count as the keys' do.
+    // A field, such as a search field, can act on each edit that the operator makes. Edits from the menu count the same
+    // as edits from the keys.
     void theMenusEditsCountAsTyping()
     {
         select(editor("field"), 0, 8);
@@ -264,7 +265,8 @@ private slots:
         QCOMPARE(selection(editor("field")), qMakePair(0, 5));
         QCOMPARE(log(), QStringList());
 
-        // Another right-click while the menu is open, then an item. The field saves before the item acts.
+        // The operator right-clicks again while the menu is open, then chooses an item. The field saves before the item
+        // acts.
         rightClick(row);
         QTRY_VERIFY(openMenu(m_window.get()));
         rightClick(row - QPoint(0, 20));
@@ -274,8 +276,8 @@ private slots:
         QCOMPARE(log(), QStringList({"saved Sweet grace how sweet", "out", "acted", "in"}));
     }
 
-    // A sidebar row takes the focus, so that the keys drive the slides after the operator has searched. A field that
-    // saves keeps its edit anyway, until the operator chooses an item.
+    // A sidebar row takes the focus, so that the keys control the slides after the operator has searched. A field that
+    // saves still keeps its edit open until the operator chooses an item.
     void aTargetThatTakesTheFocus()
     {
         editor("field")->forceActiveFocus();
@@ -301,7 +303,7 @@ private slots:
         QVERIFY(editor("taking")->hasActiveFocus());
     }
 
-    // The field can't take the focus back if it was hidden meanwhile, so it saves then.
+    // The field can't take the focus back if it was hidden while the menu was open, so it saves then.
     void aFieldThatCantGoOnSavesWhenTheMenuCloses()
     {
         editor("field")->forceActiveFocus();
@@ -342,7 +344,7 @@ private slots:
         QCOMPARE(log(), QStringList({"saved Amazing grace how sweetx", "out"}));
     }
 
-    // A stepper shows its value again when it loses the focus, and selects everything when it gets it back.
+    // A stepper shows its value again when it loses the focus, and selects all its text when it gets the focus back.
     void aStepperKeepsItsSelection()
     {
         QQuickItem *input = findItem(editor("stepper"), "valueInput");
@@ -360,7 +362,7 @@ private slots:
         QCOMPARE(log(), QStringList());
     }
 
-    // A row's own target covers the fields in it.
+    // A row's own target covers the fields in the row.
     void overAFieldTheMenuIsAboutItsText()
     {
         rightClick(at(editor("inRow"), 2));
@@ -368,7 +370,7 @@ private slots:
         QVERIFY(!menuOf("row")->property("visible").toBool());
     }
 
-    // Press, drag to an item and let go, as in every right-click menu.
+    // The operator can press, drag to an item and release, as in every right-click menu.
     void dragToAnItemAndLetGo()
     {
         const QPoint at(this->at(editor("field"), 3));
@@ -409,7 +411,7 @@ private slots:
         QCOMPARE(QGuiApplication::topLevelWindows().size(), 1);   // Qt's opens in its own window
     }
 
-    // A field with no TextMenuTarget of its own has the menu too (#573).
+    // A field without its own TextMenuTarget also has the menu (#573).
     void everyFieldHasTheMenu_data()
     {
         QTest::addColumn<QString>("type");

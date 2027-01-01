@@ -22,7 +22,7 @@ MenuItem {
     // item that is only unavailable for now is disabled instead.
     property bool offered: true
 
-    // `clicked` comes before `triggered`, which is where an item acts.
+    // `clicked` comes before `triggered`, and an item acts on `triggered`.
     onClicked: {
         if (subMenu === null)
             RightClick.choosing()

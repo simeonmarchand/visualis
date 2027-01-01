@@ -22,10 +22,10 @@ Item {
     property real markSideInset: markInset
     readonly property bool marked: alsoMarked || (key !== "" && RightClick.key === key)
 
-    // A text field under the target gets the click, because the menu there is about the text. A TextMenuTarget is over
-    // its own editor, so it turns this off.
+    // If this is on, a text field under the target gets the click, because the menu there is about the text. A
+    // TextMenuTarget is over its own editor, so it turns this off.
     property bool textFirst: true
-    // What the target covers, if that's more than its parent.
+    // This is what the target covers, if that is more than its parent.
     property Item covers: parent
 
     MouseArea {

@@ -50,7 +50,8 @@ private:
     }
     static QStringList listed(const QQuickWindow *window) { return menuTexts(openMenu(window)); }
 
-    // Where the open menu's corner is in the window. It's a pixel away from the click, so the pointer isn't on the menu.
+    // Returns the position of the open menu's corner in the window. The corner is one pixel away from the click, so the
+    // pointer isn't on the menu.
     static QPoint cornerOf(QQuickWindow *window)
     {
         const auto *list = openMenu(window)->property("contentItem").value<QQuickItem *>();
@@ -78,7 +79,7 @@ private slots:
         QVERIFY(pick(settings, "renameGroupPreset"));
         QVERIFY(name->hasActiveFocus());
 
-        // A name still being typed is saved on the row that's removed, not reported later.
+        // A name that is still being typed is saved on the row that is removed, and isn't reported later.
         QTest::keyClick(settings, Qt::Key_X);
         QCOMPARE(rightClickOpens(settings, at, settings, "groupPresetMenu", state), QString());
         QVERIFY(pick(settings, "removeGroupPreset"));
@@ -143,7 +144,7 @@ private slots:
         QCOMPARE(labels->rowCount(), 2);
     }
 
-    // A menu acts on the group or label it was opened for, even if the list has since dropped the row's item.
+    // A menu acts on the group or label it was opened for, even if the list has since destroyed the row's item.
     void aRowThatTheListDropped_data()
     {
         QTest::addColumn<QString>("list");
@@ -224,7 +225,7 @@ private slots:
         QVERIFY(pick(settings, "learnMappingItem"));
         QCOMPARE(mappings->learningRow(), -1);
 
-        // Over the number, the menu is about its text.
+        // Over the number, the menu is about the number's text.
         const QPoint number = centreOf(*findItem(item(settings, "mappingNumber1"), "valueInput"));
         QTest::mouseClick(settings, Qt::RightButton, {}, number);
         QTRY_VERIFY(openMenu(settings));
@@ -330,7 +331,7 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), log->allText());
     }
 
-    // Restore… opens the question that the button opens.
+    // Restore… opens the same question as the button.
     void aBackup()
     {
         QTemporaryDir folder;
@@ -363,7 +364,7 @@ private slots:
         QTRY_VERIFY(settings->findChild<QObject *>("restoreConfirm")->property("opened").toBool());
     }
 
-    // The right-click doesn't pick the plan, and the menu is for the plan under the pointer.
+    // The right-click doesn't select the plan, and the menu is for the plan under the pointer.
     void aPlanInThePicker()
     {
         using namespace visualis::testing;
@@ -408,7 +409,7 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), QString("Two songs were skipped."));
     }
 
-    // Copy on a banner and on a page's report line.
+    // This tests Copy on a banner and on a page's report line.
     void aBannerAndAReportLine()
     {
         QVERIFY(!m_songs->createFromPaste("", ""));
@@ -422,8 +423,9 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), line->property("text").toString());
     }
 
-    // An open menu stops the output keys. One left open in Settings closes when the operator goes back to the operator
-    // window, and the keys work again. The text menu is shared, so it also has to work in the other window after that.
+    // An open menu stops the output keys. A menu left open in Settings closes when the operator returns to the operator
+    // window, and the keys work again. The windows share the text menu, so it must also work in the other window after
+    // that.
     void theKeysWorkAgainAfterAMenuInSettings()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -471,8 +473,8 @@ private slots:
         QCOMPARE(clicked.size(), 0);
     }
 
-    // Every text field in the operator window and in Settings has a menu. The dialogs' fields aren't shown here, but
-    // they get it the same way, without a line of their own.
+    // Every text field in the operator window and in Settings has a menu. This test doesn't show the dialogs' fields,
+    // but they get the menu the same way, without a line of code of their own.
     void everyShownTextField()
     {
         QVERIFY(m_songs->createFromPaste("Amazing Grace", "Amazing grace\n\nHow sweet"));
@@ -485,7 +487,7 @@ private slots:
             for (QQuickItem *editor : textEditors(in->contentItem())) {
                 const QPointF middle(qMin(editor->width() / 2, 40.0), qMin(editor->height() / 2, 10.0));
                 const QPointF at = editor->mapToScene(middle);
-                // A field scrolled out of sight can't be clicked.
+                // A field that is scrolled out of sight can't be clicked.
                 if (!editor->isEnabled() || in->contentItem()->childAt(at.x(), at.y()) == nullptr
                     || TextFieldClicks::editorAt(in->contentItem(), at) != editor)
                     continue;

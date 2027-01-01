@@ -116,7 +116,7 @@ private slots:
         QTRY_VERIFY(name->isVisible() && name->hasActiveFocus());
         for (const char key : {'N', 'e', 'w'})
             QTest::keyClick(m_window, key);
-        // A right-click on another box keeps the name open, and one on the name is about its text (#573).
+        // A right-click on another box keeps the name open. A right-click on the name opens the menu for its text (#573).
         QCOMPARE(opens("templateObject_" + boxes[0], "templateBoxMenu"), QString());
         QVERIFY(close("templateBoxMenu"));
         QVERIFY(name->isVisible() && name->hasActiveFocus());

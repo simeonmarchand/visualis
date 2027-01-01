@@ -1,8 +1,8 @@
 import QtQuick
 import Visualis.Ui
 
-// Marks what the open right-click menu is for. It's an accent line with a light line inside it. The selected look has
-// only the accent line. The light line also shows on a colored header and on a picture.
+// Marks what the open right-click menu is for. The mark is an accent line with a light line inside it. The selected
+// look has only the accent line. The light line is also visible on a colored header and on a picture.
 Rectangle {
     id: mark
 

@@ -4798,8 +4798,8 @@ private slots:
         QVERIFY(picker->findChild<QQuickItem *>("noBackground")->isEnabled());
     }
 
-    // A right-click alone saves nothing that's being typed in the inspector (#573). If it did, a half-typed note would
-    // show on the stage.
+    // A right-click alone doesn't save text that is being typed in the inspector (#573). If it did, a half-typed note
+    // would show on the stage.
     void aRightClickKeepsWhatsBeingTypedUnsaved()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());

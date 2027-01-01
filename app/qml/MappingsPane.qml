@@ -74,7 +74,7 @@ ColumnLayout {
             rowMenu.dismiss()
             profileMenu.dismiss()
         }
-        // The menu is for a row by its place, which can change now.
+        // The menu identifies its row by position, which can change now.
         function onRowsInserted() { rowMenu.dismiss() }
         function onRowsRemoved() { rowMenu.dismiss() }
     }

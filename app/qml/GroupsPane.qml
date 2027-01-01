@@ -91,7 +91,7 @@ ColumnLayout {
         colorDialog.open()
     }
     function remove(row: int) {
-        // The focus can still be in a name or key field. Saving it first keeps the removed row from reporting its text
+        // A name or key field can still have the focus. Saving it first keeps the removed row from reporting its text
         // later.
         pane.forceActiveFocus()
         GroupLibrary.remove(row)

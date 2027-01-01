@@ -194,7 +194,7 @@ private slots:
         QCOMPARE(report()->from(), QString("2025-01-01"));
     }
 
-    // The text that the right-click menu copies (#573).
+    // This is the text that the right-click menu copies (#573).
     void theTextOfTheRows()
     {
         use("Joy", {2026, 12, 13}, "24016");

@@ -158,7 +158,7 @@ ScrollView {
                 width: ListView.view.width - 2 * Theme.xs
                 key: "cue:" + entry.serial
                 menuFor: () => {
-                    // The text now, because a new cue moves the rows down.
+                    // This takes the text now, because a new cue moves the rows down.
                     cueMenu.copied = MidiCueLog.rowText(entry.index)
                     return cueMenu
                 }

@@ -52,10 +52,10 @@ public:
     Q_INVOKABLE bool remove(const QString &entryId);
     // Writes the songs shown now to `file` in the background. Returns false when it can't start.
     Q_INVOKABLE bool saveCsv(const QUrl &file);
-    // A song for the clipboard (#573): its title, authors, CCLI number and count, with a tab between them. "" if there
-    // is no such row.
+    // Returns a song's title, authors, CCLI number and count for the clipboard (#573), separated by tabs. Returns ""
+    // if there is no such row.
     Q_INVOKABLE QString rowText(int row) const;
-    // Every song, in the order shown, a line each.
+    // Returns every song in the order shown, one per line.
     Q_INVOKABLE QString allText() const;
     // A file name for the range shown, such as "Song usage 2026-06-20 to 2026-12-20.csv".
     Q_INVOKABLE QString suggestedFileName() const;
