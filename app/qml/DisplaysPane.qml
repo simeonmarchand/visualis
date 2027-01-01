@@ -112,7 +112,7 @@ ScrollView {
         Repeater {
             model: OutputController.roles
 
-            delegate: Item {
+            delegate: MenuRow {
                 id: roleBlock
                 required property var modelData
                 required property int index
@@ -120,11 +120,14 @@ ScrollView {
                 readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
                 objectName: modelData.role + "Block"
                 Layout.fillWidth: true
-                implicitHeight: blockColumn.implicitHeight
+                key: "output:" + roleBlock.modelData.role
+                menuFor: () => {
+                    outputMenu.role = roleBlock.modelData.role
+                    return outputMenu
+                }
 
                 ColumnLayout {
-                    id: blockColumn
-                    anchors.fill: parent
+                    Layout.fillWidth: true
                     spacing: Theme.xs
 
                     Rectangle {
@@ -319,15 +322,6 @@ ScrollView {
                                 wrapMode: Text.WordWrap
                             }
                         }
-                    }
-                }
-
-                MenuTarget {
-                    anchors.fill: parent
-                    key: "output:" + roleBlock.modelData.role
-                    menuFor: () => {
-                        outputMenu.role = roleBlock.modelData.role
-                        return outputMenu
                     }
                 }
             }

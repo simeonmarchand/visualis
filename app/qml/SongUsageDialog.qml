@@ -269,44 +269,33 @@ VDialog {
                     Repeater {
                         model: songRow.opened ? songRow.modelData.entries : []
 
-                        delegate: Item {
+                        delegate: MenuRow {
                             id: useRow
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
                             Layout.leftMargin: Theme.xl + Theme.sm
                             Layout.rightMargin: Theme.lg
-                            implicitHeight: useColumns.implicitHeight
-
-                            RowLayout {
-                                id: useColumns
-                                anchors.fill: parent
-                                spacing: Theme.sm
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: useRow.modelData.text
-                                    textFormat: Text.PlainText
-                                    font: Theme.fontBody
-                                    color: Theme.textSecondary
-                                    elide: Text.ElideRight
-                                }
-                                VIconButton {
-                                    objectName: "songUsageRemove" + songRow.index + "_" + useRow.index
-                                    iconName: "trash"
-                                    tooltipText: "Remove this use"
-                                    onClicked: dialog.askToRemove(songRow.modelData.title, useRow.modelData)
-                                }
+                            key: "songUse:" + useRow.modelData.id
+                            menuFor: () => {
+                                useMenu.songTitle = songRow.modelData.title
+                                useMenu.use = useRow.modelData
+                                return useMenu
                             }
 
-                            MenuTarget {
-                                anchors.fill: parent
-                                key: "songUse:" + useRow.modelData.id
-                                menuFor: () => {
-                                    useMenu.songTitle = songRow.modelData.title
-                                    useMenu.use = useRow.modelData
-                                    return useMenu
-                                }
+                            Label {
+                                Layout.fillWidth: true
+                                text: useRow.modelData.text
+                                textFormat: Text.PlainText
+                                font: Theme.fontBody
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight
+                            }
+                            VIconButton {
+                                objectName: "songUsageRemove" + songRow.index + "_" + useRow.index
+                                iconName: "trash"
+                                tooltipText: "Remove this use"
+                                onClicked: dialog.askToRemove(songRow.modelData.title, useRow.modelData)
                             }
                         }
                     }

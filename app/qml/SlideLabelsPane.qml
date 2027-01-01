@@ -106,7 +106,7 @@ ColumnLayout {
         SlideLabels.remove(labelId)
     }
 
-    component LabelRow: Item {
+    component LabelRow: MenuRow {
         property TextField nameEdit
         function editName() {
             nameEdit.forceActiveFocus()
@@ -173,71 +173,60 @@ ColumnLayout {
             required property string name
             required property string color
             width: ListView.view.width - Theme.md
-            height: controls.implicitHeight
             nameEdit: nameField
-
-            RowLayout {
-                id: controls
-                anchors.fill: parent
-                spacing: Theme.sm
-
-                VColorSwatch {
-                    objectName: "slideLabelColor" + row.index
-                    color: row.color !== "" ? row.color : "transparent"
-                    tooltipText: row.color !== "" ? "Color of " + row.name : row.name + " has no color. Click to choose one."
-                    onClicked: pane.chooseColor(row.labelId, row.color)
-                }
-                TextField {
-                    id: nameField
-                    objectName: "slideLabelName" + row.index
-                    Layout.fillWidth: true
-                    text: row.name
-                    maximumLength: SlideLabels.maxNameLength
-                    // After an edit, the field always shows the stored name. It stays bound to the name, because
-                    // this row can remain when another library opens. Every library's built-in labels have the
-                    // same ids.
-                    onEditingFinished: {
-                        if (text !== row.name)
-                            SlideLabels.setName(row.labelId, text)
-                        text = Qt.binding(() => row.name)
-                    }
-                }
-                VIconButton {
-                    objectName: "slideLabelClearColor" + row.index
-                    iconName: "x"
-                    tooltipText: "Remove the color of " + row.name
-                    enabled: row.color !== ""
-                    onClicked: SlideLabels.setColor(row.labelId, "")
-                }
-                VIconButton {
-                    objectName: "slideLabelUp" + row.index
-                    iconName: "arrow-up"
-                    tooltipText: "Move " + row.name + " up"
-                    enabled: row.index > 0
-                    onClicked: SlideLabels.move(row.labelId, -1)
-                }
-                VIconButton {
-                    objectName: "slideLabelDown" + row.index
-                    iconName: "arrow-down"
-                    tooltipText: "Move " + row.name + " down"
-                    enabled: row.index < list.count - 1
-                    onClicked: SlideLabels.move(row.labelId, 1)
-                }
-                VIconButton {
-                    objectName: "slideLabelRemove" + row.index
-                    iconName: "trash"
-                    tooltipText: "Delete " + row.name + ". Slides that have it keep its name."
-                    onClicked: pane.remove(row.labelId)
-                }
+            key: "slideLabel:" + row.labelId
+            menuFor: () => {
+                rowMenu.labelId = row.labelId
+                return rowMenu
             }
 
-            MenuTarget {
-                anchors.fill: parent
-                key: "slideLabel:" + row.labelId
-                menuFor: () => {
-                    rowMenu.labelId = row.labelId
-                    return rowMenu
+            VColorSwatch {
+                objectName: "slideLabelColor" + row.index
+                color: row.color !== "" ? row.color : "transparent"
+                tooltipText: row.color !== "" ? "Color of " + row.name : row.name + " has no color. Click to choose one."
+                onClicked: pane.chooseColor(row.labelId, row.color)
+            }
+            TextField {
+                id: nameField
+                objectName: "slideLabelName" + row.index
+                Layout.fillWidth: true
+                text: row.name
+                maximumLength: SlideLabels.maxNameLength
+                // After an edit, the field always shows the stored name. It stays bound to the name, because
+                // this row can remain when another library opens. Every library's built-in labels have the
+                // same ids.
+                onEditingFinished: {
+                    if (text !== row.name)
+                        SlideLabels.setName(row.labelId, text)
+                    text = Qt.binding(() => row.name)
                 }
+            }
+            VIconButton {
+                objectName: "slideLabelClearColor" + row.index
+                iconName: "x"
+                tooltipText: "Remove the color of " + row.name
+                enabled: row.color !== ""
+                onClicked: SlideLabels.setColor(row.labelId, "")
+            }
+            VIconButton {
+                objectName: "slideLabelUp" + row.index
+                iconName: "arrow-up"
+                tooltipText: "Move " + row.name + " up"
+                enabled: row.index > 0
+                onClicked: SlideLabels.move(row.labelId, -1)
+            }
+            VIconButton {
+                objectName: "slideLabelDown" + row.index
+                iconName: "arrow-down"
+                tooltipText: "Move " + row.name + " down"
+                enabled: row.index < list.count - 1
+                onClicked: SlideLabels.move(row.labelId, 1)
+            }
+            VIconButton {
+                objectName: "slideLabelRemove" + row.index
+                iconName: "trash"
+                tooltipText: "Delete " + row.name + ". Slides that have it keep its name."
+                onClicked: pane.remove(row.labelId)
             }
         }
     }

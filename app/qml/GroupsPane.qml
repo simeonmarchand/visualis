@@ -97,7 +97,7 @@ ColumnLayout {
         GroupLibrary.remove(row)
     }
 
-    component GroupRow: Item {
+    component GroupRow: MenuRow {
         property TextField nameEdit
         function editName() {
             nameEdit.forceActiveFocus()
@@ -174,66 +174,55 @@ ColumnLayout {
             required property string color
             required property string hotKey
             width: ListView.view.width - Theme.md
-            height: controls.implicitHeight
             nameEdit: nameField
-
-            RowLayout {
-                id: controls
-                anchors.fill: parent
-                spacing: Theme.sm
-
-                VColorSwatch {
-                    objectName: "groupPresetColor" + row.index
-                    color: Theme.groupFill(row.color)
-                    tooltipText: "Color for new " + row.name + " groups"
-                    onClicked: pane.chooseColor(row.index, row.color)
-                }
-                TextField {
-                    id: nameField
-                    objectName: "groupPresetName" + row.index
-                    Layout.fillWidth: true
-                    text: row.name
-                    // The field always ends up showing the stored name. After a refused name, the
-                    // report gives the reason.
-                    onEditingFinished: {
-                        if (text !== row.name)
-                            GroupLibrary.setName(row.index, text)
-                        text = row.name
-                    }
-                }
-                TextField {
-                    id: keyField
-                    objectName: "groupPresetKey" + row.index
-                    Layout.preferredWidth: 56
-                    horizontalAlignment: Text.AlignHCenter
-                    text: row.hotKey
-                    placeholderText: "None"
-                    maximumLength: 1
-                    validator: RegularExpressionValidator {
-                        regularExpression: /[A-Za-z]?/
-                    }
-                    onEditingFinished: {
-                        if (text.toUpperCase() !== row.hotKey)
-                            GroupLibrary.setHotKey(row.index, text)
-                        text = row.hotKey
-                    }
-                }
-                VIconButton {
-                    objectName: "groupPresetRemove" + row.index
-                    iconName: "trash"
-                    tooltipText: "Remove " + row.name
-                    onClicked: pane.remove(row.index)
-                }
+            key: "groupPreset:" + row.index
+            menuFor: () => {
+                rowMenu.row = row.index
+                rowMenu.color = row.color
+                return rowMenu
             }
 
-            MenuTarget {
-                anchors.fill: parent
-                key: "groupPreset:" + row.index
-                menuFor: () => {
-                    rowMenu.row = row.index
-                    rowMenu.color = row.color
-                    return rowMenu
+            VColorSwatch {
+                objectName: "groupPresetColor" + row.index
+                color: Theme.groupFill(row.color)
+                tooltipText: "Color for new " + row.name + " groups"
+                onClicked: pane.chooseColor(row.index, row.color)
+            }
+            TextField {
+                id: nameField
+                objectName: "groupPresetName" + row.index
+                Layout.fillWidth: true
+                text: row.name
+                // The field always ends up showing the stored name. After a refused name, the
+                // report gives the reason.
+                onEditingFinished: {
+                    if (text !== row.name)
+                        GroupLibrary.setName(row.index, text)
+                    text = row.name
                 }
+            }
+            TextField {
+                id: keyField
+                objectName: "groupPresetKey" + row.index
+                Layout.preferredWidth: 56
+                horizontalAlignment: Text.AlignHCenter
+                text: row.hotKey
+                placeholderText: "None"
+                maximumLength: 1
+                validator: RegularExpressionValidator {
+                    regularExpression: /[A-Za-z]?/
+                }
+                onEditingFinished: {
+                    if (text.toUpperCase() !== row.hotKey)
+                        GroupLibrary.setHotKey(row.index, text)
+                    text = row.hotKey
+                }
+            }
+            VIconButton {
+                objectName: "groupPresetRemove" + row.index
+                iconName: "trash"
+                tooltipText: "Remove " + row.name
+                onClicked: pane.remove(row.index)
             }
         }
     }

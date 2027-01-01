@@ -198,50 +198,39 @@ ScrollView {
         Repeater {
             model: LibraryBackup.backups
 
-            Item {
+            MenuRow {
                 id: backupRow
                 required property var modelData
                 required property int index
                 objectName: "backup" + index
                 Layout.fillWidth: true
-                implicitHeight: backupColumns.implicitHeight
-
-                RowLayout {
-                    id: backupColumns
-                    anchors.fill: parent
-                    spacing: Theme.sm
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: backupRow.modelData.created
-                        font: Theme.fontBody
-                        color: Theme.textPrimary
-                        elide: Text.ElideRight
-                    }
-                    Label {
-                        visible: text !== ""
-                        text: backupRow.modelData.beforeRestore ? "Before a restore"
-                              : SongLibrary.folder === "" ? ""
-                              : backupRow.modelData.thisLibrary ? "This library" : "Another library"
-                        font: Theme.fontCaption
-                        color: Theme.textTertiary
-                    }
-                    VButton {
-                        objectName: "restoreBackup" + backupRow.index
-                        text: "Restore…"
-                        compact: true
-                        enabled: LibraryRestore.canRestore
-                        onClicked: LibraryRestore.inspect(backupRow.modelData.path)
-                    }
+                key: "backup:" + backupRow.modelData.path
+                menuFor: () => {
+                    backupMenu.path = backupRow.modelData.path
+                    return backupMenu
                 }
 
-                MenuTarget {
-                    anchors.fill: parent
-                    key: "backup:" + backupRow.modelData.path
-                    menuFor: () => {
-                        backupMenu.path = backupRow.modelData.path
-                        return backupMenu
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: backupRow.modelData.created
+                    font: Theme.fontBody
+                    color: Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+                Label {
+                    visible: text !== ""
+                    text: backupRow.modelData.beforeRestore ? "Before a restore"
+                          : SongLibrary.folder === "" ? ""
+                          : backupRow.modelData.thisLibrary ? "This library" : "Another library"
+                    font: Theme.fontCaption
+                    color: Theme.textTertiary
+                }
+                VButton {
+                    objectName: "restoreBackup" + backupRow.index
+                    text: "Restore…"
+                    compact: true
+                    enabled: LibraryRestore.canRestore
+                    onClicked: LibraryRestore.inspect(backupRow.modelData.path)
                 }
             }
         }

@@ -75,16 +75,19 @@ ScrollView {
         Repeater {
             model: BibleLibrary.translations
 
-            delegate: Item {
+            delegate: MenuRow {
                 id: row
                 required property var modelData
                 objectName: "translationRow" + modelData.abbrev
                 Layout.fillWidth: true
-                implicitHeight: rowColumn.implicitHeight
+                key: "translation:" + row.modelData.abbrev
+                menuFor: () => {
+                    translationMenu.translation = row.modelData
+                    return translationMenu
+                }
 
                 ColumnLayout {
-                    id: rowColumn
-                    anchors.fill: parent
+                    Layout.fillWidth: true
                     spacing: Theme.xs
 
                     RowLayout {
@@ -153,15 +156,6 @@ ScrollView {
                         color: Theme.textTertiary
                         linkColor: Theme.accent
                         onLinkActivated: link => Qt.openUrlExternally(link)
-                    }
-                }
-
-                MenuTarget {
-                    anchors.fill: parent
-                    key: "translation:" + row.modelData.abbrev
-                    menuFor: () => {
-                        translationMenu.translation = row.modelData
-                        return translationMenu
                     }
                 }
             }

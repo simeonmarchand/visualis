@@ -137,7 +137,7 @@ ScrollView {
                 text: "00:00:00"
             }
 
-            delegate: Item {
+            delegate: MenuRow {
                 id: entry
                 required property int index
                 required property string time
@@ -148,53 +148,42 @@ ScrollView {
                 required property int serial
                 objectName: "midiCueLogEntry" + index
                 width: ListView.view.width
-                height: columns.implicitHeight
-
-                RowLayout {
-                    id: columns
-                    anchors.fill: parent
-                    spacing: Theme.sm
-
-                    Label {
-                        Layout.preferredWidth: timeWidth.advanceWidth
-                        text: entry.time
-                        font: Theme.fontMonoCaption
-                        color: Theme.textSecondary
-                    }
-                    Label {
-                        Layout.preferredWidth: cueLog.width * 0.2
-                        text: entry.input
-                        font: Theme.fontCaption
-                        color: Theme.textSecondary
-                        elide: Text.ElideRight
-                    }
-                    Label {
-                        Layout.preferredWidth: cueLog.width * 0.35
-                        text: entry.message
-                        font: Theme.fontCaption
-                        color: Theme.textPrimary
-                        elide: Text.ElideRight
-                    }
-                    Label {
-                        objectName: "midiCueResult"
-                        Layout.fillWidth: true
-                        text: entry.result
-                        font: Theme.fontCaption
-                        // Cues that ran show in plain text. A cue with nothing to do stands out, since no one saw it fail.
-                        color: entry.outcome === MidiCueLog.NothingToDo ? Theme.warning
-                             : entry.outcome === MidiCueLog.Ran ? Theme.textPrimary : Theme.textTertiary
-                        elide: Text.ElideRight
-                    }
+                key: "cue:" + entry.serial
+                menuFor: () => {
+                    // The text now, because a new cue moves the rows down.
+                    cueMenu.copied = MidiCueLog.rowText(entry.index)
+                    return cueMenu
                 }
 
-                MenuTarget {
-                    anchors.fill: parent
-                    key: "cue:" + entry.serial
-                    menuFor: () => {
-                        // The text now, because a new cue moves the rows down.
-                        cueMenu.copied = MidiCueLog.rowText(entry.index)
-                        return cueMenu
-                    }
+                Label {
+                    Layout.preferredWidth: timeWidth.advanceWidth
+                    text: entry.time
+                    font: Theme.fontMonoCaption
+                    color: Theme.textSecondary
+                }
+                Label {
+                    Layout.preferredWidth: cueLog.width * 0.2
+                    text: entry.input
+                    font: Theme.fontCaption
+                    color: Theme.textSecondary
+                    elide: Text.ElideRight
+                }
+                Label {
+                    Layout.preferredWidth: cueLog.width * 0.35
+                    text: entry.message
+                    font: Theme.fontCaption
+                    color: Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+                Label {
+                    objectName: "midiCueResult"
+                    Layout.fillWidth: true
+                    text: entry.result
+                    font: Theme.fontCaption
+                    // Cues that ran show in plain text. A cue with nothing to do stands out, since no one saw it fail.
+                    color: entry.outcome === MidiCueLog.NothingToDo ? Theme.warning
+                         : entry.outcome === MidiCueLog.Ran ? Theme.textPrimary : Theme.textTertiary
+                    elide: Text.ElideRight
                 }
             }
         }
