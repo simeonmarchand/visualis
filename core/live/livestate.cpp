@@ -914,7 +914,7 @@ bool LiveState::insertingAfterChangesAir(const QString &songId, const QString &s
 
 QString LiveState::currentText() const
 {
-    return m_content.regions.value(QStringLiteral("main")).text;
+    return m_content.regions.value(QStringLiteral("main")).plainText();
 }
 
 QString LiveState::currentNotes() const

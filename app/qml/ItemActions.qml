@@ -39,7 +39,7 @@ Item {
 
     // Over the song's and its groups' own, for this service only (#99).
     function pickBackground(serviceId: string, item: var) {
-        backgroundPicker.pick(item.backgroundId, id => ServiceList.setItemBackground(serviceId, item.id, id))
+        actions.backgroundPicker.pick(item.backgroundId, id => ServiceList.setItemBackground(serviceId, item.id, id))
     }
 
     // The file of a media item, or of a plain plan item such as "Welcome" (#622).
@@ -75,18 +75,8 @@ Item {
         actions.ask("New text slide", "Title", true, "",
                     (name, body) => ServiceList.addText(serviceId, name, body))
     }
-    // A reading (#206): its reference is read as it's typed, and OK waits until it reads.
     function addReading(serviceId: string) {
-        actions.ask("New reading", "e.g. Romans 8:28-39", false, "",
-                    reference => ServiceList.addScripture(serviceId, reference, -1),
-                    {
-                        label: "Reference",
-                        check: text => {
-                            const r = BibleLibrary.checkReference(text)
-                            return { ok: r.ok, message: r.ok ? r.reference + " (" + BibleLibrary.defaultTranslation + ")"
-                                                             : text.trim() === "" ? "" : r.error }
-                        }
-                    })
+        addReadingDialog.openFor(serviceId)
     }
     // A deck or PDF, which the importer turns into slides (#345, #344).
     function addPresentation(serviceId: string) {
@@ -109,15 +99,13 @@ Item {
     }
 
     property var pendingChoice: null
-    // `options`: {label, body, check} as NameDialog's nameLabel, initialBody and check; all optional.
+    // `options` is optional. Its {body} is NameDialog's initialBody.
     function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var, options: var) {
         nameDialog.title = title
         nameDialog.placeholder = placeholder
         nameDialog.withBody = withBody
         nameDialog.initialName = initial
         nameDialog.initialBody = options?.body ?? ""
-        nameDialog.nameLabel = options?.label ?? (withBody ? "Title" : "Name")
-        nameDialog.check = options?.check ?? null
         nameDialog.problem = ""
         actions.pendingChoice = then
         nameDialog.open()
@@ -171,6 +159,10 @@ Item {
     }
 
     SongPicker { id: songPicker }
+    AddReadingDialog {
+        id: addReadingDialog
+        objectName: "addReadingDialog"
+    }
     PlannedLengthDialog { id: plannedLengthDialog }
     SlideTimerDialog { id: slideTimerDialog }
 

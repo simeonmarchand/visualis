@@ -62,6 +62,10 @@ struct ReadReference;
 // itempassage::referenceChanged updates the passage.
 void setReadingReference(ServiceItem &item, const ReadReference &read);
 
+// A new reading of `read`, which must be ok(), in `translation`. When `translation` is empty or `churchDefault`, the
+// reading stores no translation, so it uses the church's default even after that changes (#637).
+ServiceItem newReading(const ReadReference &read, const QString &translation, const QString &churchDefault);
+
 // A translation to look the passage up in, and what its slides credit.
 struct ScriptureTranslation {
     QString abbrev;        // "KJV"

@@ -354,6 +354,14 @@ private slots:
         QVERIFY(choose(window, "addMenu", "addBlank"));
         QCOMPARE(m_services->items().size(), items + 1);
 
+        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
+        QVERIFY(choose(window, "addMenu", "addScripture"));
+        auto *reading = window->findChild<QObject *>("addReadingDialog");
+        QTRY_VERIFY(reading->property("opened").toBool());
+        QCOMPARE(reading->property("serviceId").toString(), m_services->openId());
+        QVERIFY(QMetaObject::invokeMethod(reading, "reject"));
+        QTRY_VERIFY(!reading->property("visible").toBool());
+
         const int width = item(window, "serviceGrid")->property("minTileWidth").toInt();
         QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
         QVERIFY(choose(window, "addMenu", "spaceLarger"));

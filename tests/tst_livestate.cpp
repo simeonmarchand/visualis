@@ -140,6 +140,20 @@ struct FakeMedia {
 
 const Transition kFade{TransitionKind::Fade, 800};
 
+// A scripture item with one slide for each of `passages`, which are StyledText (#639).
+LiveItem reading(const QStringList &passages)
+{
+    Song s;
+    s.title = "Acts 2";
+    for (const QString &passage : passages) {
+        Group g{QUuid::createUuid(), "Acts 2", {}, {"Plain words"}};
+        g.regionText = {{"main", passage}, {"reference", "Acts 2"}, {"attribution", "KJV"}};
+        s.groups << g;
+    }
+    const ServiceItem item{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = s.title};
+    return liveItem(item, s, templateSet({}), {});
+}
+
 // #99: a media item, through the built-in template (its background transition is a cut).
 LiveItem mediaItem(const QUuid &asset, const QString &title = QStringLiteral("Countdown"))
 {
@@ -1515,18 +1529,111 @@ private slots:
     }
 
     // Where Next stops, the stage says whether the service or only the song is over (#391).
-    void nextIsEndOfServiceOnlyAtTheServicesLastSlide()
+    void endTextSaysEndOfServiceOnlyAtItsLastSlide()
     {
         LiveState live;
         live.setService(QUuid::createUuid(), service());
-        QVERIFY(!live.nextIsEndOfService());   // nothing showing
+        QCOMPARE(live.endText(), QString());   // nothing showing
         QVERIFY(live.goToItem(3, 6));
-        QVERIFY(!live.nextIsEndOfService());   // Welcome comes next
+        QCOMPARE(live.endText(), QString());   // Welcome comes next
         QVERIFY(live.goToItem(4));
-        QVERIFY(live.nextIsEndOfService());
+        QCOMPARE(live.endText(), QStringLiteral("(end of service)"));
 
         live.show(libraryItem(sample()), 4);
-        QVERIFY(!live.nextIsEndOfService());   // a library song's end isn't the service's
+        QCOMPARE(live.endText(), QStringLiteral("(end of song)"));   // a library song's end isn't the service's
+    }
+
+    // The stage draws the text of the current and next slides unchanged, so a reading's text has no markup in it (#639).
+    void aReadingsTextIsItsWords_data()
+    {
+        QTest::addColumn<QString>("markup");
+        QTest::addColumn<QString>("words");
+        QTest::newRow("verse number") << "<font size=\"1\">3</font> And there appeared" << "3 And there appeared";
+        QTest::newRow("small capitals") << "the L<font size=\"2\">ORD</font> God" << "the LORD God";
+        QTest::newRow("italics") << "that <i>was</i> there" << "that was there";
+        QTest::newRow("words of Jesus") << "said, <font color=\"#ff5a5a\">Follow me.</font>" << "said, Follow me.";
+        QTest::newRow("line break") << "the end.<br>KJV" << "the end.\nKJV";
+        QTest::newRow("escapes") << "Aaron &amp; Hur &lt;b&gt; &quot;so&quot; &amp;amp;" << "Aaron & Hur <b> \"so\" &amp;";
+    }
+
+    void aReadingsTextIsItsWords()
+    {
+        QFETCH(QString, markup);
+        QFETCH(QString, words);
+        LiveState live;
+        live.show(reading({"Before", markup}), 0);
+        QCOMPARE(live.nextText(), words);
+        QVERIFY(live.next());
+        QCOMPARE(live.currentText(), words);
+    }
+
+    // For a side-by-side reading, the next slide gives only the first translation, as the current slide does (#639).
+    void aSideBySideReadingsTextIsItsFirstTranslation()
+    {
+        Song s;
+        s.title = "Acts 2:3";
+        for (const char *verse : {"3", "4"}) {
+            Group g{QUuid::createUuid(), "Acts 2", {}, {QStringLiteral("%1 First\n%1 Second").arg(verse)}};
+            g.regionText = {{"main", QStringLiteral("%1 First").arg(verse)}, {"main_2", QStringLiteral("%1 Second").arg(verse)}};
+            s.groups << g;
+        }
+        const ServiceItem item{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = s.title};
+        LiveState live;
+        live.show(liveItem(item, s, templateSet({}), {}), 0);
+        QCOMPARE(live.currentText(), QStringLiteral("3 First"));
+        QCOMPARE(live.nextText(), QStringLiteral("4 First"));
+    }
+
+    // The look-ahead into a service's next item handles a reading the same way (#639).
+    void theNextItemsReadingIsItsWords()
+    {
+        LiveState live;
+        live.setService(QUuid::createUuid(), {liveItem(textItem("Welcome", "Hello"), std::nullopt, templateSet({}), {}),
+                                              reading({"<font size=\"1\">1</font> The L<font size=\"2\">ORD</font>"})});
+        QVERIFY(live.goToItem(0));
+        QCOMPARE(live.nextText(), QStringLiteral("1 The LORD"));
+    }
+
+    // Lyrics and text items are plain text, so a typed tag shows as typed (#639).
+    void typedTagsStayInLyricsAndTextItems()
+    {
+        const QString typed = QStringLiteral("<b>Holy</b> &amp; true");
+        Song song = sample();
+        song.groups[1].slides = {typed, typed};
+        LiveState live;
+        live.show(libraryItem(song), 1);
+        QCOMPARE(live.currentText(), typed);
+        QCOMPARE(live.nextText(), typed);
+        live.show(liveItem(textItem("Welcome", typed), std::nullopt, templateSet({}), {}), 0);
+        QCOMPARE(live.currentText(), typed);
+    }
+
+    // After an item's last slide, the stage names the kind of item that ended (#639).
+    void endTextNamesWhatEnded()
+    {
+        Song deck;
+        deck.title = "Sermon";
+        deck.groups = {Group{QUuid::createUuid(), {}, {}, {QString()}}};
+        const ServiceItem deckItem{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Presentation, .title = "Sermon"};
+        const QUuid asset = QUuid::createUuid();
+
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{asset}}.fn());
+        QCOMPARE(live.endText(), QString());   // nothing showing
+        live.show(reading({"One", "Two"}), 0);
+        QCOMPARE(live.endText(), QString());   // another slide comes next
+        QVERIFY(live.next());
+        QCOMPARE(live.endText(), QStringLiteral("(end of reading)"));
+        live.show(libraryItem(sample()), 4);
+        QCOMPARE(live.endText(), QStringLiteral("(end of song)"));
+        live.show(liveItem(songItem(sample()), sample(), templateSet({}), {}), 4);
+        QCOMPARE(live.endText(), QStringLiteral("(end of song)"));
+        live.show(liveItem(deckItem, deck, templateSet({}), {}), 0);
+        QCOMPARE(live.endText(), QStringLiteral("(end of presentation)"));
+        live.show(liveItem(textItem("Welcome", "Hello"), std::nullopt, templateSet({}), {}), 0);
+        QCOMPARE(live.endText(), QStringLiteral("(end of text)"));
+        live.show(mediaItem(asset), 0);
+        QCOMPARE(live.endText(), QStringLiteral("(end of media)"));
     }
 
     // The next slide's notes and group also cross into the next service item, as Next does (#391).

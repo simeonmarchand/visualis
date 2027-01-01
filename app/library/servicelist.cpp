@@ -656,7 +656,7 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
     return insert(item, at);
 }
 
-bool ServiceList::addScripture(const QString &serviceId, const QString &reference, int at)
+bool ServiceList::addScripture(const QString &serviceId, const QString &reference, int at, const QString &translation)
 {
     if (!isOpen(serviceId))
         return false;
@@ -665,10 +665,7 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
         setReport(tr("Nothing was added: %1").arg(read.error));
         return false;
     }
-    ServiceItem item;
-    item.kind = ServiceItem::Kind::Scripture;
-    visualis::setReadingReference(item, read);
-    return insert(item, at);
+    return insert(newReading(read, translation, BibleLibrary::defaultOf(m_bibles)), at);
 }
 
 bool ServiceList::addStoredPresentation(const QString &serviceId, const QString &presentationId, int at)
@@ -838,8 +835,7 @@ bool ServiceList::chooseReadingTranslation(const QString &serviceId, const QStri
                                            bool chosen)
 {
     // Applied to the reading as stored, so a change another program made meanwhile stays.
-    const QString churchDefault = m_bibles ? m_bibles->defaultTranslation()
-                                           : QString::fromLatin1(TranslationStore::kDefaultTranslation);
+    const QString churchDefault = BibleLibrary::defaultOf(m_bibles);
     return applyToReading(
         serviceId, itemId,
         [&](ServiceItem &item) {

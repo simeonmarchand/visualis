@@ -496,7 +496,44 @@ private slots:
         const QVariantMap row = m_search->bible().value(0).toMap();
         QCOMPARE(row.value("reference").toString(), reference);
         QCOMPARE(row.value("query").toString(), query);   // added as written
-        QCOMPARE(row.value("translation").toString(), QStringLiteral("KJV"));
+        QCOMPARE(m_search->passage()->translation(), QStringLiteral("KJV"));
+        QCOMPARE(m_search->passage()->query(), query);
+    }
+
+    // #637: a translation after only a book name is still a song search, because the text may be a song title. So is a
+    // translation after anything else that isn't a reference.
+    void aTranslationAfterNoChapterStaysASongSearch()
+    {
+        QVERIFY(useBibles());
+        for (const char *query : {"John WEB", "Jude WEB", "Charlotte's WEB"}) {
+            m_search->setQuery(QString::fromLatin1(query));
+            m_search->searchNow();
+            QVERIFY2(m_search->bible().isEmpty(), query);
+        }
+        m_search->setQuery(QStringLiteral("Jude 3 WEB"));
+        m_search->searchNow();
+        QCOMPARE(m_search->bible().value(0).toMap().value("query").toString(), QStringLiteral("Jude 3"));
+    }
+
+    // #637: a pick applies only to the passage. The verse search still uses the church's default. Clearing the search
+    // clears the pick.
+    void aPickLeavesTheVersesInTheDefaultTranslation()
+    {
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
+        m_search->setQuery(QStringLiteral("John 3:16"));
+        m_search->searchNow();
+        m_search->passage()->pick(QStringLiteral("WEB"));
+        QCOMPARE(m_search->passage()->translation(), QStringLiteral("WEB"));
+
+        m_search->setQuery(QStringLiteral("so loved"));
+        m_search->searchNow();
+        QCOMPARE(m_search->verses().value(0).toMap().value("translation").toString(), QStringLiteral("KJV"));
+        QCOMPARE(m_search->verses().value(0).toMap().value("snippet").toString(), kKjvJohn);
+        QCOMPARE(bibles->defaultTranslation(), QStringLiteral("KJV"));
+
+        m_search->setQuery({});
+        QCOMPARE(m_search->passage()->translation(), QStringLiteral("KJV"));
     }
 
     // #239: a Verses group finds verses by their words in the church's default translation,
