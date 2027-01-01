@@ -8,7 +8,7 @@ Item {
     id: boxes
 
     required property slideContent content
-    // The selected box gets a target even while it shows nothing, because its frame does.
+    // The box that a left click picks. It gets a target even while it shows nothing, such as on a blank slide.
     property string selectedId: ""
     // Takes a box's id and returns its menu.
     required property var boxMenuFor

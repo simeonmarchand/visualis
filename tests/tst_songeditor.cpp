@@ -4434,6 +4434,8 @@ private slots:
                    && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
         };
         QTRY_VERIFY(findItem(strip, "slideGroupHeader_0"));
+        // The Intro's slide is blank. Its lyrics box still has a menu, as a left click can pick it.
+        QVERIFY(findItem(edit, "boxMenuTarget_main"));
 
         // Renaming goes to the group's field, also from the Slide tab.
         windowEditor->selectSlide(windowEditor->activeSlideKey(), false);

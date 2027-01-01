@@ -260,7 +260,7 @@ FocusScope {
             anchors.fill: parent
             enabled: canvas.session.slidesEditable
             content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
-            selectedId: canvas.objectSelected ? canvas.session.regionId : ""
+            selectedId: canvas.session.regionId
             boxMenuFor: canvas.boxMenuFor
         }
 
