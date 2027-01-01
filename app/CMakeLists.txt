@@ -290,6 +290,7 @@ qt_add_qml_module(visualis_ui
         deck/pdfpages.h
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
         scripture/biblekeys.h scripture/biblekeys.cpp
+        scripture/apibibleclient.h scripture/apibibleclient.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
         scripture/bibleinstaller.h scripture/bibleinstaller.cpp
         scripture/scriptureexpander.h scripture/scriptureexpander.cpp

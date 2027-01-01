@@ -1,0 +1,204 @@
+#include "scripture/apibibletext.h"
+
+#include "library/libraryfiles.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace visualis;
+
+namespace {
+
+const QString kBible = QStringLiteral("0123456789abcdef-01");
+const QDateTime kNow(QDate(2027, 1, 10), QTime(9, 0), QTimeZone::UTC);
+
+FetchedChapter chapter(const QString &book, int number, const QStringList &texts, const QDateTime &at = kNow)
+{
+    FetchedChapter out{at, false, {}};
+    for (qsizetype i = 0; i < texts.size(); ++i) {
+        const int n = int(i) + 1;
+        out.verses << Verse{book, number, n, n, i == 0, texts[i], QStringLiteral("<wj>%1</wj>").arg(texts[i]), texts[i].isEmpty()};
+    }
+    return out;
+}
+
+VerseRange range(const QString &book, int c1, std::optional<int> v1, int c2, std::optional<int> v2)
+{
+    return {book, c1, v1, c2, v2};
+}
+
+} // namespace
+
+// #208: the chapters fetched from API.Bible, in memory and in their file. All the text is made up. The rules for
+// ranges are tested in tst_bibles, on the same cases as the bundled Bibles.
+class ApiBibleTextTest : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> m_dir;
+    QString m_path;
+
+    static QStringList chaptersOf(const QList<VerseRange> &ranges)
+    {
+        QStringList out;
+        for (const auto &[book, c] : chaptersIn(ranges))
+            out << QStringLiteral("%1 %2").arg(book).arg(c);
+        return out;
+    }
+
+private slots:
+    void init()
+    {
+        m_dir = std::make_unique<QTemporaryDir>();
+        m_path = m_dir->filePath("api-bibles.sqlite");
+    }
+
+    void textIsDueAfter14DaysAndExpiredAfter30()
+    {
+        QCOMPARE(textAge(kNow, kNow), TextAge::Fresh);
+        QCOMPARE(textAge(kNow.addDays(-14).addSecs(60), kNow), TextAge::Fresh);
+        QCOMPARE(textAge(kNow.addDays(-14), kNow), TextAge::Due);
+        QCOMPARE(textAge(kNow.addDays(-30).addSecs(60), kNow), TextAge::Due);
+        QCOMPARE(textAge(kNow.addDays(-30), kNow), TextAge::Expired);
+        // The Mac's clock was wrong when it was fetched, so its age isn't known.
+        QCOMPARE(textAge(kNow.addDays(2), kNow), TextAge::Due);
+        QCOMPARE(textAge(QDateTime(), kNow), TextAge::Expired);
+    }
+
+    void namesTheChaptersOfAReading()
+    {
+        QCOMPARE(chaptersOf({range("JHN", 3, 16, 3, 17)}), QStringList{"JHN 3"});
+        QCOMPARE(chaptersOf({range("JHN", 3, 16, 5, 2), range("JHN", 4, 1, 4, 2), range("PSA", 23, {}, 23, {})}),
+                 (QStringList{"JHN 3", "JHN 4", "JHN 5", "PSA 23"}));
+        QCOMPARE(chaptersOf({range("JUD", 1, {}, 40, {}), range("XXX", 1, 1, 1, 1)}), QStringList{"JUD 1"});
+    }
+
+    void saysWhyAChapterCantBeShown()
+    {
+        FetchedChapters chapters{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One.", "Two."})},
+                                 {{kBible, "JHN", 4}, chapter("JHN", 4, {"Old."}, kNow.addDays(-31))}};
+        const ApiText text{"RVX", kBible};
+        QVERIFY(fetchedVerses(chapters, text, {range("JHN", 3, 2, 3, 2)}, kNow).ok());
+
+        const PassageResult missing = fetchedVerses(chapters, text, {range("JHN", 3, 1, 3, 1), range("ROM", 8, 1, 8, 2)}, kNow);
+        QCOMPARE(missing.error, "Romans 8 in RVX hasn't been fetched from API.Bible yet.");
+        QVERIFY(missing.passage.verses.isEmpty());
+
+        const PassageResult expired = fetchedVerses(chapters, text, {range("JHN", 3, 1, 4, 1)}, kNow);
+        QCOMPARE(expired.error, "John 4 in RVX is over 30 days old, so it has to be fetched again.");
+        QVERIFY(expired.passage.verses.isEmpty());
+
+        // Another Bible's chapter is never used.
+        QVERIFY(!fetchedVerses(chapters, {"RVX", "other-01"}, {range("JHN", 3, 2, 3, 2)}, kNow).ok());
+    }
+
+    void keepsChaptersInTheFile()
+    {
+        QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);   // no file yet
+        QVERIFY(!QFileInfo::exists(m_path));
+        const FetchedChapters first{{{kBible, "ACT", 8}, chapter("ACT", 8, {"One \u201cquoted\u201d.", "", "Three."})},
+                                    {{kBible, "ACT", 29}, {kNow, true, {}}}};
+        QCOMPARE(changeApiBibles(m_path, {first, {}}, kNow), "");
+        const FetchedChapters newer{{{kBible, "ACT", 8}, chapter("ACT", 8, {"One, changed."}, kNow.addDays(15))}};
+        QCOMPARE(readApiBibles(m_path).chapters, first);
+        QCOMPARE(changeApiBibles(m_path, {newer, {}}, kNow.addDays(15)), "");
+        const ApiBiblesFile read = readApiBibles(m_path);
+        QCOMPARE(read.state, ApiBiblesFile::State::Ok);
+        QCOMPARE(read.chapters.size(), 2);
+        QCOMPARE(read.chapters.value({kBible, "ACT", 8}), newer.value({kBible, "ACT", 8}));
+    }
+
+    // API.Bible's terms, section 12, and Decision 14.
+    void onlyThisUserMayReadTheFile()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("Windows has no such permissions");
+#endif
+        const QFile::Permissions others = QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther;
+        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QVERIFY(!(QFile::permissions(m_path) & others));
+        // A file that lost its permissions, such as a copied one, gets them back.
+        QVERIFY(QFile::setPermissions(m_path, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther));
+        QCOMPARE(changeApiBibles(m_path, {}, kNow), "");
+        QVERIFY(!(QFile::permissions(m_path) & others));
+    }
+
+    void deletesABiblesText()
+    {
+        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})},
+                                           {{"other-01", "JHN", 3}, chapter("JHN", 3, {"Other words."})}}, {}}, kNow), "");
+        QCOMPARE(changeApiBibles(m_path, {{}, {kBible}}, kNow), "");
+        const ApiBiblesFile read = readApiBibles(m_path);
+        QCOMPARE(read.chapters.size(), 1);
+        QVERIFY(read.chapters.contains({"other-01", "JHN", 3}));
+        // It's gone from the file, not only from its tables.
+        QFile file(m_path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        QVERIFY(bytes.contains("Other words"));
+        QVERIFY(!bytes.contains("Zebedee"));
+    }
+
+    // The record of when it was fetched stays for a while, so a reading can say that its text is too old.
+    void deletesTextThatIsTooOldToShow()
+    {
+        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})},
+                                           {{kBible, "JHN", 4}, chapter("JHN", 4, {"Newer."}, kNow.addDays(20))}}, {}}, kNow), "");
+        QCOMPARE(changeApiBibles(m_path, {}, kNow.addDays(30)), "");
+        const FetchedChapters read = readApiBibles(m_path).chapters;
+        QVERIFY(read.value({kBible, "JHN", 3}).verses.isEmpty());
+        QCOMPARE(read.value({kBible, "JHN", 3}).fetchedAt, kNow);
+        QCOMPARE(read.value({kBible, "JHN", 4}).verses.size(), 1);
+        QFile file(m_path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(!file.readAll().contains("Zebedee"));
+
+        QCOMPARE(changeApiBibles(m_path, {}, kNow.addDays(120)), "");
+        QVERIFY(readApiBibles(m_path).chapters.isEmpty());
+    }
+
+    void replacesADamagedFile()
+    {
+        QFile file(m_path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(8192, 'x'));
+        file.close();
+        QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Damaged);
+        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::Ok);
+        QCOMPARE(readApiBibles(m_path).chapters.size(), 1);
+    }
+
+    void leavesANewerVisualissFileAlone()
+    {
+        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(withConnection(m_path, {}, [](QSqlDatabase &db) {
+            return QSqlQuery(db).exec("PRAGMA user_version = 99") ? QString() : QStringLiteral("no");
+        }), "");
+        QCOMPARE(readApiBibles(m_path).state, ApiBiblesFile::State::TooNew);
+        QVERIFY(!changeApiBibles(m_path, {{}, {kBible}}, kNow).isEmpty());
+        QCOMPARE(withConnection(m_path, {}, [](QSqlDatabase &db) {
+            QSqlQuery q(db);
+            return q.exec("SELECT count(*) FROM chapter") && q.next() ? q.value(0).toString() : QStringLiteral("no");
+        }), "1");
+    }
+
+    void aLockedFileIsntDamaged()
+    {
+        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, {}}, kNow), "");
+        QCOMPARE(withConnection(m_path, {}, [this](QSqlDatabase &db) {
+            if (!QSqlQuery(db).exec("BEGIN EXCLUSIVE"))
+                return QStringLiteral("couldn't lock it");
+            if (readApiBibles(m_path).state != ApiBiblesFile::State::Unreadable)
+                return QStringLiteral("it was read");
+            return changeApiBibles(m_path, {{}, {kBible}}, kNow).isEmpty() ? QStringLiteral("it was changed") : QString();
+        }), "");
+        QCOMPARE(readApiBibles(m_path).chapters.size(), 1);
+    }
+};
+
+QTEST_GUILESS_MAIN(ApiBibleTextTest)
+#include "tst_apibibletext.moc"

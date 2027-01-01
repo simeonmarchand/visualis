@@ -1,5 +1,6 @@
 #pragma once
 
+#include "scripture/apibibletext.h"
 #include "scripture/bundledsource.h"
 #include "scripture/versesource.h"
 
@@ -19,9 +20,12 @@ enum class TextState {
     Damaged,
     TooNew,       // a newer Visualis installed it
     Unreadable,   // another program holds the file, or it isn't permitted
+    NotFetched,   // a passage that API.Bible hasn't sent yet
+    Expired,      // a passage from API.Bible that is too old to show
 };
-// Why `abbrev` can't be shown, as a sentence for the operator. Empty when it can.
-QString missingText(const QString &abbrev, TextState state);
+// Why `what` can't be shown, as a sentence for the operator. Empty when it can. `what` is a translation's
+// abbreviation, or a passage ("John 3 in NLT") for the two states of API.Bible's text.
+QString missingText(const QString &what, TextState state);
 
 struct InstalledText {
     QString abbrev;
