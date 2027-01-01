@@ -30,8 +30,8 @@ Item {
     // False while a drag or a text edit needs the mouse, so the zoomed canvas doesn't pan.
     property bool panEnabled: true
 
-    // Returns the right-click menu of the slide where no box is, or null to open the menu of the space around it.
-    property var surfaceMenuFor: null
+    // The right-click menu of the slide where no box is, or null to open the menu of the space around it.
+    property VMenu surfaceMenu: null
 
     // What the editor draws on the screen. It is under the guides and clipped to the screen's edge.
     property alias screenItems: screenSlot.data
@@ -371,7 +371,7 @@ Item {
                             objectName: "canvasSurface"
                             anchors.fill: parent
                             key: "canvasSurface"
-                            menuFor: () => canvas.surfaceMenuFor?.() ?? viewMenu
+                            menuFor: () => canvas.surfaceMenu ?? viewMenu
                             markRadius: 0
                         }
 

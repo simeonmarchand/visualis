@@ -1286,11 +1286,24 @@ QVariantMap SongEditor::slideStyle() const
     return style ? regionStyleToJson(*style).toVariantMap() : QVariantMap();
 }
 
+QList<SongEditor::SlideRef> SongEditor::shownSlides() const
+{
+    if (!m_selected.isEmpty())
+        return m_selected;
+    const std::optional<SlideRef> active = parseSlideKey(activeSlideKey());
+    return active ? QList{*active} : QList<SlideRef>();
+}
+
+QList<QJsonObject> SongEditor::overridesWithRegion(const QList<SlideRef> &slides, const QString &regionId) const
+{
+    QList<QJsonObject> out = overridesOf(slides);
+    out.removeIf([&](const QJsonObject &o) { return !slideTemplate(o).region(regionId); });
+    return out;
+}
+
 QList<QJsonObject> SongEditor::selectedOverridesWithRegion() const
 {
-    QList<QJsonObject> out = selectedOverrides();
-    out.removeIf([this](const QJsonObject &o) { return !slideTemplate(o).region(m_regionId); });
-    return out;
+    return overridesWithRegion(m_selected, m_regionId);
 }
 
 QStringList SongEditor::overriddenProperties() const
@@ -1322,35 +1335,44 @@ QStringList SongEditor::mixedProperties() const
     return out;
 }
 
-static bool resettableStyle(const QJsonObject &o)
+static bool anyResettable(const QList<QJsonObject> &slides)
 {
-    QJsonObject reset = o;
-    overrides::resetAll(reset);
-    return reset != o;
+    return std::any_of(slides.cbegin(), slides.cend(), [](const QJsonObject &o) {
+        QJsonObject reset = o;
+        overrides::resetAll(reset);
+        return reset != o;
+    });
+}
+
+static bool anyOwnText(const QList<QJsonObject> &slides, const QString &regionId)
+{
+    return std::any_of(slides.cbegin(), slides.cend(),
+                       [&](const QJsonObject &o) { return overrides::regionText(o, regionId).has_value(); });
+}
+
+static bool anyOwnPlacement(const QList<QJsonObject> &slides, const QString &regionId)
+{
+    const QStringList &placement = overrides::placementProperties();
+    return std::any_of(slides.cbegin(), slides.cend(), [&](const QJsonObject &o) {
+        const QStringList set = overrides::overriddenProperties(o, regionId);
+        return std::any_of(placement.cbegin(), placement.cend(), [&](const QString &path) { return set.contains(path); });
+    });
 }
 
 bool SongEditor::slidesResettable() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    return std::any_of(selected.cbegin(), selected.cend(), resettableStyle);
+    return anyResettable(selectedOverrides());
 }
 
-QVariantMap SongEditor::resettableIn(const QString &regionId) const
+bool SongEditor::shownSlidesResettable() const
 {
-    QList<SlideRef> slides = m_selected;
-    if (const std::optional<SlideRef> active = parseSlideKey(activeSlideKey()); slides.isEmpty() && active)
-        slides << *active;
-    bool box = false, text = false, slide = false;
-    for (const QJsonObject &o : overridesOf(slides)) {
-        slide = slide || resettableStyle(o);
-        if (!slideTemplate(o).region(regionId))
-            continue;   // a region edit skips this slide (#544)
-        text = text || overrides::regionText(o, regionId).has_value();
-        const QStringList set = overrides::overriddenProperties(o, regionId);
-        const QStringList &placement = overrides::placementProperties();
-        box = box || std::any_of(placement.cbegin(), placement.cend(), [&](const QString &path) { return set.contains(path); });
-    }
-    return {{"box", box}, {"text", text}, {"slide", slide}};
+    return anyResettable(overridesOf(shownSlides()));
+}
+
+QVariantMap SongEditor::boxResets(const QString &regionId) const
+{
+    const QList<QJsonObject> slides = overridesWithRegion(shownSlides(), regionId);
+    return {{"box", anyOwnPlacement(slides, regionId)}, {"text", anyOwnText(slides, regionId)}};
 }
 
 SlideSettings SongEditor::selectedSettings() const
@@ -1437,9 +1459,7 @@ bool SongEditor::regionTakesSlideText() const
 
 bool SongEditor::slideRegionTextOverridden() const
 {
-    const QList<QJsonObject> selected = selectedOverridesWithRegion();
-    return std::any_of(selected.cbegin(), selected.cend(),
-                       [this](const QJsonObject &o) { return overrides::regionText(o, m_regionId).has_value(); });
+    return anyOwnText(selectedOverridesWithRegion(), m_regionId);
 }
 
 int SongEditor::maxSlideNotesLength() const

@@ -8,7 +8,7 @@ VMenu {
 
     required property SlideSession session
     property string boxId: ""
-    property var resets: ({})   // SlideSession.resettableIn
+    property var resets: ({})   // SlideSession.boxResets
 
     signal boxPicked(string boxId)   // comes before the item's action
     signal textEditRequested()
@@ -17,7 +17,7 @@ VMenu {
 
     function forBox(id: string): VMenu {
         boxId = id
-        resets = session.resettableIn(id)
+        resets = session.boxResets(id)
         return root
     }
 

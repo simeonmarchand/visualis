@@ -100,7 +100,7 @@ FocusScope {
     }
 
     SlideSurfaceMenu {
-        id: surfaceMenu
+        id: slideMenu
         objectName: "slideSurfaceMenu"
         session: shell.session
         activeSlide: shell.activeSlide
@@ -225,7 +225,7 @@ FocusScope {
             emptyContent: shell.emptyContent
             boxMenuFor: id => boxMenu.forBox(id)
             // A reading's slides can't be changed, so a right-click there is about the canvas.
-            surfaceMenuFor: () => shell.activeSlide && shell.session.slidesEditable ? surfaceMenu.forSlide() : null
+            surfaceMenu: shell.activeSlide && shell.session.slidesEditable ? slideMenu : null
             onBeforeMutate: inspector.applyPendingFields()
             onObjectPicked: regionId => {
                 shell.session.regionId = regionId

@@ -58,7 +58,8 @@ public:
     QStringList boxEdits;           // "<region>: <command>" for each align, copy, paste and reset of a box (#571)
     QStringList resetPaths;         // resetSlideProperty's paths
     QStringList overridden;         // what overriddenProperties says
-    QVariantMap resets;             // what resettable says
+    QVariantMap resets;             // what boxResets says
+    bool shownResettable = false;   // what shownSlidesResettable says
 
     // Opens another document the way SongEditor::setSongId does. It emits leavingDocument while the
     // old one is still open, and then changed.
@@ -259,7 +260,8 @@ public:
     }
     void resetSlideProperty(const QString &path) override { resetPaths << path; }
     void resetSlides() override { ++slideResets; }
-    QVariantMap resettableIn(const QString &) const override { return resets; }
+    QVariantMap boxResets(const QString &) const override { return resets; }
+    bool shownSlidesResettable() const override { return shownResettable; }
     void setSlideTransition(const QVariantMap &) override {}
     void resetSlideTransition() override {}
     void setSlideEnabled(bool) override {}

@@ -571,7 +571,7 @@ private slots:
     // Where no box is, the slide has its own menu, which works on the slide shown when none is selected (#571).
     void theSlidesMenuActsOnTheSlideShown()
     {
-        m_session->resets = {{"slide", true}};
+        m_session->shownResettable = true;
         QQuickItem *artboard = nullptr;
         QTRY_VERIFY((artboard = findItem(m_shell, "editSlideArtboard")) && artboard->width() > 100);
         const QPoint corner = artboard->mapToScene(QPointF(artboard->width() - 6, artboard->height() - 6)).toPoint();

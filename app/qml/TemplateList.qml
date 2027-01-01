@@ -19,8 +19,7 @@ Rectangle {
 
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
-    // Returns the right-click menu of the space below the boxes.
-    required property var spaceMenuFor
+    required property VMenu spaceMenu   // of the space below the boxes
 
     // Applies what the user is typing elsewhere. Each change made here calls this first.
     signal beforeMutate()
@@ -316,7 +315,7 @@ Rectangle {
             canHide: list.editor.kind === "stage"
             maxNameLength: list.editor.maxTextLength
             boxMenuFor: list.boxMenuFor
-            spaceMenuFor: list.spaceMenuFor
+            spaceMenu: list.spaceMenu
             onPicked: id => list.boxPicked(id)
             // A name being typed is saved to the box it was typed for.
             onRenamed: (id, name) => {

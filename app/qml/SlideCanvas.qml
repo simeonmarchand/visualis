@@ -24,8 +24,8 @@ FocusScope {
     property slideContent emptyContent
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
-    // Returns the right-click menu of the slide where no box is, or null if it has none.
-    required property var surfaceMenuFor
+    // The right-click menu of the slide where no box is, or null if it has none.
+    required property VMenu surfaceMenu
 
     readonly property bool editingText: _editingKey !== ""
     property string _editingKey: ""
@@ -179,7 +179,7 @@ FocusScope {
         anchors.fill: parent
         aspect: canvas.aspect
         problems: canvas.problems
-        surfaceMenuFor: canvas.surfaceMenuFor
+        surfaceMenu: canvas.surfaceMenu
         onScreenBar.live: canvas.live
         safeAreaX: canvas.session.safeAreaX
         safeAreaY: canvas.session.safeAreaY

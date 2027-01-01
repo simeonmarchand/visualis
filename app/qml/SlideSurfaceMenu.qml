@@ -13,10 +13,7 @@ VMenu {
     signal slidePicked()   // comes before the item's action, which needs a selected slide
     signal backgroundRequested()
 
-    function forSlide(): VMenu {
-        resettable = session.resettableIn(session.regionId).slide ?? false
-        return root
-    }
+    onAboutToShow: resettable = session.shownSlidesResettable()
 
     function act(action: var) {
         root.slidePicked()

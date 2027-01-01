@@ -2839,25 +2839,30 @@ private slots:
     void aBoxThatIsntSelectedSaysWhatItCanReset()
     {
         useTemplateWithBox();
-        const QVariantMap nothing{{"box", false}, {"text", false}, {"slide", false}};
-        QCOMPARE(m_editor->resettableIn("text"), nothing);
+        const QVariantMap nothing{{"box", false}, {"text", false}};
+        QCOMPARE(m_editor->boxResets("text"), nothing);
+        QVERIFY(!m_editor->shownSlidesResettable());
         m_editor->selectSlide(slideKey(0), false);
         m_editor->selectRegion("text");
         m_editor->setSlideProperty("rotation", 45);
         QVERIFY(m_editor->setSlideRegionText(slideKey(0), "text", "One"));
         m_editor->selectRegion("main");
-        QCOMPARE(m_editor->resettableIn("text"), (QVariantMap{{"box", true}, {"text", true}, {"slide", true}}));
-        QCOMPARE(m_editor->resettableIn("main"), (QVariantMap{{"box", false}, {"text", false}, {"slide", true}}));
+        QCOMPARE(m_editor->boxResets("text"), (QVariantMap{{"box", true}, {"text", true}}));
+        QVERIFY(m_editor->shownSlidesResettable());
+        QCOMPARE(m_editor->boxResets("main"), (QVariantMap{{"box", false}, {"text", false}}));
 
         // With no slide selected, it's about the one on the canvas, which is the first.
         m_editor->clearSelection();
-        QCOMPARE(m_editor->resettableIn("text"), (QVariantMap{{"box", true}, {"text", true}, {"slide", true}}));
+        QCOMPARE(m_editor->boxResets("text"), (QVariantMap{{"box", true}, {"text", true}}));
+        QVERIFY(m_editor->shownSlidesResettable());
         m_editor->selectSlide(slideKey(1), false);
-        QCOMPARE(m_editor->resettableIn("text"), nothing);
+        QCOMPARE(m_editor->boxResets("text"), nothing);
+        QVERIFY(!m_editor->shownSlidesResettable());
 
         // A box's own color isn't its place.
         m_editor->setSlideProperty("color", "#ffcc00");
-        QCOMPARE(m_editor->resettableIn("main"), (QVariantMap{{"box", false}, {"text", false}, {"slide", true}}));
+        QCOMPARE(m_editor->boxResets("main"), (QVariantMap{{"box", false}, {"text", false}}));
+        QVERIFY(m_editor->shownSlidesResettable());
     }
 
     void aLockedCanvasResizeKeepsTheShape()

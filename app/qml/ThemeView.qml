@@ -128,7 +128,7 @@ Item {
     }
 
     TemplateSurfaceMenu {
-        id: surfaceMenu
+        id: templateSpaceMenu
         objectName: "templateSurfaceMenu"
         editor: view.templateEditor
         onBoxAddRequested: source => {
@@ -164,7 +164,7 @@ Item {
             regions: view.regions
             boxArmed: view.boxArmed
             boxMenuFor: id => boxMenu.forBox(id)
-            spaceMenuFor: () => surfaceMenu
+            spaceMenu: templateSpaceMenu
             onRenameRequested: inspector.editName()
             onBeforeMutate: view.commitPending()
             onTemplatePicked: id => view.pick(id)
@@ -183,7 +183,7 @@ Item {
             aspect: view.templateEditor.canvasAspect
             aspectLocked: view.aspectLocked
             boxMenuFor: id => boxMenu.forBox(id)
-            surfaceMenuFor: () => surfaceMenu
+            surfaceMenu: templateSpaceMenu
             onBoxPicked: id => view.focusBoxes(id)
         }
 

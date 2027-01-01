@@ -25,8 +25,7 @@ Rectangle {
 
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
-    // Returns the right-click menu of the space below the boxes.
-    required property var spaceMenuFor
+    required property VMenu spaceMenu   // of the space below the boxes
 
     signal picked(string id)
     signal renamed(string id, string name)
@@ -105,7 +104,7 @@ Rectangle {
                 anchors.fill: parent
                 z: -1
                 key: "templateBoxes"
-                menuFor: () => list.spaceMenuFor()
+                menuFor: () => list.spaceMenu
                 markRadius: 0
             }
 
