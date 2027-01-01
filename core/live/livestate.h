@@ -84,8 +84,9 @@ class LiveState : public QObject
     // The service the live item came from (#156): unlike serviceId, opening another service
     // doesn't change it while that item is on screen. Empty for a library song or nothing.
     Q_PROPERTY(QString liveServiceId READ liveServiceIdString NOTIFY changed)
-    // A service item from no service is live. This is a looked-up passage (#416).
-    Q_PROPERTY(bool fromNoService READ fromNoService NOTIFY changed)
+    // Where the live slide came from: LiveState.Nowhere (nothing is live), LiveState.Service, LiveState.Library (a
+    // song) or LiveState.Passage (looked up, #416).
+    Q_PROPERTY(Origin origin READ origin NOTIFY changed)
     // Where next() goes: the service item (-1 when Next stays in a live item that isn't in
     // the service, or goes nowhere) and its slide (-1 when it goes nowhere).
     Q_PROPERTY(int nextItemIndex READ nextItemIndex NOTIFY changed)
@@ -122,6 +123,8 @@ class LiveState : public QObject
 public:
     enum class Cover { None, Black, Logo };
     Q_ENUM(Cover)
+    enum class Origin { Nowhere, Service, Library, Passage };
+    Q_ENUM(Origin)
     enum class Layer { Content, Background };
 
     explicit LiveState(QObject *parent = nullptr);
@@ -503,6 +506,8 @@ public:
     int itemIndex() const;
     QUuid liveServiceId() const { return m_liveService; }
     QString liveServiceIdString() const { return braceless(m_liveService); }
+    Origin origin() const;
+    // A service item from no service is live. This is a looked-up passage (#416).
     bool fromNoService() const { return m_live.source && m_liveService.isNull(); }
     int nextItemIndex() const;
     int nextSlideIndex() const;

@@ -87,6 +87,18 @@ private:
         return !last.isNull() && last == before;
     }
 
+    // Waits until `grid` stops scrolling. Show resets its scroll position a moment after it lists another service.
+    static bool scrollSettles(const QQuickItem *grid)
+    {
+        double last = -1e9;
+        int still = 0;
+        return QTest::qWaitFor([&] {
+            const double now = grid->property("contentY").toDouble();
+            still = std::exchange(last, now) == now ? still + 1 : 0;
+            return still == 10;
+        });
+    }
+
     // A point on the heading of `card` in the right rail.
     static QPoint heading(const QQuickItem *card) { return card->mapToScene(QPointF(card->width() / 3, 6)).toPoint(); }
 
@@ -255,15 +267,7 @@ private slots:
         serviceTile(window, 4, 2);   // scrolls down
         QVERIFY(!inView());
         QVERIFY(m_services->createService("Elsewhere"));
-        // Show resets its scroll position a moment after it lists another service.
-        const auto scrollSettles = [&] {
-            double last = -1e9;
-            return QTest::qWaitFor([&] {
-                const double now = grid->property("contentY").toDouble();
-                return std::exchange(last, now) == now;
-            });
-        };
-        QVERIFY(scrollSettles());
+        QVERIFY(scrollSettles(grid));
         const QVariantList before = onScreen();
         QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
         QVERIFY(choose(window, "previewMenu", "previewShowLive"));
@@ -274,9 +278,48 @@ private slots:
         m_live->clearAll();
         m_services->removeService(m_services->openId());
         QTRY_VERIFY(!grid->isVisible());
-        QVERIFY(scrollSettles());
+        QVERIFY(scrollSettles(grid));
         QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
         QVERIFY(!menuEntry(window, "previewMenu", "previewShowLive")->property("enabled").toBool());
+    }
+
+    // A library song isn't in a service, so Show lists it alone, in another grid. Its disabled slides have a tile but
+    // don't count, so the live slide's tile isn't the one with the slide's number.
+    void theLivePreviewShowsTheLiveSlideOfALibrarySong()
+    {
+        QStringList groups;
+        for (int i = 1; i <= 30; ++i)
+            groups << QStringLiteral("[Verse %1]\nLine %1").arg(i);
+        QVERIFY(m_songs->createFromPaste("Long Song", groups.join("\n\n")));
+        const QString song = m_songs->selectedId();
+        QQuickWindow *window = serviceOperatorWindow();
+        window->resize(1500, 600);
+        m_songs->select(song);
+        auto *session = window->findChild<SongEditor *>();
+        QStringList first12;
+        for (const QVariant &slide : m_songs->selectedSlides().first(12))
+            first12 << slide.toMap().value("slideKey").toString();
+        QVERIFY(session->selectSlidesOf(song, first12));
+        session->setSlideEnabled(false);
+        QVERIFY(session->flush());
+        m_songs->select(song);
+        m_songs->goLive(17);   // Verse 30
+        m_services->select(0);
+        QQuickItem *grid = item(window, "slideGrid");
+        QTRY_VERIFY(!grid->isVisible() && grid->height() < 500);
+        QVERIFY(scrollSettles(item(window, "serviceGrid")));
+
+        const QVariantList before = onScreen();
+        QCOMPARE(opens(window, item(window, "livePreviewFrame"), "previewMenu"), QString());
+        QVERIFY(choose(window, "previewMenu", "previewShowLive"));
+        QTRY_VERIFY(grid->isVisible());
+        const auto liveTileInView = [&] {
+            const QQuickItem *tile = findItem(grid, "slideTile29");
+            return tile && tile->property("isCurrent").toBool()
+                   && QRectF(0, 0, grid->width(), grid->height()).contains(tile->mapRectToItem(grid, tile->boundingRect()));
+        };
+        QTRY_VERIFY(liveTileInView());
+        QCOMPARE(onScreen(), before);
     }
 
     void theLivePreviewChoosesWhatToWatch()

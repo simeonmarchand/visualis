@@ -311,6 +311,13 @@ void LiveState::replaceLive(const LiveItem &item)
     takeLowerThird();
 }
 
+LiveState::Origin LiveState::origin() const
+{
+    if (m_live.source)
+        return fromNoService() ? Origin::Passage : Origin::Service;
+    return hasSlide() ? Origin::Library : Origin::Nowhere;
+}
+
 int LiveState::itemIndex() const
 {
     if (!m_live.source)

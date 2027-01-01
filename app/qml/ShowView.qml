@@ -52,15 +52,29 @@ Rectangle {
     // this view goes live, Next steps through that item and not this service, so the operator
     // is told. It is "" otherwise.
     readonly property string liveElsewhereText: {
-        if (LiveState.itemId === "")
-            return LiveState.songId !== "" ? "Live: " + LiveState.songTitle + ", from the library" : ""
-        const id = LiveState.liveServiceId
-        if (LiveState.fromNoService)
+        switch (LiveState.origin) {
+        case LiveState.Library:
+            return "Live: " + LiveState.songTitle + ", from the library"
+        case LiveState.Passage:
             return "Live: " + LiveState.songTitle + ", looked up"
-        if (id === "" || id === ServiceList.openId)
-            return ""
-        const service = ServiceList.services.find(s => s.id === id)
-        return service ? "Live: " + service.title : ""
+        case LiveState.Service: {
+            const id = LiveState.liveServiceId
+            const service = id === ServiceList.openId ? undefined : ServiceList.services.find(s => s.id === id)
+            return service ? "Live: " + service.title : ""
+        }
+        }
+        return ""
+    }
+
+    // Scrolls a library song's or a passage's slides to the live one. serviceGrid does this itself.
+    function revealLive() {
+        slideGrid.showRow(slideGrid.slides.findIndex(s => s.liveIndex === LiveState.slideIndex))
+    }
+
+    // Lists the looked-up passage that's live again, at its live slide, without taking it live again (#416).
+    function listLivePassage() {
+        PassageLookup.listLive()
+        revealLive()
     }
 
     // The song slides that ⌘A, ⌘-click (#567) and Shift-click (#579) select. The slide menu changes all
@@ -123,7 +137,7 @@ Rectangle {
         objectName: "liveElsewhere"
         // Over the service, or over a library song while no passage is listed, where the
         // button below is the way back to the passage on screen (#416).
-        visible: text !== "" && (view.showsService || (LiveState.fromNoService && !slideGrid.passage))
+        visible: text !== "" && (view.showsService || (LiveState.origin === LiveState.Passage && !slideGrid.passage))
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -135,15 +149,14 @@ Rectangle {
         font: Theme.fontBodyMedium
         singleLine: true
 
-        // Its slides back in view where the reader is, without taking it live again (#416).
         VButton {
             objectName: "listLivePassage"
-            visible: LiveState.fromNoService
+            visible: LiveState.origin === LiveState.Passage
             text: "Show slides"
             variant: "secondary"
             compact: true
             focusPolicy: Qt.NoFocus
-            onClicked: PassageLookup.listLive()
+            onClicked: view.listLivePassage()
         }
     }
 

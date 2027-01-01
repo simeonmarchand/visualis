@@ -19,7 +19,6 @@ Rectangle {
     property bool propsLive: false
     property bool anyLive: false
     property bool clearable: false   // whether Clear All has something to clear
-    property bool canShowLive: false   // whether Show can list what's live
 
     signal templatesRequested()
     signal editStageRequested()
@@ -31,6 +30,8 @@ Rectangle {
     VMenu {
         id: previewMenu
         objectName: "previewMenu"
+        property bool canListLive: false
+        onAboutToShow: canListLive = ServiceList.canListLive()
 
         component LiveItem: ButtonItem {
             required property LayerClearPill pill
@@ -45,7 +46,7 @@ Rectangle {
         VMenuItem {
             objectName: "previewShowLive"
             text: "Show in the Grid"
-            enabled: rightRail.canShowLive
+            enabled: previewMenu.canListLive
             onTriggered: rightRail.showLiveRequested()
         }
         VMenu {

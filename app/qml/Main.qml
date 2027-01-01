@@ -221,25 +221,26 @@ ApplicationWindow {
             songSession.songId = songId
     }
 
-    // The live slide's place in Show: an item of the live service, a library song or a looked-up passage.
-    readonly property string liveSongId: LiveState.itemId === "" ? LiveState.songId : ""
-    readonly property bool canShowLive: LiveState.fromNoService || liveSongId !== ""
-        || (ServiceList.openId === LiveState.liveServiceId ? ServiceList.items.some(i => i.id === LiveState.itemId)
-                                                           : ServiceList.services.some(s => s.id === LiveState.liveServiceId))
-    // Lists what's live in Show, scrolled to the live slide (#572). It changes nothing on screen. For a service's item,
-    // this is the sidebar's go-to-live dot and then a click on the item.
+    // Lists what's live in Show, scrolled to the live slide (#572). It changes nothing on screen.
+    // ServiceList.canListLive says whether it can.
     function showLive() {
         setMode("show")
-        if (LiveState.fromNoService) {
-            PassageLookup.listLive()
-        } else if (liveSongId !== "") {
-            SongLibrary.select(liveSongId)
-            ServiceList.showLibrarySong()
-        } else {
+        switch (LiveState.origin) {
+        case LiveState.Service: {
             sidebar.showLiveService()
             const index = ServiceList.items.findIndex(i => i.id === LiveState.itemId)
-            if (index >= 0)   // it can be gone from a service that wasn't open
-                ServiceList.pick(index)
+            if (index >= 0)
+                ServiceList.pick(index)   // as a click on the item, which scrolls to the live slide
+            break
+        }
+        case LiveState.Library:
+            SongLibrary.select(LiveState.songId)
+            ServiceList.showLibrarySong()
+            showView.revealLive()
+            break
+        case LiveState.Passage:
+            showView.listLivePassage()
+            break
         }
     }
 
@@ -878,7 +879,6 @@ ApplicationWindow {
                 propsLive: root.propsLive
                 anyLive: root.anyLive
                 clearable: root.clearable
-                canShowLive: root.canShowLive
                 onShowLiveRequested: root.showLive()
                 onEditStageRequested: root.editStage()
                 onSettingsRequested: tab => settings.bringToFront(tab)
