@@ -63,9 +63,16 @@ Menu {
             height += itemAt(i)?.height ?? 0
         return height
     }
-    // Places the items that were offered as the menu opened. The list would do it only at the next frame, and until then
-    // a quick click could hit the wrong item or none.
-    onOpened: (contentItem as ListView).forceLayout()
+    // Places the items at once. The list would do it only at the next frame. Until then a quick click could hit the wrong
+    // item or none, and the list could take the arrow keys to scroll.
+    function placeItems() {
+        (contentItem as ListView).forceLayout()
+    }
+    onOpened: placeItems()
+    onHeightChanged: {
+        if (visible)
+            placeItems()
+    }
 
     // Qt hides an open submenu with its parent menu but doesn't close it, so it would show again the next time.
     onAboutToHide: {
