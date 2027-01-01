@@ -70,43 +70,54 @@ Item {
         color: Theme.bgSurfaceHover
     }
 
-    // What the status bar's buttons do, for a right-click around the slide (#571).
-    component ViewItem: VMenuItem {
-        property real zoom: -1
+    readonly property list<real> zoomLevels: [0.5, 0.75, 1, 1.25]
+    component ZoomItem: VMenuItem {
+        required property real zoom   // 0 fits the slide in the viewport
+        text: zoom === 0 ? "Fit" : Math.round(zoom * 100) + "%"
         inChoiceList: true
         chosen: canvas.zoomScale === zoom
-        onTriggered: if (zoom >= 0) canvas.zoomScale = zoom
+        onTriggered: canvas.zoomScale = zoom
     }
+
+    // What the status bar's buttons do, for a right-click around the slide (#571).
     VMenu {
         id: viewMenu
         objectName: "canvasViewMenu"
-        ViewItem { text: "Fit"; zoom: 0 }
-        ViewItem { objectName: "viewZoom50"; text: "50%"; zoom: 0.5 }
-        ViewItem { text: "75%"; zoom: 0.75 }
-        ViewItem { text: "100%"; zoom: 1 }
-        ViewItem { text: "125%"; zoom: 1.25 }
+        ZoomItem { zoom: 0 }
+        Repeater {
+            model: canvas.zoomLevels
+            delegate: ZoomItem {
+                required property real modelData
+                objectName: "viewZoom" + Math.round(zoom * 100)
+                zoom: modelData
+            }
+        }
         VMenuSeparator {}
-        ViewItem {
+        VMenuItem {
             objectName: "viewRulers"
             text: "Rulers"
+            inChoiceList: true
             chosen: canvas.rulersVisible
             onTriggered: canvas.rulersVisible = !canvas.rulersVisible
         }
-        ViewItem {
+        VMenuItem {
             objectName: "viewGuides"
             text: "Safe Area and Snap Guides"
+            inChoiceList: true
             chosen: canvas.guidesVisible
             onTriggered: canvas.guidesVisible = !canvas.guidesVisible
         }
-        ViewItem {
+        VMenuItem {
             objectName: "viewGrid"
             text: "Grid Overlay"
+            inChoiceList: true
             chosen: canvas.gridVisible
             onTriggered: canvas.gridVisible = !canvas.gridVisible
         }
-        ViewItem {
+        VMenuItem {
             objectName: "viewCheckerboard"
             text: "Transparency Grid"
+            inChoiceList: true
             chosen: canvas.checkerboardVisible
             onTriggered: canvas.checkerboardVisible = !canvas.checkerboardVisible
         }
@@ -116,12 +127,16 @@ Item {
         id: zoomMenu
         objectName: "canvasZoomMenu"
         minimumWidth: 130
-        VMenuItem { text: "Fit"; onTriggered: canvas.zoomScale = 0 }
+        ZoomItem { zoom: 0 }
         VMenuSeparator {}
-        VMenuItem { objectName: "canvasZoom50"; text: "50%"; onTriggered: canvas.zoomScale = 0.5 }
-        VMenuItem { text: "75%"; onTriggered: canvas.zoomScale = 0.75 }
-        VMenuItem { text: "100%"; onTriggered: canvas.zoomScale = 1.0 }
-        VMenuItem { text: "125%"; onTriggered: canvas.zoomScale = 1.25 }
+        Repeater {
+            model: canvas.zoomLevels
+            delegate: ZoomItem {
+                required property real modelData
+                objectName: "canvasZoom" + Math.round(zoom * 100)
+                zoom: modelData
+            }
+        }
     }
 
     ColumnLayout {
