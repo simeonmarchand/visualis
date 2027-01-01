@@ -44,6 +44,8 @@ struct ContentRegion {
 public:
     // Whether the outputs scroll the text (#599). Styled text, such as a passage, never scrolls, whatever its style sets.
     bool scrolls() const { return style.scroll.enabled() && !styled && !text.trimmed().isEmpty(); }
+    // The words without markup, for a view that draws plain text, such as the stage (#639).
+    QString plainText() const;
 
     QString text;
     RegionStyle style;
