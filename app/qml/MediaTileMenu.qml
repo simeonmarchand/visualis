@@ -27,7 +27,6 @@ ServiceMenu {
     signal removeRequested()   // from the playlist
     signal deleteRequested()   // from the library
 
-    // menuFor() sets these.
     // Sets the menu up for a tile and returns it, for a MenuTarget.
     function menuFor(tileFile: var, tilePlace: int): VMenu {
         file = tileFile
