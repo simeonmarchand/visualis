@@ -1092,7 +1092,16 @@ private slots:
         QVERIFY2(window, qPrintable(component.errorString()));
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto *menu = root->findChild<QObject *>("menu");
+        const auto entry = [&](int i) {
+            QQuickItem *found = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, i));
+            return found;
+        };
+        // The items that come as the menu opens are in place at once, so a quick click hits the right one.
+        QVERIFY(entry(0)->setProperty("offered", true));
         QVERIFY(QMetaObject::invokeMethod(menu, "popup", Q_ARG(QPointF, QPointF(20, 20))));
+        QCOMPARE(entry(2)->y(), entry(0)->height() + entry(1)->height());
+        QVERIFY(entry(0)->setProperty("offered", false));
         QTRY_VERIFY(menu->property("opened").toBool());
         const auto shown = [&] {
             QStringList names;

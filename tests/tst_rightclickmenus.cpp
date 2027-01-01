@@ -44,7 +44,8 @@ private:
     }
 
     // Presses the right button on `item` and lets go. Returns an empty string if the menu named `menu` was open
-    // as soon as the button was down and stayed open, the target was marked, and nothing on screen changed.
+    // as soon as the button was down and stayed open, the target was marked, nothing on screen changed, and Show
+    // didn't scroll.
     [[nodiscard]] QString opens(QQuickWindow *window, QQuickItem *item, const QString &menuName)
     {
         return item ? opensAt(window, centreOf(*item), menuName) : QStringLiteral("no such item");
@@ -52,6 +53,8 @@ private:
     [[nodiscard]] QString opensAt(QQuickWindow *window, QPoint at, const QString &menuName)
     {
         const QVariantList before = onScreen();
+        const auto scrolledTo = [&] { return item(window, "serviceGrid")->property("contentY").toDouble(); };
+        const double place = scrolledTo();
         QTest::mousePress(window, Qt::RightButton, {}, at);
         auto *menu = window->findChild<QObject *>(menuName);
         const bool onPress = menu && menu->property("visible").toBool();
@@ -65,6 +68,8 @@ private:
             return QStringLiteral("letting go closed it");
         if (onScreen() != before)
             return QStringLiteral("it changed what's on screen");
+        if (scrolledTo() != place)
+            return QStringLiteral("it scrolled Show");
         return {};
     }
 
@@ -91,14 +96,16 @@ private:
                && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
     }
 
+    // How many targets are marked. It counts keys, because a row that Show keeps for reuse is visible to this test but
+    // isn't drawn, and it can have the key of a row that is.
     static int marks(QQuickWindow *window)
     {
-        int count = 0;
+        QSet<QString> keys;
         forEachItem(window->contentItem(), [&](QQuickItem *i) {
             if (i->objectName() == QLatin1String("menuMark") && i->isVisible())
-                ++count;
+                keys << i->parentItem()->property("key").toString();
         });
-        return count;
+        return int(keys.size());
     }
 
     // Whether `item` is where it was at the last call, which `last` keeps.
@@ -144,10 +151,8 @@ private slots:
         click(window, "serviceItem1");
         QTRY_VERIFY(serviceTile(window, 1, 0)->property("isSelected").toBool());
         QQuickItem *grid = item(window, "serviceGrid");
-        const double scrolledTo = grid->property("contentY").toDouble();
         QCOMPARE(opens(window, item(window, "serviceItem4"), "itemMenu"), QString());
         QCOMPARE(m_services->selectedIndex(), 4);
-        QCOMPARE(grid->property("contentY").toDouble(), scrolledTo);
         QCOMPARE(grid->property("pickedItemId").toString(), QString());   // Return takes item 4 live now, not item 1
         QVERIFY(closeMenu(window, "itemMenu"));
         click(window, "drillBack");
@@ -218,13 +223,12 @@ private slots:
         QQuickWindow *window = serviceOperatorWindow();
         click(window, serviceTile(window, 0, 1));
         QCOMPARE(m_services->selectedIndex(), 0);
-        QQuickItem *grid = item(window, "serviceGrid");
-        const double scrolledTo = grid->property("contentY").toDouble();
-
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "itemMenu"), QString());
+        snapshot(window, "song-header");
+        QVERIFY(closeMenu(window, "itemMenu"));
         QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "itemMenu"), QString());
         QCOMPARE(window->findChild<QObject *>("itemMenu")->property("itemId").toString(), itemField(1, "id"));
         QCOMPARE(m_services->selectedIndex(), 0);
-        QCOMPARE(grid->property("contentY").toDouble(), scrolledTo);
         QCOMPARE(listed(window, "itemMenu"),
                  (QStringList{"Edit…", "Arrangements", "Hide its slides", "-", "Template", "Background…", "Planned length…",
                               "Slide timer…", "-", "(Relink media…)", "(Remove missing background)", "-",

@@ -55,6 +55,10 @@ Menu {
         }
     }
 
+    // Places the items that were offered as the menu opened. The list would do it only at the next frame, and until then
+    // a quick click could hit the wrong item.
+    onOpened: (contentItem as ListView).forceLayout()
+
     // Qt hides an open submenu with its parent menu but doesn't close it, so it would show again the next time.
     onAboutToHide: {
         for (let i = 0; i < count; ++i)
