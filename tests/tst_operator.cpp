@@ -2470,8 +2470,8 @@ private slots:
         QObject *renameAction = window->findChild<QObject *>("renameService");
         QObject *checkMediaAction = window->findChild<QObject *>("checkMedia");
         QObject *deleteAction = window->findChild<QObject *>("deleteService");
-        QObject *addHeaderAction = window->findChild<QObject *>("addHeader");
-        QObject *addBlankAction = window->findChild<QObject *>("addBlank");
+        QObject *addHeaderAction = menuEntry(window, "addMenu", "addHeader");
+        QObject *addBlankAction = menuEntry(window, "addMenu", "addBlank");
         QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
         QObject *deleteDialog = window->findChild<QObject *>("deleteServiceDialog");
         QObject *tileMenu = window->findChild<QObject *>("mediaTileMenu");
@@ -2614,7 +2614,7 @@ private slots:
 
         QQuickWindow *window = loadOperatorWindow();
         QObject *itemMenu = window->findChild<QObject *>("itemMenu");
-        QObject *templateMenu = window->findChild<QObject *>("itemTemplateMenu");
+        QObject *templateMenu = menuEntry(window, "itemMenu", "itemTemplateMenu");
         QVERIFY(itemMenu && templateMenu);
         QStringList names;
         auto listed = [&](int index) {
@@ -2707,13 +2707,13 @@ private slots:
 
         QQuickWindow *window = loadOperatorWindow();
         QObject *itemMenu = window->findChild<QObject *>("itemMenu");
-        QObject *templateOwn = window->findChild<QObject *>("itemTemplateOwn");
-        QObject *itemBackground = window->findChild<QObject *>("itemBackground");
-        QObject *removeItem = window->findChild<QObject *>("removeServiceItem");
+        QObject *templateOwn = menuEntry(window, "itemMenu", "itemTemplateOwn");
+        QObject *itemBackground = menuEntry(window, "itemMenu", "itemBackground");
+        QObject *removeItem = menuEntry(window, "itemMenu", "removeServiceItem");
         QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
-        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
-        QObject *resolveLeaveBlank = window->findChild<QObject *>("resolveLeaveBlank");
-        QObject *removePlaceholder = window->findChild<QObject *>("removePlaceholderItem");
+        QObject *resolvePaste = menuEntry(window, "resolveMenu", "resolvePaste");
+        QObject *resolveLeaveBlank = menuEntry(window, "resolveMenu", "resolveLeaveBlank");
+        QObject *removePlaceholder = menuEntry(window, "resolveMenu", "removePlaceholderItem");
         QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
         QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
         QVERIFY(itemMenu && templateOwn && itemBackground && removeItem);
@@ -2783,7 +2783,7 @@ private slots:
         m_services->select(0);   // easterPlaceholderA ("Grace Alpha")
         QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
         QTRY_VERIFY(resolveMenu->property("visible").toBool());
-        QObject *suggestion0 = window->findChild<QObject *>("resolveSuggestion0");
+        QObject *suggestion0 = menuEntry(window, "resolveMenu", "resolveSuggestion0");
         QVERIFY(suggestion0);
         QCOMPARE(suggestion0->property("text").toString(), QStringLiteral("Use \u201cGrace Alpha\u201d"));
 
@@ -2863,12 +2863,12 @@ private slots:
         };
 
         QObject *itemMenu = window->findChild<QObject *>("itemMenu");
-        auto *templateMenu = window->findChild<QObject *>("itemTemplateMenu");
-        auto *templateOwn = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemTemplateOwn"));
-        auto *itemBackground = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemBackground"));
-        auto *removeItem = qobject_cast<QQuickItem *>(window->findChild<QObject *>("removeServiceItem"));
+        auto *templateMenu = menuEntry(window, "itemMenu", "itemTemplateMenu");
+        auto *templateOwn = qobject_cast<QQuickItem *>(menuEntry(window, "itemMenu", "itemTemplateOwn"));
+        auto *itemBackground = qobject_cast<QQuickItem *>(menuEntry(window, "itemMenu", "itemBackground"));
+        auto *removeItem = qobject_cast<QQuickItem *>(menuEntry(window, "itemMenu", "removeServiceItem"));
         QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
-        auto *resolveLeaveBlank = qobject_cast<QQuickItem *>(window->findChild<QObject *>("resolveLeaveBlank"));
+        auto *resolveLeaveBlank = qobject_cast<QQuickItem *>(menuEntry(window, "resolveMenu", "resolveLeaveBlank"));
         QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
         QVERIFY(itemMenu && templateMenu && templateOwn && itemBackground && removeItem);
         QVERIFY(resolveMenu && resolveLeaveBlank && picker);
@@ -2966,7 +2966,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         QObject *itemMenu = window->findChild<QObject *>("itemMenu");
-        QObject *referenceMenu = window->findChild<QObject *>("itemReferenceMenu");
+        QObject *referenceMenu = menuEntry(window, "itemMenu", "itemReferenceMenu");
         QVERIFY(itemMenu && referenceMenu);
         auto openItemMenu = [&](int index) {
             m_services->select(index);
@@ -2987,7 +2987,7 @@ private slots:
         QQuickItem *entry = nullptr;
         QTRY_VERIFY((entry = qobject_cast<QQuickItem *>(window->findChild<QObject *>(lookName))) && entry->width() > 0
                     && entry->height() > 0);
-        QVERIFY(!window->findChild<QObject *>("itemReference_" + versesOnly.id.toString(QUuid::WithoutBraces)));
+        QVERIFY(!menuEntry(window, "itemMenu", "itemReference_" + versesOnly.id.toString(QUuid::WithoutBraces)));
         QTest::mouseClick(window, Qt::LeftButton, {},
                           entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
@@ -3000,7 +3000,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
         QTRY_VERIFY(referenceMenu->property("opened").toBool());
         QObject *stale = nullptr;
-        QTRY_VERIFY((stale = window->findChild<QObject *>("itemReference_" + versesOnlyId)));
+        QTRY_VERIFY((stale = menuEntry(window, "itemMenu", "itemReference_" + versesOnlyId)));
         QVERIFY(stale->property("chosen").toBool());
         QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
@@ -3012,7 +3012,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
         QTRY_VERIFY(referenceMenu->property("opened").toBool());
         QObject *missing = nullptr;
-        QTRY_VERIFY((missing = window->findChild<QObject *>("itemReference_" + deletedId)));
+        QTRY_VERIFY((missing = menuEntry(window, "itemMenu", "itemReference_" + deletedId)));
         QVERIFY(missing->property("chosen").toBool());
         QCOMPARE(missing->property("text").toString(), QStringLiteral("Missing template"));
         QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
@@ -3023,9 +3023,9 @@ private slots:
         openItemMenu(1);
         QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
         QTRY_VERIFY(referenceMenu->property("opened").toBool());
-        QTRY_VERIFY(!window->findChild<QObject *>("itemReference_" + deletedId));
-        QVERIFY(!window->findChild<QObject *>("itemReference_"));
-        QVERIFY(window->findChild<QObject *>("itemReferenceOwn")->property("chosen").toBool());
+        QTRY_VERIFY(!menuEntry(window, "itemMenu", "itemReference_" + deletedId));
+        QVERIFY(!menuEntry(window, "itemMenu", "itemReference_"));
+        QVERIFY(menuEntry(window, "itemMenu", "itemReferenceOwn")->property("chosen").toBool());
     }
 
     // Clicking the template the item already uses keeps its check (#281). A checkable item would
@@ -3042,8 +3042,8 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         QObject *itemMenu = window->findChild<QObject *>("itemMenu");
-        QObject *templateMenu = window->findChild<QObject *>("itemTemplateMenu");
-        auto *templateOwn = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemTemplateOwn"));
+        QObject *templateMenu = menuEntry(window, "itemMenu", "itemTemplateMenu");
+        auto *templateOwn = qobject_cast<QQuickItem *>(menuEntry(window, "itemMenu", "itemTemplateOwn"));
         QVERIFY(itemMenu && templateMenu && templateOwn);
         auto checkShown = [templateOwn] {
             auto *check = templateOwn->property("indicator").value<QQuickItem *>();
@@ -3515,7 +3515,7 @@ private slots:
         openImportedService({"Not In The Library"});
         QQuickWindow *window = loadOperatorWindow();
         QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
-        QObject *useLibrary = window->findChild<QObject *>("resolveUseLibrarySong");
+        QObject *useLibrary = menuEntry(window, "resolveMenu", "resolveUseLibrarySong");
         QVERIFY(resolveMenu && useLibrary);
         m_services->select(0);
         QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
@@ -4232,7 +4232,7 @@ private slots:
         const QString service = openImportedService({"Unmatched Song"});
         QQuickWindow *window = loadOperatorWindow();
         QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
-        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
+        QObject *resolvePaste = menuEntry(window, "resolveMenu", "resolvePaste");
         QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
         QVERIFY(resolveMenu && resolvePaste && pasteDialog);
         m_services->select(0);

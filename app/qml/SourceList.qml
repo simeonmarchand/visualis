@@ -15,13 +15,23 @@ Rectangle {
     // is viewed.
     readonly property string liveServiceId: LiveState.liveServiceId
 
-    signal serviceMenuRequested(string serviceId)
-    signal newServiceRequested()
+    // ServicePane.serviceMenuFor.
+    required property var menuFor
+    required property ItemActions actions
     signal serviceClicked(string serviceId)
     signal serviceDeleteRequested(string serviceId, string title)
 
-    // A right-click or "…" doesn't press the row, so its menu leaves the filter here.
-    onServiceMenuRequested: sources.forceActiveFocus()
+    function serviceMenu(serviceId: string): VMenu {
+        sources.forceActiveFocus()   // a right-click or "…" doesn't press the row, so its menu leaves the filter here
+        return sources.menuFor(serviceId)
+    }
+
+    // The menu of the + button and the empty space.
+    NewServiceMenu {
+        id: newServiceMenu
+        objectName: "newServiceMenu"
+        actions: sources.actions
+    }
 
     component SourceRow: AbstractButton {
         id: sourceRow
@@ -29,8 +39,6 @@ Rectangle {
         property bool current: false
         // Badges and buttons at the row's end.
         default property alias trailing: trailingRow.data
-
-        signal rightClicked()
 
         // Out of the filter, so the keys drive the output again, as a click on a song does.
         onPressed: sources.forceActiveFocus()
@@ -51,11 +59,6 @@ Rectangle {
             selected: sourceRow.current
             down: sourceRow.down
             hovered: sourceRow.hovered
-
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: sourceRow.rightClicked()
-            }
         }
 
         contentItem: RowLayout {
@@ -103,7 +106,7 @@ Rectangle {
                 focusPolicy: Qt.NoFocus
                 enabled: SongLibrary.error === ""
                 tooltipText: "New or imported service"
-                onClicked: sources.newServiceRequested()
+                onClicked: newServiceMenu.popup()
             }
         }
 
@@ -134,14 +137,21 @@ Rectangle {
                 current: isOpen
                 enabled: SongLibrary.error === ""
                 onClicked: sources.serviceClicked(serviceRow.serviceId)
-                onRightClicked: sources.serviceMenuRequested(serviceRow.serviceId)
-                // This is in `data` because the default property puts children at the row's trailing
-                // end. The sidebar's Back button picks it (#557).
-                data: DeleteTarget {
-                    anchors.fill: parent
-                    key: "service:" + serviceRow.serviceId
-                    onRequested: sources.serviceDeleteRequested(serviceRow.serviceId, serviceRow.modelData.title)
-                }
+                // These are in `data` because the default property puts children at the row's trailing end.
+                data: [
+                    // The sidebar's Back button picks it (#557).
+                    DeleteTarget {
+                        anchors.fill: parent
+                        key: "service:" + serviceRow.serviceId
+                        onRequested: sources.serviceDeleteRequested(serviceRow.serviceId, serviceRow.modelData.title)
+                    },
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: "service:" + serviceRow.serviceId
+                        markSideInset: Theme.xs
+                        menuFor: () => sources.serviceMenu(serviceRow.serviceId)
+                    }
+                ]
 
                 LiveBadge {
                     objectName: "serviceLiveBadge"
@@ -158,7 +168,19 @@ Rectangle {
                     implicitWidth: 20
                     implicitHeight: 20
                     tooltipText: "Service options"
-                    onClicked: sources.serviceMenuRequested(serviceRow.serviceId)
+                    onClicked: sources.serviceMenu(serviceRow.serviceId).popup()
+                }
+            }
+
+            // This is behind the rows, so it covers only the empty space.
+            MenuTarget {
+                parent: serviceList
+                anchors.fill: parent
+                z: -1
+                key: "space:services"
+                menuFor: () => {
+                    sources.forceActiveFocus()
+                    return newServiceMenu
                 }
             }
 

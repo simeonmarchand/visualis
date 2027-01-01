@@ -342,8 +342,8 @@ private slots:
         deckSongAndText();
         QQuickWindow *window = activeOperatorWindow();
         click(window, "serviceViewGrid");
-        auto *menu = window->findChild<QObject *>("showSlideMenu");
-        auto *submenu = window->findChild<QObject *>("showSlideMenuMacro");
+        auto *menu = window->findChild<QObject *>("slideItemMenu");
+        auto *submenu = menuEntry(window, "slideItemMenu", "itemSlideMacro");
         QVERIFY(menu && submenu);
         rightClick(window, serviceTile(window, 0, 1));
         QTRY_VERIFY(menu->property("opened").toBool());

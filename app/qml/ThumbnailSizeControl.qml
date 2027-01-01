@@ -17,8 +17,13 @@ RowLayout {
     property int larger: Math.min(to, value + 30)
     // Names the parts for tests: <namePrefix>ZoomOut, <namePrefix>ZoomSlider, <namePrefix>ZoomIn.
     property string namePrefix: ""
+    readonly property bool canShrink: smaller < value
+    readonly property bool canGrow: larger > value
 
     signal moved(int size)
+
+    function shrink() { control.moved(control.smaller) }
+    function grow() { control.moved(control.larger) }
 
     component ZoomButton: VIconButton {
         Layout.preferredWidth: 24
@@ -32,8 +37,8 @@ RowLayout {
         objectName: control.namePrefix + "ZoomOut"
         iconName: "zoom-out"
         tooltipText: "Smaller thumbnails"
-        enabled: control.smaller < control.value
-        onClicked: control.moved(control.smaller)
+        enabled: control.canShrink
+        onClicked: control.shrink()
     }
 
     VSlider {
@@ -60,7 +65,7 @@ RowLayout {
         objectName: control.namePrefix + "ZoomIn"
         iconName: "zoom-in"
         tooltipText: "Larger thumbnails"
-        enabled: control.larger > control.value
-        onClicked: control.moved(control.larger)
+        enabled: control.canGrow
+        onClicked: control.grow()
     }
 }

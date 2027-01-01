@@ -55,6 +55,16 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    **Use another Bible translation.** When you type a reference, such as John 3:16, the available translations appear under it. Your church's default is already chosen. To choose another, click it, press ⌘T to move to the next one, or type it after the reference, as in "John 3:16 BSB". **Add to service**, Return and **Show live** all use the translation you choose. Your choice applies to this passage only and doesn't change your church's default. If the translation you choose doesn't have the passage, the result says so, and **Show live** leaves the screen as it is. Each recent passage shows the translation you used.
 
+### Right-click
+
+Right-click almost anything in Show mode or the sidebar to open a menu of what you can do with it. You can also Ctrl-click, or click the trackpad with two fingers. An outline shows what the menu applies to.
+
+- **A slide.** If you right-click one of several selected slides, the menu applies to all of them. If you right-click a slide outside the selection, the menu is for that slide only, and the selection stays. Some commands still end the selection, such as **Paste**. For a slide of a reading, text item, presentation or media item, the menu has the commands that apply to its item.
+- **An item's header in Show mode.** The menu has the same commands as the item's menu in the sidebar. It also has commands to edit the item or hide its slides.
+- **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
+
+A right-click never changes what's on screen. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
+
 ### Slide labels
 
 A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows on the slide's tile in Show and Edit mode. It never shows on an output. It doesn't change what's on screen, so you can label the live slide.

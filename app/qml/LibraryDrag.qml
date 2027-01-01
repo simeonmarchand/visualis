@@ -12,7 +12,6 @@ Item {
     default property alias ghostData: ghost.data
     property alias ghostWidth: ghost.width
     property alias ghostHeight: ghost.height
-    property alias acceptedButtons: area.acceptedButtons
     readonly property bool dragging: area.drag.active
     readonly property bool down: area.pressed   // it takes the press from the row beneath
 

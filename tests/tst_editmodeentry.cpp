@@ -318,6 +318,27 @@ private slots:
         QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), songTarget(m_songIds[1]));
     }
 
+    // After a right-click in the sidebar, Edit acts on that item, as after a click. Show doesn't scroll to it (#570).
+    void aRightClickPicksItsItemForEdit()
+    {
+        sundayService();
+        const QVariantMap none{{"kind", QString()}, {"id", QString()}};
+        m_services->pick(kSong1Item);
+        const QSignalSpy shown(m_services, &ServiceList::itemPicked);   // Show scrolls on these two
+        const QSignalSpy picked(m_services, &ServiceList::operatorPicked);
+        m_services->selectForMenu(kSong2Item);
+        QCOMPARE(m_services->selectedIndex(), kSong2Item);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true),
+                 (QVariantMap{{"kind", QStringLiteral("song")}, {"id", m_songIds[1]}}));
+
+        m_services->pick(kSong1Item);
+        const qsizetype before = shown.size();
+        m_services->selectForMenu(kMediaItem);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+        QCOMPARE(shown.size(), before);
+        QCOMPARE(picked.size(), 1);   // the pick() above
+    }
+
     // #505: non-song items, empty/failed sessions, non-editor transitions, and unavailable views.
     void editTargetHandlesNonSongsEmptySessionAndModeGuards()
     {

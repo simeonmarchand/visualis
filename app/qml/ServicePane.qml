@@ -1,18 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
 // The open service's items (#51): add the library's selected song, headers, and text or
 // blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
 // to see its slides. Drop media or a song from the library to add it at the drop position
-// (#99, #263), or drop a file on an item that can show it (#622). The item and service menus
-// set backgrounds. The service menu opens from the sidebar's rows (#157).
+// (#99, #263), or drop a file on an item that can show it (#622).
+// The service menu opens from the sidebar's rows (#157).
 ColumnLayout {
     id: pane
     spacing: Theme.sm
+
+    required property ItemActions actions
 
     // Settings at the Planning Center tab, for signing in before an import (#262).
     signal planningCenterSettingsRequested()
@@ -175,7 +176,7 @@ ColumnLayout {
                 anchors.fill: parent
                 key: "item:" + row.modelData.id
                 enabled: row.isSelected
-                onRequested: pane.removeItem(ServiceList.openId, row.modelData.id, row.modelData.title)
+                onRequested: pane.actions.removeItem(ServiceList.openId, row.modelData.id, row.modelData.title)
             }
 
             // Inset macOS-style rounded row backdrop.
@@ -331,22 +332,19 @@ ColumnLayout {
 
             MouseArea {
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 property real pressY: 0
                 onPressed: mouse => {
                     pressY = mouse.y
                     pane.forceActiveFocus()   // out of the search field, so keys drive slides again
                 }
                 onPositionChanged: mouse => {
-                    if (!(mouse.buttons & Qt.LeftButton))
-                        return
                     if (pane.dragFrom < 0 && Math.abs(mouse.y - pressY) < 6)
                         return
                     pane.dragFrom = row.index
                     const y = mapToItem(list.contentItem, mouse.x, mouse.y).y
                     pane.dropAt = Math.max(0, Math.min(list.count - 1, Math.floor(y / pane.rowHeight)))
                 }
-                onReleased: mouse => {
+                onReleased: {
                     if (pane.dragFrom >= 0) {
                         const to = pane.moveTarget(pane.dragFrom, pane.dropAt)
                         ServiceList.moveItem(pane.rows[pane.dragFrom].itemIndex, to)
@@ -355,14 +353,39 @@ ColumnLayout {
                     } else {
                         ServiceList.pick(row.itemIndex)
                         DeleteKey.pick(deleteTarget)
-                        if (mouse.button === Qt.RightButton)
-                            (row.modelData.songPlaceholder ? resolveMenu : itemMenu).popup()
                     }
                 }
                 onCanceled: {
                     pane.dragFrom = -1
                     pane.dropAt = -1
                 }
+            }
+
+            // A right-click picks the item, so the menu and the Delete key act on the same one.
+            MenuTarget {
+                anchors.fill: parent
+                key: "item:" + row.modelData.id
+                markInset: 1
+                markSideInset: Theme.sm
+                menuFor: () => {
+                    pane.forceActiveFocus()
+                    ServiceList.selectForMenu(row.itemIndex)
+                    DeleteKey.pick(deleteTarget)
+                    return row.modelData.kind === "header" ? headerMenu
+                         : row.modelData.songPlaceholder ? resolveMenu : itemMenu
+                }
+            }
+        }
+
+        // This is behind the rows, so it covers only the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:service"
+            menuFor: () => {
+                pane.forceActiveFocus()
+                return ServiceList.openId !== "" ? spaceMenu : null
             }
         }
 
@@ -434,7 +457,7 @@ ColumnLayout {
             rowHeight: pane.rowHeight
             scrollY: list.contentY
             itemIndexAt: pane.itemIndexAt
-            onItemFileDropped: (item, edit) => pane.changeItemFile(item, edit)
+            onItemFileDropped: (item, edit) => pane.actions.changeItemFile(item, edit)
         }
 
         ColumnLayout {
@@ -478,7 +501,7 @@ ColumnLayout {
             compact: true
             focusPolicy: Qt.NoFocus
             enabled: ServiceList.openId !== ""
-            onClicked: songPicker.open()
+            onClicked: pane.actions.addSong()
         }
         VButton {
             id: resolveButton
@@ -519,9 +542,9 @@ ColumnLayout {
     }
 
     // The sidebar's service rows (#157) open this menu for their service.
-    function popupServiceMenu(serviceId: string) {
+    function serviceMenuFor(serviceId: string): VMenu {
         serviceMenu.forServiceId = serviceId
-        serviceMenu.popup()
+        return serviceMenu
     }
 
     // Used by the menu's Delete… and by the Delete key on a service's row (#557).
@@ -531,33 +554,12 @@ ColumnLayout {
         deleteDialog.open()
     }
 
-    // Used by the menus' Remove from service and by the Delete key (#557). It asks first only when the
-    // item is live.
-    function removeItem(serviceId: string, itemId: string, title: string) {
-        if (itemId === LiveState.itemId)
-            removeLiveDialog.ask(serviceId, itemId, title)
-        else
-            ServiceList.removeItem(serviceId, itemId)
-    }
-
-    // The menu's Choose media… and a file dropped on the item both use this (#622). `edit` makes the change.
-    function changeItemFile(item: var, edit: var) {
-        itemMediaDialog.run("Change the file of \"" + item.title + "\"?", "Change",
-                            () => AirGuard.mediaItem === item.id, edit)
-    }
-
-    // Used by the menu's Clear media and Clear missing media (#622). `edit` makes the change.
-    function clearItemFile(item: var, edit: var) {
-        itemMediaDialog.run("Clear the file of \"" + item.title + "\"?", "Clear",
-                            () => AirGuard.mediaItem === item.id, edit)
-    }
-
     function newService() {
-        pane.ask("New service", "Service name", false, "", name => {
+        pane.actions.ask("New service", "Service name", false, "", name => {
             if (ServiceList.createService(name))
                 pane.serviceCreated()
             else
-                nameDialog.problem = ServiceList.report
+                pane.actions.refuseName(ServiceList.report)
         })
     }
 
@@ -591,27 +593,39 @@ ColumnLayout {
         })
     }
 
-    // The sidebar's Services + (#262): a blank service or a Planning Center import.
-    function popupNewServiceMenu() {
-        newServiceMenu.popup()
+    // What the menus offer as New service… and Import from Planning Center… (#262).
+    Connections {
+        target: pane.actions
+        function onNewServiceRequested() { pane.newService() }
+        function onImportRequested() { pane.importFromPlanningCenter() }
     }
 
-    ServiceMenu {
-        id: newServiceMenu
-        objectName: "newServiceMenu"
-        VMenuItem {
-            objectName: "newServiceItem"
-            text: "New service…"
-            shortcutText: "\u2318N"
-            onTriggered: pane.newService()
-        }
-        VMenuItem {
-            objectName: "newServiceImport"
-            text: "Import from Planning Center…"
-            shortcutText: "\u21E7\u2318I"
-            enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
-            onTriggered: pane.importFromPlanningCenter()
-        }
+    // The menus of the selected item. A right-click selects the item first.
+    ItemMenu {
+        id: itemMenu
+        objectName: "itemMenu"
+        actions: pane.actions
+    }
+    ResolveMenu {
+        id: resolveMenu
+        objectName: "resolveMenu"
+        actions: pane.actions
+    }
+    HeaderMenu {
+        id: headerMenu
+        objectName: "headerMenu"
+        actions: pane.actions
+    }
+    AddItemMenu {
+        id: addMenu
+        objectName: "addMenu"
+        actions: pane.actions
+    }
+    AddItemMenu {
+        id: spaceMenu
+        objectName: "serviceSpaceMenu"
+        actions: pane.actions
+        forSpace: true
     }
 
     ServiceMenu {
@@ -638,14 +652,15 @@ ColumnLayout {
             enabled: serviceMenu.forService
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
-                pane.ask("Rename service", "Service name", false, serviceMenu.serviceTitle,
-                         name => ServiceList.renameService(serviceId, name))
+                pane.actions.ask("Rename service", "Service name", false, serviceMenu.serviceTitle,
+                                 name => ServiceList.renameService(serviceId, name))
             }
         }
         VMenuItem {
             objectName: "reimportService"
             text: "Update from Planning Center…"
-            enabled: serviceMenu.serviceImported && !PlanImporter.busy
+            offered: serviceMenu.serviceImported
+            enabled: !PlanImporter.busy
             onTriggered: pane.updateFromPlanningCenter(serviceMenu.serviceId)
         }
         VMenuItem {
@@ -676,8 +691,8 @@ ColumnLayout {
             enabled: serviceMenu.forService
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
-                backgroundPicker.pick(serviceMenu.serviceBackgroundId,
-                                      id => ServiceList.setServiceBackground(serviceId, id))
+                pane.actions.backgroundPicker.pick(serviceMenu.serviceBackgroundId,
+                                                  id => ServiceList.setServiceBackground(serviceId, id))
             }
         }
         VMenuSeparator {}
@@ -699,40 +714,15 @@ ColumnLayout {
             enabled: serviceMenu.forService && !SlideExporter.running
             onTriggered: pane.slidesExportRequested(serviceMenu.serviceId, serviceMenu.serviceTitle)
         }
+        VMenuSeparator {}
         VMenuItem {
             objectName: "deleteService"
             text: "Delete…"
             enabled: serviceMenu.forService
-            shortcutText: "\u232B"
             onTriggered: pane.askDeleteService(serviceMenu.serviceId, serviceMenu.serviceTitle)
         }
     }
 
-    // Shows on the next slide, not at once: a background changes only when a slide does.
-    QtObject {
-        readonly property BackgroundPicker picker: BackgroundPicker {
-            id: backgroundPicker
-            objectName: "serviceBackgroundPicker"
-            parent: pane.Overlay.overlay ? pane.Overlay.overlay : pane
-            anchors.centerIn: parent
-            margins: Theme.sm
-        }
-    }
-
-    QtObject {
-        readonly property BackgroundPicker picker: BackgroundPicker {
-            id: itemMediaPicker
-            objectName: "itemMediaPicker"
-            title: "Choose Media"
-            offersNone: false
-            offersColor: false
-            parent: pane.Overlay.overlay ? pane.Overlay.overlay : pane
-            anchors.centerIn: parent
-            margins: Theme.sm
-        }
-    }
-
-    SongPicker { id: songPicker }
     ReimportDialog { id: reimportDialog }
     PlanPickerDialog {
         id: planPicker
@@ -747,372 +737,6 @@ ColumnLayout {
         }
     }
 
-    ServiceMenu {
-        id: addMenu
-        objectName: "addMenu"
-        VMenuItem {
-            objectName: "addHeader"
-            text: "Header…"
-            enabled: addMenu.serviceId !== ""
-            onTriggered: {
-                const serviceId = addMenu.serviceId
-                pane.ask("New header", "Header, e.g. Worship", false, "",
-                         name => ServiceList.addHeader(serviceId, name))
-            }
-        }
-        VMenuItem {
-            objectName: "addText"
-            text: "Text…"
-            enabled: addMenu.serviceId !== ""
-            onTriggered: {
-                const serviceId = addMenu.serviceId
-                pane.ask("New text slide", "Title", true, "",
-                         (name, body) => ServiceList.addText(serviceId, name, body))
-            }
-        }
-        VMenuItem {
-            objectName: "addScripture"
-            text: "Scripture…"
-            enabled: addMenu.serviceId !== ""
-            onTriggered: addReadingDialog.openFor(addMenu.serviceId)
-        }
-        VMenuItem {
-            objectName: "addBlank"
-            text: "Blank slide"
-            enabled: addMenu.serviceId !== ""
-            onTriggered: ServiceList.addText(addMenu.serviceId, "Blank", "")
-        }
-        // A deck or PDF, which the importer turns into slides (#345, #344).
-        VMenuItem {
-            objectName: "addPresentation"
-            text: "Presentation…"
-            enabled: addMenu.serviceId !== "" && !DeckImporter.busy
-            onTriggered: {
-                deckDialog.serviceId = addMenu.serviceId
-                deckDialog.open()
-            }
-        }
-        // A folder of PNG or JPEG slides exported by the program that made the deck. The slides
-        // keep the deck's fonts (#515).
-        VMenuItem {
-            objectName: "addSlideImages"
-            text: "Folder of slide images…"
-            enabled: addMenu.serviceId !== "" && !DeckImporter.busy
-            onTriggered: {
-                slideImagesDialog.serviceId = addMenu.serviceId
-                slideImagesDialog.open()
-            }
-        }
-    }
-
-    FileDialog {
-        id: deckDialog
-        objectName: "deckDialog"
-        property string serviceId
-        title: "Choose a presentation"
-        nameFilters: DeckImporter.nameFilters
-        onAccepted: DeckImporter.importDeck(serviceId, selectedFile, -1)
-    }
-
-    FolderDialog {
-        id: slideImagesDialog
-        objectName: "slideImagesDialog"
-        property string serviceId
-        title: "Choose a folder of slide images"
-        onAccepted: DeckImporter.importDeck(serviceId, selectedFolder, -1)
-    }
-
-    ServiceMenu {
-        id: itemMenu
-        objectName: "itemMenu"
-        forItem: true
-        VMenuItem {
-            objectName: "editTextItem"
-            text: "Edit text…"
-            enabled: itemMenu.item?.kind === "text"
-            onTriggered: {
-                const serviceId = itemMenu.serviceId
-                const itemId = itemMenu.itemId
-                pane.ask("Edit text slide", "Title", true, itemMenu.item?.title ?? "",
-                         (name, body) => ServiceList.editText(serviceId, itemId, name, body),
-                         { body: itemMenu.item?.body ?? "" })
-            }
-        }
-        VMenuSeparator {}
-        // The template for this service only (#95); the song keeps its own.
-        TemplateChoiceMenu {
-            id: templateMenu
-            objectName: "itemTemplateMenu"
-            title: "Template"
-            // The kind of template the item draws with, from templateKindFor.
-            readonly property string kind: itemMenu.item?.templateKind ?? "lyrics"
-            chosen: itemMenu.item?.templateId ?? ""
-            noneText: ({ scripture: "The reading's default", title: "The built-in Title" })[kind] ?? "The song's own"
-            noneObjectName: "itemTemplateOwn"
-            entryObjectNamePrefix: "itemTemplate_"
-            canChoose: itemMenu.itemId !== ""
-            // Lists templates of the item's own kind, so a reading's attribution has a region to go in.
-            // The menu also lists and checks a template of another kind if the item already uses it,
-            // so the operator sees it. A text item made before title templates existed can use one (#363).
-            entries: {
-                const kind = templateMenu.kind
-                // The "The built-in Title" entry above is already that template. Text items can
-                // also use a lower-third template to show on the lower-third layer (#385).
-                const ofKind = { scripture: TemplateLibrary.scriptureEntries,
-                                 title: TemplateLibrary.titleEntries.filter(t => !t.builtIn)
-                                     .concat(TemplateLibrary.lowerThirdEntries) }
-                return ofKind[kind] ?? TemplateLibrary.entries.filter(t => t.kind === kind)
-            }
-            onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)
-        }
-        // Overrides which outputs show a lower-third item (#387).
-        VMenu {
-            id: lowerThirdRouteMenu
-            objectName: "itemLowerThirdRouteMenu"
-            title: "Show on"
-            enabled: itemMenu.item?.usesLowerThird ?? false
-            readonly property string chosen: itemMenu.item?.lowerThirdRoute ?? ""
-            readonly property string templateLabel: {
-                switch (itemMenu.item?.templateLowerThirdRoute ?? "both") {
-                case "main": return "Main screen"
-                case "livestream": return "Livestream"
-                default: return "Both"
-                }
-            }
-            VMenuItem {
-                objectName: "itemRouteDefault"
-                text: "Template's default (" + lowerThirdRouteMenu.templateLabel + ")"
-                inChoiceList: true
-                chosen: lowerThirdRouteMenu.chosen === ""
-                enabled: itemMenu.itemId !== ""
-                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "")
-            }
-            VMenuSeparator {}
-            VMenuItem {
-                objectName: "itemRoute_both"
-                text: "Both (Main & Livestream)"
-                inChoiceList: true
-                chosen: lowerThirdRouteMenu.chosen === "both"
-                enabled: itemMenu.itemId !== ""
-                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "both")
-            }
-            VMenuItem {
-                objectName: "itemRoute_main"
-                text: "Main screen only"
-                inChoiceList: true
-                chosen: lowerThirdRouteMenu.chosen === "main"
-                enabled: itemMenu.itemId !== ""
-                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "main")
-            }
-            VMenuItem {
-                objectName: "itemRoute_livestream"
-                text: "Livestream only"
-                inChoiceList: true
-                chosen: lowerThirdRouteMenu.chosen === "livestream"
-                enabled: itemMenu.itemId !== ""
-                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "livestream")
-            }
-        }
-        // Picks the look of a reading's reference (#417). The chosen template's reference region draws the reference.
-        TemplateChoiceMenu {
-            objectName: "itemReferenceMenu"
-            title: "Reference"
-            enabled: itemMenu.item?.kind === "scripture"
-            chosen: itemMenu.item?.referenceTemplateId ?? ""
-            noneText: "Same as the verse"
-            noneObjectName: "itemReferenceOwn"
-            entryObjectNamePrefix: "itemReference_"
-            canChoose: itemMenu.itemId !== ""
-            // Scripture templates with a reference region. The one already chosen is listed and
-            // checked even if it can't draw the reference now, so the operator sees what's chosen.
-            entries: TemplateLibrary.scriptureEntries.filter(t => t.hasReference)
-            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries)
-            onChose: templateId => ServiceList.setReadingReferenceTemplate(itemMenu.serviceId, itemMenu.itemId,
-                                                                           templateId)
-        }
-        // Over the song's and its groups' own, for this service only (#99).
-        VMenuItem {
-            objectName: "itemBackground"
-            text: "Background…"
-            enabled: itemMenu.item?.canHaveBackground ?? false
-            onTriggered: {
-                const serviceId = itemMenu.serviceId
-                const itemId = itemMenu.itemId
-                backgroundPicker.pick(itemMenu.item?.backgroundId ?? "",
-                                      id => ServiceList.setItemBackground(serviceId, itemId, id))
-            }
-        }
-        // The file of a media item, or of a plain plan item such as "Welcome" (#622).
-        VMenuItem {
-            objectName: "chooseItemMedia"
-            text: "Choose media…"
-            enabled: itemMenu.item?.canTakeMedia ?? false
-            onTriggered: {
-                const serviceId = itemMenu.serviceId
-                const item = itemMenu.item
-                itemMediaPicker.pick(item.mediaId, id => pane.changeItemFile(
-                                         item, () => ServiceList.fillWithMedia(serviceId, item.id, id)))
-            }
-        }
-        VMenuItem {
-            objectName: "clearItemMedia"
-            text: "Clear media"
-            enabled: itemMenu.item?.canClearMedia ?? false
-            onTriggered: {
-                const serviceId = itemMenu.serviceId
-                const itemId = itemMenu.itemId
-                pane.clearItemFile(itemMenu.item, () => ServiceList.clearItemMedia(serviceId, itemId))
-            }
-        }
-        // The length that the stage's Item time box counts against (#562).
-        VMenuItem {
-            objectName: "itemPlannedLength"
-            text: "Planned length…"
-            enabled: itemMenu.item !== null && itemMenu.item.kind !== "header"
-            onTriggered: plannedLengthDialog.openFor(itemMenu.serviceId, itemMenu.item)
-        }
-        // Moves the item through its slides by itself (#377).
-        VMenuItem {
-            objectName: "itemSlideTimer"
-            text: "Slide timer…"
-            enabled: itemMenu.item !== null && itemMenu.item.kind !== "header"
-            onTriggered: slideTimerDialog.openFor(itemMenu.serviceId, itemMenu.item)
-        }
-        // The item's own media is missing or damaged (#100). A song's or group's own background
-        // is changed in the song editor.
-        VMenuSeparator {}
-        VMenuItem {
-            objectName: "relinkMedia"
-            text: "Relink media…"
-            enabled: itemMenu.item?.canRelink ?? false
-            onTriggered: {
-                const serviceId = itemMenu.serviceId
-                const itemId = itemMenu.itemId
-                backgroundPicker.pick("", id => ServiceList.relinkItem(serviceId, itemId, id))
-            }
-        }
-        VMenuItem {
-            objectName: "removeMissingMedia"
-            // A plan's item stays in the service without its file (#622).
-            text: itemMenu.item?.canClearMedia ? "Clear missing media"
-                  : itemMenu.item?.kind === "media" ? "Remove missing media" : "Remove missing background"
-            enabled: itemMenu.item?.canRelink ?? false
-            onTriggered: {
-                const serviceId = itemMenu.serviceId
-                const itemId = itemMenu.itemId
-                const remove = () => ServiceList.removeMissingMedia(serviceId, itemId)
-                if (itemMenu.item?.canClearMedia)
-                    pane.clearItemFile(itemMenu.item, remove)
-                else
-                    remove()
-            }
-        }
-        // Converts the deck again from its file. The item keeps its place and settings (#347).
-        VMenuItem {
-            objectName: "reimportDeck"
-            text: "Re-import deck"
-            enabled: (itemMenu.item?.canReimport ?? false) && !DeckImporter.busy
-            onTriggered: DeckImporter.reimportDeck(itemMenu.serviceId, itemMenu.itemId)
-        }
-        VMenuSeparator {}
-        VMenuItem {
-            objectName: "removeServiceItem"
-            text: "Remove from service"
-            shortcutText: "\u232B"
-            enabled: itemMenu.itemId !== ""
-            onTriggered: pane.removeItem(itemMenu.serviceId, itemMenu.itemId, itemMenu.item?.title ?? "")
-        }
-    }
-
-    // An imported song with no library song yet: confirm a suggestion, link the song picked
-    // in the library (search there first), make it from pasted lyrics, or leave a blank slide.
-    ServiceMenu {
-        id: resolveMenu
-        objectName: "resolveMenu"
-        forItem: true
-        Instantiator {
-            model: resolveMenu.item?.songPlaceholder ? resolveMenu.item.suggestions : []
-            delegate: VMenuItem {
-                required property int index
-                required property var modelData
-                objectName: "resolveSuggestion" + index
-                text: "Use \u201c" + modelData.title + "\u201d"
-                onTriggered: ServiceList.linkSong(resolveMenu.serviceId, resolveMenu.itemId, modelData.id)
-            }
-            onObjectAdded: (index, object) => resolveMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => resolveMenu.removeItem(object)
-        }
-        VMenuItem {
-            objectName: "resolveUseLibrarySong"
-            text: SongLibrary.selectedTitle !== "" ? "Use library song \u201c" + SongLibrary.selectedTitle + "\u201d"
-                                                   : "Use library song (pick one in the library first)"
-            enabled: resolveMenu.itemId !== "" && SongLibrary.selectedId !== ""
-            onTriggered: ServiceList.linkSong(resolveMenu.serviceId, resolveMenu.itemId, SongLibrary.selectedId)
-        }
-        VMenuItem {
-            objectName: "resolvePaste"
-            text: "New song from pasted lyrics…"
-            enabled: resolveMenu.itemId !== ""
-            onTriggered: {
-                pasteDialog.forServiceId = resolveMenu.serviceId
-                pasteDialog.forItemId = resolveMenu.itemId
-                pasteDialog.initialTitle = resolveMenu.item?.title ?? ""
-                pasteDialog.open()
-            }
-        }
-        VMenuItem {
-            objectName: "resolveLeaveBlank"
-            text: "Leave as a blank slide"
-            enabled: resolveMenu.itemId !== ""
-            onTriggered: ServiceList.leaveBlank(resolveMenu.serviceId, resolveMenu.itemId)
-        }
-        VMenuSeparator {}
-        VMenuItem {
-            objectName: "removePlaceholderItem"
-            text: "Remove from service"
-            shortcutText: "\u232B"
-            enabled: resolveMenu.itemId !== ""
-            onTriggered: pane.removeItem(resolveMenu.serviceId, resolveMenu.itemId, resolveMenu.item?.title ?? "")
-        }
-    }
-
-    PasteSongDialog {
-        id: pasteDialog
-        objectName: "resolvePasteDialog"
-        property string forServiceId: ""
-        property string forItemId: ""
-        onCreated: songId => ServiceList.linkPastedSong(pasteDialog.forServiceId, pasteDialog.forItemId, songId)
-    }
-
-    property var pendingChoice: null
-    // `options` is optional. Its {body} is NameDialog's initialBody.
-    function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var, options: var) {
-        nameDialog.title = title
-        nameDialog.placeholder = placeholder
-        nameDialog.withBody = withBody
-        nameDialog.initialName = initial
-        nameDialog.initialBody = options?.body ?? ""
-        nameDialog.problem = ""
-        pane.pendingChoice = then
-        nameDialog.open()
-    }
-
-    NameDialog {
-        id: nameDialog
-        objectName: "serviceNameDialog"
-        onChosen: (name, body) => {
-            if (pane.pendingChoice)
-                pane.pendingChoice(name, body)
-        }
-    }
-
-    AddReadingDialog {
-        id: addReadingDialog
-        objectName: "addReadingDialog"
-    }
-    PlannedLengthDialog { id: plannedLengthDialog }
-    SlideTimerDialog { id: slideTimerDialog }
-
     DeleteConfirm {
         id: deleteDialog
         objectName: "deleteServiceDialog"
@@ -1121,32 +745,6 @@ ColumnLayout {
         title: "Delete \"" + deleteDialog.forServiceTitle + "\"?"
         message: "The songs stay in the library."
         onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
-    }
-
-    DeleteConfirm {
-        id: removeLiveDialog
-        objectName: "removeLiveItemDialog"
-        property string serviceId: ""
-        property string itemId: ""
-        property string itemTitle: ""
-        function ask(service: string, item: string, name: string) {
-            serviceId = service
-            itemId = item
-            itemTitle = name
-            open()
-        }
-        title: "Remove \"" + itemTitle + "\" from the service?"
-        message: "It's live. What's on screen now stays."
-        acceptText: "Remove"
-        onAccepted: ServiceList.removeItem(serviceId, itemId)
-    }
-
-    // Asks the operator before the file of the item on screen changes (#622).
-    AirEditDialog {
-        id: itemMediaDialog
-        objectName: "itemMediaDialog"
-        details: "It's live. What's on screen now stays until you take a slide live."
-        acceptVariant: "secondary"   // the screen doesn't change
     }
 
     VDialog {

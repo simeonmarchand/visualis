@@ -21,10 +21,11 @@ Item {
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)
-    signal textEditRequested(string itemId)
+    signal textEditRequested()
     signal arrangementsToggled(string itemId)
     signal focusRestored()
-    signal settingsRequested(string itemId, Item button)
+    signal settingsRequested(Item button)
+    required property var menuFor   // returns the item's menu, as MenuTarget.menuFor does
 
     // The operator types a name or drags a chip in the Arrangements bar.
     readonly property bool busy: serviceArrangementBar.nameMode !== "" || serviceArrangementBar.dragging
@@ -174,7 +175,7 @@ Item {
                         if (header.isReading)
                             header.readingEditRequested(header.itemId)
                         else if (header.isText)
-                            header.textEditRequested(header.itemId)
+                            header.textEditRequested()
                         else
                             header.editRequested(header.songId)
                     }
@@ -192,8 +193,14 @@ Item {
                     focusPolicy: Qt.NoFocus
                     restIconColor: header.textOnFill
                     hoverFillColor: Theme.bgSurface   // not the bar's shade, nor a pressed button's
-                    onClicked: header.settingsRequested(header.itemId, settingsButton)
+                    onClicked: header.settingsRequested(settingsButton)
                 }
+            }
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "gridHeader:" + header.itemId
+                menuFor: header.menuFor
             }
 
             // This separates the header from the open Arrangements bar, which has the same fill.
