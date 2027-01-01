@@ -107,6 +107,7 @@ ColumnLayout {
     }
 
     component LabelRow: MenuRow {
+        markInset: 0   // the list clips at its rows
         property TextField nameEdit
         function editName() {
             nameEdit.forceActiveFocus()

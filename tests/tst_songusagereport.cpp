@@ -230,6 +230,10 @@ private slots:
         QTRY_VERIFY(findItem(window->contentItem(), "songUsageRemove0_0"));
         window->grabWindow();
 
+        QCOMPARE(open("songUsageRemove0_0", "songUsageUseMenu"), QString());
+        snapshot(window, "song-use");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!openMenu(window));
         const auto firstUse = [this] { return report()->songs()[0].toMap()["entries"].toList()[0].toMap()["id"].toString(); };
         const QString clicked = firstUse();
         QCOMPARE(open("songUsageRemove0_0", "songUsageUseMenu"), QString());

@@ -12,8 +12,8 @@ import Visualis.Ui
 ScrollView {
     id: pane
     objectName: "displaysPane"
-    clip: true
     contentWidth: availableWidth
+    contentItem.clip: false   // SettingsWindow clips it, with room for a row's outline
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 

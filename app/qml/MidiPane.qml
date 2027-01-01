@@ -12,8 +12,8 @@ import Visualis.Ui
 ScrollView {
     id: pane
     objectName: "midiPane"
-    clip: true
     contentWidth: availableWidth
+    contentItem.clip: false   // SettingsWindow clips it, with room for a row's outline
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
@@ -123,6 +123,14 @@ ScrollView {
             id: cueLog
             objectName: "midiCueLog"
             Layout.fillWidth: true
+            // Room for a row's outline inside what the list clips.
+            Layout.topMargin: -Theme.xs
+            Layout.leftMargin: -Theme.xs
+            Layout.rightMargin: -Theme.xs
+            topMargin: Theme.xs
+            bottomMargin: Theme.xs
+            leftMargin: Theme.xs
+            rightMargin: Theme.xs
             Layout.preferredHeight: 240
             visible: count > 0
             clip: true
@@ -147,7 +155,7 @@ ScrollView {
                 required property int outcome
                 required property int serial
                 objectName: "midiCueLogEntry" + index
-                width: ListView.view.width
+                width: ListView.view.width - 2 * Theme.xs
                 key: "cue:" + entry.serial
                 menuFor: () => {
                     // The text now, because a new cue moves the rows down.

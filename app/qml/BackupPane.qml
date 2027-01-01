@@ -12,8 +12,8 @@ import Visualis.Ui
 ScrollView {
     id: pane
     objectName: "backupPane"
-    clip: true
     contentWidth: availableWidth
+    contentItem.clip: false   // SettingsWindow clips it, with room for a row's outline
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
@@ -70,6 +70,7 @@ ScrollView {
                 MenuTarget {
                     anchors.fill: parent
                     key: "backupFolder"
+                    markInset: -Theme.xs   // as in MenuRow
                     menuFor: () => folderMenu
                 }
             }

@@ -130,6 +130,7 @@ private slots:
         QVERIFY(pick(settings, "clearSlideLabelColor"));
         QCOMPARE(open(0), QString());
         QCOMPARE(listed(settings), QStringList({"Rename", "Color…", "(Remove Color)", "-", "(Move Up)", "Move Down", "-", "Delete"}));
+        snapshot(settings, "slide-label");
         QVERIFY(pick(settings, "deleteSlideLabel"));
         QCOMPARE(labels->rowCount(), count - 1);
         QCOMPARE(nameOf(0), second);
@@ -295,6 +296,7 @@ private slots:
         };
         QCOMPARE(openInput(), QString());
         QCOMPARE(listed(settings), QStringList({"Use"}));
+        snapshot(settings, "midi-input");
         QVERIFY(pick(settings, "toggleMidiInputItem"));
         QVERIFY(midi->inputs().at(1).chosen);
         QCOMPARE(openInput(), QString());
@@ -323,6 +325,7 @@ private slots:
         settings->grabWindow();
         QCOMPARE(openCue(), QString());
         QCOMPARE(listed(settings), QStringList({"Copy", "Copy All"}));
+        snapshot(settings, "cue");
         QVERIFY(pick(settings, "copyMenuCopyAll"));
         QCOMPARE(QGuiApplication::clipboard()->text(), log->allText());
     }
@@ -346,6 +349,7 @@ private slots:
         QTRY_VERIFY(backup->canBackUp());
         QCOMPARE(openFolder(), QString());
         QCOMPARE(listed(settings), QStringList({"Change…", "Back Up Now"}));
+        snapshot(settings, "backup-folder");
         QVERIFY(pick(settings, "backUpNowItem"));
         QTRY_VERIFY(!backup->running());
         QTRY_COMPARE(backup->property("backups").toList().size(), 1);
