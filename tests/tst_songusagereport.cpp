@@ -230,9 +230,18 @@ private slots:
         QTRY_VERIFY(findItem(window->contentItem(), "songUsageRemove0_0"));
         window->grabWindow();
 
+        const auto firstUse = [this] { return report()->songs()[0].toMap()["entries"].toList()[0].toMap()["id"].toString(); };
+        const QString clicked = firstUse();
         QCOMPARE(open("songUsageRemove0_0", "songUsageUseMenu"), QString());
+        use("Joy", QDate::currentDate().addDays(-1), "24016");
+        emit m_songs->itemsImported();   // an earlier use takes the row that was clicked
+        QVERIFY(firstUse() != clicked);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);   // the event loop does this in the app
+        window->grabWindow();
         QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageRemoveUse"));
-        QTRY_VERIFY(window->findChild<QObject *>("songUsageRemoveConfirm")->property("opened").toBool());
+        const QObject *question = window->findChild<QObject *>("songUsageRemoveConfirm");
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(question->property("entryId").toString(), clicked);
         QCOMPARE(report()->songs().size(), 2);
     }
 

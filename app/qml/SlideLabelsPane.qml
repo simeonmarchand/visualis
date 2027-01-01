@@ -38,42 +38,44 @@ ColumnLayout {
     VMenu {
         id: rowMenu
         objectName: "slideLabelMenu"
-        property var row: null   // the delegate, which the menu's items call
+        property string labelId: ""
+        readonly property int row: SlideLabels.entries.findIndex(label => label.id === labelId)
+        readonly property string color: SlideLabels.entries[row]?.color ?? ""
 
         VMenuItem {
             objectName: "renameSlideLabel"
             text: "Rename"
-            onTriggered: rowMenu.row.rename()
+            onTriggered: pane.rename(rowMenu.row)
         }
         VMenuItem {
             objectName: "colorSlideLabel"
             text: "Color…"
-            onTriggered: rowMenu.row.chooseColor()
+            onTriggered: pane.chooseColor(rowMenu.labelId, rowMenu.color)
         }
         VMenuItem {
             objectName: "clearSlideLabelColor"
             text: "Remove Color"
-            enabled: rowMenu.row?.hasColor ?? false
-            onTriggered: rowMenu.row.clearColor()
+            enabled: rowMenu.color !== ""
+            onTriggered: SlideLabels.setColor(rowMenu.labelId, "")
         }
         VMenuSeparator {}
         VMenuItem {
             objectName: "moveSlideLabelUp"
             text: "Move Up"
-            enabled: rowMenu.row?.canMoveUp ?? false
-            onTriggered: rowMenu.row.move(-1)
+            enabled: rowMenu.row > 0
+            onTriggered: SlideLabels.move(rowMenu.labelId, -1)
         }
         VMenuItem {
             objectName: "moveSlideLabelDown"
             text: "Move Down"
-            enabled: rowMenu.row?.canMoveDown ?? false
-            onTriggered: rowMenu.row.move(1)
+            enabled: rowMenu.row >= 0 && rowMenu.row < SlideLabels.count - 1
+            onTriggered: SlideLabels.move(rowMenu.labelId, 1)
         }
         VMenuSeparator {}
         VMenuItem {
             objectName: "deleteSlideLabel"
             text: "Delete"
-            onTriggered: rowMenu.row.remove()
+            onTriggered: pane.remove(rowMenu.labelId)
         }
     }
     VMenu {
@@ -83,6 +85,32 @@ ColumnLayout {
             objectName: "addSlideLabelItem"
             text: "Add Label"
             onTriggered: pane.addLabel()
+        }
+    }
+
+    // The rows' controls and their right-click menu use these.
+    function rename(row: int) {
+        list.positionViewAtIndex(row, ListView.Contain)
+        const label = list.itemAtIndex(row) as LabelRow
+        label?.editName()
+    }
+    function chooseColor(labelId: string, color: string) {
+        colorDialog.labelId = labelId
+        colorDialog.placeholder = color !== "" ? "transparent" : Theme.groupNone
+        colorDialog.selectedColor = color !== "" ? color : Theme.groupNone
+        colorDialog.open()
+    }
+    function remove(labelId: string) {
+        // The focus can still be in a name field. Saving it first keeps the removed row from reporting its name later.
+        pane.forceActiveFocus()
+        SlideLabels.remove(labelId)
+    }
+
+    component LabelRow: Item {
+        property TextField nameEdit
+        function editName() {
+            nameEdit.forceActiveFocus()
+            nameEdit.selectAll()
         }
     }
 
@@ -138,37 +166,15 @@ ColumnLayout {
             menuFor: () => spaceMenu
         }
 
-        delegate: Item {
+        delegate: LabelRow {
             id: row
             required property int index
             required property string labelId
             required property string name
             required property string color
-            readonly property bool hasColor: color !== ""
-            readonly property bool canMoveUp: index > 0
-            readonly property bool canMoveDown: index < list.count - 1
             width: ListView.view.width - Theme.md
             height: controls.implicitHeight
-
-            // The row's own controls and its right-click menu use these.
-            function rename() {
-                nameField.forceActiveFocus()
-                nameField.selectAll()
-            }
-            function chooseColor() {
-                colorDialog.labelId = labelId
-                colorDialog.placeholder = hasColor ? "transparent" : Theme.groupNone
-                colorDialog.selectedColor = hasColor ? color : Theme.groupNone
-                colorDialog.open()
-            }
-            function clearColor() { SlideLabels.setColor(labelId, "") }
-            function move(by: int) { SlideLabels.move(labelId, by) }
-            function remove() {
-                // The focus can still be in a name field. Saving it first keeps the removed row from reporting its
-                // name later.
-                removeButton.forceActiveFocus()
-                SlideLabels.remove(labelId)
-            }
+            nameEdit: nameField
 
             RowLayout {
                 id: controls
@@ -179,7 +185,7 @@ ColumnLayout {
                     objectName: "slideLabelColor" + row.index
                     color: row.color !== "" ? row.color : "transparent"
                     tooltipText: row.color !== "" ? "Color of " + row.name : row.name + " has no color. Click to choose one."
-                    onClicked: row.chooseColor()
+                    onClicked: pane.chooseColor(row.labelId, row.color)
                 }
                 TextField {
                     id: nameField
@@ -200,29 +206,28 @@ ColumnLayout {
                     objectName: "slideLabelClearColor" + row.index
                     iconName: "x"
                     tooltipText: "Remove the color of " + row.name
-                    enabled: row.hasColor
-                    onClicked: row.clearColor()
+                    enabled: row.color !== ""
+                    onClicked: SlideLabels.setColor(row.labelId, "")
                 }
                 VIconButton {
                     objectName: "slideLabelUp" + row.index
                     iconName: "arrow-up"
                     tooltipText: "Move " + row.name + " up"
-                    enabled: row.canMoveUp
-                    onClicked: row.move(-1)
+                    enabled: row.index > 0
+                    onClicked: SlideLabels.move(row.labelId, -1)
                 }
                 VIconButton {
                     objectName: "slideLabelDown" + row.index
                     iconName: "arrow-down"
                     tooltipText: "Move " + row.name + " down"
-                    enabled: row.canMoveDown
-                    onClicked: row.move(1)
+                    enabled: row.index < list.count - 1
+                    onClicked: SlideLabels.move(row.labelId, 1)
                 }
                 VIconButton {
-                    id: removeButton
                     objectName: "slideLabelRemove" + row.index
                     iconName: "trash"
                     tooltipText: "Delete " + row.name + ". Slides that have it keep its name."
-                    onClicked: row.remove()
+                    onClicked: pane.remove(row.labelId)
                 }
             }
 
@@ -230,7 +235,7 @@ ColumnLayout {
                 anchors.fill: parent
                 key: "slideLabel:" + row.labelId
                 menuFor: () => {
-                    rowMenu.row = row
+                    rowMenu.labelId = row.labelId
                     return rowMenu
                 }
             }

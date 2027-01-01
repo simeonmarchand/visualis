@@ -47,23 +47,24 @@ ColumnLayout {
     VMenu {
         id: rowMenu
         objectName: "groupPresetMenu"
-        property var row: null   // the delegate, which the menu's items call
+        property int row: -1
+        property string color: ""
 
         VMenuItem {
             objectName: "renameGroupPreset"
             text: "Rename"
-            onTriggered: rowMenu.row.rename()
+            onTriggered: pane.rename(rowMenu.row)
         }
         VMenuItem {
             objectName: "colorGroupPreset"
             text: "Color…"
-            onTriggered: rowMenu.row.chooseColor()
+            onTriggered: pane.chooseColor(rowMenu.row, rowMenu.color)
         }
         VMenuSeparator {}
         VMenuItem {
             objectName: "removeGroupPreset"
             text: "Remove"
-            onTriggered: rowMenu.row.remove()
+            onTriggered: pane.remove(rowMenu.row)
         }
     }
     VMenu {
@@ -73,6 +74,34 @@ ColumnLayout {
             objectName: "addGroupPresetItem"
             text: "Add Group"
             onTriggered: pane.addGroup()
+        }
+    }
+
+    // The rows' controls and their right-click menu use these.
+    function rename(row: int) {
+        list.positionViewAtIndex(row, ListView.Contain)
+        const group = list.itemAtIndex(row) as GroupRow
+        group?.editName()
+    }
+    function chooseColor(row: int, color: string) {
+        const shown = Theme.groupFill(color)
+        colorDialog.row = row
+        colorDialog.placeholder = color === "" ? shown : "transparent"
+        colorDialog.selectedColor = shown
+        colorDialog.open()
+    }
+    function remove(row: int) {
+        // The focus can still be in a name or key field. Saving it first keeps the removed row from reporting its text
+        // later.
+        pane.forceActiveFocus()
+        GroupLibrary.remove(row)
+    }
+
+    component GroupRow: Item {
+        property TextField nameEdit
+        function editName() {
+            nameEdit.forceActiveFocus()
+            nameEdit.selectAll()
         }
     }
 
@@ -138,7 +167,7 @@ ColumnLayout {
             menuFor: () => spaceMenu
         }
 
-        delegate: Item {
+        delegate: GroupRow {
             id: row
             required property int index
             required property string name
@@ -146,25 +175,7 @@ ColumnLayout {
             required property string hotKey
             width: ListView.view.width - Theme.md
             height: controls.implicitHeight
-
-            // The row's own controls and its right-click menu use these.
-            function rename() {
-                nameField.forceActiveFocus()
-                nameField.selectAll()
-            }
-            function chooseColor() {
-                const shown = Theme.groupFill(color)
-                colorDialog.row = index
-                colorDialog.placeholder = color === "" ? shown : "transparent"
-                colorDialog.selectedColor = shown
-                colorDialog.open()
-            }
-            function remove() {
-                // The focus can still be in a name or key field. Saving it first keeps the removed row from
-                // reporting its text later.
-                removeButton.forceActiveFocus()
-                GroupLibrary.remove(index)
-            }
+            nameEdit: nameField
 
             RowLayout {
                 id: controls
@@ -175,7 +186,7 @@ ColumnLayout {
                     objectName: "groupPresetColor" + row.index
                     color: Theme.groupFill(row.color)
                     tooltipText: "Color for new " + row.name + " groups"
-                    onClicked: row.chooseColor()
+                    onClicked: pane.chooseColor(row.index, row.color)
                 }
                 TextField {
                     id: nameField
@@ -208,11 +219,10 @@ ColumnLayout {
                     }
                 }
                 VIconButton {
-                    id: removeButton
                     objectName: "groupPresetRemove" + row.index
                     iconName: "trash"
                     tooltipText: "Remove " + row.name
-                    onClicked: row.remove()
+                    onClicked: pane.remove(row.index)
                 }
             }
 
@@ -220,7 +230,8 @@ ColumnLayout {
                 anchors.fill: parent
                 key: "groupPreset:" + row.index
                 menuFor: () => {
-                    rowMenu.row = row
+                    rowMenu.row = row.index
+                    rowMenu.color = row.color
                     return rowMenu
                 }
             }

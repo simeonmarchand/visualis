@@ -142,6 +142,55 @@ private slots:
         QCOMPARE(labels->rowCount(), 2);
     }
 
+    // A menu acts on the group or label it was opened for, even if the list has since dropped the row's item.
+    void aRowThatTheListDropped_data()
+    {
+        QTest::addColumn<QString>("list");
+        QTest::addColumn<QString>("row");
+        QTest::addColumn<QString>("menu");
+        QTest::addColumn<QString>("rename");
+        QTest::addColumn<QString>("color");
+        QTest::addColumn<QString>("dialog");
+        QTest::newRow("Groups") << "groupListView" << "groupPreset" << "groupPresetMenu" << "renameGroupPreset"
+                                << "colorGroupPreset" << "groupColorDialog";
+        QTest::newRow("Labels") << "slideLabelListView" << "slideLabel" << "slideLabelMenu" << "renameSlideLabel"
+                                << "colorSlideLabel" << "slideLabelColorDialog";
+    }
+    void aRowThatTheListDropped()
+    {
+        QFETCH(const QString, row);
+        QFETCH(const QString, menu);
+        QQuickWindow *settings = settingsAt(QTest::currentDataTag());
+        const auto add = [&] {
+            return menu == "groupPresetMenu" ? single<GroupLibrary>("GroupLibrary")->add() >= 0 : single<SlideLabels>("SlideLabels")->add();
+        };
+        for (int i = 0; i < 60; ++i)
+            QVERIFY(add());
+        QFETCH(const QString, list);
+        QQuickItem *rows = item(settings, list);
+        const auto openThenDrop = [&] {
+            QMetaObject::invokeMethod(rows, "positionViewAtBeginning");
+            settings->grabWindow();
+            const QString wrong = rightClickOpens(settings, centreOf(*item(settings, row + "Remove1")), settings, menu);
+            QMetaObject::invokeMethod(rows, "positionViewAtEnd");
+            settings->grabWindow();
+            if (!wrong.isEmpty())
+                return wrong;
+            return QTest::qWaitFor([&] { return !findItem(rows, row + "Remove1"); }) ? QString() : QStringLiteral("the row is still there");
+        };
+        QCOMPARE(openThenDrop(), QString());
+        QFETCH(const QString, rename);
+        QVERIFY(pick(settings, rename));
+        const QQuickItem *name = findItem(rows, row + "Name1");
+        QVERIFY(name && name->hasActiveFocus());
+
+        QCOMPARE(openThenDrop(), QString());
+        QFETCH(const QString, color);
+        QVERIFY(pick(settings, color));
+        QFETCH(const QString, dialog);
+        QTRY_VERIFY(settings->findChild<QObject *>(dialog)->property("visible").toBool());
+    }
+
     void aMapping()
     {
         QQuickWindow *settings = settingsAt("Mappings");

@@ -74,6 +74,16 @@ VDialog {
         onAccepted: SongUsageReport.remove(entryId)
     }
 
+    // `use` is one of the song's entries.
+    function askToRemove(title: string, use: var) {
+        removeConfirm.entryId = use.id
+        removeConfirm.message = "“" + title + "”, " + use.text
+                                + ".\n\nThis removes every time the song was shown that day "
+                                + (use.inService ? "in that service" : "outside a service")
+                                + ", not only the first. If the congregation sang it too, keep the entry. It counts once either way. "
+                                + "You can't undo this."
+        removeConfirm.open()
+    }
     function toggleDates(songId: string) { openSong = openSong === songId ? "" : songId }
 
     VMenu {
@@ -101,11 +111,12 @@ VDialog {
     VMenu {
         id: useMenu
         objectName: "songUsageUseMenu"
-        property var use: null   // the delegate
+        property string songTitle: ""
+        property var use: null   // as in the song's entries
         VMenuItem {
             objectName: "songUsageRemoveUse"
             text: "Remove…"
-            onTriggered: useMenu.use?.askToRemove()
+            onTriggered: dialog.askToRemove(useMenu.songTitle, useMenu.use)
         }
     }
 
@@ -277,16 +288,6 @@ VDialog {
                             Layout.rightMargin: Theme.lg
                             implicitHeight: useColumns.implicitHeight
 
-                            function askToRemove() {
-                                removeConfirm.entryId = modelData.id
-                                removeConfirm.message = "“" + songRow.modelData.title + "”, " + modelData.text
-                                                        + ".\n\nThis removes every time the song was shown that day "
-                                                        + (modelData.inService ? "in that service" : "outside a service")
-                                                        + ", not only the first. If the congregation sang it too, keep the entry. It counts once either way. "
-                                                        + "You can't undo this."
-                                removeConfirm.open()
-                            }
-
                             RowLayout {
                                 id: useColumns
                                 anchors.fill: parent
@@ -304,7 +305,7 @@ VDialog {
                                     objectName: "songUsageRemove" + songRow.index + "_" + useRow.index
                                     iconName: "trash"
                                     tooltipText: "Remove this use"
-                                    onClicked: useRow.askToRemove()
+                                    onClicked: dialog.askToRemove(songRow.modelData.title, useRow.modelData)
                                 }
                             }
 
@@ -312,7 +313,8 @@ VDialog {
                                 anchors.fill: parent
                                 key: "songUse:" + useRow.modelData.id
                                 menuFor: () => {
-                                    useMenu.use = useRow
+                                    useMenu.songTitle = songRow.modelData.title
+                                    useMenu.use = useRow.modelData
                                     return useMenu
                                 }
                             }
