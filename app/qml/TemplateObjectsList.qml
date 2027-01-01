@@ -181,7 +181,6 @@ Rectangle {
                 }
                 MenuTarget {
                     anchors.fill: parent
-                    enabled: !row.renaming
                     key: "box:" + row.region.id
                     menuFor: () => list.boxMenuFor(row.region.id)
                     markRadius: 0

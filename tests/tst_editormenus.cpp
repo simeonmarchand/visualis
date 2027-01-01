@@ -121,6 +121,10 @@ private slots:
         QVERIFY(close("templateBoxMenu"));
         QVERIFY(name->isVisible() && name->hasActiveFocus());
         QCOMPARE(name->property("text").toString(), QStringLiteral("New"));
+        // Beside the name, the row still has its own menu.
+        QCOMPARE(opens("templateObjectVisibility_" + box, "templateBoxMenu"), QString());
+        QVERIFY(close("templateBoxMenu"));
+        QVERIFY(name->isVisible() && name->hasActiveFocus());
         QVERIFY(clickCentre(m_window, name, Qt::RightButton));
         QCOMPARE(openMenu(m_window)->objectName(), QStringLiteral("textMenu"));
         QVERIFY(chooseFromMenu(m_window, openMenu(m_window), "textMenuSelectAll"));
