@@ -614,7 +614,6 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
     }
 
-    // The bar's menu and Set Default ask before they take the live slide off the screen (#591).
     // The bar, its groups and its steps each have a right-click menu (#571). The right-click changes nothing, and the
     // items ask the same questions as the bar's buttons.
     void theBarsRightClickMenusReachItsCommands()
@@ -696,6 +695,65 @@ private slots:
         QCOMPARE(editor.arrangements().size(), 1);   // nothing is deleted before the answer
     }
 
+    // A bar's menus close when the bar becomes another item's or its order changes (#571). Here the service has the
+    // same song twice, so a step's group is the same in both items.
+    void aBarsMenuNeverActsOnAnotherItem()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Sung Twice"));
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->addSong(songId));
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->resize(1280, 800);
+        m_services->select(0);
+        QTRY_VERIFY(findItem(window->contentItem(), "gridArrangements0")->isVisible());
+        click(window, findItem(window->contentItem(), "gridArrangements0"));
+        QQuickItem *bar = findItem(window->contentItem(), "serviceArrangementBar0");
+        QTRY_VERIFY(bar->isVisible() && findItem(bar, "sequenceStepChip_2"));
+        // The order gets a name, so the bar's menu has all its items.
+        click(window, findItem(bar, "masterGroupChip_2"));
+        QTRY_VERIFY(findItem(bar, "sequenceStepChip_3"));
+        window->grabWindow();   // lays the chips out
+
+        const QString first = m_services->items()[0].toMap().value("id").toString();
+        const QString second = m_services->items()[1].toMap().value("id").toString();
+        QCOMPARE(bar->property("itemId").toString(), first);
+        const auto orders = [&] { return QList{slideLabels(m_services->slidesFor(0)), slideLabels(m_services->slidesFor(1))}; };
+        const auto opens = [&](QPoint at, const QString &name) -> QObject * {
+            QTest::mouseClick(window, Qt::RightButton, {}, at);
+            auto *menu = bar->findChild<QObject *>(name);
+            return menu && QTest::qWaitFor([&] { return menu->property("opened").toBool(); }) ? menu : nullptr;
+        };
+        const QPoint beside = bar->mapToScene(QPointF(bar->width() - 4, 4)).toPoint();
+        const QList<std::pair<QPoint, QString>> menus{
+            {centreOf(*findItem(bar, "sequenceStepChip_0")), "arrangementStepMenu"},
+            {centreOf(*findItem(bar, "masterGroupChip_0")), "arrangementGroupMenu"},
+            {beside, "arrangementBarMenu"},
+        };
+        for (const auto &[at, name] : menus) {
+            QObject *menu = opens(at, name);
+            QVERIFY2(menu, qPrintable(name));
+            const auto before = orders();
+            bar->setProperty("itemId", second);
+            QVERIFY2(!menu->property("visible").toBool(), qPrintable(name));
+            QCOMPARE(orders(), before);
+            bar->setProperty("itemId", first);
+            QTRY_VERIFY(findItem(bar, "sequenceStepChip_3"));
+            window->grabWindow();
+        }
+
+        // The first step is still the verse, but the order is another one.
+        QObject *menu = opens(menus[0].first, "arrangementStepMenu");
+        QVERIFY(menu);
+        ArrangementEditor editor;
+        openEditor(editor, songId, first);
+        QVERIFY(editor.removeStep(3));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+    }
+
+    // The bar's menu and Set Default ask before they take the live slide off the screen (#591).
     void theBarAsksBeforeAnotherArrangementTakesTheLiveSlideOff()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Asked Song"));

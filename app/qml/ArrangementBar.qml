@@ -228,6 +228,15 @@ Rectangle {
         loader.active = true
         return loader.item as VMenu
     }
+    // What an open menu is about. The menu closes when this changes, such as when the whole-service grid reuses the
+    // row for another item or an import changes the order. Its items would then act on something else.
+    readonly property string menuSubject: [itemId, songId, editor.activeArrangementId, ...editor.groups.map(g => g.id),
+                                           "order", ...stepGroupIds()].join()
+    onMenuSubjectChanged: closeMenus()
+    function closeMenus() {
+        for (const loader of [barMenu, groupMenu, stepMenu])
+            (loader.item as VMenu)?.dismiss()
+    }
     // Starts the key of each right-click target, because the whole-service grid has a bar for each song.
     readonly property string menuKey: "arrangement:" + (bar.itemId !== "" ? bar.itemId : bar.songId)
 
@@ -296,33 +305,29 @@ Rectangle {
         id: steps
         property int index: -1
         property var step: ({})   // as in editor.sequence
-        // The order can change while the menu is open, such as by an import. The step may then be elsewhere.
-        function act(action: var) {
-            if (editor.sequence[steps.index]?.groupId === steps.step.groupId)
-                action()
-        }
         VMenuItem {
             objectName: "moveStepLeft"
             text: "Move Left"
             enabled: steps.index > 0
-            onTriggered: steps.act(() => bar.moveStep(steps.index, steps.index - 1, steps.step.label))
+            onTriggered: bar.moveStep(steps.index, steps.index - 1, steps.step.label)
         }
         VMenuItem {
             objectName: "moveStepRight"
             text: "Move Right"
             enabled: steps.index < editor.sequence.length - 1
-            onTriggered: steps.act(() => bar.moveStep(steps.index, steps.index + 1, steps.step.label))
+            onTriggered: bar.moveStep(steps.index, steps.index + 1, steps.step.label)
         }
         VMenuSeparator {}
         VMenuItem {
             objectName: "removeStepItem"
             text: "Remove"
-            onTriggered: steps.act(() => bar.removeStep(steps.index, steps.step.groupId, steps.step.label))
+            onTriggered: bar.removeStep(steps.index, steps.step.groupId, steps.step.label)
         }
     }
 
     function resetTransientState() {
         closeQuestions()
+        closeMenus()
         cancelDrag()
         focusCancelTimer.stop()
         if (nameMode !== "") {
