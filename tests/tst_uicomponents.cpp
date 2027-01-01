@@ -1061,6 +1061,65 @@ private slots:
         QCOMPARE(m.doubleClicks(), 0);
     }
 
+    // A fast operator right-clicks and clicks an item before the next frame (#570). The menu was shorter the last time,
+    // and the items below its old end must take the click too.
+    void aMenuThatGrowsTakesAClickAtOnce_data()
+    {
+        QTest::addColumn<QPoint>("at");
+        QTest::newRow("it fits below the pointer") << QPoint(20, 20);
+        QTest::newRow("it moves up to fit") << QPoint(20, 400);
+    }
+    void aMenuThatGrowsTakesAClickAtOnce()
+    {
+        QFETCH(QPoint, at);
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import Visualis.Ui
+            Window {
+                id: win
+                width: 400; height: 600; visible: true
+                property bool grown: false
+                property int chosen: -1
+                VMenu {
+                    objectName: "menu"
+                    VMenuItem { text: "0"; onTriggered: win.chosen = 0 }
+                    Repeater {
+                        model: 14
+                        VMenuItem {
+                            required property int index
+                            text: index + 1
+                            offered: win.grown || index === 13
+                            onTriggered: win.chosen = index + 1
+                        }
+                    }
+                }
+            }
+        )", QUrl());
+        std::unique_ptr<QObject> root(component.create());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *menu = window->findChild<QObject *>("menu");
+        for (const int i : {1, 3, 8, 14}) {
+            window->setProperty("grown", false);
+            QVERIFY(QMetaObject::invokeMethod(menu, "popup", Q_ARG(QPointF, QPointF(at))));
+            QTRY_COMPARE(menu->property("height").toInt(), 2 * 28 + 8);
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+
+            window->setProperty("grown", true);
+            QVERIFY(QMetaObject::invokeMethod(menu, "popup", Q_ARG(QPointF, QPointF(at))));
+            QQuickItem *entry = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+            QCOMPARE(entry->y(), i * 28.0);
+            QVERIFY(clickCentre(window, entry));
+            QCOMPARE(window->property("chosen").toInt(), i);
+        }
+    }
+
     // #570: a menu leaves out the items that never apply, and the arrow keys pass over them. A separator
     // shows only between items that show.
     void aMenuLeavesOutItemsAndTheSeparatorsAroundThem()

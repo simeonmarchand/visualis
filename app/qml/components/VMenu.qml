@@ -55,8 +55,16 @@ Menu {
         }
     }
 
+    // The list knows its height only after it has placed its items, and for a list that grows it first guesses. The
+    // menu would then open at its old height, and until the next frame the items past that end would take no clicks.
+    contentHeight: {
+        let height = 0
+        for (let i = 0; i < count; ++i)
+            height += itemAt(i)?.height ?? 0
+        return height
+    }
     // Places the items that were offered as the menu opened. The list would do it only at the next frame, and until then
-    // a quick click could hit the wrong item.
+    // a quick click could hit the wrong item or none.
     onOpened: (contentItem as ListView).forceLayout()
 
     // Qt hides an open submenu with its parent menu but doesn't close it, so it would show again the next time.
