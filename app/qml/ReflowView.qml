@@ -283,7 +283,7 @@ SongSessionView {
                 parent: verseList
                 anchors.fill: parent
                 z: -1
-                key: "verses"
+                key: "space:verses"
                 menuFor: () => breaksMenu.forVerse(null)
             }
 

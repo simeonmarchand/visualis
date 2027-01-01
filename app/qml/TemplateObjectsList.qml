@@ -103,7 +103,7 @@ Rectangle {
                 parent: rows
                 anchors.fill: parent
                 z: -1
-                key: "templateBoxes"
+                key: "space:templateBoxes"
                 menuFor: () => list.spaceMenu
                 markRadius: 0
             }

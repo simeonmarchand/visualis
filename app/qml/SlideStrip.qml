@@ -413,7 +413,7 @@ Rectangle {
                     anchors.fill: parent
                     z: -1
                     enabled: strip.session.slidesEditable
-                    key: "strip"
+                    key: "space:strip"
                     menuFor: () => addMenu
                     markRadius: 0
                 }
