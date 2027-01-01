@@ -350,6 +350,33 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), line->property("text").toString());
     }
 
+    // An open menu stops the output keys. One left open in Settings closes when the operator goes back to the operator
+    // window, and the keys work again. The text menu is shared, so it also has to work in the other window after that.
+    void theKeysWorkAgainAfterAMenuInSettings()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        settings->grabWindow();
+        for (const char *place : {"groupPresetName0", "groupPresetRemove0"}) {
+            settings->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(settings));
+            QVERIFY(clickCentre(settings, item(settings, place), Qt::RightButton));
+            QVERIFY(openMenu(settings) && dialogOpen(window));
+            window->requestActivate();
+            QTRY_VERIFY(!openMenu(settings));
+            QVERIFY(!dialogOpen(window));
+            const int slide = m_live->slideIndex();
+            QTest::keyClick(window, slide == 0 ? Qt::Key_Right : Qt::Key_Left);
+            QCOMPARE(m_live->slideIndex(), slide == 0 ? 1 : 0);
+        }
+        QVERIFY(clickCentre(window, item(window, "songSearch"), Qt::RightButton));
+        QVERIFY(openMenu(window) && !openMenu(settings));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialogOpen(window));
+    }
+
     void aCallout()
     {
         QQuickWindow *window = loadOperatorWindow();
