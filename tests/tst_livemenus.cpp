@@ -23,14 +23,14 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Tests the right-click menus that are open while a service is live: the right rail's, the toolbar's (#572) and a
-// search result's (#641). tst_rightclickmenus tests those of Show and the sidebar.
+// Tests the right-click menus that the operator opens while a service is live. They are the menus of the right rail,
+// the toolbar (#572) and a search result (#641). tst_rightclickmenus tests the menus of Show and the sidebar.
 class LiveMenusTest : public OperatorHarness
 {
     Q_OBJECT
 
 private:
-    // What the audience and the stage see, and the switches that an operator's click can change.
+    // Returns what the audience and the stage see, and the switches that an operator's click can change.
     QVariantList onScreen() const
     {
         return {m_live->itemId(), m_live->itemIndex(), m_live->slideIndex(), m_live->textCleared(),
@@ -72,7 +72,7 @@ private:
         return chooseFromMenu(window, window->findChild<QObject *>(menuName), itemName);
     }
 
-    // How many targets have a visible mark.
+    // Returns how many targets have a visible mark.
     static qsizetype marks(QQuickWindow *window)
     {
         qsizetype found = 0;
@@ -83,7 +83,7 @@ private:
         return found;
     }
 
-    // Whether `item` is where it was at the last call. `last` stores that place.
+    // Returns whether `item` is where it was at the last call. `last` stores that place.
     static bool settled(const QQuickItem *item, QPoint &last)
     {
         const QPoint before = std::exchange(last, centreOf(*item));
@@ -102,10 +102,10 @@ private:
         });
     }
 
-    // A point on the heading of `card` in the right rail.
+    // Returns a point on the heading of `card` in the right rail.
     static QPoint heading(const QQuickItem *card) { return card->mapToScene(QPointF(card->width() / 3, 6)).toPoint(); }
 
-    // Whether the menu closes and nothing stays marked or open, so the live keys work.
+    // Returns whether the menu closes and nothing stays marked or open, so the live keys work.
     static bool closed(QQuickWindow *window, const QString &menuName)
     {
         auto *menu = window->findChild<QObject *>(menuName);
@@ -118,8 +118,8 @@ private:
         return closed(window, menuName);
     }
 
-    // Opens the menu of `target` and clicks `outside`, which would change what's live without the menu. Returns whether
-    // the click only closed the menu.
+    // Opens the menu of `target` and clicks `outside`. Without the menu, that click would change what's live. Returns
+    // whether the click only closed the menu.
     [[nodiscard]] bool clickOutsideOnlyCloses(QQuickWindow *window, QQuickItem *target, const QString &menuName,
                                               QQuickItem *outside)
     {
@@ -131,8 +131,8 @@ private:
         return problem.isEmpty() && closed(window, menuName) && onScreen() == before;
     }
 
-    // The window from serviceOperatorWindow() with slide 2 of Song 1, a background and a prop live. The window is tall
-    // enough to show all of the right rail.
+    // Returns the window from serviceOperatorWindow() with slide 2 of Song 1, a background and a prop live. The window
+    // is tall enough to show all of the right rail.
     QQuickWindow *liveRailWindow()
     {
         const QString background = importImage("Sunrise");
@@ -193,7 +193,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(m_live->textCleared());
 
-        // The mark leaves "Output Clear" readable.
+        // The mark doesn't cover the text "Output Clear".
         QCOMPARE(opens(window, preview, "previewMenu"), QString());
         QVERIFY(item(window, "outputClearOverlay")->isVisible());
         snapshot(window, "previewMenu-clear");
@@ -260,7 +260,8 @@ private slots:
         QCOMPARE(m_live->cover(), LiveState::Cover::Black);
     }
 
-    // With no logo, the button says "No Logo", which as a command would mean something else. The item says why instead.
+    // With no logo, the button says "No Logo". On a menu item, that would read as a different command, so the item
+    // gives the reason in its tooltip instead.
     void theLivePreviewsLogoItemSaysWhatIsWrongInItsToolTip()
     {
         QQuickWindow *window = liveRailWindow();
@@ -298,8 +299,8 @@ private slots:
         QVERIFY(!menuEntry(window, "previewMenu", "previewShowLive")->property("enabled").toBool());
     }
 
-    // A library song isn't in a service, so Show lists it alone, in another grid. Its disabled slides have a tile but
-    // don't count, so the live slide's tile isn't the one with the slide's number.
+    // A library song isn't in a service, so Show lists it alone, in another grid. Its disabled slides have tiles but
+    // aren't counted, so the live slide's number isn't the number of its tile.
     void theLivePreviewShowsTheLiveSlideOfALibrarySong()
     {
         QStringList groups;
@@ -361,7 +362,7 @@ private slots:
         QCOMPARE(opensAt(window, heading(card), "backgroundMenu"), QString());
         QCOMPARE(listed(window, "backgroundMenu"), (QStringList{"Choose…", "-", "Fade Out", "None"}));
         QVERIFY(closeMenu(window, "backgroundMenu"));
-        // A right-click on one of the card's buttons is for the card too.
+        // A right-click on one of the card's buttons also opens the card's menu.
         QCOMPARE(opens(window, item(window, "backgroundFade"), "backgroundMenu"), QString());
         QVERIFY(choose(window, "backgroundMenu", "backgroundMenuFade"));
         QVERIFY(m_live->backgroundCleared());
@@ -382,7 +383,7 @@ private slots:
     void aVideosBackgroundCardHasItsControls()
     {
         QQuickWindow *window = liveRailWindow();
-        // No video plays offscreen, so this shows the controls that a video has. It drops the binding.
+        // No video plays offscreen, so the test itself shows the controls that a video has. That removes the binding.
         QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));
         QQuickItem *card = item(window, "backgroundCard");
         QTRY_COMPARE(menuEntry(window, "backgroundMenu", "backgroundMenuMute")->property("text").toString(),
@@ -408,7 +409,7 @@ private slots:
         QVERIFY(m_live->property("backgroundPaused").toBool());
     }
 
-    // A card's heading, its empty space and its + button open the same menu. Its rows have their own.
+    // A card's heading, its empty space and its + button open the same menu. The card's rows have their own menus.
     void aRailCardOpensItsMenu_data()
     {
         QTest::addColumn<QString>("card");
@@ -454,8 +455,8 @@ private slots:
         QCOMPARE(layout->drawnId(), band);
         QCOMPARE(item(window, "railStageLayoutChoice")->property("currentText").toString(), "Band");
 
-        // Another layout and another choice while the menu is open: nothing in it changes or moves, and the item still
-        // does what it says. The next menu has them.
+        // The layout and the choices change while the menu is open. Nothing in the menu changes or moves, and the item
+        // still does what its label says. The next menu has the changes.
         QCOMPARE(opensAt(window, heading(card), "stageLayoutMenu"), QString());
         const QStringList read = listed(window, "stageLayoutMenu");
         QVERIFY(read.contains("*Band"));
@@ -470,6 +471,21 @@ private slots:
         QVERIFY(listed(window, "stageLayoutMenu").contains("Camp"));
         QVERIFY(choose(window, "stageLayoutMenu", "stageLayoutEdit"));
         QTRY_COMPARE(window->property("mode").toString(), "theme");
+    }
+
+    // The Background card grows when a cue clears the background, and that moves the cards under it. An open menu stays
+    // where it is, so a click still lands on the layout that the operator aimed at.
+    void anOpenMenuOfTheRailStaysWhenACueMovesItsCard()
+    {
+        QQuickWindow *window = liveRailWindow();
+        QQuickItem *card = item(window, "stageLayoutCard");
+        QCOMPARE(opensAt(window, heading(card), "stageLayoutMenu"), QString());
+        const QQuickItem *edit = popupItem(window->findChild<QObject *>("stageLayoutMenu"), "stageLayoutEdit");
+        const QPoint at = centreOf(*edit), cardAt = centreOf(*card);
+        m_live->clearBackground();
+        QTRY_VERIFY(centreOf(*card) != cardAt);
+        QTest::qWait(50);   // nothing to wait for: show that it doesn't move
+        QCOMPARE(centreOf(*edit), at);
     }
 
     void theStripsUnderTheRailOpenTheirMenus()
@@ -496,7 +512,7 @@ private slots:
         QCOMPARE(m_live->stageMessage()->text(), QString());
     }
 
-    // The button opens a menu with the settings it uses, and the item opens those settings.
+    // The button opens a menu with the settings that the button uses, and the item opens those settings.
     void aClearButtonsMenuHasItsTransitions_data()
     {
         QTest::addColumn<QString>("button");
@@ -609,13 +625,15 @@ private slots:
         QVERIFY(choose(window, "toolbarMenu", "toolbarRail"));
         QVERIFY(!window->property("rightRailVisible").toBool());
 
-        // The search field isn't empty space.
+        // Clear All isn't empty space, and neither is the search field.
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "toolbarClearAll")));
+        QVERIFY(!window->findChild<QObject *>("toolbarMenu")->property("visible").toBool());
         QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "globalSearchField")));
         QVERIFY(!window->findChild<QObject *>("toolbarMenu")->property("visible").toBool());
     }
 
-    // Nothing on an output changes when one of these menus opens, or closes by Esc or a click outside. The live keys
-    // then work again.
+    // Nothing on an output changes when one of these menus opens, or when Esc or a click outside closes it. The live
+    // keys then work again.
     void closingAMenuOfTheRailOrTheToolbarChangesNothing_data()
     {
         QTest::addColumn<QString>("target");
@@ -660,8 +678,8 @@ private slots:
     }
 
     // A MIDI cue or a key on another window can change what's live while a menu is open. The item keeps the label that
-    // the operator read, and then does what the label says or nothing. Most of these buttons are toggles, so a click
-    // through to the button would undo the cue.
+    // the operator read. It then does what the label says, or nothing. Most of these buttons are toggles, so passing the
+    // click on to the button would undo the cue.
     void anItemNeverDoesMoreThanItsLabelSaid_data()
     {
         QTest::addColumn<QString>("target");
@@ -693,7 +711,7 @@ private slots:
         QCOMPARE(opens(window, item(window, target), menuName), QString());
         const QStringList read = listed(window, menuName);
 
-        // What a cue does while the menu is open. Each is what the item itself would do, or a new message.
+        // These are the things a cue does while the menu is open. Each is what the item itself would do, or a new message.
         auto *messages = m_engine->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
         const QHash<QString, std::function<void()>> cues{
             {"previewClearBackground", [&] { m_live->clearBackground(); }},
@@ -721,7 +739,7 @@ private slots:
         QVERIFY(choose(window, menuName, entry));
         QCOMPARE(onScreen(), byCue);
 
-        // The next time, the menu has the new state.
+        // The menu has the new state the next time it opens.
         QCOMPARE(opens(window, item(window, target), menuName), QString());
         if (entry == "previewBlack" || entry == "previewLogo")
             QVERIFY(menuEntry(window, menuName, entry)->property("chosen").toBool());
@@ -731,8 +749,8 @@ private slots:
         QVERIFY(onScreen() != byCue);
     }
 
-    // A playlist goes on by itself and a cue can change the background while the menu is open. An item that was about
-    // one file then does nothing, because its button is now for another file (#574).
+    // While the menu is open, a playlist can move to its next file and a cue can change the background. An item that was
+    // for one file then does nothing, because its button is now for another file (#574).
     void aBackgroundItemIsOnlyForItsOwnFile_data()
     {
         QTest::addColumn<QString>("entry");
@@ -787,7 +805,7 @@ private slots:
         QVERIFY(!m_live->backgroundCleared());
     }
 
-    // The panel and what's typed stay behind a result's menu (#641).
+    // The panel and the typed text stay behind a result's menu (#641).
     void aSearchResultOpensItsMenu()
     {
         makeSongs({"Amazing Grace"});

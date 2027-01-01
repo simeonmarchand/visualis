@@ -76,6 +76,18 @@ public:
                         }
                     }
                 }
+                Item {
+                    id: card   // has its own menu, as a card of the right rail does
+                    objectName: "card"
+                    x: 50; y: 300; width: 300; height: 60
+                    MenuTarget { anchors.fill: parent; key: "card"; menuFor: () => cardMenu }
+                    VMenu {
+                        id: cardMenu
+                        objectName: "cardMenu"
+                        VMenuItem { objectName: "cardItem"; text: "Edit"; onTriggered: win.chosen = "edit" }
+                        VMenuItem { text: "Choose"; onTriggered: win.chosen = "choose" }
+                    }
+                }
                 VMenu {
                     id: spaceMenu
                     objectName: "spaceMenu"
@@ -315,6 +327,22 @@ private slots:
         QTest::qWait(50);   // nothing to wait for: show that it stays open
         QVERIFY(Tiles::isOpen(t.spaceMenu));
         QCOMPARE(t.chosen(), QString());
+    }
+
+    // What the menu is in can move while the menu is open, such as a card under one that grows. The menu stays where it
+    // is, or a click could hit another item than the operator aimed at (#572).
+    void anOpenMenuStaysWhenItsTargetMoves()
+    {
+        Tiles t;
+        QQuickItem *card = t.item("card");
+        t.rightClick(centreOf(*card));
+        QTRY_VERIFY(t.root->findChild<QObject *>("cardMenu")->property("opened").toBool());
+        const QPoint at = centreOf(*t.item("cardItem"));
+        card->setY(card->y() + 34);
+        QTest::qWait(50);   // nothing to wait for: show that it doesn't move
+        QCOMPARE(centreOf(*t.item("cardItem")), at);
+        QTest::mouseClick(t.window, Qt::LeftButton, {}, at);
+        QTRY_COMPARE(t.chosen(), "edit");
     }
 
     // A list can move the row under a pointer that stays still, such as when a bar above it closes. That isn't a drag.
