@@ -68,27 +68,6 @@ private:
         return chooseFromMenu(window, window->findChild<QObject *>(menuName), itemName);
     }
 
-    // The marked targets, each as its key and its place in the window. While a list is still building a row, the
-    // row's mark is visible but its target isn't marked. Qt doesn't draw such a row.
-    static QStringList marks(QQuickWindow *window)
-    {
-        QStringList found;
-        forEachItem(window->contentItem(), [&](QQuickItem *i) {
-            if (i->objectName() != QLatin1String("menuMark") || !i->isVisible() || !i->parentItem()->property("marked").toBool())
-                return;
-            const QPoint at = i->mapToScene(QPointF()).toPoint();
-            found << QStringLiteral("%1 at %2,%3").arg(i->parentItem()->property("key").toString()).arg(at.x()).arg(at.y());
-        });
-        return found;
-    }
-
-    // Whether `item` is where it was at the last call. `last` stores that place.
-    static bool settled(const QQuickItem *item, QPoint &last)
-    {
-        const QPoint before = std::exchange(last, centreOf(*item));
-        return !last.isNull() && last == before;
-    }
-
     // A point near the bottom of `list`, below its rows.
     static QPoint below(const QQuickItem *list)
     {

@@ -21,9 +21,98 @@ Rectangle {
     property bool clearable: false   // whether Clear All has something to clear
 
     signal templatesRequested()
+    signal editStageRequested()
+    signal settingsRequested(string tab)
+    signal transitionRequested(string layer)   // "content" or "background", as LiveState.setOperatorTransition names it
+    signal showLiveRequested()   // the live slide, in Show's grid
+
+    // This is the menu of the live preview (#572). Each item that changes what the audience sees clicks its button below.
+    VMenu {
+        id: previewMenu
+        objectName: "previewMenu"
+        property bool canListLive: false
+        onAboutToShow: canListLive = ServiceList.canListLive()
+
+        component LiveItem: ButtonItem {
+            required property LayerClearPill pill
+            button: pill
+            key: pill.shortcutHint
+        }
+        // Black and Logo are checked while they're on, because the item then turns them off.
+        component CoverItem: LiveItem {
+            on: pill.layerActive
+        }
+
+        VMenuItem {
+            objectName: "previewShowLive"
+            text: "Show in the Grid"
+            enabled: previewMenu.canListLive
+            onTriggered: rightRail.showLiveRequested()
+        }
+        VMenu {
+            id: watchMenu
+            objectName: "previewWatchMenu"
+            title: "Watch"
+            ChoiceItems {
+                menu: watchMenu
+                entries: PreviewLayout.options
+                chosen: PreviewLayout.shownId
+                entryObjectNamePrefix: "previewWatch_"
+                onPicked: id => PreviewLayout.choose(id)
+            }
+        }
+        VMenuSeparator {}
+        LiveItem { objectName: "previewClearText"; pill: clearTextPill }
+        LiveItem {
+            objectName: "previewClearBackground"
+            pill: clearBackgroundPill
+            label: rightRail.backgroundRestorable ? "Show Background" : "Clear Background"
+            about: rightRail.backgroundRestorable ? LiveState.backgroundId : ""   // clearing is for any background
+        }
+        LiveItem { objectName: "previewClearLowerThird"; pill: clearLowerThirdPill }
+        LiveItem { objectName: "previewClearProps"; pill: clearPropsPill }
+        CoverItem { objectName: "previewBlack"; pill: blackPill }
+        CoverItem {
+            objectName: "previewLogo"
+            pill: logoPill
+            label: "Logo"   // the button says "No Logo" or "Logo Missing", which doesn't read as a command
+            toolTip: logoPill.problem
+        }
+        LiveItem { objectName: "previewClearAll"; pill: clearAllPill }
+    }
 
     component RailPill: LayerClearPill {
+        id: railPill
+        property VMenu menu: null   // for a right-click, or null if the button has no settings of its own
         Layout.fillWidth: true
+
+        MenuTarget {
+            anchors.fill: parent
+            visible: railPill.menu !== null
+            key: "button:" + railPill.objectName
+            markInset: 1   // the border shows that the layer is on
+            menuFor: () => railPill.menu
+        }
+    }
+
+    // This is the menu of a button that clears (#572). It has the operator's transitions that the clear uses (#414).
+    component ClearMenu: VMenu {
+        id: clearMenu
+        property bool usesText: false
+        property bool usesBackground: false
+
+        VMenuItem {
+            objectName: "clearMenuText"
+            text: "Text Transition…"
+            offered: clearMenu.usesText
+            onTriggered: rightRail.transitionRequested("content")
+        }
+        VMenuItem {
+            objectName: "clearMenuBackground"
+            text: "Background Transition…"
+            offered: clearMenu.usesBackground
+            onTriggered: rightRail.transitionRequested("background")
+        }
     }
 
     ColumnLayout {
@@ -106,6 +195,14 @@ Rectangle {
                 radius: Theme.radiusMd + Theme.sm
                 border.width: 1
                 border.color: Theme.borderSubtle
+
+                // The mark goes around the frame, so the live border inside the frame stays visible.
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "livePreview"
+                    markRadius: parent.radius
+                    menuFor: () => previewMenu
+                }
 
                 Rectangle {
                     id: previewFrame
@@ -236,11 +333,13 @@ Rectangle {
                 spacing: Theme.xs + 2
 
                 RailPill {
+                    id: clearAllPill
                     objectName: "clearAllButton"
                     text: "Clear All"
                     shortcutHint: "Esc"
                     layerActive: rightRail.clearable
                     onClicked: Commands.run("clear_all")
+                    menu: ClearMenu { objectName: "clearAllMenu"; usesText: true; usesBackground: true }
                 }
 
                 RowLayout {
@@ -248,19 +347,23 @@ Rectangle {
                     spacing: Theme.xs + 2
 
                     RailPill {
+                        id: clearTextPill
                         objectName: "clearTextButton"
                         text: "Clear Text"
                         shortcutHint: "C"
                         layerActive: rightRail.textLive
                         onClicked: Commands.run("clear_text")
+                        menu: ClearMenu { objectName: "clearTextMenu"; usesText: true }
                     }
 
                     RailPill {
+                        id: clearBackgroundPill
                         objectName: "clearBackgroundButton"
                         text: rightRail.backgroundRestorable ? "Show Bg" : "Clear Bg"
                         shortcutHint: rightRail.backgroundRestorable ? "" : "B"
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
+                        menu: ClearMenu { objectName: "clearBackgroundMenu"; usesBackground: true }
                     }
                 }
 
@@ -269,6 +372,7 @@ Rectangle {
                     spacing: Theme.xs + 2
 
                     RailPill {
+                        id: clearLowerThirdPill
                         objectName: "clearLowerThirdButton"
                         text: "Clear Lower Third"
                         rightPadding: Theme.xs   // so both fit the narrowest rail
@@ -277,6 +381,7 @@ Rectangle {
                     }
 
                     RailPill {
+                        id: clearPropsPill
                         objectName: "clearPropsButton"
                         text: "Clear Props"
                         rightPadding: Theme.xs   // so both fit the narrowest rail
@@ -291,6 +396,7 @@ Rectangle {
                     spacing: Theme.xs + 2
 
                     RailPill {
+                        id: blackPill
                         objectName: "blackButton"
                         text: "Black"
                         shortcutHint: "."
@@ -307,13 +413,23 @@ Rectangle {
                         shortcutHint: "F12"
                         layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")
-
                         // Says where to set a logo, or why the logo didn't show.
+                        readonly property string problem: ChurchLogo.readProblem !== "" ? ChurchLogo.readProblem
+                            : hasLogo ? LiveState.logoAlert : "Set a logo in Settings \u2192 General"
+
+                        menu: VMenu {
+                            objectName: "logoButtonMenu"
+                            VMenuItem {
+                                objectName: "logoButtonSettings"
+                                text: "Logo Settings…"
+                                onTriggered: rightRail.settingsRequested("General")
+                            }
+                        }
+
                         VTooltip {
                             visible: logoPill.hovered && text !== ""
                             objectName: "logoTooltip"
-                            text: ChurchLogo.readProblem !== "" ? ChurchLogo.readProblem
-                                : logoPill.hasLogo ? LiveState.logoAlert : "Set a logo in Settings \u2192 General"
+                            text: logoPill.problem
                         }
                     }
                 }
@@ -343,6 +459,7 @@ Rectangle {
                 y: Theme.md
                 width: Math.max(0, rightRailScroll.width - Theme.md * 2)
                 onTemplatesRequested: rightRail.templatesRequested()
+                onEditStageRequested: rightRail.editStageRequested()
             }
         }
 
@@ -353,9 +470,11 @@ Rectangle {
         }
         StageTimerStrip {
             Layout.fillWidth: true
+            addButton: outputSettings.addTimerButton
         }
         StageMessageStrip {
             Layout.fillWidth: true
+            addButton: outputSettings.addMessageButton
         }
     }
 }

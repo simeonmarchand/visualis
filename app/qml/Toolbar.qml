@@ -23,7 +23,7 @@ Rectangle {
 
     signal modeRequested(string mode)
     signal editStageRequested()
-    signal outputsRequested()
+    signal settingsRequested(string tab)
     signal outputToggleRequested(string role)
     signal rightRailToggled()
     signal searchLeft()
@@ -74,6 +74,7 @@ Rectangle {
         property bool tinted: false
         property bool framed: false
         property bool captionShown: true
+        required property VMenu menu   // for a right-click (#572)
         // The pill's width with its caption, whether or not the caption is shown.
         readonly property real captionedWidth: dot.width + dotRow.spacing + Math.ceil(caption.implicitWidth)
                                                + Theme.sm * 2
@@ -83,6 +84,14 @@ Rectangle {
         implicitWidth: dotRow.implicitWidth + Theme.sm * 2
         implicitHeight: 24
         padding: 0
+
+        MenuTarget {
+            anchors.fill: parent
+            key: "pill:" + dotPill.objectName
+            markInset: 1   // the pill's outline shows its state
+            markRadius: height / 2
+            menuFor: () => dotPill.menu
+        }
 
         contentItem: Item {
             implicitWidth: dotRow.implicitWidth
@@ -152,6 +161,46 @@ Rectangle {
         labelColor: waiting && hovered ? Theme.textPrimary : tone
         onClicked: toolbar.outputToggleRequested(role)
 
+        // Turn Off comes last, because it changes what people see.
+        menu: VMenu {
+            objectName: pill.role + "OutputMenu"
+
+            VMenu {
+                id: displayMenu
+                objectName: pill.role + "OutputDisplays"
+                title: "Display"
+                enabled: displays.count > 0
+                ChoiceItems {
+                    id: displays
+                    menu: displayMenu
+                    entries: OutputController.displayChoices[pill.role]
+                    chosen: OutputController.displayChoice[pill.role]
+                    entryObjectNamePrefix: pill.role + "OutputDisplay_"
+                    // One slip here during a service must not take the audience's display away. While displays
+                    // reconnect, an output can be off its display for a moment, so none is offered.
+                    refusalOf: id => {
+                        if (OutputController.settling)
+                            return "The displays are changing. Try again in a few seconds."
+                        const user = OutputController.otherDisplayUsers[pill.role][id]
+                        return user ? user + " uses this display. You can change that in Settings \u2192 Displays." : ""
+                    }
+                    onPicked: id => OutputController.chooseDisplay(pill.role, id)
+                }
+            }
+            VMenuItem {
+                objectName: pill.role + "OutputSettings"
+                text: "Displays Settings…"
+                onTriggered: toolbar.settingsRequested("Displays")
+            }
+            VMenuSeparator {}
+            ButtonItem {
+                objectName: pill.role + "OutputTurn"
+                button: pill
+                label: pill.off ? "Turn On" : "Turn Off"
+                key: pill.shortcutText
+            }
+        }
+
         VTooltip {
             objectName: pill.role + "OutputTip"
             visible: pill.hovered
@@ -175,6 +224,18 @@ Rectangle {
         onLeaveRequested: toolbar.searchLeft()
         onSongEditRequested: songId => toolbar.songEditRequested(songId)
         onShowRequested: toolbar.showRequested()
+    }
+
+    // This is under the toolbar's controls, so it gets a right-click only where no control has its own menu (#572).
+    MenuTarget {
+        anchors.fill: parent
+        key: "toolbar"
+        menuFor: () => toolbar.rightRailAvailable ? toolbarMenu : null
+    }
+    VMenu {
+        id: toolbarMenu
+        objectName: "toolbarMenu"
+        ButtonItem { objectName: "toolbarRail"; button: railToggle; label: railToggle.tooltipText }
     }
 
     RowLayout {
@@ -333,6 +394,26 @@ Rectangle {
                 labelColor: off ? Theme.warning : (hovered ? Theme.textPrimary : Theme.textSecondary)
                 onClicked: InputMappings.midiEnabled = !InputMappings.midiEnabled
 
+                menu: VMenu {
+                    objectName: "midiMenu"
+                    VMenuItem {
+                        objectName: "midiSettings"
+                        text: "MIDI Settings…"
+                        onTriggered: toolbar.settingsRequested("MIDI")
+                    }
+                    VMenuItem {
+                        objectName: "midiMappings"
+                        text: "Mappings…"
+                        onTriggered: toolbar.settingsRequested("Mappings")
+                    }
+                    VMenuSeparator {}
+                    ButtonItem {
+                        objectName: "midiTurn"
+                        button: midiLight
+                        label: midiLight.off ? "Turn On" : "Turn Off"
+                    }
+                }
+
                 VTooltip {
                     visible: midiLight.hovered
                     text: {
@@ -370,10 +451,11 @@ Rectangle {
                 compact: true
                 focusPolicy: Qt.NoFocus
                 tooltipText: "Settings \u2192 Displays"
-                onClicked: toolbar.outputsRequested()
+                onClicked: toolbar.settingsRequested("Displays")
             }
 
             VIconButton {
+                id: railToggle
                 objectName: "toggleRightRail"
                 visible: toolbar.rightRailAvailable
                 iconName: "sidebar-right"
@@ -399,6 +481,13 @@ Rectangle {
                 tag: LiveMark.covered ? LiveMark.outputText : ""
                 reservedTag: LiveMark.longestCoverText
                 onClicked: Commands.run("clear_all")
+
+                // No menu, and not the toolbar's either, because that isn't about this button. The rail's Clear All has one.
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "button:toolbarClearAll"
+                    menuFor: () => null
+                }
 
                 VTooltip {
                     objectName: "toolbarClearAllTip"

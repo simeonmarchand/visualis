@@ -43,22 +43,18 @@ ServiceMenu {
     // A submenu with a few fixed choices. The file's current choice is checked.
     component FixedChoices: VMenu {
         id: fixed
-        property var choices: []        // each is {value, text}
+        property var choices: []        // each is {id, name}
         property string current: ""
-        property string choicePrefix    // starts each item's object name, before the value
-        signal picked(string value)
+        property string choicePrefix    // starts each item's object name, before the id
+        signal picked(string id)
         minimumWidth: 160
 
-        Repeater {
-            model: fixed.choices
-            delegate: VMenuItem {
-                required property var modelData
-                objectName: fixed.choicePrefix + modelData.value
-                text: modelData.text
-                inChoiceList: true
-                chosen: fixed.current === modelData.value
-                onTriggered: fixed.picked(modelData.value)
-            }
+        ChoiceItems {
+            menu: fixed
+            entries: fixed.choices
+            chosen: fixed.current
+            entryObjectNamePrefix: fixed.choicePrefix
+            onPicked: id => fixed.picked(id)
         }
     }
 
@@ -80,11 +76,11 @@ ServiceMenu {
         title: "When It Ends"
         offered: tileMenu.isVideo
         choicePrefix: "mediaAtEnd_"
-        choices: [{ value: "loop", text: "Loop" },
-                  { value: "hold", text: "Hold the Last Frame" },
-                  { value: "next", text: "Next in Playlist" }]
+        choices: [{ id: "loop", name: "Loop" },
+                  { id: "hold", name: "Hold the Last Frame" },
+                  { id: "next", name: "Next in Playlist" }]
         current: tileMenu.file.atEnd ?? ""
-        onPicked: value => MediaLibrary.setAtEnd(tileMenu.assetId, value)
+        onPicked: id => MediaLibrary.setAtEnd(tileMenu.assetId, id)
     }
     // How long a still stays up before the next file in its playlist (#574). The ids are milliseconds.
     ChoiceMenu {
@@ -118,11 +114,11 @@ ServiceMenu {
         readonly property bool defaultFits: BackgroundPlayer.fillMode !== ""
                                             && BackgroundPlayer.fitsAsset("default", tileMenu.isVideo ? "video" : "image")
         choicePrefix: "mediaScaling_"
-        choices: [{ value: "default", text: defaultFits ? "Default (Fit)" : "Default (Fill)" },
-                  { value: "fill", text: "Fill" },
-                  { value: "fit", text: "Fit" }]
+        choices: [{ id: "default", name: defaultFits ? "Default (Fit)" : "Default (Fill)" },
+                  { id: "fill", name: "Fill" },
+                  { id: "fit", name: "Fit" }]
         current: tileMenu.file.scaling ?? ""
-        onPicked: value => MediaLibrary.setScaling(tileMenu.assetId, value)
+        onPicked: id => MediaLibrary.setScaling(tileMenu.assetId, id)
     }
     PlaylistItem {
         objectName: "moveMediaEarlier"

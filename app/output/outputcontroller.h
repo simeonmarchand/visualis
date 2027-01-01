@@ -39,11 +39,6 @@ class OutputController : public QObject
     // false for the livestream (#386), which shows only once a display is chosen for it. `offShows`
     // completes the sentence "its display shows …" for an output that's turned off.
     Q_PROPERTY(QVariantList roles READ roles CONSTANT)
-    // Maps each role to the ref of the display the operator chose for its output, while the
-    // output is on that display. Otherwise the ref is "". The Displays page's picker shows this.
-    // An output on a stand-in display (#456) has "", because its chosen display is the operator
-    // screen, which `displays` leaves out.
-    Q_PROPERTY(QVariantMap assignments READ assignments NOTIFY placementChanged)
     // Roles whose output is on a display, either its chosen display or a stand-in. Code that
     // reports whether an output is showing reads this.
     Q_PROPERTY(QStringList onDisplay READ onDisplay NOTIFY placementChanged)
@@ -51,6 +46,16 @@ class OutputController : public QObject
     // Until the operator chooses, the audience and stage take a free display, and the livestream
     // output (#386) isn't used.
     Q_PROPERTY(QStringList chosen READ chosen NOTIFY placementChanged)
+    // These give the displays that the operator can choose for each output, and the current choice, by role (#572).
+    // The pickers on the Displays page and the toolbar's menus use them. `displayChoices` has a list of {id, name} for
+    // each role. An output that doesn't take a free display has None first, with the id "". The displays come after it.
+    // `displayChoice` has the id of the current choice. The id is undefined while the chosen display is missing or the
+    // output is on a stand-in display.
+    Q_PROPERTY(QVariantMap displayChoices READ displayChoices NOTIFY displaysChanged)
+    Q_PROPERTY(QVariantMap displayChoice READ displayChoice NOTIFY placementChanged)
+    // For each role, the displays that other outputs are on, as {id: the output's title}. An output that's turned off
+    // keeps its display. The toolbar doesn't offer these displays, because choosing one takes it from that output.
+    Q_PROPERTY(QVariantMap otherDisplayUsers READ otherDisplayUsers NOTIFY placementChanged)
     // Role -> a line for the operator, e.g. "On W156F1" or "Waiting: display not connected".
     Q_PROPERTY(QVariantMap status READ status NOTIFY placementChanged)
     Q_PROPERTY(bool settling READ settling NOTIFY settlingChanged)
@@ -89,11 +94,13 @@ public:
     // A command is about to change the live state: time it to each output's next frame.
     void markCommand(const QString &command);
 
+    // Applies the operator's choice from `displayChoices`. It calls unassign() for None and assign() for a display.
+    Q_INVOKABLE void chooseDisplay(const QString &role, const QString &id);
     // Saves the choice. A role that had this display loses it. Choosing confirms identical displays.
-    Q_INVOKABLE void assign(const QString &role, const QString &displayRef);
+    void assign(const QString &role, const QString &displayRef);
     // Forgets the choice. The audience or stage then takes a free display. An output that takes no
     // free display hides, and is turned back on so it doesn't come back off with its next display.
-    Q_INVOKABLE void unassign(const QString &role);
+    void unassign(const QString &role);
     // The entry of `roles` for `name`, or an empty entry if no output has that name.
     Q_INVOKABLE QVariantMap role(const QString &name) const;
     // The operator checked that identical displays carry the right outputs; don't ask again.
@@ -105,7 +112,13 @@ public:
     QVariantList roles() const;
     // Returns the `role` of each entry of `roles`, in order.
     QStringList roleNames() const;
+    // Maps each role to the ref of the display that the operator chose for its output. The ref is "" while the output
+    // isn't on that display. An output on a stand-in display (#456) has "", because its chosen display is the operator
+    // screen, which `displays` leaves out.
     QVariantMap assignments() const;
+    QVariantMap displayChoices();
+    QVariantMap displayChoice() const;
+    QVariantMap otherDisplayUsers() const;
     QStringList onDisplay() const;
     // True when the output is on a display and not turned off, so the audience or the stage sees it.
     bool isShowing(const QString &role) const { return m_placements.value(role).isPlaced() && !m_turnedOff.contains(role); }

@@ -243,6 +243,8 @@ qt_add_qml_module(visualis_ui
         qml/ReflowView.qml
         qml/RightRail.qml
         qml/LayerClearPill.qml
+        qml/ButtonItem.qml
+        qml/ChoiceItems.qml
         qml/SearchPanel.qml
         qml/TranslationChips.qml
         qml/ServiceGridView.qml

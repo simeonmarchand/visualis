@@ -12,8 +12,10 @@ RowLayout {
     spacing: Theme.xs + 2
 
     readonly property bool isStill: BackgroundSequence.timeText !== ""
+    readonly property alias pauseButton: pause   // for the card's right-click menu (#572)
 
     VIconButton {
+        id: pause
         objectName: "backgroundNextPause"
         visible: next.isStill
         iconName: LiveState.backgroundPaused ? "play" : "pause"

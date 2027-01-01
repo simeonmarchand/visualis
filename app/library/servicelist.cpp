@@ -2007,6 +2007,28 @@ void ServiceList::showLibrarySong()
     show(ShowSource::LibrarySong);
 }
 
+bool ServiceList::canListLive() const
+{
+    if (!m_live)
+        return false;
+    switch (m_live->origin()) {
+    case LiveState::Origin::Nowhere:
+        return false;
+    case LiveState::Origin::Passage:
+        return true;   // PassageLookup lists it from the live copy
+    case LiveState::Origin::Library: {
+        Library *library = m_songs ? m_songs->library() : nullptr;
+        return library && SongStore(*library).load(m_live->song().id);
+    }
+    case LiveState::Origin::Service: {
+        const QUuid service = m_live->liveServiceId();
+        const std::optional<Service> stored = isOpenService(service) ? m_open : m_store ? m_store->load(service) : std::nullopt;
+        return stored && findItem(stored->items, m_live->itemId()) >= 0;
+    }
+    }
+    return false;
+}
+
 void ServiceList::showPassage()
 {
     show(ShowSource::Passage);
