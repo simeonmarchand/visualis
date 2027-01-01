@@ -7,7 +7,7 @@ MenuTarget {
     id: target
 
     required property var editor
-    property TextMenu menu: TextMenu { editor: target.editor }
+    required property TextMenu menu
 
     textFirst: false
     menuFor: at => {

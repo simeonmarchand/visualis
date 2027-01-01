@@ -90,7 +90,7 @@ private slots:
                 TextEdit {
                     id: edit
                     objectName: "edit"; width: 300; height: 100; text: "Amazing grace how sweet"
-                    TextMenuTarget { anchors.fill: parent; editor: edit; key: "edit"; menu.objectName: "editMenu" }
+                    TextMenuTarget { anchors.fill: parent; editor: edit; key: "edit"; menu: TextMenu { objectName: "editMenu"; editor: edit } }
                 }
                 TextArea { objectName: "area"; y: 150; width: 300; height: 100; text: "Amazing grace how sweet" }
                 TextField {

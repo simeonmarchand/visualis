@@ -185,8 +185,11 @@ SongSessionView {
                         anchors.fill: parent
                         key: "reflowText"
                         editor: lyricsArea
-                        menu.objectName: "reflowTextMenu"
-                        menu.undoes: false   // the menu bar's Undo also steps back through the song
+                        menu: TextMenu {
+                            objectName: "reflowTextMenu"
+                            editor: lyricsArea
+                            undoes: false   // the menu bar's Undo also steps back through the song
+                        }
                     }
                 }
             }
