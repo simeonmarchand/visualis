@@ -376,19 +376,41 @@ bool isHorizontal(FrameAlign align)
     return align == FrameAlign::Left || align == FrameAlign::CenterH || align == FrameAlign::Right;
 }
 
-QRectF nudgedFrame(const QRectF &frame, double rotation)
+QRectF freeFrameNear(const QRectF &frame, double rotation, const QList<QRectF> &taken)
 {
-    constexpr double kNudge = 0.02;   // about 38 px across and 22 px down at 1920x1080
-    const auto nudged = [rotation](double position, double size) {
-        const FrameRange range = framePositions(size, rotation);
-        double to = range.max - position > position - range.min ? range.max : range.min;
-        if (position + kNudge <= range.max + kSlack)
-            to = position + kNudge;
-        else if (position - kNudge >= range.min - kSlack)
-            to = position - kNudge;
-        return std::clamp(round5(to), range.min, range.max);
+    constexpr double kStep = 0.02;      // about 38 px across and 22 px down at 1920x1080
+    constexpr double kSame = 0.001;     // two frames this close look like one
+    struct Axis {
+        double start;
+        FrameRange range;
+        double step;   // right or down if there's room for it, else left or up, else toward the side with more room
+        double at(int steps) const { return steps == 0 ? start : std::clamp(round5(start + steps * step), range.min, range.max); }
     };
-    return QRectF(nudged(frame.x(), frame.width()), nudged(frame.y(), frame.height()), frame.width(), frame.height());
+    const auto axis = [rotation](double start, double size) {
+        const FrameRange range = framePositions(size, rotation);
+        const double after = range.max - start, before = start - range.min;
+        const bool forward = after >= kStep - kSlack || (before < kStep - kSlack && after > before);
+        return Axis{start, range, forward ? kStep : -kStep};
+    };
+    const auto isTaken = [&taken](const QRectF &f) {
+        return std::ranges::any_of(taken, [&f](const QRectF &t) {
+            return std::abs(t.x() - f.x()) < kSame && std::abs(t.y() - f.y()) < kSame
+                && std::abs(t.width() - f.width()) < kSame && std::abs(t.height() - f.height()) < kSame;
+        });
+    };
+    Axis x = axis(frame.x(), frame.width()), y = axis(frame.y(), frame.height());
+    for (const int way : {1, -1}) {   // the other way only when this one is full
+        QPointF last;
+        for (int steps = 0;; ++steps) {
+            const QPointF to(x.at(way * steps), y.at(way * steps));
+            if (const QRectF moved(to, frame.size()); !isTaken(moved))
+                return moved;
+            if (steps > 0 && to.x() == last.x() && to.y() == last.y())
+                break;   // both axes are at the edge
+            last = to;
+        }
+    }
+    return frame;
 }
 
 QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY, const BoxTurn &turn)

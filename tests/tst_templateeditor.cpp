@@ -945,6 +945,29 @@ private slots:
         QCOMPARE(m_editor->regionId(), original);
     }
 
+    // At the edges there's room on one side only, and every copy still gets a place of its own.
+    void copiesAtAnEdgeDontCoverEachOther()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("fixed_text");
+        for (const char *frame : {"{'frame': {'x': 0.7, 'y': 0.9, 'w': 0.3, 'h': 0.1}}",
+                                  "{'frame': {'x': 0, 'y': 0.9, 'w': 1, 'h': 0.1}}"}) {
+            m_editor->selectRegion("text");
+            m_editor->setStyle(map(frame));
+            m_editor->copyRegion();
+            for (int i = 0; i < 3; ++i)
+                QVERIFY(!m_editor->duplicateRegion().isEmpty());
+            QVERIFY(!m_editor->pasteRegion().isEmpty());
+            QVERIFY(!m_editor->pasteRegion().isEmpty());
+            QVERIFY(m_editor->flush());
+            const QList<TextRegion> boxes = stored().regions;
+            for (qsizetype a = 0; a < boxes.size(); ++a) {
+                for (qsizetype b = a + 1; b < boxes.size(); ++b)
+                    QVERIFY2(boxes[a].style.frame != boxes[b].style.frame, qPrintable(boxes[a].id + " and " + boxes[b].id));
+            }
+        }
+    }
+
     // The ids and names count on from the copied box's own, as "text", "text2" and "text3" do for added boxes.
     void aCopiedBoxGetsItsOwnIdAndName()
     {
@@ -1100,6 +1123,21 @@ private slots:
         QCOMPARE(m_editor->creditSlides(), QStringLiteral("last"));
         QVERIFY(m_editor->flush());
         QCOMPARE(stored().creditSlides, CreditSlides::Last);
+    }
+
+    // Add Box numbers the name with the id. After a rename, the number can belong to another box's name already.
+    void anAddedBoxGetsANameNoOtherBoxHas()
+    {
+        m_editor->create("Band", "stage");
+        while (m_editor->regions().size() > 1)
+            m_editor->removeRegion();
+        m_editor->setRegionSource("notes");
+        const auto added = [this] { return QStringList{m_editor->addRegion("clock"), m_editor->regionName()}; };
+        const QString first = m_editor->addRegion("clock");
+        m_editor->renameRegion("Big");
+        QCOMPARE(added(), (QStringList{first + "2", "Clock 2"}));
+        m_editor->renameRegion("Clock 3");
+        QCOMPARE(added(), (QStringList{first + "3", "Clock 4"}));
     }
 
     void aBoxGoesToTheFrontOrTheBack()

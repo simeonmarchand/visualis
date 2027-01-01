@@ -397,6 +397,11 @@ inline const QString kCreditRegionId = QStringLiteral("credit");
 inline const QString kMainRegionId = QStringLiteral("main");
 // The id of the region a reading's reference goes in.
 inline const QString kReferenceRegionId = QStringLiteral("reference");
+// The ids of a reading's other regions: its attribution, and the passage and attribution of side by side's second
+// column (#209).
+inline const QString kAttributionRegionId = QStringLiteral("attribution");
+inline const QString kSecondPassageRegionId = QStringLiteral("main_2");
+inline const QString kSecondAttributionRegionId = QStringLiteral("attribution_2");
 
 struct Template {
     QUuid id;                       // null until first saved

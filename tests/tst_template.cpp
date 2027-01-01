@@ -1175,21 +1175,6 @@ private slots:
         QCOMPARE(frameKeptOnOutput(QRectF(-0.4, 0.99, 0.5, 0.1), 45), QRectF(-0.25, 0.95, 0.5, 0.1));
     }
 
-    // #642. A copy of a box is moved a little, so that both can be seen.
-    void aCopysFrameIsNudgedRightAndDown()
-    {
-        QCOMPARE(nudgedFrame(QRectF(0.1, 0.2, 0.3, 0.1), 0), QRectF(0.12, 0.22, 0.3, 0.1));
-        // Where there's no room, it moves the other way on that axis.
-        QCOMPARE(nudgedFrame(QRectF(0.7, 0.2, 0.3, 0.1), 0), QRectF(0.68, 0.22, 0.3, 0.1));
-        QCOMPARE(nudgedFrame(QRectF(0.7, 0.9, 0.3, 0.1), 0), QRectF(0.68, 0.88, 0.3, 0.1));
-        // With little room on both sides, it moves as far as it can. A box as large as the slide can't move.
-        QCOMPARE(nudgedFrame(QRectF(0.002, 0, 0.99, 1), 0), QRectF(0.01, 0, 0.99, 1));
-        // A turned box can stick out past the edge.
-        QCOMPARE(nudgedFrame(QRectF(0.7, 0.9, 0.3, 0.1), 45), QRectF(0.72, 0.92, 0.3, 0.1));
-        for (const QRectF &frame : {QRectF(1.0 / 3, 0.1, 2.0 / 3, 0.9), QRectF(0.015, 0.98, 0.97, 0.02)})
-            QVERIFY(frameAllowed(nudgedFrame(frame, 0), 0));
-    }
-
     // #362: which of a song's slides show the credit region.
     void theCreditSlidesRoundTrip()
     {

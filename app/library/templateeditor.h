@@ -3,6 +3,7 @@
 #include "library/edithistory.h"
 #include "live/airguard.h"
 #include "live/liveitem.h"
+#include "template/boxcopy.h"
 #include "template/boxgeometry.h"
 #include "template/template.h"
 
@@ -323,10 +324,8 @@ private:
     void load(const visualis::Template &tmpl);
     QString builtInRefusal() const;   // "" for a template that can be changed
     QString removeRefusal(const QString &regionId) const;
-    // Why a copy of `region`, from a template of kind `from`, can't be added to this template, or "".
-    QString addRefusal(const visualis::TextRegion &region, visualis::TemplateKind from) const;
-    // Adds `region` at place `at` with an id and a name that no other box has, selects it, and returns its id.
-    QString insertCopy(visualis::TextRegion region, qsizetype at);
+    QString duplicateRefusal(const QString &regionId) const;
+    QString regionAdded(const QString &id);   // selects the box just added to m_tmpl, records the edit and returns `id`
     bool requireEditable();        // false, with `error` set, for a built-in
     qsizetype selectedIndex() const;   // the selected box's place in the list, or -1
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
@@ -341,14 +340,7 @@ private:
     // The merge key for a style edit combines the box with the property keys in `style`.
     QString styleMergeKey(const QStringList &properties) const;
 
-    // A box as Copy took it. The credit box is no use without the setting that shows it.
-    struct CopiedBox {
-        visualis::TextRegion region;
-        visualis::TemplateKind kind;   // of the template it's from
-        visualis::CreditSlides creditSlides;
-    };
-    std::optional<CopiedBox> selectedBox() const;
-    void setCopiedBox(std::optional<CopiedBox> box);
+    void setCopiedBox(std::optional<visualis::CopiedBox> box);
 
     using History = visualis::EditHistory<visualis::Template, QString>;
     void resetHistory();   // another template, or another copy of this one
@@ -372,7 +364,7 @@ private:
     QString m_shownRegionName;
     QString m_sampleText;
     std::optional<visualis::RegionStyle> m_copiedStyle;
-    std::optional<CopiedBox> m_copiedBox;
+    std::optional<visualis::CopiedBox> m_copiedBox;
     QStringList m_warnings;
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved

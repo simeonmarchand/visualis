@@ -280,8 +280,8 @@ bool fillsRegion(TemplateKind kind, const QString &id)
     if (kind == TemplateKind::Lyrics)
         return id == kCreditRegionId;
     return kind == TemplateKind::Scripture
-        && (id == kReferenceRegionId || id == QLatin1String("main_2") || id == QLatin1String("attribution")
-            || id == QLatin1String("attribution_2"));
+        && (id == kReferenceRegionId || id == kAttributionRegionId || id == kSecondPassageRegionId
+            || id == kSecondAttributionRegionId);
 }
 
 namespace {
