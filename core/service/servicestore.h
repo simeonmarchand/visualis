@@ -66,6 +66,9 @@ public:
     Result remove(const QUuid &id);
     // Every service, newest date first, then by title.
     QList<ServiceSummary> list() const;
+    // The Scripture items of the services dated `from` to `to`, each with only its id, title, body and passage.
+    // Nothing when the read failed.
+    std::optional<QList<ServiceItem>> readings(QDate from, QDate to) const;
     // The service imported from this Planning Center plan, if any (the first, if several).
     std::optional<ServiceSummary> findByPcoPlan(const QString &pcoPlanId) const;
     // Returns the titles of the services with an item that stores macro `id` for a slide (#604), newest first.

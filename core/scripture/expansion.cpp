@@ -337,6 +337,7 @@ struct Column {
     ScriptureTranslation translation;
     RangedVerses verses;
     qsizetype picked = 0;   // the entry of `shown` it shows for
+    bool fromApiBible = false;
 };
 
 // Each translation shown: the first of its choices that has every range (one already shown
@@ -368,6 +369,7 @@ QList<Column> lookUpColumns(const QList<QList<ScriptureTranslation>> &shown, con
                     break;
                 }
                 c.verses.ranges << r.passage.verses;
+                c.fromApiBible = r.passage.fromApiBible;
             }
             if (error.isEmpty()) {
                 found = c;
@@ -627,6 +629,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         out.translations[c.picked] = c.translation.abbrev;
     out.verses = b.verses;
     out.attribution = columns[0].translation.attribution;
+    out.fromApiBible = columns[0].fromApiBible;
     return out;
 }
 

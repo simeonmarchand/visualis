@@ -465,6 +465,8 @@ public:
     QVariantList services() const;
     QString openId() const;
     QString openTitle() const;
+    // The open service as it is now, with edits that aren't saved yet. Null when none is open.
+    const visualis::Service *openService() const { return m_open ? &*m_open : nullptr; }
     QString serviceBackgroundId() const;
     bool openImported() const { return m_open && !m_open->pcoPlanId.isEmpty(); }
     QVariantList items() const;

@@ -1,4 +1,5 @@
 #include "fakeapibible.h"
+#include "otherprogram.h"
 #include "testbibles.h"
 
 #include "library/libraryfiles.h"
@@ -236,6 +237,28 @@ private slots:
         QTRY_COMPARE(app.text("John 4:1"), "Four.");
     }
 
+    // The look runs on the GUI thread, also while a service is live (#208 review).
+    void lookingForChaptersNeverWaitsForALockedLibrary()
+    {
+        FakeApiBible server;
+        serve(server, "JHN", 3, "Three.", true);
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        QVERIFY(app.services.createService("Sunday"));
+        QVERIFY(app.services.addScripture(app.services.openId(), "John 3:1", -1, "NXT"));
+        app.addService(m_today.addDays(7), {"John 4:1"});
+        QVERIFY(useRollbackJournal(*app.songs.library()));
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdExclusiveLock());
+        QElapsedTimer timer;
+        timer.start();
+        QTRY_COMPARE(server.paths(), QList<QByteArray>{path("JHN.3")});   // the open service is in memory
+        QVERIFY_DIDNT_WAIT_ON_LOCK(timer.elapsed());
+        QVERIFY(other.releaseLock());
+        server.release();
+        QTRY_COMPARE(app.text("John 4:1"), "Four.");
+    }
+
     void pastedTextNeedsNoChapter()
     {
         FakeApiBible server;
@@ -247,6 +270,11 @@ private slots:
         QVERIFY(app.bibles.setDefaultTranslation("NXT"));
         QTest::qWait(kQuietMs);
         QVERIFY(server.requests.isEmpty());
+        // The reading still shows nothing else in NXT when its pasted text is for other verses.
+        QVERIFY(app.services.setReadingReference(app.services.openId(), item, "John 4:1"));
+        QTest::qWait(kQuietMs);
+        QVERIFY(server.requests.isEmpty());
+        QVERIFY(!app.services.expandReading(app.services.openService()->items.first()).expansion.fromApiBible);
     }
 
     void aLiveReadingKeepsItsWords()
@@ -269,6 +297,7 @@ private slots:
         QVERIFY(app.services.goLive(1));
         QVERIFY(app.services.goLive(0));
         QVERIFY2(shown().contains("Fetched."), qPrintable(shown()));
+        QVERIFY(app.services.expandReading(app.services.openService()->items.first()).expansion.fromApiBible);
         // Slides credit the abbreviation. Settings has the full notice.
         QCOMPARE(app.live.content().regions.value("attribution").text, "NXT");
     }

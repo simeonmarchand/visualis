@@ -352,6 +352,31 @@ QList<ServiceSummary> ServiceStore::list() const
     return out;
 }
 
+std::optional<QList<ServiceItem>> ServiceStore::readings(QDate from, QDate to) const
+{
+    QSqlQuery q(m_library.database());
+    q.prepare(QStringLiteral("SELECT i.id, i.title, i.body, i.passage FROM service_item i JOIN service s ON s.id = i.service_id "
+                             "WHERE i.kind = ? AND s.date BETWEEN ? AND ? ORDER BY s.date, s.id, i.position"));
+    q.addBindValue(kindName(ServiceItem::Kind::Scripture));
+    q.addBindValue(from.toString(Qt::ISODate));
+    q.addBindValue(to.toString(Qt::ISODate));
+    if (!q.exec())
+        return std::nullopt;
+    QList<ServiceItem> out;
+    while (q.next()) {
+        ServiceItem it;
+        it.kind = ServiceItem::Kind::Scripture;
+        it.id = uuid(q.value(0));
+        it.title = q.value(1).toString();
+        it.body = q.value(2).toString();
+        it.passage = objectFrom(q.value(3));
+        out << it;
+    }
+    if (q.lastError().isValid())
+        return std::nullopt;
+    return out;
+}
+
 std::optional<ServiceSummary> ServiceStore::findByPcoPlan(const QString &pcoPlanId) const
 {
     if (pcoPlanId.isEmpty())

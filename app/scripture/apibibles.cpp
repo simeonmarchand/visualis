@@ -24,6 +24,8 @@ Q_LOGGING_CATEGORY(lcApiBibles, "visualis.bible.fetch")
 namespace {
 
 constexpr int kDaysAhead = 14;
+constexpr auto kLookMs = 200ms;
+constexpr auto kBusyLookMs = 2000ms;   // while another program has the library locked
 constexpr int kLongestWaitMs = 10 * 60'000;
 constexpr int kMaxLoadTries = 4;
 
@@ -54,7 +56,7 @@ ApiBibles::ApiBibles(SongLibrary *songs, BibleLibrary *bibles, ServiceList *serv
     m_wait.setSingleShot(true);
     m_wait.callOnTimeout(this, &ApiBibles::fetchNext);
     m_look.setSingleShot(true);
-    m_look.setInterval(200ms);
+    m_look.setInterval(kLookMs);
     m_look.callOnTimeout(this, &ApiBibles::lookForNeeds);
     m_publish.setSingleShot(true);
     m_publish.setInterval(500ms);
@@ -173,45 +175,42 @@ bool ApiBibles::needed(const ChapterId &id) const
     return it == m_chapters.cend() || textAge(it->fetchedAt, QDateTime::currentDateTimeUtc()) != TextAge::Fresh;
 }
 
-QList<ChapterId> ApiBibles::chaptersOf(const QUuid &id) const
+QList<ChapterId> ApiBibles::chaptersOf(const QList<ServiceItem> &items) const
 {
-    const Library *library = m_songs ? m_songs->library() : nullptr;
-    const std::optional<Service> service = library ? ServiceStore(*m_songs->library()).load(id) : std::nullopt;
     QList<ChapterId> out;
-    if (!service)
-        return out;
-    for (const ServiceItem &item : service->items) {
+    for (const ServiceItem &item : items) {
         if (item.kind != ServiceItem::Kind::Scripture)
             continue;
-        const QString reference = readingReference(item);
         for (const QStringList &tried : readingTranslations(item.passage, m_bibles->defaultTranslation(), {})) {
             const ApiText *text = tried.isEmpty() ? nullptr : findApiText(m_bibles->texts().api, tried.first());
-            if (!text || (!itempassage::pastedText(item.passage, text->abbrev).isEmpty()
-                          && itempassage::pastedFits(item.passage, text->abbrev, reference)))
+            if (!text || itempassage::showsPasted(item.passage, text->abbrev))
                 continue;
-            for (const auto &[book, chapter] : chaptersIn(parseReference(reference).ranges))
+            for (const auto &[book, chapter] : chaptersIn(parseReference(readingReference(item)).ranges))
                 out << ChapterId{text->bibleId, book, chapter};
         }
     }
     return out;
 }
 
+// This runs on the GUI thread after each change, so it never waits for another program's lock.
 void ApiBibles::lookForNeeds()
 {
+    m_look.setInterval(kLookMs);   // after a wait for a lock
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library || !m_loaded || m_stopped || !m_bibles || m_bibles->texts().api.isEmpty())
         return;
-    QList<QUuid> services;
-    if (m_services)
-        services << QUuid::fromString(m_services->openId());
-    const QDate today = QDate::currentDate();
-    for (const ServiceSummary &s : ServiceStore(*library).list())
-        if (s.date >= today && s.date <= today.addDays(kDaysAhead) && !services.contains(s.id))
-            services << s.id;
     QList<ChapterId> ids;
-    for (const QUuid &id : std::as_const(services))
-        if (!id.isNull())
-            ids << chaptersOf(id);
+    if (const Service *open = m_services ? m_services->openService() : nullptr)
+        ids = chaptersOf(open->items);
+    const QDate today = QDate::currentDate();
+    const std::optional<QList<ServiceItem>> coming = [&] {
+        const Library::ReadNow now(*library);
+        return ServiceStore(*library).readings(today, today.addDays(kDaysAhead));
+    }();
+    if (coming)
+        ids << chaptersOf(*coming);
+    else
+        m_look.start(kBusyLookMs);
     ids.removeIf([this](const ChapterId &id) { return !needed(id); });
     enqueue(ids);
 }
@@ -236,7 +235,21 @@ bool ApiBibles::available() const
 void ApiBibles::refreshService(const QString &serviceId)
 {
     tryAgain();
-    const QList<ChapterId> ids = chaptersOf(QUuid::fromString(serviceId));
+    const Library *library = m_songs ? m_songs->library() : nullptr;
+    const Service *open = m_services ? m_services->openService() : nullptr;
+    const QUuid id = QUuid::fromString(serviceId);
+    std::optional<Service> stored;
+    if (library && !(open && open->id == id)) {
+        const Library::ReadNow now(*library);
+        stored = ServiceStore(*m_songs->library()).load(id);
+        if (!stored) {
+            if (m_services)
+                m_services->reportScripture(tr("The service couldn't be read. Try again in a moment."));
+            return;
+        }
+        open = &*stored;
+    }
+    const QList<ChapterId> ids = open ? chaptersOf(open->items) : QList<ChapterId>();
     m_refreshing = QSet<ChapterId>(ids.cbegin(), ids.cend());
     m_refreshed = 0;
     if (ids.isEmpty() && m_services)

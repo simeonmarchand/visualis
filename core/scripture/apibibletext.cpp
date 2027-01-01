@@ -138,7 +138,7 @@ QList<std::pair<QString, int>> chaptersIn(const QList<VerseRange> &ranges)
 PassageResult fetchedVerses(const FetchedChapters &chapters, const ApiText &text, const QList<VerseRange> &ranges,
                             const QDateTime &now)
 {
-    PassageResult result{{text.abbrev, ranges, {}}, {}};
+    PassageResult result{{text.abbrev, ranges, {}, true}, {}};
     const auto failed = [&result](const QString &error) {
         result.passage.verses.clear();
         result.error = error;

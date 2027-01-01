@@ -4,6 +4,7 @@
 #include "scripture/apibibleclient.h"
 #include "scripture/apibibletext.h"
 #include "scripture/biblekeys.h"
+#include "service/service.h"
 
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -82,8 +83,8 @@ private:
     void load();
     void loaded(const visualis::ApiBiblesFile &file);
     void lookForNeeds();
-    // The chapters that the readings of service `id` show from API.Bible, as saved.
-    QList<visualis::ChapterId> chaptersOf(const QUuid &id) const;
+    // The chapters that the readings among `items` show from API.Bible.
+    QList<visualis::ChapterId> chaptersOf(const QList<visualis::ServiceItem> &items) const;
     bool needed(const visualis::ChapterId &id) const;
     void enqueue(const QList<visualis::ChapterId> &ids, bool first = false);
     void fetchNext();
