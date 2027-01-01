@@ -220,10 +220,10 @@ private slots:
         QCOMPARE(open("songUsageSong1", "songUsageSongMenu"), QString());
         QCOMPARE(menuTexts(openMenu(window)), QStringList({"Copy", "Copy All", "-", "Show Its Dates"}));
         snapshot(window, "song-usage");
-        QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageCopy"));
+        QVERIFY(chooseFromMenu(window, openMenu(window), "copyMenuCopy"));
         QCOMPARE(QGuiApplication::clipboard()->text(), report()->rowText(1));
         QCOMPARE(open("songUsageSong0", "songUsageSongMenu"), QString());
-        QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageCopyAll"));
+        QVERIFY(chooseFromMenu(window, openMenu(window), "copyMenuCopyAll"));
         QCOMPARE(QGuiApplication::clipboard()->text(), report()->allText());
         QCOMPARE(open("songUsageSong0", "songUsageSongMenu"), QString());
         QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageDates"));

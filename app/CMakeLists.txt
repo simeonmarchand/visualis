@@ -50,6 +50,7 @@ qt_add_qml_module(visualis_ui
         qml/components/RightClick.qml
         qml/components/MenuMark.qml
         qml/components/MenuTarget.qml
+        qml/components/CopyMenu.qml
         qml/components/CopyTarget.qml
         qml/components/VMenu.qml
         qml/components/VMenuItem.qml

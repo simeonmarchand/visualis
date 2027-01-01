@@ -86,21 +86,11 @@ VDialog {
     }
     function toggleDates(songId: string) { openSong = openSong === songId ? "" : songId }
 
-    VMenu {
+    CopyMenu {
         id: songMenu
         objectName: "songUsageSongMenu"
         property string songId: ""
-        property string copied: ""
-        VMenuItem {
-            objectName: "songUsageCopy"
-            text: "Copy"
-            onTriggered: Clipboard.copy(songMenu.copied)
-        }
-        VMenuItem {
-            objectName: "songUsageCopyAll"
-            text: "Copy All"
-            onTriggered: Clipboard.copy(SongUsageReport.allText())
-        }
+        allText: () => SongUsageReport.allText()
         VMenuSeparator {}
         VMenuItem {
             objectName: "songUsageDates"

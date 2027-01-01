@@ -93,22 +93,13 @@ QtObject {
     // The menu that copies `text`. Every CopyTarget shares it, so that a message needs no menu of its own.
     function copyMenu(text: string): VMenu {
         if (!_copyMenu)
-            _copyMenu = _newCopyMenu.createObject(rightClick) as VMenu
+            _copyMenu = _newCopyMenu.createObject(rightClick) as CopyMenu
         _copyMenu.copied = text
         return _copyMenu
     }
-    property var _copyMenu: null
+    property CopyMenu _copyMenu: null
     readonly property Component _newCopyMenu: Component {
-        VMenu {
-            id: copyMenu
-            objectName: "copyMenu"
-            property string copied
-            VMenuItem {
-                objectName: "copyMenuCopy"
-                text: "Copy"
-                onTriggered: Clipboard.copy(copyMenu.copied)
-            }
-        }
+        CopyMenu { objectName: "copyMenu" }
     }
 
     // Whether a text field is under (x, y) of `target`, in what the target covers.

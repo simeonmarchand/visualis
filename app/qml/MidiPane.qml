@@ -27,20 +27,10 @@ ScrollView {
             onTriggered: MidiInputs.setChosen(inputMenu.input.key, !inputMenu.input.chosen)
         }
     }
-    VMenu {
+    CopyMenu {
         id: cueMenu
         objectName: "midiCueMenu"
-        property string copied
-        VMenuItem {
-            objectName: "copyCueItem"
-            text: "Copy"
-            onTriggered: Clipboard.copy(cueMenu.copied)
-        }
-        VMenuItem {
-            objectName: "copyAllCuesItem"
-            text: "Copy All"
-            onTriggered: Clipboard.copy(MidiCueLog.allText())
-        }
+        allText: () => MidiCueLog.allText()
     }
 
     ColumnLayout {

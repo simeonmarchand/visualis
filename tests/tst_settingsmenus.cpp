@@ -318,12 +318,12 @@ private slots:
         settings->grabWindow();
         QCOMPARE(marks(item(settings, "midiCueLogEntry0")), QStringList());
         QCOMPARE(marks(item(settings, "midiCueLogEntry1")).size(), 1);
-        QVERIFY(pick(settings, "copyCueItem"));
+        QVERIFY(pick(settings, "copyMenuCopy"));
         QCOMPARE(QGuiApplication::clipboard()->text(), line);
         settings->grabWindow();
         QCOMPARE(openCue(), QString());
         QCOMPARE(listed(settings), QStringList({"Copy", "Copy All"}));
-        QVERIFY(pick(settings, "copyAllCuesItem"));
+        QVERIFY(pick(settings, "copyMenuCopyAll"));
         QCOMPARE(QGuiApplication::clipboard()->text(), log->allText());
     }
 
