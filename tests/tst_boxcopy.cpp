@@ -177,6 +177,12 @@ private slots:
         QVERIFY(copyRefusal(scripture, reference).contains("only one"));
         QVERIFY(copyRefusal(lyrics, reference).contains("can't show"));
         QVERIFY(copyRefusal(stage, reference).contains("can't show"));
+        // A later version can have a box that a song fills in there. Its own kind of template takes it back after a Cut.
+        CopiedBox unknown = main;
+        unknown.region.id = QStringLiteral("chords");
+        QCOMPARE(copyRefusal(lyrics, unknown), QString());
+        QVERIFY(copyRefusal(scripture, unknown).contains("can't show"));
+        QVERIFY(copyRefusal(stage, unknown).contains("can't show"));
         Template without = scripture;
         without.regions.removeIf([](const TextRegion &r) { return r.id == kReferenceRegionId; });
         QCOMPARE(copyRefusal(without, reference), QString());
