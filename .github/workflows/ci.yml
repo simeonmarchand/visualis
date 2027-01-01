@@ -1,13 +1,19 @@
 name: CI
 
 # One run a night on main, and no landing waits for it (#640). To start one by hand:
-#   gh workflow run ci.yml
+#   gh workflow run ci.yml                                   # main, every job
+#   gh workflow run ci.yml --ref <branch> [-f macos=true]    # a branch, Linux and Windows only by default
 on:
   schedule:
     # 03:30 US Central in winter. Cron is in UTC, so it's 04:30 from March to November. GitHub
     # delays runs most on the hour.
     - cron: '30 9 * * *'
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Run the macOS job on a branch too (main always runs it)
+        type: boolean
+        default: false
 
 # One run at a time per branch. A second one waits, and its `check` job then sees the first's result.
 concurrency:
@@ -18,8 +24,9 @@ permissions:
 
 jobs:
   # Skips the other jobs on a night when main's head already has a finished run. A run whose jobs
-  # are skipped shows as passed, so if that finished run failed, this job fails too. A run
-  # cancelled by hand or at a time limit didn't finish, so the commit runs again.
+  # are skipped shows as passed, so if the latest finished run failed, this job fails too. A run
+  # cancelled by hand or at a time limit didn't finish, so the commit runs again. The sort is by
+  # start time, which a re-run updates, so a re-run of an old run counts as the latest.
   check:
     name: Anything new?
     runs-on: ubuntu-latest
@@ -37,11 +44,12 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit
           fi
-          finished=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$GITHUB_SHA" \
-            --jq '.workflow_runs[].conclusion')
-          case "$finished" in
-            *success*) echo "$GITHUB_SHA already passed." ;;
-            *failure*) echo "::error::$GITHUB_SHA already failed, and nothing has landed since."; exit 1 ;;
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$GITHUB_SHA" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")]
+                  | sort_by(.run_started_at) | last | .conclusion')
+          case "$latest" in
+            success) echo "$GITHUB_SHA already passed." ;;
+            failure) echo "::error::$GITHUB_SHA already failed, and nothing has landed since."; exit 1 ;;
             *) echo "run=true" >> "$GITHUB_OUTPUT" ;;
           esac
 
@@ -49,9 +57,11 @@ jobs:
   # the queue. The job waits while the Mac is asleep or logged out, the runner is stopped, or
   # the runner is busy with another job (it runs one at a time). A job that waits over 24 hours
   # fails with no code cause: re-run it once the Mac is back.
-  # Any pushed branch can run here, by a manual start or with its own copy of this file. That
-  # includes agent-written code nobody has reviewed yet, and it runs unsandboxed as Simeon's user,
-  # with access to his files, Keychain and credentials.
+  # Any pushed branch can run here, by a manual start or with its own copy of this file. So can a
+  # pull request, including one from a fork, whose copy adds a `pull_request` trigger; GitHub's
+  # approval setting for outside contributors is the only guard. That includes agent-written code
+  # nobody has reviewed yet, and it runs unsandboxed as Simeon's user, with access to his files,
+  # Keychain and credentials.
   # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
   #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
   #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
@@ -66,7 +76,7 @@ jobs:
   macos:
     name: Build and test (macOS)
     needs: check
-    if: needs.check.outputs.run == 'true'
+    if: needs.check.outputs.run == 'true' && (github.ref == 'refs/heads/main' || inputs.macos)
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 60
     steps:
