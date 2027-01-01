@@ -32,18 +32,15 @@ Rectangle {
         id: previewMenu
         objectName: "previewMenu"
 
-        // Black and Logo are checked while they're up, because the item then turns them off.
-        component CoverItem: ButtonItem {
+        component LiveItem: ButtonItem {
             required property LayerClearPill pill
             button: pill
             shortcutText: pill.shortcutHint
+        }
+        // Black and Logo are checked while they're up, because the item then turns them off.
+        component CoverItem: LiveItem {
             inChoiceList: pill.layerActive
             chosen: pill.layerActive
-        }
-        component ClearItem: ButtonItem {
-            required property LayerClearPill pill
-            button: pill
-            shortcutText: pill.shortcutHint
         }
 
         VMenuItem {
@@ -69,17 +66,17 @@ Rectangle {
             }
         }
         VMenuSeparator {}
-        ClearItem { objectName: "previewClearText"; pill: clearTextPill }
-        ClearItem {
+        LiveItem { objectName: "previewClearText"; pill: clearTextPill }
+        LiveItem {
             objectName: "previewClearBackground"
             pill: clearBackgroundPill
             text: rightRail.backgroundRestorable ? "Show Background" : "Clear Background"
         }
-        ClearItem { objectName: "previewClearLowerThird"; pill: clearLowerThirdPill }
-        ClearItem { objectName: "previewClearProps"; pill: clearPropsPill }
+        LiveItem { objectName: "previewClearLowerThird"; pill: clearLowerThirdPill }
+        LiveItem { objectName: "previewClearProps"; pill: clearPropsPill }
         CoverItem { objectName: "previewBlack"; pill: blackPill }
         CoverItem { objectName: "previewLogo"; pill: logoPill }
-        ClearItem { objectName: "previewClearAll"; pill: clearAllPill }
+        LiveItem { objectName: "previewClearAll"; pill: clearAllPill }
     }
 
     component RailPill: LayerClearPill {
