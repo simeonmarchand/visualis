@@ -15,6 +15,7 @@ RowLayout {
     property bool showReset: overridden
     property string resetObjectName: ""
     property string resetTooltip: "Reset to template"
+    property string resetMenuText: "Reset to Template"   // the same in the right-click menu
     default property alias control: controlSlot.data
 
     signal resetRequested()
@@ -71,7 +72,7 @@ RowLayout {
                 objectName: "inspectorRowMenu"
                 VMenuItem {
                     objectName: "resetRowItem"
-                    text: root.resetTooltip
+                    text: root.resetMenuText
                     onTriggered: root.resetRequested()
                 }
             }

@@ -321,6 +321,7 @@ InspectorFrame {
                         mixed: inspector.session.slideBackgroundMixed
                         resetObjectName: "reset_slideBackground"
                         resetTooltip: "Clear slide background"
+                        resetMenuText: "Clear Slide Background"
                         onResetRequested: inspector.session.setSlideBackground("")
 
                         VButton {
@@ -350,6 +351,7 @@ InspectorFrame {
                         mixed: labelMenu.mixed
                         resetObjectName: "reset_slideLabel"
                         resetTooltip: "Remove the label"
+                        resetMenuText: "Remove the Label"
                         onResetRequested: inspector.session.changeSlides({ label: {} })
 
                         VButton {
