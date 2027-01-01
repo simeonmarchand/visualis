@@ -107,17 +107,9 @@ bool BibleSource::takeUnreadable()
     return std::exchange(m_unreadable, false);
 }
 
-const ApiText *BibleSource::findApi(const QString &translation) const
-{
-    for (const ApiText &t : m_texts.api)
-        if (t.abbrev.compare(translation, Qt::CaseInsensitive) == 0)
-            return &t;
-    return nullptr;
-}
-
 PassageResult BibleSource::verses(const QString &translation, const QList<VerseRange> &ranges)
 {
-    if (const ApiText *api = findApi(translation))
+    if (const ApiText *api = findApiText(m_texts.api, translation))
         return fetchedVerses(m_texts.fetched ? *m_texts.fetched : FetchedChapters(), *api, ranges, QDateTime::currentDateTimeUtc());
     const InstalledText *text = findInstalled(m_texts, translation);
     if (!text)
@@ -143,7 +135,7 @@ PassageResult BibleSource::verses(const QString &translation, const QList<VerseR
 
 VerseMatches BibleSource::findVerses(const QString &translation, const QString &text, int limit)
 {
-    if (findApi(translation))   // only the chapters that readings name are here, so a search would mislead
+    if (findApiText(m_texts.api, translation))   // only the chapters that readings name are here, so a search would mislead
         return {};
     const InstalledText *found = findInstalled(m_texts, translation);
     if (!found)

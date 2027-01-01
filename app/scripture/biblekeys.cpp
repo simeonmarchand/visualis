@@ -2,13 +2,13 @@
 
 #include <QLoggingCategory>
 #include <QNetworkReply>
-#include <QUrlQuery>
 
 Q_LOGGING_CATEGORY(lcBibleKeys, "visualis.bible.keys")
 
 namespace {
 
 constexpr char kAccount[] = "api-key";
+constexpr char kOldNlt[] = "nlt";   // not listed in providers()
 constexpr int kTestTimeoutMs = 10000;
 
 } // namespace
@@ -31,9 +31,12 @@ BibleKeys::BibleKeys(StoreFor stores, QObject *parent)
     : QObject(parent)
     , m_stores(std::move(stores))
     , m_providers{
-          {"esv", "ESV (Crossway)", "https://api.esv.org", QUrl("https://api.esv.org"), false, {}},
-          {"nlt", "NLT (Tyndale)", "https://api.nlt.to", QUrl("https://api.nlt.to"), false, {}},
-          {"api-bible", "API.Bible", "https://scripture.api.bible", QUrl("https://api.scripture.api.bible"), false, {}},
+          {"esv", "ESV (Crossway)", "https://api.esv.org",
+           "Visualis can't get ESV text yet. Until it can, paste ESV passages into your readings.", QUrl("https://api.esv.org"), false, {}},
+          {kApiBible, "API.Bible", "https://api.bible",
+           "Gets CSB, NLT, NKJV and other translations for your readings. Choose up to 3 copyrighted ones on api.bible, "
+           "then tick them here.", QUrl("https://rest.api.bible"), false, {}},
+          {kOldNlt, "NLT (Tyndale)", {}, {}, {}, false, {}},
       }
 {
 }
@@ -44,8 +47,15 @@ QVariantList BibleKeys::providers() const
 {
     QVariantList out;
     for (const Provider &p : m_providers)
-        out << QVariantMap{{"id", p.id}, {"name", p.name}, {"site", p.site}, {"hasKey", p.hasKey}, {"status", p.status}};
+        if (p.id != QLatin1String(kOldNlt))
+            out << QVariantMap{{"id", p.id}, {"name", p.name}, {"site", p.site}, {"about", p.about}, {"hasKey", p.hasKey},
+                               {"status", p.status}};
     return out;
+}
+
+bool BibleKeys::oldNltKey() const
+{
+    return find(QString::fromLatin1(kOldNlt))->hasKey;
 }
 
 BibleKeys::Provider *BibleKeys::find(const QString &id)
@@ -150,6 +160,7 @@ void BibleKeys::removeKey(const QString &provider)
             p->hasKey = false;
             p->status = QStringLiteral("Key removed from the Keychain.");
             qCInfo(lcBibleKeys).noquote() << provider << "key removed";
+            emit keyRemoved(provider);
         } else {
             p->status = r.error;
         }
@@ -158,7 +169,7 @@ void BibleKeys::removeKey(const QString &provider)
 
 void BibleKeys::testKey(const QString &provider)
 {
-    if (!find(provider))
+    if (!find(provider) || provider == QLatin1String(kOldNlt))
         return;
     struct Loaded {
         std::optional<QByteArray> key;
@@ -182,8 +193,8 @@ void BibleKeys::testKey(const QString &provider)
     }));
 }
 
-// One small request each provider answers only with a good key. The key goes in a header, or
-// in the query where the provider asks for it there (NLT), and never into a message or log.
+// One small request each provider answers only with a good key. The key goes in a header, and never
+// into an address, a message or a log.
 void BibleKeys::send(const QString &provider, const QByteArray &key)
 {
     const Provider *p = find(provider);
@@ -193,12 +204,6 @@ void BibleKeys::send(const QString &provider, const QByteArray &key)
         url.setPath(QStringLiteral("/v3/passage/text/"));
         url.setQuery(QStringLiteral("q=John+11:35"));
         request.setRawHeader("Authorization", "Token " + key);
-    } else if (provider == QLatin1String("nlt")) {
-        url.setPath(QStringLiteral("/api/passages"));
-        QUrlQuery query;
-        query.addQueryItem(QStringLiteral("ref"), QStringLiteral("John.11.35"));
-        query.addQueryItem(QStringLiteral("key"), QString::fromUtf8(key));
-        url.setQuery(query);
     } else {
         url.setPath(QStringLiteral("/v1/bibles"));
         request.setRawHeader("api-key", key);

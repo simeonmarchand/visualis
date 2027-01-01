@@ -1,0 +1,474 @@
+#include "fakeapibible.h"
+#include "testbibles.h"
+
+#include "library/libraryfiles.h"
+#include "library/servicelist.h"
+#include "library/songlibrary.h"
+#include "live/livestate.h"
+#include "scripture/apibibles.h"
+#include "scripture/biblelibrary.h"
+#include "service/servicestore.h"
+
+#include <QRegularExpression>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <atomic>
+
+using namespace visualis;
+
+namespace {
+
+const QString kBible = QStringLiteral("0123456789abcdef-01");
+
+QByteArray path(const QString &chapter, const QString &bible = kBible)
+{
+    return QStringLiteral("/v1/bibles/%1/chapters/%2").arg(bible, chapter).toLatin1();
+}
+
+// It never reaches a Keychain.
+class FakeKey : public CredentialStore
+{
+public:
+    FakeKey() : CredentialStore(QStringLiteral("fake")) {}
+    std::optional<QByteArray> loadSecret(QString *) const override
+    {
+        ++reads;
+        return present ? std::optional<QByteArray>("synthetic-key") : std::nullopt;
+    }
+    std::atomic_bool present = true;
+    mutable std::atomic_int reads = 0;
+};
+
+UsfxImport bundled()
+{
+    UsfxImport out;
+    for (const QString &book : {"ACT", "JHN"})
+        for (int c : {3, 4, 5})
+            out.verses << UsfxVerse{book, c, 1, 1, true, QStringLiteral("Bundled %1 %2.").arg(book).arg(c), {}};
+    return out;
+}
+
+} // namespace
+
+// #208: when chapters are fetched, and what arrives. All the text is made up, and the server is on localhost.
+class ApiBiblesTest : public QObject
+{
+    Q_OBJECT
+
+    // An open library with the API.Bible translation NXT, and its parts as the app wires them.
+    struct App {
+        explicit App(const QString &folder, FakeApiBible &server, bool withTranslation = true)
+            : bibles(&songs, folder + "-bibles.sqlite")
+        {
+            if (!songs.openLibrary(folder))
+                qFatal("no library");
+            if (withTranslation)
+                addTranslation();
+            services.followBibles(&bibles);
+            api.setBaseUrl(server.url());
+            api.setFirstWaitMs(40);
+        }
+        void addTranslation(const QString &abbrev = "NXT", const QString &bible = kBible)
+        {
+            BibleTranslation t{{}, abbrev, abbrev + " Test Bible", "api_bible", QStringLiteral(R"({"bibleId":"%1"})").arg(bible),
+                               "api_terms", abbrev, "Copyright of " + abbrev, true};
+            if (!TranslationStore(*songs.library()).save(t).ok)
+                qFatal("not registered");
+            bibles.registryChanged();
+        }
+        // Saves a service with a reading for each of `references`, in `translation`.
+        QUuid addService(const QDate &date, const QStringList &references, const QString &translation = "NXT")
+        {
+            Service s;
+            s.title = date.toString(Qt::ISODate);
+            s.date = date;
+            for (const QString &reference : references) {
+                ServiceItem item;
+                item.kind = ServiceItem::Kind::Scripture;
+                item.title = item.body = reference;
+                if (!translation.isEmpty())
+                    itempassage::setTranslations(item.passage, {translation});
+                s.items << item;
+            }
+            if (!ServiceStore(*songs.library()).save(s).ok)
+                qFatal("not saved");
+            return s.id;
+        }
+        // What a reading of `reference` shows now, or why it can't.
+        QString text(const QString &reference, const QString &translation = "NXT") const
+        {
+            BibleSource source(bibles.texts());
+            const PassageResult r = source.verses(translation, parseReference(reference).ranges);
+            return r.ok() ? r.passage.verses.first().text : r.error;
+        }
+
+        SongLibrary songs;
+        BibleLibrary bibles;
+        LiveState live;
+        ServiceList services{&songs, &live};
+        std::shared_ptr<FakeKey> key = std::make_shared<FakeKey>();
+        ApiBibles api{&songs, &bibles, &services, [this](const QString &) { return key; }};
+    };
+
+    std::unique_ptr<QTemporaryDir> m_dir;
+    QString m_folder;
+    const QDate m_today = QDate::currentDate();
+
+    static void serve(FakeApiBible &server, const QString &book, int chapter, const QString &text, bool held = false)
+    {
+        server.on(path(QStringLiteral("%1.%2").arg(book).arg(chapter)),
+                  {200, FakeApiBible::chapter(book, chapter, {text, "Second."}), {}, held});
+    }
+    // Puts chapters into the library's file before it opens.
+    void store(const FetchedChapters &chapters)
+    {
+        QVERIFY(QDir().mkpath(m_folder));
+        QCOMPARE(changeApiBibles(apiBiblesPath(m_folder), {chapters, {}}, QDateTime::currentDateTimeUtc()), "");
+    }
+    static FetchedChapter stored(const QString &book, int chapter, const QString &text, int daysAgo)
+    {
+        return {QDateTime::currentDateTimeUtc().addDays(-daysAgo), false, {Verse{book, chapter, 1, 1, true, text, text}}};
+    }
+    static constexpr int kQuietMs = 400;   // longer than the wait that gathers changes
+
+private slots:
+    void init()
+    {
+        m_dir = std::make_unique<QTemporaryDir>();
+        m_folder = m_dir->filePath("library");
+        QCOMPARE(writeTestBibles(m_folder + "-bibles.sqlite", {{"KJV", bundled()}, {"BSB", bundled()}}), "");
+    }
+
+    void getsTheServicesOfTheNextTwoWeeks()
+    {
+        FakeApiBible server;
+        serve(server, "JHN", 3, "Three.");
+        serve(server, "JHN", 4, "Four.");
+        serve(server, "ACT", 3, "Acts.");
+        serve(server, "ACT", 4, "Too late.");
+        App app(m_folder, server);
+        QCOMPARE(app.text("John 3:1"), "John 3 in NXT hasn't been fetched from API.Bible yet.");
+        app.addService(m_today, {"John 3:1-2", "John 3:2; 4:1"});
+        app.addService(m_today.addDays(14), {"Acts 3"});
+        app.addService(m_today.addDays(15), {"Acts 4"});
+        app.addService(m_today.addDays(-1), {"Acts 4"});
+        app.services.createService("Another");   // as an import does, it says that the services changed
+        QTRY_COMPARE(app.text("Acts 3:1"), "Acts.");
+        QTRY_VERIFY(!app.api.fetching());
+        QCOMPARE(app.text("John 3:1"), "Three.");
+        QCOMPARE(app.text("John 4:1"), "Four.");
+        QList<QByteArray> asked = server.paths();
+        std::sort(asked.begin(), asked.end());
+        QCOMPARE(asked, (QList<QByteArray>{path("ACT.3"), path("JHN.3"), path("JHN.4")}));   // each once
+        QCOMPARE(app.key->reads, 1);
+        QCOMPARE(app.api.problem(), "");
+        // It's in the file for the next start.
+        QTRY_COMPARE(readApiBibles(apiBiblesPath(m_folder)).chapters.size(), 3);
+    }
+
+    // An unsigned build can show a Keychain dialog, so nothing reads the key for no reason.
+    void readsNoKeyWithNothingToGet_data()
+    {
+        QTest::addColumn<bool>("registered");
+        QTest::addColumn<QString>("translation");
+        QTest::newRow("no API translation") << false << "KJV";
+        QTest::newRow("no reading uses it") << true << "KJV";
+        QTest::newRow("its text is here") << true << "NXT";
+    }
+    void readsNoKeyWithNothingToGet()
+    {
+        QFETCH(bool, registered);
+        QFETCH(QString, translation);
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Stored.", 3)}});
+        FakeApiBible server;
+        App app(m_folder, server, registered);
+        app.addService(m_today, {"John 3:1"}, translation);
+        app.services.createService("Another");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(app.key->reads, 0);
+        QVERIFY(server.requests.isEmpty());
+        if (registered)
+            QCOMPARE(app.text("John 3:1"), "Stored.");
+    }
+
+    void getsDueTextAgainAndKeepsShowingItMeanwhile()
+    {
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Old.", 20)}, {{kBible, "JHN", 4}, stored("JHN", 4, "Unused.", 20)}});
+        FakeApiBible server;
+        serve(server, "JHN", 3, "New.", true);
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(server.paths(), QList<QByteArray>{path("JHN.3")});
+        QCOMPARE(app.text("John 3:1"), "Old.");
+        server.release();
+        QTRY_COMPARE(app.text("John 3:1"), "New.");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(server.requests.size(), 1);   // no reading uses John 4
+    }
+
+    void neverShowsExpiredText()
+    {
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Old.", 31)}});
+        FakeApiBible server;
+        server.on(path("JHN.3"), {500, {}});
+        App app(m_folder, server);
+        QTRY_COMPARE(app.text("John 3:1"), "John 3 in NXT is over 30 days old, so it has to be fetched again.");
+        // Its text is deleted even though no service needs it and nothing new came.
+        QTRY_VERIFY(readApiBibles(apiBiblesPath(m_folder)).chapters.value({kBible, "JHN", 3}).verses.isEmpty());
+    }
+
+    void followsAReadingsChanges()
+    {
+        FakeApiBible server;
+        serve(server, "JHN", 3, "Three.");
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        QVERIFY(app.services.createService("Sunday"));
+        QVERIFY(app.services.addScripture(app.services.openId(), "John 3:1"));
+        QTest::qWait(kQuietMs);
+        QVERIFY(server.requests.isEmpty());   // it shows in the KJV
+        QVERIFY(app.bibles.setDefaultTranslation("NXT"));
+        QTRY_COMPARE(app.text("John 3:1"), "Three.");
+        QVERIFY(app.services.addScripture(app.services.openId(), "John 4:1"));
+        QTRY_COMPARE(app.text("John 4:1"), "Four.");
+    }
+
+    void pastedTextNeedsNoChapter()
+    {
+        FakeApiBible server;
+        App app(m_folder, server);
+        QVERIFY(app.services.createService("Sunday"));
+        QVERIFY(app.services.addScripture(app.services.openId(), "John 3:1"));
+        const QString item = app.services.items().first().toMap().value("id").toString();
+        QVERIFY(app.services.setReadingPastedText(app.services.openId(), item, "NXT", "1 Pasted."));
+        QVERIFY(app.bibles.setDefaultTranslation("NXT"));
+        QTest::qWait(kQuietMs);
+        QVERIFY(server.requests.isEmpty());
+    }
+
+    void aLiveReadingKeepsItsWords()
+    {
+        FakeApiBible server;
+        serve(server, "JHN", 3, "Fetched.", true);
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        QVERIFY(app.bibles.setDefaultTranslation("NXT"));
+        QVERIFY(app.services.createService("Sunday"));
+        QVERIFY(app.services.addScripture(app.services.openId(), "John 3:1"));
+        QVERIFY(app.services.addScripture(app.services.openId(), "John 4:1"));
+        QVERIFY(app.services.goLive(0));
+        const auto shown = [&app] { return app.live.content().regions.value("main").text; };
+        QVERIFY2(shown().contains("Bundled JHN 3."), qPrintable(shown()));
+        QTRY_COMPARE(server.requests.size(), 1);
+        server.release();
+        QTRY_COMPARE(app.text("John 3:1"), "Fetched.");
+        QVERIFY2(shown().contains("Bundled JHN 3."), qPrintable(shown()));
+        QVERIFY(app.services.goLive(1));
+        QVERIFY(app.services.goLive(0));
+        QVERIFY2(shown().contains("Fetched."), qPrintable(shown()));
+        // Slides credit the abbreviation. Settings has the full notice.
+        QCOMPARE(app.live.content().regions.value("attribution").text, "NXT");
+    }
+
+    void stopsAfterABadKeyUntilItChanges()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {401, "{}"});
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1", "John 4:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(app.api.problem(), "API.Bible rejected the key. Check it in Settings > Bibles.");
+        app.services.createService("And another");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(server.requests.size(), 1);
+        QVERIFY(!app.api.fetching());
+
+        serve(server, "JHN", 3, "Three.");
+        app.api.keyChanged(false);
+        QTRY_COMPARE(app.text("John 4:1"), "Four.");
+        QCOMPARE(app.text("John 3:1"), "Three.");
+        QCOMPARE(app.api.problem(), "");
+        QCOMPARE(app.key->reads, 2);
+    }
+
+    void saysWhenThereIsNoKey()
+    {
+        FakeApiBible server;
+        App app(m_folder, server);
+        app.key->present = false;
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(app.api.problem(), "No API.Bible key is saved on this Mac. Add it in Settings > Bibles.");
+        app.services.createService("And another");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(app.key->reads, 1);
+        QVERIFY(server.requests.isEmpty());
+    }
+
+    void oneForbiddenBibleDoesntStopTheOthers()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {403, "{}"});
+        server.on(path("JHN.4"), {403, "{}"});
+        server.on(path("JHN.3", "other-01"), {200, FakeApiBible::chapter("JHN", 3, {"Other."})});
+        App app(m_folder, server);
+        app.addTranslation("OTH", "other-01");
+        app.addService(m_today, {"John 3:1", "John 4:1"});
+        app.addService(m_today, {"John 3:1"}, "OTH");
+        app.services.createService("Another");
+        QTRY_COMPARE(app.text("John 3:1", "OTH"), "Other.");
+        QTRY_VERIFY(!app.api.fetching());
+        QVERIFY2(app.api.problem().contains("NXT"), qPrintable(app.api.problem()));
+        QCOMPARE(server.requests.size(), 2);   // it doesn't ask for a second chapter of the forbidden one
+    }
+
+    void triesAgainAfterAnError()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {503, "{}"});
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_VERIFY(server.requests.size() >= 2);
+        QVERIFY(!app.api.problem().isEmpty());
+        serve(server, "JHN", 3, "Three.");
+        QTRY_COMPARE(app.text("John 3:1"), "Three.");
+        QCOMPARE(app.api.problem(), "");
+    }
+
+    void oneChaptersErrorDoesntHoldUpTheNext()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {500, "{}"});
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1", "John 4:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(app.text("John 4:1"), "Four.");
+    }
+
+    void remembersAChapterThatTheBibleLacks()
+    {
+        FakeApiBible server;   // answers 404
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(app.text("John 3:1"), "NXT doesn't have John 3.");
+        app.services.createService("And another");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(server.requests.size(), 1);
+    }
+
+    void doesntAskAgainForAnAnswerItCantRead()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {200, "<html>"});
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_VERIFY(!app.api.problem().isEmpty());
+        app.services.createService("And another");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(server.requests.size(), 1);
+    }
+
+    void refreshGetsAServicesTextAgain()
+    {
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Stored.", 1)}});
+        FakeApiBible server;
+        serve(server, "JHN", 3, "New.");
+        App app(m_folder, server);
+        const QUuid id = app.addService(m_today.addDays(40), {"John 3:1"});
+        QTRY_COMPARE(app.text("John 3:1"), "Stored.");
+        app.api.refreshService(id.toString(QUuid::WithoutBraces));
+        QTRY_COMPARE(app.text("John 3:1"), "New.");
+        QCOMPARE(server.requests.size(), 1);
+        QTRY_COMPARE(app.services.report(), "Refreshed 1 chapter from API.Bible.");
+
+        server.on(path("JHN.3"), {401, {}});
+        app.api.refreshService(id.toString(QUuid::WithoutBraces));
+        QTRY_COMPARE(app.services.report(),
+                     "The scripture wasn't refreshed. API.Bible rejected the key. Check it in Settings > Bibles.");
+        QCOMPARE(app.text("John 3:1"), "New.");
+
+        app.api.refreshService(app.addService(m_today, {"John 3:1"}, "KJV").toString(QUuid::WithoutBraces));
+        QCOMPARE(app.services.report(), "No reading in this service gets its text from API.Bible.");
+    }
+
+    void getsAWantedPassageFirst()
+    {
+        FakeApiBible server;
+        serve(server, "JHN", 3, "Three.", true);
+        serve(server, "JHN", 4, "Four.");
+        serve(server, "ACT", 3, "Acts.");
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1", "John 4:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(server.requests.size(), 1);
+        app.api.want("nxt", parseReference("Acts 3:1").ranges);
+        app.api.want("KJV", parseReference("Acts 5:1").ranges);
+        server.release();
+        QTRY_VERIFY(!app.api.fetching());
+        QCOMPARE(server.paths(), (QList<QByteArray>{path("JHN.3"), path("ACT.3"), path("JHN.4")}));
+        QCOMPARE(app.text("Acts 3:1"), "Acts.");
+    }
+
+    void removingTheKeyOrATranslationDeletesItsText()
+    {
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Mine.", 1)}, {{"other-01", "JHN", 3}, stored("JHN", 3, "Other.", 1)}});
+        FakeApiBible server;
+        App app(m_folder, server);
+        app.addTranslation("OTH", "other-01");
+        QTRY_COMPARE(app.text("John 3:1"), "Mine.");
+        app.api.removeBible(kBible);
+        QCOMPARE(app.text("John 3:1"), "John 3 in NXT hasn't been fetched from API.Bible yet.");
+        QCOMPARE(app.text("John 3:1", "OTH"), "Other.");
+        QTRY_COMPARE(readApiBibles(apiBiblesPath(m_folder)).chapters.size(), 1);
+        app.key->present = false;
+        app.api.keyChanged(true);
+        QVERIFY(app.text("John 3:1", "OTH") != "Other.");
+        QTRY_VERIFY(readApiBibles(apiBiblesPath(m_folder)).chapters.isEmpty());
+    }
+
+    void triesAFailedSaveAgain()
+    {
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Mine.", 1)}});
+        FakeApiBible server;
+        App app(m_folder, server);
+        QTRY_COMPARE(app.text("John 3:1"), "Mine.");
+        QCOMPARE(withConnection(apiBiblesPath(m_folder), {}, [&app](QSqlDatabase &db) {
+            if (!QSqlQuery(db).exec("BEGIN EXCLUSIVE"))
+                return QStringLiteral("couldn't lock it");
+            app.api.removeBible(kBible);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be saved"));
+            QTest::qWait(1500);   // longer than it waits for a lock
+            return QString();
+        }), "");
+        QTRY_VERIFY(readApiBibles(apiBiblesPath(m_folder)).chapters.isEmpty());
+    }
+
+    void anotherLibraryGetsNoneOfThisOnesText()
+    {
+        FakeApiBible server;
+        serve(server, "JHN", 3, "Three.", true);
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(server.requests.size(), 1);
+        const QString other = m_dir->filePath("other");
+        QVERIFY(app.songs.openLibrary(other));
+        app.addTranslation();
+        server.release();
+        QTest::qWait(kQuietMs);
+        QCOMPARE(app.text("John 3:1"), "John 3 in NXT hasn't been fetched from API.Bible yet.");
+        QVERIFY(!QFileInfo::exists(apiBiblesPath(other)));
+        QVERIFY(!app.api.fetching());
+    }
+};
+
+QTEST_MAIN(ApiBiblesTest)
+#include "tst_apibibles.moc"

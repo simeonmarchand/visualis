@@ -76,6 +76,7 @@ private slots:
     void readingInItsFallback();
     void readingWithNoText();
     void noReadingsIsSkipped();
+    void saysWhyAReadingsTextCantBeFetched();
     void decksUnchanged();
     void deckChangedOrMissing();
     void deckNotScannedYet();
@@ -418,6 +419,20 @@ void TestPreserviceCheck::noReadingsIsSkipped()
 {
     QCOMPARE(scriptureChecks({}),
              (QList<CheckLine>{{Area::Scripture, Status::Skipped, "Not checked: the service has no readings."}}));
+}
+
+// #208
+void TestPreserviceCheck::saysWhyAReadingsTextCantBeFetched()
+{
+    const QList<ReadingCheck> missing{{"John 3:16", true, {"John 3:16 shows in BSB."}}, {"Romans 8", true, {}}};
+    const CheckLine reading{Area::Scripture, Status::Warning, "John 3:16: John 3:16 shows in BSB."};
+    const CheckLine fine{Area::Scripture, Status::Ok, "1 reading has its text."};
+    QCOMPARE(scriptureChecks(missing, {false, "API.Bible rejected the key."}),
+             (QList<CheckLine>{{Area::Scripture, Status::Warning, "API.Bible rejected the key."}, reading, fine}));
+    QCOMPARE(scriptureChecks(missing, {true, ""}),
+             (QList<CheckLine>{{Area::Scripture, Status::Checking, "Getting text from API.Bible…"}, reading, fine}));
+    // It doesn't matter to a service whose readings all show as planned.
+    QCOMPARE(scriptureChecks({{"Romans 8", true, {}}}, {true, "Couldn't reach API.Bible."}), QList<CheckLine>{fine});
 }
 
 void TestPreserviceCheck::decksUnchanged()

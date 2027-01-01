@@ -74,7 +74,6 @@ public:
 private:
     // The installed translation in `texts` called `translation`, ignoring case, or null.
     static const InstalledText *findInstalled(const BibleTexts &texts, const QString &translation);
-    const ApiText *findApi(const QString &translation) const;
     // The installed database, or null when it can't be opened now.
     BundledSource *installed();
     // Whether the lookup just made in the installed database could be read, and why not.

@@ -252,7 +252,7 @@ Visualis comes with KJV, BSB, WEB and LSV. You can install another translation, 
 
 You can then use the translation like the others. You can make it the default, choose it for a reading, show it beside another translation, and search in it.
 
-- Don't install translations such as the NIV and NLT from a file. They need their publisher's permission. You can paste a passage into a reading instead.
+- Don't install translations such as the CSB and NLT from a file. They need their publisher's permission. Get them from API.Bible, as described below, or paste a passage into a reading.
 - Visualis installs only the 66 books that the bundled translations have. You can also install a file that has only the New Testament. If a reading needs a book that the translation doesn't have, the reading shows your fallback translation, and the pre-service check tells you.
 - Verse numbers come from the file. Some translations number a few verses differently from the KJV, so check any reading that shows two translations side by side.
 - Search needs spaces between words. In a language written without them, such as Chinese or Japanese, most searches find nothing. Type the reference instead.
@@ -260,6 +260,24 @@ You can then use the translation like the others. You can make it the default, c
 - If another program is using the text of an installed translation, a reading that Visualis hasn't loaded yet shows your fallback translation. It changes by itself once Visualis can read the text. Readings that are already loaded, or live, don't change.
 - To replace a translation with a newer file, install the new file with the same abbreviation. To remove a translation, choose **Remove…** beside it. Neither action changes a reading that's live.
 - Backups and exports don't include the text of an installed translation. If you restore a backup on another Mac, the Bibles page says that the translation isn't installed there. Install it again from its file.
+
+### CSB, NLT, NKJV and others from API.Bible
+
+These translations come from the internet, with your church's own free key.
+
+1. Make an account on [api.bible](https://api.bible) and choose your translations there. The free plan allows three copyrighted ones.
+2. Open Settings (⌘,) and choose **Bibles**. Under **API.Bible**, paste the key and choose **Save**.
+3. Choose **Choose translations…**, tick the ones you want, and choose **Save**.
+
+You can then use them for readings, and one of them can be the default.
+
+- Visualis gets the text ahead of time, for the open service and for the services of the next 14 days. Connect the Mac to the internet some time before the service. During the service it isn't needed.
+- If a passage isn't here yet, its reading shows your fallback translation with a warning. The pre-service check lists it too.
+- A reading that's live never changes by itself. When its text arrives, it shows the next time you take the reading live.
+- To get a service's passages again, open the service's menu and choose **Refresh scripture**.
+- Visualis gets each passage again after two weeks, and never shows text that is more than 30 days old.
+- Backups and exports don't include this text. On another Mac, save the key there.
+- A printed service has at most 100 verses from API.Bible. A line on the page says where the text stops.
 
 ## Props
 

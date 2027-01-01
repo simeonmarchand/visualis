@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMutexLocker>
+#include <QRecursiveMutex>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTimeZone>
@@ -23,7 +25,15 @@ namespace {
 
 constexpr int kVersion = 1;   // the file's user_version
 constexpr int kRecordDays = 90;   // how long it's remembered that a chapter was here once
-constexpr char kBusyTimeout[] = "QSQLITE_BUSY_TIMEOUT=1000";
+constexpr char kBusyTimeout[] = "QSQLITE_BUSY_TIMEOUT=1000";   // for another program's lock
+
+// Held while the file is open. On macOS, SQLite gives an I/O error instead of waiting when another thread of this
+// program has the file locked.
+QRecursiveMutex *fileMutex()
+{
+    static QRecursiveMutex mutex;
+    return &mutex;
+}
 
 QString chapterName(const QString &book, int chapter)
 {
@@ -105,6 +115,14 @@ TextAge textAge(const QDateTime &fetchedAt, const QDateTime &now)
     return fetchedAt.addDays(kTextDueDays) <= now || fetchedAt > now.addDays(1) ? TextAge::Due : TextAge::Fresh;
 }
 
+const ApiText *findApiText(const QList<ApiText> &texts, const QString &abbrev)
+{
+    for (const ApiText &t : texts)
+        if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
+            return &t;
+    return nullptr;
+}
+
 QList<std::pair<QString, int>> chaptersIn(const QList<VerseRange> &ranges)
 {
     QList<std::pair<QString, int>> out;
@@ -181,6 +199,7 @@ QString apiBiblesPath(const QString &libraryFolder)
 
 ApiBiblesFile readApiBibles(const QString &path)
 {
+    const QMutexLocker lock(fileMutex());
     ApiBiblesFile out;
     if (!QFileInfo::exists(path))
         return out;
@@ -213,6 +232,7 @@ ApiBiblesFile readApiBibles(const QString &path)
 
 QString changeApiBibles(const QString &path, const ApiBiblesChange &change, const QDateTime &now)
 {
+    const QMutexLocker lock(fileMutex());   // recursive, because this reads the file first
     constexpr QFile::Permissions onlyThisUser = QFile::ReadOwner | QFile::WriteOwner;
     const auto failed = [](const QString &why) {
         return QStringLiteral("The fetched Bible text couldn't be saved: %1").arg(why);

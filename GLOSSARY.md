@@ -16,6 +16,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Installed translation**: a public domain or openly licensed Bible translation that the church installed from a file (#418). Its text is in `installed-bibles.sqlite` in the library folder. Its `bible_translation` row records why the church may use it. `BibleSource` reads verses from it or from the bundled translations.
 
+**Fetched text**: the chapters of an API.Bible translation (#208). The church's own key gets them ahead of time. They're kept in memory and in `api-bibles.sqlite` in the library folder for at most 30 days, and never go into a backup or an export. `ApiBibles` (`app/scripture/apibibles.h`) decides what to get, and `FetchedChapters` is in `core/scripture/apibibletext.h`.
+
 **Item passage**: the data a reading keeps besides its reference. It holds the reading's translations, layout, pasted text, the slide breaks the operator moved, and its reference template (#417). The reference template is the template whose `reference` region draws the reading's reference. The item passage is stored in `ServiceItem::passage`. Code reads and writes it only through `core/scripture/itempassage.h`, which documents the keys.
 
 **Expansion**: turning a scripture item into a Song before `liveItem` runs: the passage looked up, split into slides, one group per slide. The journal keeps that Song, so recovery needs no lookup. `expandScripture` in `core/scripture/expansion.h`.

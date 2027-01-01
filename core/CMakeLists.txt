@@ -121,6 +121,7 @@ qt_add_library(visualis_core STATIC
     scripture/pairing.h scripture/pairing.cpp
     scripture/itempassage.h scripture/itempassage.cpp
     scripture/translationstore.h scripture/translationstore.cpp
+    scripture/apibiblechoice.h scripture/apibiblechoice.cpp
     scripture/installedbibles.h scripture/installedbibles.cpp
     output/displaykeys.h
     output/displayplacement.h output/displayplacement.cpp

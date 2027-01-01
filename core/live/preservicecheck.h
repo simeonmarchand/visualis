@@ -90,7 +90,16 @@ struct ReadingCheck {
     bool operator==(const ReadingCheck &) const = default;
 };
 
-QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings);
+// The text of readings in API.Bible translations (#208).
+struct FetchCheck {
+    bool fetching = false;
+    QString problem;   // why it can't be fetched now; "" when it can
+
+    bool operator==(const FetchCheck &) const = default;
+};
+
+// `fetch` gets a line only when a reading doesn't show as planned.
+QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings, const FetchCheck &fetch = {});
 
 // These are an item's slides whose text the audience output cuts off (#583).
 struct TextCheck {
@@ -155,6 +164,7 @@ struct ServiceCheck {
     bool mediaChecking = false;
     PreflightReport media;
     QList<ReadingCheck> readings;
+    FetchCheck fetch;
     QList<TextCheck> texts;
     bool textChecking = false;
     QList<DeckCheck> decks;

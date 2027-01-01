@@ -42,7 +42,7 @@ Core has a `VerseSource` interface. Code above it calls `verses(translation, ran
 |---|---|---|---|
 | `bundled` | KJV, BSB, WEB, LSV | `bibles.sqlite` in the app bundle's Resources, read-only | yes |
 | `installed` | public domain or openly licensed ones the church installs from a file (#418) | `installed-bibles.sqlite` in the library folder | added later |
-| `api` | ESV (api.esv.org), NLT (api.nlt.to), NKJV and CSB (API.Bible) | the `scripture_cache` table in the library, with expiry | yes |
+| `api` | CSB, NLT, NKJV and others from API.Bible (#208); ESV from api.esv.org (#638) | memory, and `api-bibles.sqlite` in the library folder, for at most 30 days | API.Bible; ESV later |
 | `pasted` | any | the service item | yes |
 | `licensed` | future publisher agreements | an imported file in the library folder | interface only |
 
@@ -68,13 +68,19 @@ Core has a `VerseSource` interface. Code above it calls `verses(translation, ran
 
 ### 1.2 API translations
 
-Each church enters its own keys (plan 7.5). These terms come from Simeon's research on 2026-12-01. Confirm each one against the provider's terms page before S8 starts.
+Each church enters its own keys (plan 7.5). The API.Bible terms were read on 2027-01-01 for #208, from its [terms](https://api.bible/terms-and-conditions), [guides](https://docs.api.bible) and [help center](https://care.api.bible). The ESV terms come from Simeon's research on 2026-12-01 and are to be confirmed on #638.
 
 | Provider | Translations | Terms to respect |
 |---|---|---|
 | Crossway, api.esv.org | ESV | Non-commercial use. At most 500 verses cached. |
-| Tyndale, api.nlt.to | NLT | Limits and on-screen notice to confirm. |
-| API.Bible, free plan | NKJV, CSB | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text refreshed within 30 days. The app never modifies the text. Whether FUMS usage reporting is required is to confirm. |
+| API.Bible, Starter plan (free) | CSB, NLT, NKJV and others | Non-commercial use, up to 3 copyrighted Bibles and 5,000 calls a month. Stored text is refreshed at least every 30 days. The text is never changed, punctuation included. |
+
+Tyndale's own API (api.nlt.to) closed on 2027-01-01, so NLT comes from API.Bible.
+
+More of API.Bible's terms, and what the app does about them:
+- **Credit (section 7).** A slide shows the abbreviation that the API gives. Settings > Bibles shows the translation's name, its full notice, a link to the publisher, and the link to https://api.bible that the Starter plan requires.
+- **Usage reports (FUMS, section 14).** Only web apps have to send them, and the guide exempts mobile apps. No page mentions desktop apps. Visualis isn't a web app, so it sends none.
+- **Protection of the text (section 12).** The terms ask for DRM, which an open-source app can't really have. Each church accepts the terms with its own key (Simeon, 2027-01-01). Visualis lets only the Mac's user read the stored text, keeps it out of backups and exports, and prints at most 100 verses of it at a time.
 
 The app must not use any of these APIs to download a whole Bible. It fetches only the passages a service uses.
 
@@ -88,13 +94,13 @@ A `licensed` source reads an imported file from the library folder and implement
 
 ## 2. Translation registry and licensing record
 
-Library migration **v9** (`Library::migrations()`, S3) adds `bible_translation`. Migrations are fixed numbered steps, so the later tables in this spec (`service_item.passage` in S6, `scripture_cache` in S8) each come in the next migration their slice ships, not in v9.
+Library migration **v9** (`Library::migrations()`, S3) adds `bible_translation`. Migrations are fixed numbered steps, so the later table in this spec (`service_item.passage` in S6) comes in the next migration its slice ships, not in v9.
 
 | Column | Values |
 |---|---|
 | `id`, `abbrev`, `name` | |
 | `source` | `bundled`, `installed`, `api_esv`, `api_nlt`, `api_bible`, `pasted`, `licensed` |
-| `source_config` | JSON, for example the API.Bible bible id |
+| `source_config` | JSON, for example `{"bibleId": "…"}` for an API.Bible translation |
 | `license_basis` | `public_domain`, `open_license`, `api_terms`, `quotation_limits`, `publisher_license` |
 | `attribution_short` | for example "NLT" |
 | `attribution_full` | optional full notice, for translations that require one |
@@ -293,44 +299,46 @@ Test fixtures use public-domain text (KJV, WEB, BSB) laid out in each site's for
 
 ## 8. API translations
 
+This section describes API.Bible (#208). ESV has its own rules and comes with #638.
+
 ### Where the code goes
 
-- **Core parses each provider's responses into a `Passage`.** Its tests use canned JSON and HTML that hold public-domain text.
-- **The app does the networking** with an asynchronous `QNetworkAccessManager`, as `PcoClient` does.
+- **Core parses the answers** (`core/scripture/apibible.h`) into the same `Verse`s as the bundled Bibles. Its tests use answers that hold public-domain or made-up text.
+- **Core keeps the fetched chapters** (`core/scripture/apibibletext.h`), and `BibleSource` reads them.
+- **The app asks for them:** `ApiBibleClient` sends one request at a time, and `ApiBibles` decides what to get and when.
 
-### Cache
+### What is stored
 
-S8's migration adds `scripture_cache(translation_id, book, chapter, verse, verse_end, text, markup, fetched_at, expires_at)`.
-
-| Provider | Cache rule |
-|---|---|
-| API.Bible | Text expires 30 days after the app fetched it. |
-| NLT | To confirm on #208. Until then, text expires 30 days after the app fetched it, as for API.Bible. |
-| ESV | At most 500 verses. The cache evicts the oldest verses first, but never a verse that a service in the next 14 days uses. If the cache can't stay under the cap, the app refuses the fetch and shows a warning. |
+- The app fetches **whole chapters**, and only those that a reading or a lookup names. It needs a chapter's real end to apply the rules in section 3 ("Validating against a translation").
+- Readings use the chapters from memory. `api-bibles.sqlite` in the library folder carries them to the next start, so a locked or damaged file can't take a reading away. The text isn't in the library itself, so it never goes into a backup or an export. Another Mac fetches it with its own key.
+- A chapter is fetched again after 14 days if a service still needs it. After 30 days its text isn't shown any more, and it's deleted.
+- Removing the key deletes all the text in the open library, and removing a translation deletes its text.
 
 ### When the app fetches text
 
-1. after a Planning Center import or re-import, for every Scripture item whose translation comes from an API
-2. when an item's reference or translation changes
-3. when the operator chooses "Refresh scripture" on a service
+1. when a library opens, for the open service and the services of the next 14 days
+2. after a Planning Center import or re-import, and when a reading, its translation or the default changes
+3. when the operator chooses "Refresh scripture" in the service's menu
+
+The key is read from the Keychain once, and only when there's a chapter to get. After an error the app waits, longer each time. After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
 
 ### Rules
 
 - A lookup in the operator's preview times out after **3 s**.
-- **The app never fetches when a slide goes live.**
+- **The app never fetches when a slide goes live,** and text that arrives never changes what's live. A live reading shows it the next time it goes live.
 - The app uses the text exactly as the provider sent it (API.Bible terms). It may split the text into slides but never changes a word.
 
 ### Fallback
 
 Expansion uses only text the app already has. For each translation on an item it takes, in order:
 1. pasted text on the item
-2. bundled text, or unexpired cached API text
+2. bundled or installed text, or fetched text that is under 30 days old
 3. the fallback translation (below)
 
 If a translation's text is missing or expired:
 - the item expands in the fallback translation (BSB), with BSB's attribution
 - the item shows a warning badge
-- the service's readiness check lists the item, as it lists missing media in Phase 3
+- the pre-service check lists the item, and says when the key or the connection is the cause
 
 ## 9. Planning Center import and re-import
 
@@ -378,7 +386,7 @@ Each slice gets one GitHub issue. Work them in about this order.
 | S5 (#205) | Scripture expansion: synthetic Song, `Group::regionText`, built-in scripture template, multi-region output, markup | S2, S3, S4 | `liveItem` Scripture case; `render` regions; journal round trip |
 | S6 (#206) | Scripture items in the UI: `addScripture`, add menu, search Bible group, `PassageDocumentPanel`, moving slide breaks | S5, #181 | `ServiceList::addScripture`; QML tests |
 | S7 (#207) | Paste-in: sample spike, `parsePastedPassage`, `PastePassageDialog` | S5 | parser on public-domain fixtures in each site's format |
-| S8 (#208) | API translations: ESV, NLT, API.Bible parsers, cache with expiry and cap, prefetch, fallback, readiness warnings | S3, S5 | response parsers, cache eviction, fallback expansion |
+| S8 (#208) | API.Bible: parser, stored chapters with expiry, prefetch, fallback, pre-service check (ESV is #638) | S3, S5 | parser, stored chapters, when it fetches, fallback expansion |
 | S9 (#209) | More than one translation: side by side (verses paired, gaps, Romans 16:25–27 moved) and alternating | S5 | pairing in expansion |
 | S10 (#210) | Planning Center import and re-import for scripture, plus the property test | S6, S8 | `planimport`; re-import property test |
 | S11 (#211, stretch) | Full-text Bible search: #238 builds an FTS5 index into `bibles.sqlite` and adds `BundledSource::findVerses`; #239 adds a Verses group to global search | S2, S6 | `findVerses` on synthetic verses; search find step |
@@ -396,7 +404,4 @@ The issue that depends on each check tracks it.
 |---|---|
 | BSB and LSV: availability on eBible.org, their licenses, and the attribution each needs | S2 |
 | Bundle size with four translations | S2 |
-| API.Bible free plan covers NKJV and CSB; whether it requires FUMS reporting | S8 |
-| On-screen copyright text required by each API provider | S8 |
-| NLT API limits and terms | S8 |
-| The ESV 500-verse cache rule | S8 |
+| The ESV 500-verse cache rule | #638 |

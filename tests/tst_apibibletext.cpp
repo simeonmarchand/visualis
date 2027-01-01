@@ -8,6 +8,9 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <atomic>
+#include <thread>
+
 using namespace visualis;
 
 namespace {
@@ -184,6 +187,33 @@ private slots:
             QSqlQuery q(db);
             return q.exec("SELECT count(*) FROM chapter") && q.next() ? q.value(0).toString() : QStringLiteral("no");
         }), "1");
+    }
+
+    // Another library window, or a look at the file, can read it while it's being written.
+    void canBeReadWhileItsWritten()
+    {
+        QCOMPARE(changeApiBibles(m_path, {{{{kBible, "JHN", 1}, chapter("JHN", 1, {"One."})}}, {}}, kNow), "");
+        QStringList errors;
+        std::atomic_bool done = false;
+        std::thread writer([&] {
+            for (int i = 0; i < 300; ++i) {
+                const FetchedChapters save{{{kBible, "JHN", i % 21 + 1}, chapter("JHN", i % 21 + 1, QStringList(40, "Words."))}};
+                if (const QString error = changeApiBibles(m_path, {save, {}}, kNow); !error.isEmpty())
+                    errors << error;
+            }
+            done = true;
+        });
+        int reads = 0, unread = 0;
+        while (!done) {
+            ++reads;
+            const ApiBiblesFile read = readApiBibles(m_path);
+            unread += read.state != ApiBiblesFile::State::Ok || read.chapters.isEmpty();
+        }
+        writer.join();
+        QCOMPARE(errors, QStringList());
+        QCOMPARE(unread, 0);
+        QVERIFY(reads > 10);
+        QCOMPARE(readApiBibles(m_path).chapters.size(), 21);
     }
 
     void aLockedFileIsntDamaged()

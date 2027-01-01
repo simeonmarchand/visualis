@@ -48,6 +48,9 @@ struct ApiText {
     bool operator==(const ApiText &) const = default;
 };
 
+// The text in `texts` of the translation `abbrev`, ignoring case, or null.
+const ApiText *findApiText(const QList<ApiText> &texts, const QString &abbrev);
+
 // The chapters that `ranges` name, each once, in order. A chapter past the end of its book isn't one.
 QList<std::pair<QString, int>> chaptersIn(const QList<VerseRange> &ranges);
 

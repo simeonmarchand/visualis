@@ -105,6 +105,7 @@ qt_add_qml_module(visualis_ui
         qml/PlanningCenterPane.qml
         qml/BiblesPane.qml
         qml/InstallTranslationDialog.qml
+        qml/ChooseBiblesDialog.qml
         qml/RemoveTranslationDialog.qml
         qml/DisplaysPane.qml
         qml/OutputDisplayChoice.qml
@@ -291,6 +292,8 @@ qt_add_qml_module(visualis_ui
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
         scripture/biblekeys.h scripture/biblekeys.cpp
         scripture/apibibleclient.h scripture/apibibleclient.cpp
+        scripture/apibibles.h scripture/apibibles.cpp
+        scripture/apibiblechooser.h scripture/apibiblechooser.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
         scripture/bibleinstaller.h scripture/bibleinstaller.cpp
         scripture/scriptureexpander.h scripture/scriptureexpander.cpp

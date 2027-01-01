@@ -1,13 +1,20 @@
+#include "fakeapibible.h"
 #include "installablebible.h"
 #include "operatorharness.h"
 #include "syntheticdeck.h"
 #include "testbibles.h"
+#include "testkeychain.h"
 
+#include "pco/credentialstore.h"
+#include "scripture/apibiblechooser.h"
+#include "scripture/apibibles.h"
 #include "scripture/bibleinstaller.h"
+#include "scripture/biblekeys.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/installedbibles.h"
 
 #include <QDesktopServices>
+#include <QScopeGuard>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -238,6 +245,75 @@ private slots:
                  "Not installed on this Mac. Install it again from its file.");
         QVERIFY(!item(settings, "translationNoteSBT")->isVisible());
         saveSnapshot(settings, "bibles-page");
+    }
+
+    // #208. tst_apibiblechooser and tst_apibibles test what the buttons do.
+    void translationsAreChosenFromApiBible()
+    {
+        if (!CredentialStore::isSupported())
+            QSKIP("no credential store on this system yet");
+        requireTestKeychain();
+        const auto store = BibleKeys::keychainStores()(BibleKeys::kApiBible);
+        const auto cleanUp = qScopeGuard([store] { store->remove(); });
+        QVERIFY(store->saveSecret("synthetic-key").ok);
+        FakeApiBible server;
+        server.on("/v1/bibles", {200, R"({"data":[
+            {"id":"nxt-01","abbreviation":"NXT","name":"Next Test Bible","copyright":"Next Test Bible, Copyright 2020 Test Press. example.org"},
+            {"id":"abc-01","abbreviation":"ABC","name":"A Better Copy","copyright":"Copyright 2019 Test Press. All rights reserved."},
+            {"id":"cba-01","abbreviation":"CBA","name":"Copied Bible, Again","copyright":"Copyright 2018 Test Press. All rights reserved."},
+            {"id":"kjv-01","abbreviation":"KJV","name":"King James Version","copyright":"PUBLIC DOMAIN"}]})"});
+        m_engine->singletonInstance<ApiBibles *>("Visualis.Ui", "ApiBibles")->setBaseUrl(server.url());
+
+        QQuickWindow *settings = biblesPage();
+        QTRY_VERIFY(item(settings, "api-bibleChoose")->isEnabled());
+        click(settings, "api-bibleChoose");
+        QTRY_VERIFY(opened(settings, "chooseBiblesDialog"));
+        QTRY_VERIFY(findItem(settings->contentItem(), "chooseBiblenxt-01"));
+        QVERIFY(!item(settings, "chooseBiblekjv-01")->isEnabled());
+        QVERIFY(!item(settings, "chooseBiblesSave")->isEnabled());
+        for (const char *tick : {"chooseBiblenxt-01", "chooseBibleabc-01", "chooseBiblecba-01"})
+            click(settings, tick);
+        saveSnapshot(settings, "choose-translations");
+        click(settings, "chooseBiblesSave");
+        QTRY_VERIFY(!opened(settings, "chooseBiblesDialog"));
+
+        QTRY_VERIFY(findItem(settings->contentItem(), "translationCopyrightNXT"));
+        QVERIFY(item(settings, "translationCopyrightNXT")->isVisible());
+        QVERIFY(!item(settings, "translationCopyrightKJV")->isVisible());
+        const QString links = item(settings, "translationLinksNXT")->property("text").toString();
+        QVERIFY2(links.contains("href=\"https://example.org\"") && links.contains("href=\"https://api.bible\""), qPrintable(links));
+        QVERIFY(!item(settings, "defaultTranslationNote")->isVisible());
+        QVERIFY(m_bibles->setDefaultTranslation("NXT"));
+        QTRY_VERIFY(item(settings, "defaultTranslationNote")->isVisible());
+        settings->resize(settings->width(), 1250);
+        QTest::qWait(0);
+        saveSnapshot(settings, "bibles-page-api");
+
+        // The search field and Cancel.
+        click(settings, "api-bibleChoose");
+        QTRY_VERIFY(findItem(settings->contentItem(), "chooseBiblenxt-01"));
+        item(settings, "chooseBiblesSearch")->setProperty("text", "better");
+        QTRY_VERIFY(!findItem(settings->contentItem(), "chooseBiblenxt-01"));
+        QVERIFY(findItem(settings->contentItem(), "chooseBibleabc-01"));
+        click(settings, "chooseBiblesCancel");
+        QTRY_VERIFY(!opened(settings, "chooseBiblesDialog"));
+    }
+
+    void theOldNltKeyCanBeRemoved()
+    {
+        if (!CredentialStore::isSupported())
+            QSKIP("no credential store on this system yet");
+        requireTestKeychain();
+        const auto store = BibleKeys::keychainStores()(QStringLiteral("nlt"));
+        const auto cleanUp = qScopeGuard([store] { store->remove(); });
+        QVERIFY(store->saveSecret("synthetic-key").ok);
+        QQuickWindow *settings = biblesPage();
+        settings->resize(settings->width(), 1250);
+        QTRY_VERIFY(item(settings, "oldNltKey")->isVisible());
+        QTRY_VERIFY(item(settings, "removeOldNltKey")->isEnabled());
+        click(settings, "removeOldNltKey");
+        QTRY_VERIFY(!item(settings, "oldNltKey")->isVisible());
+        QVERIFY(!store->loadSecret());
     }
 
 public slots:

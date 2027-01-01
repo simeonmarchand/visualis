@@ -428,6 +428,42 @@ private slots:
         QCOMPARE(words.credits, QStringList());
     }
 
+    // #208: section 12 of API.Bible's terms.
+    void onePrintHasAtMost100VersesFromApiBible()
+    {
+        const auto reading = [](const QString &title, int chapter, int from, int to, bool api) {
+            ScriptureExpansion e;
+            e.song = Song{};
+            e.fromApiBible = api;
+            e.translations = {api ? "NXT" : "KJV"};
+            e.attribution = e.translations.first();
+            e.verses << ReadingVerse{"PSA.119.0", "", "A title."};
+            for (int v = from; v <= to; ++v)
+                e.verses << ReadingVerse{QStringLiteral("PSA.%1.%2").arg(chapter).arg(v), QString::number(v), "Words"};
+            e.verses << ReadingVerse{e.verses.last().id, e.verses.last().number, "continued.", 0, true, true};
+            return std::pair{title, e};
+        };
+        TestService s;
+        for (const auto &[title, e] : {reading("First", 119, 1, 60, true), reading("Bundled", 118, 1, 150, false),
+                                       reading("Second", 119, 61, 120, true), reading("Third", 120, 1, 5, true)}) {
+            ServiceItem i = item(ServiceItem::Kind::Scripture, title);
+            i.body = "Psalm 119";
+            s.add(i, e.song, e);
+        }
+        const PrintSheet sheet = s.sheet(true);
+        QCOMPARE(sheet.words.size(), 4);
+        QCOMPARE(sheet.words[0].blocks.size(), 61);    // with its title
+        QCOMPARE(sheet.words[0].blocks.last().text, "60 Words continued.");
+        QCOMPARE(sheet.words[1].blocks.size(), 151);
+        QCOMPARE(sheet.words[2].blocks.size(), 42);    // a title, 40 verses and the line
+        QCOMPARE(sheet.words[2].blocks[40].text, "100 Words");
+        const QString left = "Not printed from Psalm 119:101 on. One print can have at most 100 verses from API.Bible.";
+        QCOMPARE(sheet.words[2].blocks.last().text, left);
+        QCOMPARE(sheet.words[3].blocks.size(), 1);
+        QCOMPARE(sheet.words[3].blocks.last().text, "Not printed from Psalm 120:1 on. One print can have at most 100 verses from API.Bible.");
+        QVERIFY2(sheet.problems.contains("\"Second\": " + left), qPrintable(sheet.problems.join('\n')));
+    }
+
     void aReadingInTwoTranslationsPrintsTheFirst_data()
     {
         QTest::addColumn<PassageLayout>("layout");

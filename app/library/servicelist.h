@@ -130,6 +130,8 @@ public:
     // have no slides. A change to the church's translations shows at once, except in a reading
     // that's live: that one stays as it is on screen until something else goes live.
     void followBibles(BibleLibrary *bibles);
+    // Reports what "Refresh scripture" got (ApiBibles, #208).
+    void reportScripture(const QString &report) { reportFromJob(report); }
     // The audience output's width divided by its height (#509). ServiceList splits readings to fit
     // that shape. A change of shape splits them again, except a live reading, as with a change of
     // translation. The value is 16:9 until set, and ServiceList ignores a value that isn't a

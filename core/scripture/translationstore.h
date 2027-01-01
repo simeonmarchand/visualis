@@ -28,6 +28,10 @@ struct BibleTranslation {
     bool bundled() const { return source == QLatin1String("bundled"); }
     // From a file the church chose (installedbibles.h, #418).
     bool installed() const { return source == QLatin1String("installed"); }
+    // From API.Bible, with the church's key (#208).
+    bool fromApiBible() const { return source == QLatin1String("api_bible"); }
+    // Its id there, from `sourceConfig`: {"bibleId": "de4e12af7f28f599-02"}. Empty for any other translation.
+    QString apiBibleId() const;
     bool operator==(const BibleTranslation &) const = default;
 };
 

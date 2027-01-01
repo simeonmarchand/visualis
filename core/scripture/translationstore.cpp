@@ -78,6 +78,11 @@ TranslationStore::Result setSetting(Library &library, const char *key, const QSt
 
 } // namespace
 
+QString BibleTranslation::apiBibleId() const
+{
+    return fromApiBible() ? QJsonDocument::fromJson(sourceConfig.toUtf8()).object()[QLatin1String("bibleId")].toString() : QString();
+}
+
 std::optional<BibleTranslation> findTranslation(const QList<BibleTranslation> &all, const QString &abbrev)
 {
     for (const BibleTranslation &t : all)

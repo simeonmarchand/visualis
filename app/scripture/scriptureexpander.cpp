@@ -1,12 +1,15 @@
 #include "scripture/scriptureexpander.h"
 
 #include "live/liveitem.h"
+#include "scripture/itempassage.h"
 #include "scripture/layouttextmeasure.h"
 #include "scripture/pastedsource.h"
 #include "scripture/translationstore.h"
 
 #include <QCryptographicHash>
 #include <QJsonDocument>
+
+#include <algorithm>
 
 namespace visualis {
 
@@ -25,7 +28,8 @@ struct ChurchTranslations {
         QString attribution = abbrev;
         for (const BibleTranslation &t : registered) {
             if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
-                attribution = !t.attributionFull.isEmpty() ? t.attributionFull
+                // API.Bible's terms (section 7) ask for the abbreviation here and the notice in the app (#208).
+                attribution = !t.attributionFull.isEmpty() && !t.fromApiBible() ? t.attributionFull
                               : !t.attributionShort.isEmpty() ? t.attributionShort
                                                               : t.abbrev;
         }
@@ -153,6 +157,9 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     ScriptureExpansion made = expandWith(tmpl);
     if (single && made.song && made.song->defaultTemplate != tmpl.id)
         made = expandWith(*single);
+    if (const auto first = std::ranges::find_if(made.translations, [](const QString &t) { return !t.isEmpty(); });
+        first != made.translations.cend())
+        made.fromApiBible = findApiText(m_texts.api, *first) && itempassage::pastedText(item.passage, *first).isEmpty();
     if (m_made.size() >= kKept)
         m_made.clear();
     m_made.insert(key, made);

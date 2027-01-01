@@ -174,6 +174,39 @@ PrintWords songWords(const LiveItem &live)
     return words;
 }
 
+// API.Bible's terms (section 12) allow at most this many of its verses in one print (#208).
+constexpr int kMaxApiBibleVerses = 100;
+
+// How many verses `v` is: a merged verse ("17–18") counts each, and a psalm title is none.
+int verseCount(const ReadingVerse &v)
+{
+    if (v.number.isEmpty() || v.continued)
+        return 0;
+    const QStringList ends = v.number.split(QChar(0x2013));
+    return qMax(1, ends.last().toInt() - ends.first().toInt() + 1);
+}
+
+// The verses that fit in the `left` that this print may still have, which it counts down. `leftOut` says where the
+// reading stops when they don't all fit.
+QList<ReadingVerse> withinLimit(const QList<ReadingVerse> &verses, int &left, QString &leftOut)
+{
+    const bool none = left == 0;
+    for (qsizetype i = 0; i < verses.size(); ++i) {
+        const int count = verseCount(verses[i]);
+        if (count <= left) {
+            left -= count;
+            continue;
+        }
+        const QStringList id = verses[i].id.split(u'.');   // "PSA.119.101"
+        const int chapter = id.value(1).toInt(), verse = id.value(2).toInt();
+        leftOut = QStringLiteral("Not printed from %1 on. One print can have at most %2 verses from API.Bible.")
+                      .arg(formatReference({VerseRange{id.value(0), chapter, verse, chapter, verse}})).arg(kMaxApiBibleVerses);
+        left = 0;
+        return none ? QList<ReadingVerse>() : verses.first(i);   // a psalm title alone isn't worth printing
+    }
+    return verses;
+}
+
 // Returns each verse whole, even if a slide cuts it.
 QList<PrintBlock> verseBlocks(const QList<ReadingVerse> &verses)
 {
@@ -188,8 +221,9 @@ QList<PrintBlock> verseBlocks(const QList<ReadingVerse> &verses)
     return blocks;
 }
 
-// Returns the words of a song, reading or text item. The other kinds have none.
-PrintWords itemWords(const RenderedItem &item)
+// Returns the words of a song, reading or text item. The other kinds have none. `apiVerses` is how many more verses
+// from API.Bible this print may have. `leftOut` gets the line that says where a reading stops because of that.
+PrintWords itemWords(const RenderedItem &item, int &apiVerses, QString &leftOut)
 {
     PrintWords words;
     switch (item.item().kind) {
@@ -198,7 +232,10 @@ PrintWords itemWords(const RenderedItem &item)
         break;
     case ServiceItem::Kind::Scripture:
         words.detail = readingDetail(item);
-        words.blocks = verseBlocks(item.expansion.verses);
+        words.blocks = verseBlocks(item.expansion.fromApiBible ? withinLimit(item.expansion.verses, apiVerses, leftOut)
+                                                               : item.expansion.verses);
+        if (!leftOut.isEmpty())
+            words.blocks << PrintBlock{{}, leftOut};
         // Some translations' attribution is only the abbreviation, which `detail` already has.
         if (item.expansion.attribution.trimmed() != printedTranslation(item.expansion))
             words.credits = item.expansion.attribution.split(u'\n', Qt::SkipEmptyParts);
@@ -234,6 +271,7 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
     if (service.date.isValid())
         sheet.subtitle = service.date.toString(QStringLiteral("dddd, d MMMM yyyy"));
     int number = 0;
+    int apiVerses = kMaxApiBibleVerses;
     qint64 total = 0;
     for (const RenderedItem &item : items) {
         const ServiceItem &source = item.item();
@@ -253,8 +291,11 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
             continue;
         if (const QString why = missingWords(item); !why.isEmpty())
             sheet.problems << QStringLiteral("\"%1\": %2").arg(source.title, why);
-        if (const PrintWords words = itemWords(item); !words.blocks.isEmpty())
+        QString leftOut;
+        if (const PrintWords words = itemWords(item, apiVerses, leftOut); !words.blocks.isEmpty())
             sheet.words << words;
+        if (!leftOut.isEmpty())
+            sheet.problems << QStringLiteral("\"%1\": %2").arg(source.title, leftOut);
     }
     if (total > 0)
         sheet.total = durationText(total * 1000);
