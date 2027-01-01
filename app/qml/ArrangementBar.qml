@@ -217,6 +217,110 @@ Rectangle {
             createArrangement(text)
     }
 
+    function deleteActive() {
+        deleteDialog.active = true
+        const question = deleteDialog.item as ArrangementDeleteDialog
+        question.ask(bar.songId, editor.activeArrangementId, editor.activeArrangementName, editor.activeIsDefault)
+    }
+
+    // The right-click menus (#571). Like the dialogs, they load on first use.
+    function loadedMenu(loader: Loader): VMenu {
+        loader.active = true
+        return loader.item as VMenu
+    }
+    // Starts the key of each right-click target, because the whole-service grid has a bar for each song.
+    readonly property string menuKey: "arrangement:" + (bar.itemId !== "" ? bar.itemId : bar.songId)
+
+    Loader {
+        id: barMenu
+        active: false
+        sourceComponent: VMenu {
+            objectName: "arrangementBarMenu"
+            VMenuItem {
+                objectName: "newArrangementItem"
+                text: "New Arrangement…"
+                onTriggered: bar.beginCreate()
+            }
+            VMenuItem {
+                objectName: "renameArrangementItem"
+                text: "Rename…"
+                offered: editor.activeIsNamed
+                onTriggered: bar.beginRename()
+            }
+            VMenuItem {
+                objectName: "defaultArrangementItem"
+                text: "Set Default"
+                offered: editor.activeIsNamed
+                enabled: !editor.activeIsDefault
+                onTriggered: bar.makeDefault(editor.arrangements[bar.activeComboIndex])
+            }
+            VMenuItem {
+                objectName: "resetOrderItem"
+                text: "Reset Order"
+                offered: editor.activeIsNamed
+                onTriggered: bar.resetOrder()
+            }
+            VMenuSeparator {}
+            VMenuItem {
+                objectName: "deleteArrangementItem"
+                text: "Delete…"
+                offered: editor.activeIsNamed
+                onTriggered: bar.deleteActive()
+            }
+        }
+    }
+
+    Loader {
+        id: groupMenu
+        active: false
+        sourceComponent: GroupMenu { objectName: "arrangementGroupMenu" }
+    }
+
+    component GroupMenu: VMenu {
+        id: groupActions
+        property var group: ({})   // as in editor.groups
+        VMenuItem {
+            objectName: "appendGroupItem"
+            text: "Add to the End"
+            onTriggered: bar.insertStep(groupActions.group.id, groupActions.group.label, -1)
+        }
+    }
+
+    Loader {
+        id: stepMenu
+        active: false
+        sourceComponent: StepMenu { objectName: "arrangementStepMenu" }
+    }
+
+    component StepMenu: VMenu {
+        id: steps
+        property int index: -1
+        property var step: ({})   // as in editor.sequence
+        // The order can change while the menu is open, such as by an import. The step may then be elsewhere.
+        function act(action: var) {
+            if (editor.sequence[steps.index]?.groupId === steps.step.groupId)
+                action()
+        }
+        VMenuItem {
+            objectName: "moveStepLeft"
+            text: "Move Left"
+            enabled: steps.index > 0
+            onTriggered: steps.act(() => bar.moveStep(steps.index, steps.index - 1, steps.step.label))
+        }
+        VMenuItem {
+            objectName: "moveStepRight"
+            text: "Move Right"
+            enabled: steps.index < editor.sequence.length - 1
+            onTriggered: steps.act(() => bar.moveStep(steps.index, steps.index + 1, steps.step.label))
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "removeStepItem"
+            text: "Remove"
+            onTriggered: steps.act(() => bar.removeStep(steps.index, steps.step.groupId, steps.step.label))
+        }
+    }
+
     function resetTransientState() {
         closeQuestions()
         cancelDrag()
@@ -418,6 +522,14 @@ Rectangle {
         return editor.arrangements.length > 0 ? 0 : -1
     }
 
+    // Under the controls. They take only the left button, so a right-click on one is for the bar.
+    MenuTarget {
+        anchors.fill: parent
+        key: bar.menuKey
+        menuFor: () => bar.nameMode === "" && editor.loaded ? bar.loadedMenu(barMenu) : null
+        markRadius: 0
+    }
+
     ColumnLayout {
         id: contentCol
         anchors.left: parent.left
@@ -585,12 +697,7 @@ Rectangle {
                     iconName: "trash"
                     tooltipText: "Delete arrangement"
                     focusPolicy: Qt.NoFocus
-                    onClicked: {
-                        deleteDialog.active = true
-                        const question = deleteDialog.item as ArrangementDeleteDialog
-                        question.ask(bar.songId, editor.activeArrangementId, editor.activeArrangementName,
-                                     editor.activeIsDefault)
-                    }
+                    onClicked: bar.deleteActive()
                 }
             }
 
@@ -675,6 +782,15 @@ Rectangle {
                         chipLabel: masterChip.modelData.label ?? ""
                         chipAccent: masterChip.accentCol
                         clickAppends: true
+                    }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: bar.menuKey + ":group:" + masterChip.modelData.id
+                        menuFor: () => {
+                            const menu = bar.loadedMenu(groupMenu) as GroupMenu
+                            menu.group = masterChip.modelData
+                            return menu
+                        }
                     }
                 }
             }
@@ -822,6 +938,17 @@ Rectangle {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: bar.removeStep(stepChip.index, stepChip.modelData.groupId, stepChip.modelData.label)
                                     }
+                                }
+                            }
+
+                            MenuTarget {
+                                anchors.fill: parent
+                                key: bar.menuKey + ":step:" + stepChip.index + ":" + stepChip.modelData.groupId
+                                menuFor: () => {
+                                    const menu = bar.loadedMenu(stepMenu) as StepMenu
+                                    menu.index = stepChip.index
+                                    menu.step = stepChip.modelData
+                                    return menu
                                 }
                             }
                         }

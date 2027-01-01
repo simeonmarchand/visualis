@@ -615,6 +615,87 @@ private slots:
     }
 
     // The bar's menu and Set Default ask before they take the live slide off the screen (#591).
+    // The bar, its groups and its steps each have a right-click menu (#571). The right-click changes nothing, and the
+    // items ask the same questions as the bar's buttons.
+    void theBarsRightClickMenusReachItsCommands()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Menu Song"));
+        ArrangementEditor editor;
+        openEditor(editor, songId);
+        const QString full = editor.createArrangement(QStringLiteral("Full"));
+        QVERIFY(!full.isEmpty());
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->resize(1280, 800);
+        m_services->showLibrarySong();
+        m_songs->select(songId);
+        QVERIFY(m_songs->goLive(1));   // the chorus
+        QTRY_VERIFY(findItem(window->contentItem(), "libraryArrangementsToggle")->isVisible());
+        click(window, findItem(window->contentItem(), "libraryArrangementsToggle"));
+        QQuickItem *bar = findItem(window->contentItem(), "libraryArrangementBar");
+        QTRY_VERIFY(findItem(bar, "sequenceStepChip_2"));
+        window->grabWindow();   // lays the chips out
+
+        const QStringList whole{"Verse 1", "Chorus", "Bridge"};
+        const auto order = [&] { return sequenceLabels(editor); };
+        QCOMPARE(order(), whole);
+        const auto menuOpens = [&](QPoint at, const QString &name) {
+            QTest::mousePress(window, Qt::RightButton, {}, at);
+            auto *menu = bar->findChild<QObject *>(name);
+            const bool onPress = menu && menu->property("visible").toBool();
+            QTest::mouseRelease(window, Qt::RightButton, {}, at);
+            return onPress && QTest::qWaitFor([&] { return menu->property("opened").toBool(); }) && order() == whole
+                   && !bar->property("dragging").toBool();
+        };
+        const auto choose = [&](const QString &name, const QString &entry) {
+            auto *menu = bar->findChild<QObject *>(name);
+            return clickCentre(window, popupItem(menu, entry))
+                   && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
+        };
+        const auto chip = [&](const QString &name) { return centreOf(*findItem(bar, name)); };
+
+        QVERIFY(menuOpens(chip("sequenceStepChip_0"), "arrangementStepMenu"));
+        QVERIFY(!popupItem(bar->findChild<QObject *>("arrangementStepMenu"), "moveStepLeft")->isEnabled());
+        QVERIFY(choose("arrangementStepMenu", "moveStepRight"));
+        QTRY_COMPARE(order(), (QStringList{"Chorus", "Verse 1", "Bridge"}));
+        QVERIFY(editor.moveStep(1, 0));
+        QTRY_COMPARE(findItem(bar, "sequenceStepChip_1")->property("modelData").toMap().value("label"), QVariant("Chorus"));
+        window->grabWindow();
+
+        // The live slide is in the chorus, so taking it out asks first, as its x does.
+        QVERIFY(menuOpens(chip("sequenceStepChip_1"), "arrangementStepMenu"));
+        QVERIFY(choose("arrangementStepMenu", "removeStepItem"));
+        QObject *question = nullptr;
+        QTRY_VERIFY((question = bar->findChild<QObject *>("arrangementOrderDialog")) && question->property("opened").toBool());
+        QCOMPARE(order(), whole);
+        QVERIFY(QMetaObject::invokeMethod(question, "reject"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+
+        QVERIFY(menuOpens(chip("masterGroupChip_0"), "arrangementGroupMenu"));
+        QVERIFY(choose("arrangementGroupMenu", "appendGroupItem"));
+        QTRY_COMPARE(order(), (QStringList{"Verse 1", "Chorus", "Bridge", "Verse 1"}));
+        QVERIFY(editor.removeStep(3));
+        QTRY_VERIFY(!findItem(bar, "sequenceStepChip_3"));
+        window->grabWindow();
+
+        // Beside the chips, the menu is the bar's. Rename opens the bar's own field.
+        const QPoint beside = bar->mapToScene(QPointF(bar->width() - 4, 4)).toPoint();
+        QVERIFY(menuOpens(beside, "arrangementBarMenu"));
+        QVERIFY(choose("arrangementBarMenu", "renameArrangementItem"));
+        QQuickItem *name = findItem(bar, "arrangementNameInput");
+        QTRY_VERIFY(name->isVisible() && name->hasActiveFocus());
+        QTest::qWait(50);   // the field closes a moment after it loses the focus
+        QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(bar->property("nameMode").toString(), QString());
+
+        QVERIFY(menuOpens(beside, "arrangementBarMenu"));
+        QVERIFY(choose("arrangementBarMenu", "deleteArrangementItem"));
+        QTRY_VERIFY((question = bar->findChild<QObject *>("arrangementDeleteDialog")) && question->property("opened").toBool());
+        QCOMPARE(editor.arrangements().size(), 1);   // nothing is deleted before the answer
+    }
+
     void theBarAsksBeforeAnotherArrangementTakesTheLiveSlideOff()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Asked Song"));
