@@ -17,6 +17,7 @@ class PlanComparison;
 class PlanImporter;
 class QJSEngine;
 class QQmlEngine;
+class ApiBibles;
 class ServiceList;
 
 // The pre-service check (#354) for QML. It exposes the lines of core/live/preservicecheck.h for
@@ -39,7 +40,7 @@ class PreserviceCheck : public QObject
 
 public:
     PreserviceCheck(ServiceList *services, OutputController *outputs, MidiInputs *midi, InputMappings *mappings,
-                    PlanImporter *importer, CutText *cutText, QObject *parent = nullptr);
+                    PlanImporter *importer, CutText *cutText, ApiBibles *scripture, QObject *parent = nullptr);
     static PreserviceCheck *create(QQmlEngine *qml, QJSEngine *);
 
     QVariantList lines() const { return m_forQml; }
@@ -65,6 +66,7 @@ private:
     QPointer<MidiInputs> m_midi;
     QPointer<InputMappings> m_mappings;
     QPointer<CutText> m_cutText;
+    QPointer<ApiBibles> m_scripture;
     PlanComparison *m_plan;
     QList<visualis::CheckLine> m_lines;
     QVariantList m_forQml;   // m_lines as `lines` gives them, built once per change

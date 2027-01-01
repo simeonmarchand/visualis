@@ -152,12 +152,18 @@ QList<CheckLine> midiChecks(const MidiCheck &midi)
     return lines;
 }
 
-QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings)
+QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings, const FetchCheck &fetch)
 {
     const auto line = [](Status status, const QString &text) { return CheckLine{Area::Scripture, status, text}; };
     if (readings.isEmpty())
         return {line(Status::Skipped, QStringLiteral("Not checked: the service has no readings."))};
     QList<CheckLine> lines;
+    if (std::any_of(readings.cbegin(), readings.cend(), [](const ReadingCheck &r) { return !r.warnings.isEmpty(); })) {
+        if (!fetch.problem.isEmpty())
+            lines << line(Status::Warning, fetch.problem);
+        else if (fetch.fetching)
+            lines << line(Status::Checking, QStringLiteral("Getting text from API.Bible…"));
+    }
     int fine = 0;
     for (const ReadingCheck &reading : readings) {
         const QString said = reading.warnings.join(QLatin1Char(' '));
@@ -327,7 +333,7 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
     }
     lines << songChecks(service->songsNotInLibrary, service->songsWithoutLyrics)
           << mediaChecks(service->mediaChecking, service->media, service->mediaWithoutFile);
-    lines << scriptureChecks(service->readings) << textChecks(service->texts, service->textChecking)
+    lines << scriptureChecks(service->readings, service->fetch) << textChecks(service->texts, service->textChecking)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
     lines << planCheck(service->plan);
     return lines;

@@ -51,7 +51,8 @@ public:
     // default when that's empty. Adds it to the history and lists it in Show mode. Returns false when the
     // reference can't be read or has nothing to show. Then nothing changes, and reported() says
     // why. The default can show its fallback instead, as a reading does. A picked translation that can't show
-    // the passage is refused, because the operator asked for that translation (#637).
+    // the passage is refused, because the operator asked for that translation (#637). A passage from API.Bible is also
+    // refused when its text isn't on this Mac, even in the default translation. This function never fetches the text.
     Q_INVOKABLE bool show(const QString &reference, const QString &translation = {});
     // Takes the listed passage live at `slide`. Returns false when no passage is listed or
     // there's no such slide. When the passage can't be shown, reported() says why, as for show().
@@ -63,6 +64,12 @@ public:
     Q_INVOKABLE bool addToService();
 
     QVariantList history() const;
+    // A passage in the saved history. `translation` is empty when the passage uses the church's default.
+    struct Saved {
+        QString query;
+        QString translation;
+    };
+    static QList<Saved> saved();
     bool shown() const;
     QString title() const;
     QVariantList slides() const;
@@ -86,11 +93,14 @@ private:
     bool refuse(const QString &why);   // reports it; false
     void report(const QStringList &warnings);   // what the banner says about the passage now
     bool isLive() const;   // the listed passage is what's on screen
+    QList<visualis::LiveSlide> listedSlides() const;
+    void announce();   // emits changed()
 
     QPointer<ServiceList> m_services;
     QPointer<visualis::LiveState> m_live;
     QPointer<BibleLibrary> m_bibles;
     QString m_default;   // the default translation the history was last announced with
+    QList<visualis::LiveSlide> m_announced;   // the slides when `changed` was last emitted
     bool m_wasShown = false;   // what `changed` last announced
     bool m_wasLive = false;
     bool m_warned = false;   // the last report was a warning about the live passage

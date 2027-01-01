@@ -8,6 +8,7 @@
 #include "midi/midiinputs.h"
 #include "output/outputcontroller.h"
 #include "pco/planimporter.h"
+#include "scripture/apibibles.h"
 
 #include <QQmlEngine>
 
@@ -55,9 +56,9 @@ QString actionName(CheckLine::Action action)
 
 PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *outputs, MidiInputs *midi,
                                  InputMappings *mappings, PlanImporter *importer, CutText *cutText,
-                                 QObject *parent)
+                                 ApiBibles *scripture, QObject *parent)
     : QObject(parent), m_services(services), m_outputs(outputs), m_midi(midi), m_mappings(mappings),
-      m_cutText(cutText),
+      m_cutText(cutText), m_scripture(scripture),
       m_plan(new PlanComparison(services, importer, this))
 {
     connect(services, &ServiceList::serviceChanged, this, &PreserviceCheck::update);
@@ -71,6 +72,7 @@ PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *output
     connect(mappings, &InputMappings::midiEnabledChanged, this, &PreserviceCheck::update);
     connect(m_plan, &PlanComparison::changed, this, &PreserviceCheck::update);
     connect(cutText, &CutText::answersChanged, this, &PreserviceCheck::update);
+    connect(scripture, &ApiBibles::changed, this, &PreserviceCheck::update);
     update();
 }
 
@@ -81,7 +83,8 @@ PreserviceCheck *PreserviceCheck::create(QQmlEngine *qml, QJSEngine *)
                                qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"),
                                qml->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings"),
                                qml->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter"),
-                               qml->singletonInstance<CutText *>("Visualis.Ui", "CutText"));
+                               qml->singletonInstance<CutText *>("Visualis.Ui", "CutText"),
+                               qml->singletonInstance<ApiBibles *>("Visualis.Ui", "ApiBibles"));
 }
 
 void PreserviceCheck::run()
@@ -136,6 +139,10 @@ void PreserviceCheck::update()
     std::optional<visualis::ServiceCheck> service = m_services->serviceCheck();
     if (service) {
         service->plan.comparison = m_plan->comparison();
+        if (const visualis::Service *open = m_services->openService(); open && m_scripture) {
+            const ApiBibles::Outlook outlook = m_scripture->outlook(open->items);
+            service->fetch = {outlook.kind == ApiBibles::Outlook::OnTheWay || outlook.kind == ApiBibles::Outlook::NotAsked, outlook.why};
+        }
         addTextChecks(*service);
     }
     const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),

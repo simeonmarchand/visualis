@@ -1,6 +1,7 @@
 #include "scripture/biblelibrary.h"
 
 #include "library/songlibrary.h"
+#include "scripture/apibiblechoice.h"
 #include "scripture/bundledsource.h"
 #include "scripture/reference.h"
 
@@ -45,7 +46,7 @@ Labels labelsFor(const BibleTranslation &t, TextState text)
             return {QStringLiteral("Ready"), {}};
         if (!t.enabled)
             return {QStringLiteral("Off"), {}};
-        return {t.installed() ? QStringLiteral("Ready") : QStringLiteral("On"), {}};
+        return {t.installed() || t.fromApiBible() ? QStringLiteral("Ready") : QStringLiteral("On"), {}};
     case TextState::NotInBuild:
         return {QStringLiteral("Missing from this build"), {}};
     case TextState::NotOnMac:
@@ -203,10 +204,26 @@ void BibleLibrary::installedChanged(const QString &abbrev)
 {
     ++m_changes[abbrev.toCaseFolded()];
     readInstalled();
+    registryChanged();
+}
+
+void BibleLibrary::registryChanged()
+{
     // Removing the default translation made KJV the default again.
     if (const Library *library = m_songs ? m_songs->library() : nullptr)
         m_chosenDefault.replace(library->setting(QString::fromLatin1(TranslationStore::kDefaultSetting)));
     reload();
+}
+
+void BibleLibrary::setFetched(std::shared_ptr<const FetchedChapters> fetched)
+{
+    if (fetched == m_fetched)
+        return;
+    m_fetched = std::move(fetched);
+    if (m_texts.api.isEmpty())   // nothing shows it
+        return;
+    m_texts.fetched = m_fetched;
+    emit changed();
 }
 
 void BibleLibrary::reload()
@@ -232,6 +249,8 @@ void BibleLibrary::reload()
                     entry.text = TextState::Unreadable;
                 m_texts.installed << InstalledText{t.abbrev, entry.text, m_changes.value(t.abbrev.toCaseFolded())};
             }
+            if (const QString id = t.apiBibleId(); !id.isEmpty() && t.enabled)
+                m_texts.api << ApiText{t.abbrev, id};
             m_entries << entry;
             m_translations << forQml(entry);
         }
@@ -239,6 +258,7 @@ void BibleLibrary::reload()
             m_texts.installedPath = installedBiblesPath(library->folder());
             m_texts.revision = m_revision;
         }
+        m_texts.fetched = m_fetched;
         m_default = TranslationStore::usableDefault(all, m_chosenDefault.value());
         m_fallback = TranslationStore::usableFallback(all, m_chosenFallback.value());
         // It was chosen on another Mac, or under an earlier build that bundled it. Keep the choice, but say so.
@@ -250,6 +270,14 @@ void BibleLibrary::reload()
         m_choiceProblems = problems.join(QLatin1Char('\n'));
     }
     emit changed();
+}
+
+QString BibleLibrary::defaultNote() const
+{
+    if (!findApiText(m_texts.api, m_default))
+        return {};
+    return QStringLiteral("%1's text comes from the internet, so connect this Mac some time before the service. "
+                          "Visualis gets the readings of the next 14 days ahead of time.").arg(m_default);
 }
 
 QString BibleLibrary::status() const
@@ -272,7 +300,10 @@ QVariantMap BibleLibrary::forQml(const Entry &entry)
 {
     const BibleTranslation &t = entry.translation;
     const Labels labels = labelsFor(t, entry.text);
-    return {{"id", t.id}, {"abbrev", t.abbrev}, {"name", t.name}, {"source", sourceLabel(t.source)},
+    const bool api = t.fromApiBible();
+    return {{"fromApi", api}, {"copyright", api ? t.attributionFull : QString()},
+            {"publisher", api ? publisherSite(t.abbrev, t.attributionFull) : QUrl()},
+            {"id", t.id}, {"abbrev", t.abbrev}, {"name", t.name}, {"source", sourceLabel(t.source)},
             {"bundled", t.bundled()}, {"installed", t.installed()}, {"enabled", t.enabled}, {"ready", entry.ready()},
             {"licenseBasis", t.licenseBasis}, {"status", labels.status}, {"note", labels.note}};
 }
