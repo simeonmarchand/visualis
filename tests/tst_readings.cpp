@@ -210,8 +210,8 @@ private slots:
         QTRY_COMPARE(m_services->items().size(), 2);
     }
 
-    // #637: a click on a translation in search picks it for the passage. The field keeps the focus and the panel
-    // stays open. Return adds the reading in that translation, and the next lookup starts from the default.
+    // #637: clicking a translation in search picks it for the passage. The field keeps the focus and the panel stays
+    // open. Return adds the reading in that translation, and the next lookup starts from the default.
     void aTranslationIsPickedInSearch()
     {
         QQuickWindow *window = activeOperatorWindow();
@@ -246,8 +246,8 @@ private slots:
         QTRY_VERIFY(hasText(item(window, "searchBible0"), "Add Romans 8:28 (KJV)"));
     }
 
-    // #637: Cmd+T steps through the translations from the field, and highlights the passage, so Return adds it even
-    // when a song with the same title was first. Show live takes the pick.
+    // #637: Cmd+T in the field steps through the translations and highlights the passage. Return then adds the
+    // passage even when a song with the same title was first. Show live uses the picked translation.
     void commandTStepsThroughTheTranslationsInSearch()
     {
         makeSongs({"Romans 8"});
@@ -258,6 +258,8 @@ private slots:
         QTRY_VERIFY(hasText(item(window, "searchBible0"), "Add Romans 8 (BSB)"));
         QCOMPARE(field->property("text").toString(), QStringLiteral("Romans 8"));
         QVERIFY(field->hasActiveFocus());
+        makeSongs({"Romans 8 reprise"});   // the results change, and the passage stays highlighted
+        QTRY_VERIFY(findItem(window->contentItem(), "searchSong1"));
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(m_services->items().size(), 1);
         QCOMPARE(attributionOf(0), QStringLiteral("BSB"));
@@ -269,13 +271,75 @@ private slots:
         QCOMPARE(m_live->content().regions.value("attribution").text, QStringLiteral("BSB"));
     }
 
-    // #637: a passage the picked translation doesn't have says so in the row before it's added.
+    // #637: when the picked translation doesn't have the passage, the row says so before the operator adds it.
     void searchSaysWhenTheTranslationLacksThePassage()
     {
         QQuickWindow *window = activeOperatorWindow();
         searchFor(window, "Rom 9:1 web");
-        QVERIFY(hasText(item(window, "searchBible0"), "Romans has 8 chapters in WEB, not 9."));
+        QVERIFY(hasText(item(window, "searchBible0")->parentItem(), "Romans has 8 chapters in WEB, not 9."));
         snapshot(window, "search-missing");
+    }
+
+    // Review: a pick that brings up a long message doesn't move the chips, or the second click of a double-click
+    // would land on the row and add the reading.
+    void aDoubleClickOnATranslationOnlyPicksIt()
+    {
+        QVERIFY(addPastedNlt());
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "Rom 8:28");
+        QQuickItem *nlt = chip(window, "NLT");
+        const QPoint at = centre(nlt);
+        click(window, nlt);
+        QVERIFY(hasText(item(window, "searchBible0"), "Add Romans 8:28 (NLT)"));
+        window->grabWindow();   // runs the layouts' polish
+        QCOMPARE(centre(chip(window, "NLT")), at);
+        snapshot(window, "search-long-message");
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        QVERIFY(m_services->items().isEmpty());
+        QVERIFY(window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+    }
+
+    // Review: after a refused Show live or Return, the same pick is there when the panel opens again.
+    void aRefusalKeepsThePickInSearch()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "Rom 9:1");
+        click(window, chip(window, "WEB"));
+        click(window, findItem(item(window, "searchBible0"), "searchShow"));
+        QTRY_VERIFY(!window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+        QVERIFY(!m_live->hasSlide());
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(hasText(item(window, "searchBible0"), "Add Romans 9:1 (WEB)"));
+
+        searchFor(window, "Rom 8:28");
+        {
+            OtherProgram other(m_libraryFolder);
+            QVERIFY(other.holdWriteLock());
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(!window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+            QVERIFY(m_services->items().isEmpty());
+        }
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(hasText(item(window, "searchBible0"), "Add Romans 8:28 (WEB)"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(m_services->items().size(), 1);
+        QCOMPARE(attributionOf(0), QStringLiteral("WEB"));
+    }
+
+    // Review: Cmd+T picks for what's typed, also before the typing pause is over.
+    void commandTDoesNotWaitForTheSearch()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = item(window, "globalSearchField");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const QChar ch : QStringLiteral("Rom 8:28"))
+            QTest::keyClick(window, ch.toLatin1());
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QVERIFY(hasText(item(window, "searchBible0"), "Add Romans 8:28 (BSB)"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(m_services->items().size(), 1);
+        QCOMPARE(attributionOf(0), QStringLiteral("BSB"));
     }
 
     // #637: the translations wrap onto more rows, and none is cut off.
@@ -321,6 +385,17 @@ private slots:
         QCOMPARE(attributionOf(0), QStringLiteral("WEB"));
         click(window, findItem(item(window, "searchRecent1"), "searchShow"));
         QTRY_COMPARE(m_live->content().regions.value("attribution").text, QStringLiteral("WEB"));
+    }
+
+    // Review: a recent passage in a translation that's gone says so before it's added.
+    void aRecentPassageSaysWhenItsTranslationIsGone()
+    {
+        QSettings().setValue(QStringLiteral("scripture/lookupHistory"),
+                             QVariantList{QVariantMap{{"reference", "Romans 8:28"}, {"query", "Rom 8:28"}, {"translation", "NIV"}}});
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "");
+        QTRY_VERIFY(hasText(item(window, "searchRecent0")->parentItem(), "NIV isn't in this library."));
+        snapshot(window, "search-recent-gone");
     }
 
     // Acceptance test. Typing "Rom 8:28-39" in search and choosing the Bible row adds the
@@ -425,7 +500,12 @@ private slots:
         QCOMPARE(m_services->items().value(0).toMap().value("title").toString(), QStringLiteral("Romans 8:31"));
         QCOMPARE(attributionOf(0), QStringLiteral("WEB"));
 
-        // The next reading starts from the default.
+        // The next reading starts from the default, also after a pick with nothing typed and Cancel.
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addScripture, "triggered"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        click(window, chip(window, "BSB"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(addScripture, "triggered"));
         QTRY_VERIFY(dialog->property("opened").toBool());
@@ -1099,8 +1179,8 @@ private slots:
 private:
     QString m_libraryFolder;
 
-    // Cmd+F and `text` typed over what the search field has. Waits for the panel, and for the search after the
-    // typing pause, so the rows aren't the last text's.
+    // Presses Cmd+F and types `text` over what the search field has. Waits for the panel, and for the search that runs
+    // after the typing pause, so the rows aren't from the previous text.
     QQuickItem *searchFor(QQuickWindow *window, const QString &text)
     {
         QQuickItem *field = item(window, "globalSearchField");
@@ -1126,7 +1206,7 @@ private:
         return found;
     }
 
-    // Whether a visible text in `in` is `text`.
+    // Whether `in` has a visible text that is `text`.
     static bool hasText(QQuickItem *in, const QString &text)
     {
         if (in->isVisible() && in->property("text").toString() == text)
@@ -1135,7 +1215,7 @@ private:
         return std::any_of(children.cbegin(), children.cend(), [&](QQuickItem *c) { return hasText(c, text); });
     }
 
-    // What the service item at `index` credits on its first slide.
+    // The credit on the first slide of the service item at `index`.
     QString attributionOf(int index) const
     {
         return m_services->slidesFor(index).value(0).toMap().value("content").value<Content>().regions.value("attribution").text;

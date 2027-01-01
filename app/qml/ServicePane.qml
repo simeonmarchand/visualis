@@ -1079,7 +1079,7 @@ ColumnLayout {
     }
 
     property var pendingChoice: null
-    // `options`: {body} as NameDialog's initialBody; optional.
+    // `options` is optional. Its {body} is NameDialog's initialBody.
     function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var, options: var) {
         nameDialog.title = title
         nameDialog.placeholder = placeholder

@@ -84,8 +84,8 @@ void PassageQuery::read()
     } else if (m_read.ok()) {
         if (m_used && *m_used != m_read.ranges)
             endClick();
-        // A text that can't be read keeps m_typed, so correcting the verse before "BSB" doesn't make BSB later than
-        // a click.
+        // A text that can't be read keeps m_typed. Otherwise, correcting the verse before "BSB" would make BSB count
+        // as later than a click.
         if (found.translation != m_typed) {
             m_typed = found.translation;
             m_clickIsLater = m_typed.isEmpty();
@@ -96,7 +96,7 @@ void PassageQuery::read()
 
 void PassageQuery::update()
 {
-    // One that was turned off isn't picked any more.
+    // A translation that was turned off is no longer picked.
     if (!offers(m_clicked))
         m_clicked.clear();
     if (!offers(m_typed))
@@ -127,15 +127,19 @@ void PassageQuery::pickNext()
     pick(m_choices[(picked - m_choices.cbegin() + 1) % m_choices.size()].abbrev);
 }
 
-void PassageQuery::used()
+void PassageQuery::setUsed(bool used)
 {
-    m_used = m_read.ranges;
+    m_used = used ? std::optional(m_read.ranges) : std::nullopt;
+}
+
+void PassageQuery::startOver()
+{
+    endClick();
+    update();
 }
 
 void PassageQuery::closed()
 {
-    if (!m_used)
-        return;
-    endClick();
-    update();
+    if (m_used)
+        startOver();
 }

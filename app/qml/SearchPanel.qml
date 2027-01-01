@@ -80,7 +80,10 @@ Popup {
     property int current: -1
     // Nothing highlighted in the recent passages, so a Return in the empty field adds nothing
     // to the service; Down picks the first.
-    onRowsChanged: current = rows.length > 0 && !_nothingTyped ? 0 : -1
+    // A picked translation means the passage is wanted, so results that come in later leave it highlighted.
+    onRowsChanged: current = rows.length === 0 || _nothingTyped ? -1 : _picked ? Math.max(0, _passageRow()) : 0
+    readonly property bool _picked: GlobalSearch.passage.translation !== GlobalSearch.passage.translations[0].abbrev
+    function _passageRow(): int { return rows.findIndex(r => r.group === "bible") }
 
     function move(by: int) {
         current = Math.max(0, Math.min(rows.length - 1, current + by))
@@ -111,30 +114,31 @@ Popup {
         return groupOf(row.group).scripture
     }
 
-    // Names a result within its group: a reading has no id, only its reference, and a recent one its translation.
+    // Identifies a result within its group. A reading has no id, so its reference identifies it. A recent reading
+    // also needs its translation.
     function keyOf(row: var): string {
         if (row.group === "recent")
             return row.data.reference + "|" + row.data.translation
         return isScripture(row) ? row.data.reference : row.data.id
     }
 
-    // What a reading or a verse is added or shown in. The Bible row follows the pick (#637).
+    // The translation that a reading or a verse is added or shown in. The Bible row uses the picked one (#637).
     function translationOf(row: var): string {
         return row.group === "bible" ? GlobalSearch.passage.translation : row.data.translation
     }
 
-    // The operator picked a translation, so the passage is what they want: Return adds it, even when a song with
-    // the same title was highlighted.
-    function highlightPassage() {
-        current = rows.findIndex(r => r.group === "bible")
-        list.positionViewAtIndex(current, ListView.Contain)
-    }
+    // Cmd+T picks the next translation for what's typed now, without waiting for the typing pause, and highlights the
+    // passage, so Return adds it even when a song with the same title was highlighted.
     Shortcut {
         sequence: "Ctrl+T"
-        enabled: panel.visible && panel.field.activeFocus && GlobalSearch.bible.length > 0
+        enabled: panel.field.activeFocus && !panel._nothingTyped
         onActivated: {
+            GlobalSearch.searchNow()
+            if (GlobalSearch.bible.length === 0)
+                return
             GlobalSearch.passage.pickNext()
-            panel.highlightPassage()
+            panel.current = panel._passageRow()
+            list.positionViewAtIndex(panel.current, ListView.Contain)
         }
     }
 
@@ -159,13 +163,16 @@ Popup {
     // Show takes a library song. A reading or verse goes live as a looked-up passage that
     // belongs to no service.
     function show(row: var) {
-        const translation = isScripture(row) ? translationOf(row) : ""   // before closing ends the pick
         if (row.group === "bible")
-            GlobalSearch.passage.used()
+            GlobalSearch.passage.setUsed(false)   // closing the panel keeps the pick: this may be refused
         leaveRequested()
         showRequested()
         if (isScripture(row)) {
-            PassageLookup.show(row.data.query, translation)
+            const shown = PassageLookup.show(row.data.query, translationOf(row))
+            if (row.group === "bible") {
+                GlobalSearch.passage.setUsed(shown)
+                GlobalSearch.passage.closed()
+            }
             return
         }
         SongLibrary.select(row.data.id)
@@ -176,13 +183,13 @@ Popup {
     // Into the open service, after the selected item, as the sidebar adds them. The panel
     // stays up for the next one.
     function add(row: var) {
-        if (row.group === "bible")
-            GlobalSearch.passage.used()
         if (row.group === "songs")
             ServiceList.addSong(row.data.id)
-        else if (isScripture(row))
-            ServiceList.addScripture(ServiceList.openId, row.data.query, -1, translationOf(row))
-        else if (row.group === "media")
+        else if (isScripture(row)) {
+            const added = ServiceList.addScripture(ServiceList.openId, row.data.query, -1, translationOf(row))
+            if (row.group === "bible")
+                GlobalSearch.passage.setUsed(added)
+        } else if (row.group === "media")
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.title, -1)
     }
 
@@ -283,26 +290,50 @@ Popup {
             required property int index
             readonly property bool isPassage: modelData.group === "bible"
             // Why the passage can't show in the picked translation (#637).
-            readonly property string problem: isPassage ? GlobalSearch.passage.problem : ""
+            // A recent one is asked about again whenever the translations change, and only while the panel shows.
+            readonly property string problem: {
+                if (isPassage)
+                    return GlobalSearch.passage.problem
+                return modelData.group === "recent" && panel.visible && BibleLibrary.translations.length > 0
+                    ? BibleLibrary.whyNotShown(modelData.data.translation, modelData.data.query) : ""
+            }
 
             width: ListView.view.width
-            implicitHeight: result.implicitHeight + (translations.active ? translations.height + Theme.xs * 2 : 0)
+            implicitHeight: result.implicitHeight + (notes.visible ? notes.implicitHeight : 0)
 
-            // The translations for the passage (#637), under its title.
-            Loader {
-                id: translations
-                active: row.isPassage
+            // Under the title: the translations for the passage (#637), then the problem. The problem is last, so a
+            // pick that brings one up doesn't move the chips under the pointer.
+            Column {
+                id: notes
+                visible: row.isPassage || row.problem !== ""
                 anchors {
                     top: result.bottom
                     left: parent.left
                     right: parent.right
-                    topMargin: Theme.xs
                     leftMargin: Theme.xs + 14 + Theme.sm   // the icon's place
                     rightMargin: Theme.xs
                 }
-                sourceComponent: TranslationChips {
-                    passage: GlobalSearch.passage
-                    onPicked: panel.highlightPassage()
+                topPadding: row.isPassage ? Theme.xs : 0
+                bottomPadding: Theme.xs
+                spacing: Theme.xs
+
+                Loader {
+                    active: row.isPassage
+                    visible: active
+                    width: parent.width
+                    sourceComponent: TranslationChips {
+                        passage: GlobalSearch.passage
+                        onPicked: panel.current = row.index
+                    }
+                }
+                Text {
+                    visible: text !== ""
+                    width: parent.width
+                    text: row.problem
+                    textFormat: Text.PlainText
+                    font: Theme.fontCaption
+                    color: Theme.warning
+                    wrapMode: Text.Wrap
                 }
             }
 
@@ -355,10 +386,9 @@ Popup {
                             objectName: "searchSnippet"
                             Layout.fillWidth: true
                             visible: text !== ""
-                            text: row.problem !== "" ? row.problem : panel.detailOf(row.modelData) ?? ""
+                            text: panel.detailOf(row.modelData) ?? ""
                             font: Theme.fontCaption
-                            color: row.problem !== "" ? Theme.warning : Theme.textSecondary
-                            wrapMode: row.problem !== "" ? Text.Wrap : Text.NoWrap
+                            color: Theme.textSecondary
                             elide: Text.ElideRight
                         }
                     }

@@ -11,7 +11,8 @@
 
 using namespace visualis;
 
-// A passage as it's typed, with the translation picked for it (#637). The fixture has Psalms 1–2 and Acts 8–9.
+// A passage as the operator types it, with the translation picked for it (#637). The fixture has Psalms 1 and 2, and
+// Acts 8 and 9.
 class PassageQueryTest : public QObject
 {
     Q_OBJECT
@@ -22,7 +23,7 @@ class PassageQueryTest : public QObject
     std::unique_ptr<PassageQuery> m_query;
     int m_libraries = 0;
 
-    // Registers a translation that isn't bundled, which the Bibles page does.
+    // Registers a translation that isn't bundled, as the Bibles page does.
     bool registerTranslation(const QString &abbrev, const QString &source, bool enabled)
     {
         BibleTranslation t;
@@ -64,8 +65,8 @@ private slots:
         m_songs.reset();
     }
 
-    // The registry's translations, the church's default first and chosen. One that's turned off isn't offered,
-    // and one registered later is.
+    // The registry's translations, with the church's default first and picked. The list leaves out a translation
+    // that's turned off and includes one that's registered later.
     void offersTheEnabledTranslationsWithTheDefaultFirst()
     {
         QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
@@ -86,8 +87,8 @@ private slots:
         QCOMPARE(listed().first(), QStringLiteral("WEB"));
     }
 
-    // A pick stays while the reference is corrected, also through a text that can't be read, and ends with an
-    // empty text. The church's default is never changed.
+    // Correcting the reference keeps the pick, even while the text can't be read. An empty text clears it. The
+    // church's default never changes.
     void aPickLastsUntilTheTextIsEmptied()
     {
         m_query->setText("Acts 8:36");
@@ -107,7 +108,7 @@ private slots:
         QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
     }
 
-    // An abbreviation typed after the reference picks it, and isn't part of what's added.
+    // Typing an abbreviation after the reference picks that translation. The added text leaves the abbreviation out.
     void aTypedTranslationIsPicked()
     {
         m_query->setText("acts 8:36 (bsb)");
@@ -121,8 +122,8 @@ private slots:
         QVERIFY(!m_query->error().isEmpty());
     }
 
-    // The last of a click and a typed abbreviation counts. Correcting the verse in "Acts 8:36 BSB" doesn't undo a
-    // click made after it was typed.
+    // The later of a click and a typed abbreviation counts. Correcting the verse in "Acts 8:36 BSB" doesn't undo a
+    // click made after the abbreviation was typed.
     void theLastOfAClickAndATypedTranslationCounts()
     {
         m_query->setText("Acts 8:36 BSB");
@@ -136,7 +137,7 @@ private slots:
         QCOMPARE(m_query->translation(), QStringLiteral("WEB"));
     }
 
-    // The key goes through them all and around.
+    // Cmd+T steps through all the translations and then starts again at the first.
     void theKeyStepsThroughTheTranslations()
     {
         m_query->setText("Acts 8:36");
@@ -148,7 +149,8 @@ private slots:
         QCOMPARE(seen, QStringList({"BSB", "WEB", "KJV", "BSB"}));
     }
 
-    // Deleting a typed abbreviation takes its pick back: to a click made before it, or else to the default.
+    // Deleting a typed abbreviation undoes its pick. The pick is then the click made before it, or the default if
+    // there was none.
     void deletingATypedTranslationTakesItBack()
     {
         m_query->setText("Acts 8:36 BSB");
@@ -159,49 +161,70 @@ private slots:
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
     }
 
-    // After an Add or Show live, another reference starts from the default. The same one keeps the pick, for another
-    // click on Add or Show live.
+    // After Add or Show live, another reference starts from the default. The same reference keeps the pick, so the
+    // operator can click Add or Show live again.
     void anotherReferenceAfterAnAddStartsFromTheDefault()
     {
         m_query->setText("Acts 8:36");
         m_query->pick("BSB");
-        m_query->used();
+        m_query->setUsed(true);
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
         m_query->setText("acts 8:36 ");
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
         m_query->setText("Ps 1:1");   // typed over the whole text, so it was never empty
         QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
 
-        // The next one is a lookup like any other: a click stays while it's corrected.
+        // The next lookup works like any other, so correcting its reference keeps the click.
         m_query->pick("WEB");
         m_query->setText("Ps 1:2");
         QCOMPARE(m_query->translation(), QStringLiteral("WEB"));
 
-        m_query->used();
+        m_query->setUsed(true);
         m_query->setText("Ps 2:1 BSB");   // an abbreviation in the new text still counts
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
     }
 
-    // Closing the search after an Add or Show live ends the click, and goes back to what the text says. Closing it
-    // without one keeps the click, since the operator may come back to the same lookup.
+    // Closing the search after Add or Show live clears the click, and the pick is then what the text says. Closing it
+    // without either keeps the click, since the operator may come back to the same lookup.
     void closingAfterAnAddStartsOver()
     {
         m_query->setText("Acts 8:36");
         m_query->pick("BSB");
         m_query->closed();
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
-        m_query->used();
+        m_query->setUsed(true);
         m_query->closed();
         QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
 
         m_query->setText("Acts 8:36 BSB");
         m_query->pick("WEB");
-        m_query->used();
+        m_query->setUsed(true);
         m_query->closed();
         QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
     }
 
-    // A pick whose translation is turned off goes back to the default.
+    // An Add or Show live that was refused doesn't end the pick, even when an earlier one went through: the operator
+    // tries the same lookup again.
+    void aRefusalKeepsThePick()
+    {
+        m_query->setText("Acts 8:36");
+        m_query->pick("BSB");
+        m_query->setUsed(true);
+        m_query->setUsed(false);
+        m_query->closed();
+        QCOMPARE(m_query->translation(), QStringLiteral("BSB"));
+    }
+
+    // A dialog that opens starts from the default, also when the pick was made with nothing typed.
+    void startingOverEndsAPickMadeBeforeTyping()
+    {
+        m_query->pick("BSB");
+        m_query->startOver();
+        m_query->setText("Acts 8:36");
+        QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
+    }
+
+    // Turning off the picked translation changes the pick to the default.
     void aTranslationTurnedOffIsNoLongerPicked()
     {
         QVERIFY(registerTranslation("NIV", "pasted", true));
@@ -215,7 +238,7 @@ private slots:
         QCOMPARE(m_query->translation(), QStringLiteral("KJV"));
     }
 
-    // The operator is told when the picked translation can't show the passage, by its name.
+    // When the picked translation can't show the passage, the message to the operator names that translation.
     void saysWhenTheTranslationLacksThePassage()
     {
         m_query->setText("Acts 8:36");

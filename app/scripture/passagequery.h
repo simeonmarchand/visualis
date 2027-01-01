@@ -13,26 +13,27 @@
 // A passage the operator types, with the translation picked for it (#637). Search has one (GlobalSearch::passage),
 // and so does AddReadingDialog. The pick is for this lookup only and never changes the church's default.
 //
-// The operator clicks a translation (or steps to it with the key), or types its abbreviation after the reference.
-// The two are kept apart, and the later one counts. Deleting the abbreviation goes back to the click, or else to
-// the default. A click stays while the reference is corrected. It ends with an empty text, and after the passage
-// was added or shown (used), with another reference or when the search closes.
+// The operator picks a translation with a click, with Cmd+T, or by typing its abbreviation after the reference.
+// Cmd+T counts as a click. The class stores the click and the typed abbreviation separately, and uses the later one.
+// Deleting the abbreviation restores the click, or the default if there was no click. Correcting the reference keeps
+// the click. An empty text clears it. After the passage was added or shown (setUsed), typing another reference or
+// closing the search also clears it.
 class PassageQuery : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(BibleLibrary *bibles READ bibles WRITE setBibles NOTIFY changed)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY changed)
-    // The text as readReference has it: whether it reads, its display form ("John 3:16"), what to add or show it
-    // with (as typed, without the translation), and why it can't be read.
+    // The result of readReference for the text. It has whether the text can be read, its display form ("John 3:16"),
+    // the text to add or show it with (as typed, without the translation), and why it can't be read.
     Q_PROPERTY(bool ok READ ok NOTIFY changed)
     Q_PROPERTY(QString reference READ reference NOTIFY changed)
     Q_PROPERTY(QString query READ query NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
-    // The picked translation's abbreviation, or else the church's default.
+    // The picked translation's abbreviation, or the church's default when none is picked.
     Q_PROPERTY(QString translation READ translation NOTIFY changed)
-    // {abbrev, name}: the translations to pick from, the church's default first. The others are the registry's that
-    // are ready, as Edit's picker lists them.
+    // The translations to pick from, as {abbrev, name}, with the church's default first. The others are the ones in
+    // the registry that are ready, as in Edit's picker.
     Q_PROPERTY(QVariantList translations READ translations NOTIFY translationsChanged)
     // Why `translation` can't show the passage now (BibleLibrary::whyNotShown). Empty when it can.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
@@ -52,12 +53,15 @@ public:
     QVariantList translations() const;
     QString problem() const { return m_problem; }
 
-    // Does nothing for one that isn't in `translations`.
+    // Does nothing for a translation that isn't in `translations`.
     Q_INVOKABLE void pick(const QString &abbrev);
-    // Picks the one after the picked one, and the first after the last.
+    // Picks the translation after the picked one. After the last, it picks the first.
     Q_INVOKABLE void pickNext();
-    // The passage was added or shown.
-    Q_INVOKABLE void used();
+    // Whether the passage was added or shown just now. False when that was refused, or is about to be tried: the
+    // lookup goes on, and so does the pick.
+    Q_INVOKABLE void setUsed(bool used);
+    // Ends the click, for a dialog that opens.
+    Q_INVOKABLE void startOver();
     // The search closed.
     Q_INVOKABLE void closed();
 

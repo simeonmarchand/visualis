@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Asks for a name, and optionally some text: new and renamed services, headers and text items.
+// Asks for a name, and optionally some text, for new and renamed services, headers and text items.
 VDialog {
     id: dialog
     iconName: "edit"

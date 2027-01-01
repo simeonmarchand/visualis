@@ -3,9 +3,9 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The translations to show a passage in, the church's default first (#637). A click picks one without taking the
-// focus from the field the passage is typed in. They wrap, so none is cut off. Where they show, Cmd+T calls
-// passage.pickNext().
+// The translations to show a passage in, with the church's default first (#637). Clicking one picks it and leaves
+// the focus in the field where the operator types the passage. The chips wrap, so none is cut off. While they are
+// visible, Cmd+T calls passage.pickNext().
 Flow {
     id: chips
 

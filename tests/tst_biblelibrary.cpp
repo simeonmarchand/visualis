@@ -692,8 +692,8 @@ private slots:
         QCOMPARE(services.items().size(), 4);
     }
 
-    // #637: a reading in a picked translation stores it as Edit's picker does. One in the church's default
-    // stores none, so it follows the default.
+    // #637: a reading in a picked translation stores that translation, as Edit's picker does. A reading in the
+    // church's default stores none, so it changes with the default.
     void addScriptureTakesAPickedTranslation()
     {
         SongLibrary songs;
@@ -714,7 +714,7 @@ private slots:
         QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
     }
 
-    // #637: the one answer to whether a translation can show a passage now, as the operator reads it.
+    // #637: whether a translation can show a passage now, in the words the operator sees. All callers use this check.
     void saysWhyATranslationCantShowAPassage_data()
     {
         QTest::addColumn<QString>("translation");
@@ -752,6 +752,7 @@ private slots:
         const QString answer = bibles.whyNotShown(translation, readReference(reference).ranges);
         QCOMPARE(answer.isEmpty(), why.isEmpty());
         QVERIFY2(answer.contains(why), qPrintable(answer));
+        QCOMPARE(bibles.whyNotShown(translation, reference), answer);   // as QML asks
     }
 
     // #206: editing a reading's reference splits it again; a title that was the old reference

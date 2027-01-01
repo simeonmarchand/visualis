@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Adds a reading to a service (#206). The reference is read as it's typed, in the translation picked for it (#637).
-// OK waits until it reads.
+// Adds a reading to a service (#206). The dialog reads the reference as the operator types it, in the translation
+// picked for it (#637). OK is disabled until the reference can be read.
 VDialog {
     id: dialog
     title: "New reading"
@@ -30,7 +30,10 @@ VDialog {
         onActivated: reading.pickNext()
     }
 
-    onAboutToShow: referenceField.clear()   // and with it the last pick
+    onAboutToShow: {
+        referenceField.clear()
+        reading.startOver()   // the field may have been empty, with a translation picked
+    }
     onOpened: referenceField.forceActiveFocus()
     onAccepted: ServiceList.addScripture(serviceId, reading.query, -1, reading.translation)
 
@@ -51,7 +54,7 @@ VDialog {
             onAccepted: if (reading.ok) dialog.accept()
         }
 
-        // What it reads as, or why it can't be read or shown.
+        // The reference as it was read, or why it can't be read or shown.
         Label {
             objectName: "readingCheck"
             Layout.fillWidth: true

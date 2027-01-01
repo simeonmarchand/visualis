@@ -360,6 +360,12 @@ QString BibleLibrary::whyNotShown(const QString &translation, const QList<VerseR
     return {};
 }
 
+QString BibleLibrary::whyNotShown(const QString &translation, const QString &reference)
+{
+    const ReadReference read = readReference(reference);
+    return read.ok() ? whyNotShown(translation, read.ranges) : QString();
+}
+
 void BibleLibrary::setBiblesPath(const QString &path)
 {
     m_biblesPath = path;
