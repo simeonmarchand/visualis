@@ -1262,10 +1262,10 @@ void SongEditor::pruneSelection()
     m_selected.removeIf([this](const SlideRef &s) { return !groupOf(s); });
 }
 
-QList<QJsonObject> SongEditor::selectedOverrides() const
+QList<QJsonObject> SongEditor::overridesOf(const QList<SlideRef> &slides) const
 {
     QList<QJsonObject> out;
-    for (const SlideRef &s : m_selected) {
+    for (const SlideRef &s : slides) {
         if (const Group *g = groupOf(s))
             out << slideOverrideAsShown(g->slideOverride(s.index));   // the inspector shows what the output does (#124)
     }
@@ -1322,14 +1322,35 @@ QStringList SongEditor::mixedProperties() const
     return out;
 }
 
+static bool resettableStyle(const QJsonObject &o)
+{
+    QJsonObject reset = o;
+    overrides::resetAll(reset);
+    return reset != o;
+}
+
 bool SongEditor::slidesResettable() const
 {
     const QList<QJsonObject> selected = selectedOverrides();
-    return std::any_of(selected.cbegin(), selected.cend(), [](const QJsonObject &o) {
-        QJsonObject reset = o;
-        overrides::resetAll(reset);
-        return reset != o;
-    });
+    return std::any_of(selected.cbegin(), selected.cend(), resettableStyle);
+}
+
+QVariantMap SongEditor::resettableIn(const QString &regionId) const
+{
+    QList<SlideRef> slides = m_selected;
+    if (const std::optional<SlideRef> active = parseSlideKey(activeSlideKey()); slides.isEmpty() && active)
+        slides << *active;
+    bool box = false, text = false, slide = false;
+    for (const QJsonObject &o : overridesOf(slides)) {
+        slide = slide || resettableStyle(o);
+        if (!slideTemplate(o).region(regionId))
+            continue;   // a region edit skips this slide (#544)
+        text = text || overrides::regionText(o, regionId).has_value();
+        const QStringList set = overrides::overriddenProperties(o, regionId);
+        const QStringList &placement = overrides::placementProperties();
+        box = box || std::any_of(placement.cbegin(), placement.cend(), [&](const QString &path) { return set.contains(path); });
+    }
+    return {{"box", box}, {"text", text}, {"slide", slide}};
 }
 
 SlideSettings SongEditor::selectedSettings() const

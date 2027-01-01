@@ -73,6 +73,32 @@ FocusScope {
         shell.session.flush()
     }
 
+    // Selects a box for the canvas and the inspector, and the slide on the canvas if none is selected.
+    function pickBox(regionId: string) {
+        if (shell.session.activeSlideKey === "")
+            return
+        if (!shell.session.slidesEditable) {   // shown, not edited
+            shell.session.regionId = regionId
+            return
+        }
+        stageCanvas.commitInlineEdit()
+        if (shell.session.selectedKeys.length === 0) {
+            inspector.applyPendingFields()
+            shell.session.selectSlide(shell.session.activeSlideKey, false)
+        }
+        shell.session.regionId = regionId
+        shell.objectSelected = true
+        stageCanvas.forceActiveFocus()
+    }
+
+    SlideBoxMenu {
+        id: boxMenu
+        objectName: "slideBoxMenu"
+        session: shell.session
+        onBoxPicked: id => shell.pickBox(id)
+        onTextEditRequested: stageCanvas.startInlineEdit()
+    }
+
     // Runs the Edit menu's command on a slide (#558).
     function runOnSlide(command: string, slideKey: string) {
         slideStrip.run(command, slideKey)
@@ -149,22 +175,8 @@ FocusScope {
                 shell.applyTyping()
             }
             onSlideEnabledRequested: enabled => shell.setSlideEnabled(enabled)
-            onRegionPicked: id => {
-                if (shell.session.activeSlideKey === "")
-                    return
-                if (!shell.session.slidesEditable) {   // shown, not edited
-                    shell.session.regionId = id
-                    return
-                }
-                stageCanvas.commitInlineEdit()
-                if (shell.session.selectedKeys.length === 0) {
-                    inspector.applyPendingFields()
-                    shell.session.selectSlide(shell.session.activeSlideKey, false)
-                }
-                shell.session.regionId = id
-                shell.objectSelected = true
-                stageCanvas.forceActiveFocus()
-            }
+            onRegionPicked: id => shell.pickBox(id)
+            boxMenuFor: id => boxMenu.forBox(id)
             onRegionCleared: {
                 stageCanvas.commitInlineEdit()
                 shell.objectSelected = false
@@ -186,6 +198,7 @@ FocusScope {
             problems: shell.problems
             live: liveDocument.live
             emptyContent: shell.emptyContent
+            boxMenuFor: id => boxMenu.forBox(id)
             onBeforeMutate: inspector.applyPendingFields()
             onObjectPicked: regionId => {
                 shell.session.regionId = regionId

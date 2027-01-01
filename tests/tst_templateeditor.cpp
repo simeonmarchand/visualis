@@ -785,6 +785,9 @@ private slots:
         QVERIFY(m_editor->regionRemovable());
         m_editor->selectRegion("main");
         QVERIFY(!m_editor->regionRemovable());
+        // Each box says it whichever is selected, for the box's menu (#571).
+        const auto removable = [this](int box) { return m_editor->regions().value(box).toMap().value("removable").toBool(); };
+        QVERIFY(!removable(0) && removable(1));
         m_editor->selectRegion("text");
         m_editor->removeRegion();
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));

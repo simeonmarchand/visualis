@@ -29,6 +29,9 @@ EditorCanvas {
                                     : onStage || LiveTemplates.editsReachLive ? ". Changes show at once."
                                     : ". Changes don't show yet."
 
+    // Takes a box's id and returns its right-click menu.
+    required property var boxMenuFor
+
     // A press on a box or its frame, before the drag starts.
     signal boxPicked(string regionId)
 
@@ -203,8 +206,26 @@ EditorCanvas {
                         onReleased: regionFrame.endDrag()
                         onCanceled: regionFrame.cancelDrag()
                     }
+                    MenuTarget {
+                        objectName: "boxMenuTarget_" + box.region.id
+                        anchors.fill: parent
+                        rotation: box.turn
+                        key: "box:" + box.region.id
+                        menuFor: () => canvas.boxMenuFor(box.region.id)
+                        markRadius: 0
+                    }
                 }
             }
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: !canvas.stageKind
+        sourceComponent: CanvasBoxMenus {
+            content: canvas.editor.preview
+            selectedId: canvas.editor.regionId
+            boxMenuFor: canvas.boxMenuFor
         }
     }
 

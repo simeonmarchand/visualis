@@ -22,6 +22,8 @@ FocusScope {
     // Whether the open document is live (#578).
     property bool live: false
     property slideContent emptyContent
+    // Takes a box's id and returns its right-click menu.
+    required property var boxMenuFor
 
     readonly property bool editingText: _editingKey !== ""
     property string _editingKey: ""
@@ -250,6 +252,15 @@ FocusScope {
             }
         ]
 
+        // Under the frame, so the text being edited keeps its own menu.
+        CanvasBoxMenus {
+            anchors.fill: parent
+            enabled: canvas.session.slidesEditable
+            content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
+            selectedId: canvas.objectSelected ? canvas.session.regionId : ""
+            boxMenuFor: canvas.boxMenuFor
+        }
+
         // Interactive text region frame with 8 resize handles and inline WYSIWYG editor.
         RegionFrameOverlay {
             id: regionBox
@@ -305,6 +316,12 @@ FocusScope {
                                Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                     : 0
 
+                // The text's own menu has the focus while it's open, and the edit goes on (#571).
+                function endEditWithoutFocus() {
+                    if (!inlineEditor.activeFocus && !inlineMenu.visible && canvas.editingText)
+                        canvas.commitInlineEdit()
+                }
+
                 TypedListMarkers {
                     id: typedMarkers
                     editor: inlineEditor
@@ -336,10 +353,7 @@ FocusScope {
                     font.letterSpacing: inlineContainer.scaledFontPx * (inlineContainer.styleObj ? inlineContainer.styleObj.letterSpacing : 0.0)
                     font.pixelSize: inlineContainer.scaledFontPx
 
-                    onActiveFocusChanged: {
-                        if (!activeFocus && canvas.editingText)
-                            canvas.commitInlineEdit()
-                    }
+                    onActiveFocusChanged: inlineContainer.endEditWithoutFocus()
 
                     Keys.onPressed: event => {
                         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -350,6 +364,27 @@ FocusScope {
                             canvas.commitInlineEdit()
                             canvas.focusCanvasRequested()
                             event.accepted = true
+                        }
+                    }
+                }
+
+                TextMenuTarget {
+                    anchors.fill: parent
+                    key: "canvasText"
+                    editor: inlineEditor
+                    menu: TextMenu {
+                        id: inlineMenu
+                        objectName: "canvasTextMenu"
+                        editor: inlineEditor
+                        onClosed: inlineContainer.endEditWithoutFocus()
+
+                        VMenuSeparator {}
+                        VMenuItem {
+                            objectName: "splitSlideHere"
+                            text: "Split Slide Here"
+                            shortcutText: "\u2318\u21A9"
+                            offered: canvas._editingRegion === "main"
+                            onTriggered: inlineMenu.edit(() => canvas.splitInlineAtCursor())
                         }
                     }
                 }

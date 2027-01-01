@@ -20,6 +20,9 @@ Rectangle {
     // The live slide's index in the session's previewSlides, or -1 (#578).
     property int liveRow: -1
 
+    // Takes a box's id and returns its right-click menu.
+    required property var boxMenuFor
+
     signal beforeMutate()
     signal regionPicked(string regionId)
     signal regionCleared()
@@ -646,6 +649,13 @@ Rectangle {
 
                             TapHandler {
                                 onTapped: strip.regionPicked(objRow.modelData.id)
+                            }
+                            MenuTarget {
+                                anchors.fill: parent
+                                enabled: strip.session.slidesEditable && strip.activeSlide !== null
+                                key: "box:" + objRow.modelData.id
+                                menuFor: () => strip.boxMenuFor(objRow.modelData.id)
+                                markRadius: 0
                             }
                         }
                     }

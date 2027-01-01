@@ -17,6 +17,9 @@ Rectangle {
     // The Delete key acts on the picked box (#553), even after a click on the open template's row.
     property bool boxArmed: false
 
+    // Takes a box's id and returns its right-click menu.
+    required property var boxMenuFor
+
     // Applies what the user is typing elsewhere. Each change made here calls this first.
     signal beforeMutate()
     signal templatePicked(string templateId)
@@ -54,6 +57,10 @@ Rectangle {
         list.beforeMutate()
         if (list.editor.duplicate() !== "")
             list.templateAdded()
+    }
+
+    function renameBox(regionId: string) {
+        boxesList.startRename(regionId)
     }
 
     function addBox(source: string) {
@@ -272,6 +279,7 @@ Rectangle {
         }
 
         TemplateObjectsList {
+            id: boxesList
             SplitView.preferredHeight: 200
             SplitView.minimumHeight: 100
             SplitView.maximumHeight: 360
@@ -280,6 +288,7 @@ Rectangle {
             editable: !list.editor.builtIn
             canHide: list.editor.kind === "stage"
             maxNameLength: list.editor.maxTextLength
+            boxMenuFor: list.boxMenuFor
             onPicked: id => list.boxPicked(id)
             // A name being typed is saved to the box it was typed for.
             onRenamed: (id, name) => {

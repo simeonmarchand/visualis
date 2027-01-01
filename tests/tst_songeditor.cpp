@@ -2835,6 +2835,31 @@ private slots:
         QCOMPARE(m_editor->overriddenProperties(), QStringList{"color"});
     }
 
+    // A box's menu dims its resets by the box it's for, which needn't be the selected one (#571).
+    void aBoxThatIsntSelectedSaysWhatItCanReset()
+    {
+        useTemplateWithBox();
+        const QVariantMap nothing{{"box", false}, {"text", false}, {"slide", false}};
+        QCOMPARE(m_editor->resettableIn("text"), nothing);
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->selectRegion("text");
+        m_editor->setSlideProperty("rotation", 45);
+        QVERIFY(m_editor->setSlideRegionText(slideKey(0), "text", "One"));
+        m_editor->selectRegion("main");
+        QCOMPARE(m_editor->resettableIn("text"), (QVariantMap{{"box", true}, {"text", true}, {"slide", true}}));
+        QCOMPARE(m_editor->resettableIn("main"), (QVariantMap{{"box", false}, {"text", false}, {"slide", true}}));
+
+        // With no slide selected, it's about the one on the canvas, which is the first.
+        m_editor->clearSelection();
+        QCOMPARE(m_editor->resettableIn("text"), (QVariantMap{{"box", true}, {"text", true}, {"slide", true}}));
+        m_editor->selectSlide(slideKey(1), false);
+        QCOMPARE(m_editor->resettableIn("text"), nothing);
+
+        // A box's own color isn't its place.
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QCOMPARE(m_editor->resettableIn("main"), (QVariantMap{{"box", false}, {"text", false}, {"slide", true}}));
+    }
+
     void aLockedCanvasResizeKeepsTheShape()
     {
         const QString key = slideKey(1);

@@ -23,6 +23,9 @@ Rectangle {
     // The longest name TemplateEditor saves.
     property int maxNameLength: 200
 
+    // Takes a box's id and returns its right-click menu.
+    required property var boxMenuFor
+
     signal picked(string id)
     signal renamed(string id, string name)
     signal moved(string id, int by)
@@ -32,6 +35,14 @@ Rectangle {
     readonly property bool allHidden: regions.length > 0 && regions.every(r => r.hidden)
 
     color: Theme.bgWindow
+
+    // Opens the name of a box for typing, in its row.
+    function startRename(id: string) {
+        const index = list.regions.findIndex(r => r.id === id)
+        rows.positionViewAtIndex(index, ListView.Contain)
+        const row = rows.itemAtIndex(index) as BoxRow
+        row?.startRename()
+    }
 
     // The icon for the source a box shows.
     function iconFor(source: string): string {
@@ -50,6 +61,10 @@ Rectangle {
         case "next_arrangement_group": return "layers"
         default: return "type"
         }
+    }
+
+    component BoxRow: VObjectRow {
+        function startRename() {}
     }
 
     ColumnLayout {
@@ -83,7 +98,7 @@ Rectangle {
             model: list.regions.length
             ScrollBar.vertical: VScrollBar {}
 
-            delegate: VObjectRow {
+            delegate: BoxRow {
                 id: row
                 required property int index
                 readonly property var region: list.regions[index] ?? {id: "", name: "", source: "", hidden: false}
@@ -91,6 +106,13 @@ Rectangle {
                 // The box being renamed, kept from the double-click: an undo from the menu bar can
                 // reorder the rows while the field is open.
                 property string renamingId
+                function startRename() {
+                    nameEdit.text = region.name
+                    renamingId = region.id
+                    renaming = true
+                    nameEdit.forceActiveFocus()
+                    nameEdit.selectAll()
+                }
                 // Saves the name being typed to the box it was typed for.
                 function finishRename() {
                     if (!renaming)
@@ -143,14 +165,16 @@ Rectangle {
                 TapHandler {
                     onTapped: list.picked(row.region.id)
                     onDoubleTapped: {
-                        if (!list.editable)
-                            return
-                        nameEdit.text = row.region.name
-                        row.renamingId = row.region.id
-                        row.renaming = true
-                        nameEdit.forceActiveFocus()
-                        nameEdit.selectAll()
+                        if (list.editable)
+                            row.startRename()
                     }
+                }
+                MenuTarget {
+                    anchors.fill: parent
+                    enabled: !row.renaming
+                    key: "box:" + row.region.id
+                    menuFor: () => list.boxMenuFor(row.region.id)
+                    markRadius: 0
                 }
                 // Drag a row up or down to move its box in the drawing order.
                 DragHandler {

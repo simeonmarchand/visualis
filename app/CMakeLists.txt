@@ -191,6 +191,10 @@ qt_add_qml_module(visualis_ui
         qml/PresentationsPane.qml
         qml/PercentField.qml
         qml/RegionFrameOverlay.qml
+        qml/CanvasBoxMenus.qml
+        qml/AlignMenu.qml
+        qml/SlideBoxMenu.qml
+        qml/TemplateBoxMenu.qml
         qml/BoxStylePanel.qml
         qml/CollapsibleHeader.qml
         qml/ShadowSection.qml

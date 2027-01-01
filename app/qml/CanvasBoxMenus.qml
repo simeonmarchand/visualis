@@ -1,0 +1,40 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Visualis.Ui
+
+// The right-click targets of the boxes that a slide shows, over an editor's artboard (#571). Where boxes overlap, the
+// one drawn on top gets the click, whichever is selected.
+Item {
+    id: boxes
+
+    required property slideContent content
+    // The selected box gets a target even while it shows nothing, because its frame does.
+    property string selectedId: ""
+    // Takes a box's id and returns its menu.
+    required property var boxMenuFor
+
+    readonly property var ids: Object.keys(content.regions)
+        .filter(id => content.regions[id].text !== "" || id === selectedId)
+        .sort((a, b) => content.regions[a].order - content.regions[b].order)
+
+    Repeater {
+        model: boxes.ids.length
+        delegate: MenuTarget {
+            id: box
+            required property int index
+            readonly property string boxId: boxes.ids[index] ?? ""
+            readonly property var style: boxes.content.regions[boxId]?.style ?? null
+            readonly property rect frame: style?.frame ?? Qt.rect(0, 0, 0, 0)
+
+            objectName: "boxMenuTarget_" + boxId
+            key: "box:" + boxId
+            menuFor: () => boxes.boxMenuFor(box.boxId)
+            x: boxes.width * frame.x
+            y: boxes.height * frame.y
+            width: boxes.width * frame.width
+            height: boxes.height * frame.height
+            rotation: style?.rotation ?? 0
+            markRadius: 0
+        }
+    }
+}
