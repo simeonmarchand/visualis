@@ -429,6 +429,22 @@ ApplicationWindow {
         }
     }
 
+    PickedSlide {
+        id: editMenuSlide
+        session: songSession
+        active: root.editCommandsEnabled
+        onCommandRequested: command => {
+            if (editMenuSlide.inEdit)
+                editView.runOnSlide(command, editMenuSlide.slideKey)
+            else
+                showView.runOnSlide(command, editMenuSlide.songId, editMenuSlide.slideKey)
+        }
+    }
+    PickedBox {
+        id: editMenuBox
+        view: themeView
+    }
+
     menuBar: AppMenuBar {
         id: appMenuBar
         operatorWindow: root
@@ -448,19 +464,7 @@ ApplicationWindow {
             : root.mode === "reflow" ? reflowView.typing : null
         onUndoRequested: undoDialog.undo(appMenuBar.editHistory)
         onRedoRequested: undoDialog.redo(appMenuBar.editHistory)
-        pickedSlide: PickedSlide {
-            id: editMenuSlide
-            session: songSession
-            active: root.editCommandsEnabled
-        }
-        onSlideCommandRequested: command => {
-            if (editMenuSlide.inEdit)
-                editView.runOnSlide(command, editMenuSlide.slideKey)
-            else
-                showView.runOnSlide(command, editMenuSlide.songId, editMenuSlide.slideKey)
-        }
-        canDuplicateTemplate: root.editCommandsEnabled && root.mode === "theme"
-        onDuplicateTemplateRequested: themeView.duplicateTemplate()
+        editTarget: root.mode === "theme" && root.editCommandsEnabled ? editMenuBox : editMenuSlide
         canSelectAllSlides: root.editCommandsEnabled
                             && (root.mode === "show" ? showView.canSelectSlides
                                 : root.mode === "edit" && !root.editingReading && songSession.loaded)

@@ -397,6 +397,11 @@ inline const QString kCreditRegionId = QStringLiteral("credit");
 inline const QString kMainRegionId = QStringLiteral("main");
 // The id of the region a reading's reference goes in.
 inline const QString kReferenceRegionId = QStringLiteral("reference");
+// The ids of a reading's other regions. These are its attribution, and the passage and attribution in the second column
+// of side by side (#209).
+inline const QString kAttributionRegionId = QStringLiteral("attribution");
+inline const QString kSecondPassageRegionId = QStringLiteral("main_2");
+inline const QString kSecondAttributionRegionId = QStringLiteral("attribution_2");
 
 struct Template {
     QUuid id;                       // null until first saved
@@ -495,6 +500,10 @@ bool showsPlainText(const Template &tmpl, const TextRegion &region);
 // songs, readings and text items draw their text. Without "main", chooseTemplate falls back to
 // the built-in template.
 bool isRequiredRegion(const Template &tmpl, const QString &id);
+// Whether a song, reading or text item puts its own text in region `id` of a template of `kind`. Examples are "main" and
+// a reading's "reference". The item finds the region by its id, so a template can have only one of each. A stage box
+// shows its source instead.
+bool fillsRegion(TemplateKind kind, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

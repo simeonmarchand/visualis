@@ -579,6 +579,22 @@ private slots:
         QVERIFY(!isRequiredRegion(stage, "main"));
     }
 
+    // #642. Songs and readings fill in these boxes by id, so a second one would stay empty.
+    void whichBoxesASongOrReadingFillsIn()
+    {
+        for (TemplateKind kind : {TemplateKind::Lyrics, TemplateKind::Scripture, TemplateKind::Title, TemplateKind::LowerThird})
+            QVERIFY(fillsRegion(kind, "main"));
+        QVERIFY(!fillsRegion(TemplateKind::Stage, "main"));
+        QVERIFY(fillsRegion(TemplateKind::Lyrics, "credit"));
+        QVERIFY(!fillsRegion(TemplateKind::Scripture, "credit"));
+        QVERIFY(!fillsRegion(TemplateKind::Lyrics, "reference"));
+        QVERIFY(!fillsRegion(TemplateKind::Lyrics, "text"));
+        for (const Template &t : {builtInScriptureTemplate(), builtInSideBySideScriptureTemplate()}) {
+            for (const TextRegion &r : t.regions)
+                QVERIFY2(fillsRegion(t.kind, r.id), qPrintable(r.id));
+        }
+    }
+
     // A fixed-text box keeps its text in the region's "text" key (#395).
     void aFixedTextBoxRoundTrips()
     {
