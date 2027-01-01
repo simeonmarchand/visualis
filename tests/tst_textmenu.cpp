@@ -315,6 +315,22 @@ private slots:
         QCOMPARE(log(), QStringList({"saved Amazing grace how sweetx", "out"}));
     }
 
+    // A list that rebuilds its rows can destroy an open menu, and the menu then doesn't say that it closed. The edit
+    // continues, and the field still saves later.
+    void aMenuDestroyedWhileOpen()
+    {
+        editor("field")->forceActiveFocus();
+        type("x");
+        m_window->setProperty("log", QStringList());
+        rightClick(centreOf(*editor("row")) + QPoint(120, 0));
+        QTRY_VERIFY(openMenu(m_window.get()));
+        delete menuOf("row");
+        QTRY_VERIFY(editor("field")->hasActiveFocus());
+        QCOMPARE(log(), QStringList());
+        QTest::mouseClick(m_window.get(), Qt::LeftButton, {}, at(editor("fixed"), 2));
+        QCOMPARE(log(), QStringList({"saved Amazing grace how sweetx", "out"}));
+    }
+
     // A right-click on another field saves the first one, as a left click there does.
     void aClickOnAnotherFieldSavesTheFirst()
     {

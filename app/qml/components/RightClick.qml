@@ -12,7 +12,17 @@ QtObject {
     // The key of the MenuTarget that the open menu is for, or "" when no menu is open.
     readonly property string key: _menu?.visible ? _key : ""
 
-    property VMenu _menu: null
+    property VMenu _menu: null   // also null once an open menu is destroyed, which sends no closed()
+    on_MenuChanged: {
+        if (_menu !== null)
+            return
+        // The operator chose nothing, so a field being typed in goes on as it was. In a search field, the focus stays
+        // where the menu's target put it.
+        const field = _fieldFocus.field()
+        if (field?.visible && field.FieldFocus.resumesAfterMenu)
+            field.forceActiveFocus(Qt.PopupFocusReason)
+        _fieldFocus.release()
+    }
     property string _key: ""
 
     // Opens the menu of `target` at (x, y) in the target. It doesn't need a mouse event.
@@ -78,15 +88,7 @@ QtObject {
     // A menu can also open from a button, which marks nothing.
     readonly property Connections _closing: Connections {
         target: rightClick._menu
-        function onClosed() {
-            rightClick._menu = null
-            // The operator chose nothing, so a field being typed in goes on as it was. In a search field, the focus
-            // stays where the menu's target put it.
-            const field = rightClick._fieldFocus.field()
-            if (field?.visible && field.FieldFocus.resumesAfterMenu)
-                field.forceActiveFocus(Qt.PopupFocusReason)
-            rightClick._fieldFocus.release()
-        }
+        function onClosed() { rightClick._menu = null }
     }
     readonly property FieldFocusHold _fieldFocus: FieldFocusHold {}
 
