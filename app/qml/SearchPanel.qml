@@ -203,7 +203,7 @@ Popup {
     // it lists recent passages.
     readonly property bool _hasRows: !_nothingTyped || PassageLookup.history.length > 0
     function sync() {
-        if (field.activeFocus && _hasRows)
+        if (field.FieldFocus.active && _hasRows)
             open()
         else
             close()
@@ -215,8 +215,11 @@ Popup {
             leaveRequested()
     }
     Connections {
+        target: panel.field.FieldFocus
+        function onActiveChanged() { panel.sync() }
+    }
+    Connections {
         target: panel.field
-        function onActiveFocusChanged() { panel.sync() }
         function onTextChanged() { panel.sync() }
     }
 

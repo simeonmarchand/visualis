@@ -689,6 +689,14 @@ private slots:
             QCOMPARE(name->property("text").toString(), QStringLiteral("x"));
             QVERIFY(name->hasActiveFocus());
         }
+        // A right-click outside the bar opens a menu and keeps the name too (#573).
+        QVERIFY(clickCentre(window, item(window, "librarySong0"), Qt::RightButton));
+        QVERIFY(openMenu(window));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!openMenu(window));
+        QTest::qWait(50);   // as above
+        QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
+        QVERIFY(name->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(bar->property("nameMode").toString(), QString());
 

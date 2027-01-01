@@ -135,8 +135,8 @@ ColumnLayout {
         // Saved on Return; on leaving the field or the reading while it isn't live; never at a
         // typing pause, since a save changes a live reading on screen.
         onAccepted: panel.commitReference()
-        onActiveFocusChanged: {
-            if (activeFocus) {
+        FieldFocus.onActiveChanged: {
+            if (FieldFocus.active) {
                 _cancelled = false   // only an Esc on the way out cancels
                 return
             }

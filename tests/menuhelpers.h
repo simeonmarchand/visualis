@@ -58,3 +58,33 @@ inline QStringList menuTexts(QObject *menu)
     return clickCentre(window, popupItem(menu, entry))
            && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
 }
+
+// Returns the menu that's open in `window`, or null.
+inline QObject *openMenu(const QQuickWindow *window)
+{
+    std::function<QObject *(const QQuickItem *)> find = [&find](const QQuickItem *item) -> QObject * {
+        for (const QQuickItem *child : item->childItems()) {
+            // A menu's list has its menu as its QObject parent.
+            if (child->isVisible() && child->parent() && child->parent()->inherits("QQuickMenu")
+                && child->parent()->property("visible").toBool())
+                return child->parent();
+            if (QObject *menu = find(child))
+                return menu;
+        }
+        return nullptr;
+    };
+    return find(window->contentItem());
+}
+
+// Returns the text editors shown at or under `item`.
+inline QList<QQuickItem *> textEditors(QQuickItem *item)
+{
+    QList<QQuickItem *> found;
+    if (!item->isVisible())
+        return found;
+    if (item->inherits("QQuickTextInput") || item->inherits("QQuickTextEdit"))
+        found << item;
+    for (QQuickItem *child : item->childItems())
+        found += textEditors(child);
+    return found;
+}

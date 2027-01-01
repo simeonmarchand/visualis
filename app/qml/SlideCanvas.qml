@@ -320,18 +320,6 @@ FocusScope {
                                Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                     : 0
 
-                // An open right-click menu has the focus, and the edit continues, because a right-click alone must not
-                // put half-typed text on the screen (#571).
-                function endEditWithoutFocus() {
-                    if (!inlineEditor.activeFocus && !RightClick.isOpen() && canvas.editingText)
-                        canvas.commitInlineEdit()
-                }
-
-                Connections {
-                    target: RightClick
-                    function onKeyChanged() { inlineContainer.endEditWithoutFocus() }
-                }
-
                 TypedListMarkers {
                     id: typedMarkers
                     editor: inlineEditor
@@ -363,7 +351,10 @@ FocusScope {
                     font.letterSpacing: inlineContainer.scaledFontPx * (inlineContainer.styleObj ? inlineContainer.styleObj.letterSpacing : 0.0)
                     font.pixelSize: inlineContainer.scaledFontPx
 
-                    onActiveFocusChanged: inlineContainer.endEditWithoutFocus()
+                    FieldFocus.onActiveChanged: {
+                        if (!FieldFocus.active && canvas.editingText)
+                            canvas.commitInlineEdit()
+                    }
 
                     Keys.onPressed: event => {
                         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -386,6 +377,7 @@ FocusScope {
                         id: inlineMenu
                         objectName: "canvasTextMenu"
                         editor: inlineEditor
+                        undoes: false   // the menu bar's Undo also steps back through the song
                         VMenuSeparator {}
                         VMenuItem {
                             objectName: "splitSlideHere"

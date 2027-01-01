@@ -167,7 +167,7 @@ Rectangle {
         interval: 0
         repeat: false
         onTriggered: {
-            if (!nameInput.activeFocus && bar.nameMode !== ""
+            if (!nameInput.FieldFocus.active && bar.nameMode !== ""
                 && !saveNameBtn.down && !cancelNameBtn.down) {
                 bar.nameMode = ""
             }
@@ -554,10 +554,10 @@ Rectangle {
                     }
                     onAccepted: bar.commitNameEdit()
                     Keys.onEscapePressed: bar.cancelNameEdit(true)
-                    onActiveFocusChanged: {
+                    FieldFocus.onActiveChanged: {
                         // Passive focus loss (Esc shortcut or clicking elsewhere) closes inline
                         // entry on the next tick without stealing focus back from the new target.
-                        if (!activeFocus && bar.nameMode !== "")
+                        if (!FieldFocus.active && bar.nameMode !== "")
                             focusCancelTimer.restart()
                     }
                 }

@@ -189,6 +189,25 @@ private slots:
         QCOMPARE(m_session->resetPaths, QStringList{"weight"});
     }
 
+    // Over the field of such a row, the menu is about the field's text (#573).
+    void theFieldInAnOverriddenRowHasTheTextMenu()
+    {
+        m_session->overridden = {"maxSize"};
+        QVERIFY(QMetaObject::invokeMethod(m_shell, "pickBox", Q_ARG(QString, "main")));
+        QQuickItem *tab = findItem(m_shell, "textInspectorTab");
+        QTRY_VERIFY(tab->isVisible());
+        m_window->grabWindow();
+        QQuickItem *size = findItem(tab, "textSizeStepper");
+        QVERIFY(clickCentre(m_window.get(), findItem(size, "valueInput"), Qt::RightButton));
+        QVERIFY(openMenu(m_window.get()));
+        QCOMPARE(openMenu(m_window.get())->objectName(), QStringLiteral("textMenu"));
+        QTest::keyClick(m_window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(!openMenu(m_window.get()));
+        QVERIFY(clickCentre(m_window.get(), findItem(size, "incrementButton"), Qt::RightButton));
+        QCOMPARE(openMenu(m_window.get())->objectName(), QStringLiteral("inspectorRowMenu"));
+        QCOMPARE(m_session->resetPaths, QStringList());
+    }
+
     // The open menu takes the focus from the text, but the edit continues (#571).
     void theTextsMenuKeepsTheEditGoing()
     {

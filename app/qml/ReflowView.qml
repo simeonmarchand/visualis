@@ -157,7 +157,7 @@ SongSessionView {
                         border.color: lyricsArea.activeFocus ? Theme.accent : Theme.borderDefault
                     }
                     onTextChanged: if (activeFocus && !view._settingText) view.typing.typed(text)
-                    onActiveFocusChanged: if (!activeFocus) view.typing.endTypingStep()
+                    FieldFocus.onActiveChanged: if (!FieldFocus.active) view.typing.endTypingStep()
 
                     // The live slide's mark, beside the first line of its block (#578). It is drawn over the text,
                     // not inserted in it, so the text, the caret and the scroll position don't change.
@@ -186,6 +186,7 @@ SongSessionView {
                         key: "reflowText"
                         editor: lyricsArea
                         menu.objectName: "reflowTextMenu"
+                        menu.undoes: false   // the menu bar's Undo also steps back through the song
                     }
                 }
             }

@@ -55,8 +55,8 @@ RowLayout {
             text = Qt.binding(() => root.argumentText)
         }
         // editingFinished isn't sent for an empty field, so it shows the key it still has.
-        onActiveFocusChanged: {
-            if (activeFocus || acceptableInput)
+        FieldFocus.onActiveChanged: {
+            if (FieldFocus.active || acceptableInput)
                 return
             text = Qt.binding(() => root.argumentText)
             root.typedTextChanged("A group's hot key was left empty.")

@@ -48,6 +48,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VDialogFooter.qml
         qml/components/VColorDialog.qml
         qml/components/RightClick.qml
+        qml/components/MenuMark.qml
         qml/components/MenuTarget.qml
         qml/components/VMenu.qml
         qml/components/VMenuItem.qml
@@ -392,12 +393,14 @@ qt_add_qml_module(visualis_ui
         midi/midicuelog.h midi/midicuelog.cpp
         input/inputmappings.h input/inputmappings.cpp
         ui/deletekey.h ui/deletekey.cpp
+        ui/fieldfocus.h ui/fieldfocus.cpp
         ui/mediapanesettings.h ui/mediapanesettings.cpp
         ui/rulerticks.h ui/rulerticks.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
         ui/slidepick.h ui/slidepick.cpp
         ui/settingssearch.h ui/settingssearch.cpp
+        ui/textfieldclicks.h ui/textfieldclicks.cpp
         ui/viewsetting.h ui/viewsetting.cpp
 )
 # Embedded Controls configuration so both the Visualis executable and offscreen Qt tests

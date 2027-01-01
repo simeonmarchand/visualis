@@ -2,16 +2,21 @@ import QtQuick
 import Visualis.Ui
 
 // The right-click menu of a text editor (#571), which is a TextEdit, TextArea, TextInput or TextField. Items declared
-// in a TextMenu come after the items here. TextMenuTarget opens the menu.
+// in a TextMenu come after the items here. RightClick opens it for most fields, and a TextMenuTarget for the rest.
 VMenu {
     id: root
 
     required property var editor   // not an Item, whose type has none of the text properties
+    // Undo and Redo are for the field's own text. Where the menu bar's Undo also steps back through the song, this is
+    // false and the menu leaves them out.
+    property bool undoes: true
     minimumWidth: 170
 
-    readonly property bool hasSelection: editor.selectionStart !== editor.selectionEnd
+    // A field can go while the menu still names it.
+    readonly property bool hasSelection: (editor?.selectionStart ?? 0) !== (editor?.selectionEnd ?? 0)
+    readonly property bool changeable: !(editor?.readOnly ?? true)
     // A password can't be copied.
-    readonly property bool readable: (editor.echoMode ?? TextInput.Normal) === TextInput.Normal
+    readonly property bool readable: (editor?.echoMode ?? TextInput.Normal) === TextInput.Normal
 
     // The menu has the focus while it is open. An editor saves what was typed when it loses the focus, so the editor
     // gets the focus back before the text changes.
@@ -20,11 +25,44 @@ VMenu {
         change()
     }
 
+    // Readies the editor for a right-click at a point of it. This works as in Mac text fields. A click in the selection
+    // keeps the selection. A click elsewhere puts the caret there.
+    function aimAt(at: point) {
+        root.editor.forceActiveFocus(Qt.MouseFocusReason)
+        const caret = root.editor.positionAt(at.x, at.y)
+        // `caret` is the gap nearest to the click, which can be on either side of the clicked character. A TextInput can
+        // tell which character was clicked, but a TextEdit can't. Only a TextEdit counts its padding in
+        // positionToRectangle.
+        const clicked = root.editor.echoMode !== undefined
+            ? root.editor.positionAt(at.x, at.y, TextInput.CursorOnCharacter)
+            : at.x < root.editor.positionToRectangle(caret).x ? caret - 1 : caret
+        if (clicked < root.editor.selectionStart || clicked >= root.editor.selectionEnd)
+            root.editor.cursorPosition = caret
+    }
+
+    VMenuItem {
+        objectName: "textMenuUndo"
+        text: "Undo"
+        shortcutText: "\u2318Z"
+        offered: root.undoes && root.changeable
+        enabled: root.editor?.canUndo ?? false
+        onTriggered: root.edit(() => root.editor.undo())
+    }
+    VMenuItem {
+        objectName: "textMenuRedo"
+        text: "Redo"
+        shortcutText: "\u21E7\u2318Z"
+        offered: root.undoes && root.changeable
+        enabled: root.editor?.canRedo ?? false
+        onTriggered: root.edit(() => root.editor.redo())
+    }
+    VMenuSeparator {}
     VMenuItem {
         objectName: "textMenuCut"
         text: "Cut"
         shortcutText: "\u2318X"
-        enabled: root.hasSelection && root.readable && !root.editor.readOnly
+        offered: root.changeable
+        enabled: root.hasSelection && root.readable
         onTriggered: root.edit(() => root.editor.cut())
     }
     VMenuItem {
@@ -38,14 +76,22 @@ VMenu {
         objectName: "textMenuPaste"
         text: "Paste"
         shortcutText: "\u2318V"
-        enabled: root.editor.canPaste
+        offered: root.changeable
+        enabled: root.editor?.canPaste ?? false
         onTriggered: root.edit(() => root.editor.paste())
+    }
+    VMenuItem {
+        objectName: "textMenuDelete"
+        text: "Delete"
+        offered: root.changeable
+        enabled: root.hasSelection
+        onTriggered: root.edit(() => root.editor.remove(root.editor.selectionStart, root.editor.selectionEnd))
     }
     VMenuItem {
         objectName: "textMenuSelectAll"
         text: "Select All"
         shortcutText: "\u2318A"
-        enabled: root.editor.selectionEnd - root.editor.selectionStart < root.editor.length
+        enabled: root.editor !== null && root.editor.selectionEnd - root.editor.selectionStart < root.editor.length
         onTriggered: root.edit(() => root.editor.selectAll())
     }
 }
