@@ -275,6 +275,8 @@ You can then use them for readings, and one of them can be the default.
 
 - Visualis gets the text ahead of time, for the open service and for the services of the next 14 days. Connect the Mac to the internet some time before the service. During the service it isn't needed.
 - If a passage isn't here yet, its reading shows your fallback translation with a warning. The pre-service check lists it too.
+- If you look up a passage in search, Visualis gets it then. **Show live** is off until the text is here. If that takes a while, the row offers a translation that is already on this Mac.
+- Searching for words in verses uses your fallback translation while the default is one from API.Bible.
 - A reading that's live never changes by itself. When its text arrives, it shows the next time you take the reading live.
 - To get a service's passages again, open the service's menu and choose **Refresh scripture**.
 - Visualis gets each passage again after two weeks, and never shows text that is more than 30 days old.

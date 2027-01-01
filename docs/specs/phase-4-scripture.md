@@ -306,13 +306,14 @@ This section describes API.Bible (#208). ESV has its own rules and comes with #6
 
 - **Core parses the answers** (`core/scripture/apibible.h`) into the same `Verse`s as the bundled Bibles. Its tests use answers that hold public-domain or made-up text.
 - **Core keeps the fetched chapters** (`core/scripture/apibibletext.h`), and `BibleSource` reads them.
-- **The app asks for them:** `ApiBibleClient` sends one request at a time, and `ApiBibles` decides what to get and when.
+- **The app keeps the file** (`ApiBibleStore`). It writes all the text at once, tries again when that fails, and writes what is left on a library switch and at quit.
+- **The app asks for them:** `ApiBibles` decides what to get and when, one chapter at a time, and `ApiBibleClient` sends the requests.
 
 ### What is stored
 
 - The app fetches **whole chapters**, and only those that a reading or a lookup names. It needs a chapter's real end to apply the rules in section 3 ("Validating against a translation").
 - Readings use the chapters from memory. `api-bibles.sqlite` in the library folder carries them to the next start, so a locked or damaged file can't take a reading away. The text isn't in the library itself, so it never goes into a backup or an export. Another Mac fetches it with its own key.
-- A chapter is fetched again after 14 days if a service still needs it. After 30 days its text isn't shown any more, and it's deleted.
+- A chapter is fetched again after 14 days if a service or a passage in the lookup history still needs it. After 30 days its text isn't shown any more, and it's deleted.
 - Removing the key deletes all the text in the open library, and removing a translation deletes its text.
 
 ### When the app fetches text
@@ -320,12 +321,15 @@ This section describes API.Bible (#208). ESV has its own rules and comes with #6
 1. when a library opens, for the open service and the services of the next 14 days
 2. after a Planning Center import or re-import, and when a reading, its translation or the default changes
 3. when the operator chooses "Refresh scripture" in the service's menu
+4. when the operator looks up a passage in search or "Scripture…": half a second after the last key, or at once after a click on a translation. A whole book, or more than 10 chapters, isn't fetched for being typed.
 
 The key is read from the Keychain once, and only when there's a chapter to get. After an error the app waits, longer each time. After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
 
 ### Rules
 
-- A lookup in the operator's preview times out after **3 s**.
+- While a looked-up passage is on its way, its row says so and Show live is off. Adding it to a service never waits. After **3 s**, or at once after an error, the row offers the default or the fallback, whichever can show the passage.
+- Show live never puts the fallback on screen in place of an API.Bible translation that the row names. It refuses, and says why.
+- Verse search looks in the fallback while the default comes from API.Bible, and its heading says so. Only the chapters that readings and lookups name are on this Mac.
 - **The app never fetches when a slide goes live,** and text that arrives never changes what's live. A live reading shows it the next time it goes live.
 - The app uses the text exactly as the provider sent it (API.Bible terms). It may split the text into slides but never changes a word.
 

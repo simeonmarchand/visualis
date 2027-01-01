@@ -11,6 +11,7 @@
 #include "service/servicestore.h"
 
 #include <QRegularExpression>
+#include <QSettings>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -137,6 +138,7 @@ class ApiBiblesTest : public QObject
 private slots:
     void init()
     {
+        QSettings().remove("scripture/lookupHistory");
         m_dir = std::make_unique<QTemporaryDir>();
         m_folder = m_dir->filePath("library");
         QCOMPARE(writeTestBibles(m_folder + "-bibles.sqlite", {{"KJV", bundled()}, {"BSB", bundled()}}), "");
@@ -426,6 +428,37 @@ private slots:
 
         app.api.refreshService(app.addService(m_today, {"John 3:1"}, "KJV").toString(QUuid::WithoutBraces));
         QCOMPARE(app.services.report(), "No reading in this service gets its text from API.Bible.");
+    }
+
+    void aRefreshDoesntReportAnotherServicesError()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {200, "<html>", {}, true});
+        serve(server, "JHN", 4, "Four.");
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        const QUuid later = app.addService(m_today.addDays(40), {"John 4:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(server.requests.size(), 1);
+        app.api.refreshService(later.toString(QUuid::WithoutBraces));
+        server.release();
+        QTRY_COMPARE(app.services.report(), "Refreshed 1 chapter from API.Bible.");
+        QVERIFY(!app.api.problem().isEmpty());   // Settings still says what is wrong with the other
+    }
+
+    // Recent passages stay a click away in search.
+    void keepsThePassagesOfTheLookupHistory()
+    {
+        QSettings().setValue("scripture/lookupHistory", QVariantList{
+            QVariantMap{{"reference", "John 3:1"}, {"query", "Jn 3:1"}, {"translation", "NXT"}},
+            QVariantMap{{"reference", "John 4:1"}, {"query", "Jn 4:1"}, {"translation", "KJV"}}});
+        store({{{kBible, "JHN", 3}, stored("JHN", 3, "Old.", 20)}});
+        FakeApiBible server;
+        serve(server, "JHN", 3, "New.");
+        App app(m_folder, server);
+        QTRY_COMPARE(app.text("John 3:1"), "New.");
+        QTest::qWait(kQuietMs);
+        QCOMPARE(server.paths(), QList<QByteArray>{path("JHN.3")});
     }
 
     void getsAWantedPassageFirst()
