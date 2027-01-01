@@ -129,12 +129,12 @@ Rectangle {
         required property string kind
         required property string title
         required property string iconName
+        // The new template's name, which is also what the New button says.
         required property string newName
+        required property string newItemText   // in the menus
         required property var entries
         // The text the delete confirmation shows about the items that use the template.
         required property string deleteNote
-        // "New scripture template" as the menus write it, "New Scripture Template".
-        readonly property string newItemText: newName.replace(/\b[a-z]/g, letter => letter.toUpperCase())
         readonly property bool open: list.editor.openKinds.includes(kind)
         readonly property bool current: list.editor.kind === kind
         readonly property string infix: kind === "lyrics" ? "" : kind.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("")
@@ -251,7 +251,7 @@ Rectangle {
                 parent: sectionsScroll
                 anchors.fill: parent
                 z: -1
-                key: "templates"
+                key: "space:templates"
                 menuFor: () => newTemplateMenu
                 markRadius: 0
             }
@@ -261,34 +261,42 @@ Rectangle {
                 width: sectionsScroll.width
                 spacing: 0
                 TemplateSection {
+                    id: lyricsSection
                     kind: "lyrics"
                     title: "Lyrics"
                     iconName: "type"
                     newName: "New template"
+                    newItemText: "New Template"
                     entries: TemplateLibrary.entries
                     deleteNote: "Songs using it show with the built-in template instead."
                 }
                 TemplateSection {
+                    id: scriptureSection
                     kind: "scripture"
                     title: "Scripture"
                     iconName: "file-text"
                     newName: "New scripture template"
+                    newItemText: "New Scripture Template"
                     entries: TemplateLibrary.scriptureEntries
                     deleteNote: "Readings using it show with the built-in Scripture template instead."
                 }
                 TemplateSection {
+                    id: titleSection
                     kind: "title"
                     title: "Titles"
                     iconName: "file-text"
                     newName: "New title template"
+                    newItemText: "New Title Template"
                     entries: TemplateLibrary.titleEntries
                     deleteNote: "Text items using it show with the built-in Title template instead."
                 }
                 TemplateSection {
+                    id: lowerThirdSection
                     kind: "lower_third"
                     title: "Lower Thirds"
                     iconName: "layers"
                     newName: "New lower third"
+                    newItemText: "New Lower Third"
                     entries: TemplateLibrary.lowerThirdEntries
                     deleteNote: "Items using it fall back to their default template instead."
                 }
@@ -298,6 +306,7 @@ Rectangle {
                     title: "Stage"
                     iconName: "monitor"
                     newName: "New stage layout"
+                    newItemText: "New Stage Layout"
                     entries: TemplateLibrary.stageEntries
                     deleteNote: "A stage display using it shows the built-in Default instead."
                 }
@@ -442,7 +451,7 @@ Rectangle {
         id: newTemplateMenu
         objectName: "newTemplateMenu"
         Repeater {
-            model: sectionsColumn.children.filter(s => s instanceof TemplateSection)
+            model: [lyricsSection, scriptureSection, titleSection, lowerThirdSection, stageSection]
             delegate: VMenuItem {
                 required property TemplateSection modelData
                 objectName: "newTemplateItem_" + modelData.kind
