@@ -40,17 +40,18 @@ ScrollView {
         id: outputMenu
         objectName: "outputMenu"
         property string role: ""
-        property string toggleText: ""
 
-        VMenuItem {
-            objectName: "toggleOutputItem"
-            text: outputMenu.toggleText
-            onTriggered: outputOffQuestion.toggle(outputMenu.role)
-        }
         VMenuItem {
             objectName: "outputInWindowItem"
             text: "Show in a Window"
             onTriggered: pane.outputWindowRequested(outputMenu.role)
+        }
+        // This comes last, as in the toolbar's menu, because it changes what people see.
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "toggleOutputItem"
+            text: OutputController.turnedOff.includes(outputMenu.role) ? "Turn On" : "Turn Off"
+            onTriggered: outputOffQuestion.toggle(outputMenu.role)
         }
     }
 
@@ -117,7 +118,6 @@ ScrollView {
                 required property int index
                 readonly property bool isOnDisplay: OutputController.onDisplay.includes(roleBlock.modelData.role)
                 readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
-                readonly property string toggleText: isOff ? "Turn On" : "Turn Off"
                 objectName: modelData.role + "Block"
                 Layout.fillWidth: true
                 implicitHeight: blockColumn.implicitHeight
@@ -165,7 +165,7 @@ ScrollView {
 
                         VButton {
                             objectName: roleBlock.modelData.role + "OnOffButton"
-                            text: roleBlock.toggleText
+                            text: roleBlock.isOff ? "Turn On" : "Turn Off"
                             variant: "secondary"
                             compact: true
                             focusPolicy: Qt.NoFocus
@@ -327,7 +327,6 @@ ScrollView {
                     key: "output:" + roleBlock.modelData.role
                     menuFor: () => {
                         outputMenu.role = roleBlock.modelData.role
-                        outputMenu.toggleText = roleBlock.toggleText
                         return outputMenu
                     }
                 }

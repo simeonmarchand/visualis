@@ -212,12 +212,18 @@ private slots:
         const auto state = [&] { return QVariantList{outputs->turnedOff()}; };
         const QPoint at = centreOf(*item(settings, "stageInWindowButton"));
         QCOMPARE(rightClickOpens(settings, at, settings, "outputMenu", state), QString());
-        QCOMPARE(listed(settings), QStringList({"Turn Off", "Show in a Window"}));
+        QCOMPARE(listed(settings), QStringList({"Show in a Window", "-", "Turn Off"}));
+        snapshot(settings, "output");
+        // The item says what it does now, even if the output was turned off after the menu opened.
+        outputs->toggle("stage");
+        QCOMPARE(listed(settings).last(), QString("Turn On"));
+        outputs->toggle("stage");
+        QCOMPARE(listed(settings).last(), QString("Turn Off"));
         QVERIFY(pick(settings, "toggleOutputItem"));
         QVERIFY(outputs->turnedOff().contains("stage"));
         settings->grabWindow();
         QCOMPARE(rightClickOpens(settings, centreOf(*item(settings, "stageInWindowButton")), settings, "outputMenu", state), QString());
-        QCOMPARE(listed(settings).first(), QString("Turn On"));
+        QCOMPARE(listed(settings).last(), QString("Turn On"));
         QSignalSpy shown(settings, SIGNAL(outputWindowRequested(QString)));
         QVERIFY(pick(settings, "outputInWindowItem"));
         QCOMPARE(shown.size(), 1);
