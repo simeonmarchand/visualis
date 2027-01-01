@@ -1566,9 +1566,11 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Delete);
         QCOMPARE(regionIds(*m_editor), (QStringList{"text", "main"}));
         click(frame);
-        click(themeItem("template_" + m_editor->templateId()));   // already open
+        // The click on the open template's row comes after the one on the box, so the key asks about the template (#642).
+        click(themeItem("template_" + m_editor->templateId()));
         QTest::keyClick(m_window, Qt::Key_Delete);
-        QCOMPARE(regionIds(*m_editor), QStringList{"main"});
+        QCOMPARE(regionIds(*m_editor), (QStringList{"text", "main"}));
+        QTRY_VERIFY(confirm->property("opened").toBool());
     }
 
     // Changing tabs, or opening or closing the sample text, disarms the Delete key: the user has moved

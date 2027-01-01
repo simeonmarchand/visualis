@@ -395,7 +395,6 @@ private slots:
         };
         const QStringList box{"Cut Box", "Copy Box", "Paste Box", "Duplicate Box"};
         const QStringList noBox{"(Cut)", "(Copy)", "(Paste Box)", "Duplicate Template"};
-        const QStringList pasteOnly{"(Cut)", "(Copy)", "Paste Box", "Duplicate Template"};
 
         QCOMPARE(editor->regionId(), QStringLiteral("text"));   // selected, but the user didn't pick it
         QCOMPARE(editItems(window), noBox);
@@ -409,9 +408,9 @@ private slots:
         press(window, Qt::Key_V);
         QCOMPARE(regionIds(*editor).last(), QStringLiteral("text4"));
         press(window, Qt::Key_X);
-        press(window, Qt::Key_X);   // the box selected next wasn't picked
+        press(window, Qt::Key_X);   // the user didn't click the box selected next
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text", "text2", "text3"}));
-        QCOMPARE(editItems(window), pasteOnly);
+        QCOMPARE(editItems(window), (QStringList{"(Cut Box)", "Copy Box", "Paste Box", "Duplicate Box"}));
 
         // The keys still apply to a picked box that can't be cut or duplicated, so they do nothing.
         pick("main");
@@ -433,14 +432,14 @@ private slots:
         QCOMPARE(editItems(window), (QStringList{"(Cut)", "(Copy)", "(Paste)", "(Duplicate)"}));
     }
 
-    // #642. Cut and Delete stop meaning the box when the user turns to the inspector (#553), since a slip would lose it.
-    // The box still looks selected, so Copy and Duplicate still mean it, until the user clicks something else.
+    // #642. Cut and Delete act on a box only right after the user clicked it (#553), since a slip would lose it. Copy and
+    // Duplicate act on the box that looks selected.
     void copyAndDuplicateStillMeanTheBoxAfterATabChange()
     {
         QQuickWindow *window = liveOperatorWindow();
         QVERIFY(setMode(window, "theme"));
         auto *editor = window->findChild<TemplateEditor *>();
-        const QString ours = editor->create("Ours");
+        editor->create("Ours");
         editor->addRegion("fixed_text");
         const auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
         const qsizetype library = templates->templates().size();
@@ -454,7 +453,6 @@ private slots:
             clickIn("sampleTextToggle");
         };
         const QStringList kept{"(Cut Box)", "Copy Box", "Paste Box", "Duplicate Box"};
-        const QStringList none{"(Cut)", "(Copy)", "Paste Box", "Duplicate Template"};
 
         pickAndTurnAway();
         press(window, Qt::Key_C);
@@ -469,21 +467,96 @@ private slots:
         QCOMPARE(regionIds(*editor).size(), 3);
         QCOMPARE(templates->templates().size(), library);
 
-        pickAndTurnAway();
-        clickIn("template_" + ours);   // the open one
-        QCOMPARE(editItems(window), none);
-        pickAndTurnAway();
-        window->grabWindow();
-        QTest::mouseClick(window, Qt::LeftButton, {}, findItem(theme, "editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint());
-        QCOMPARE(editItems(window), none);
-        pickAndTurnAway();
-        QVERIFY(setMode(window, "show"));
-        QVERIFY(setMode(window, "theme"));
-        QCOMPARE(editItems(window), none);
+        // Undo takes the copy away and selects the original.
+        press(window, Qt::Key_Z);
+        QCOMPARE(editor->regionId(), QStringLiteral("text"));
+        QCOMPARE(editItems(window), kept);
     }
 
-    // #642. A pick ends with its box. Another box can get the same id later, or an undo can bring the box back.
-    void aBoxThatComesBackIsntPicked()
+    // #642. A click on a template, even the open one, or on the empty slide ends what the keys mean by the box.
+    void aClickElsewhereEndsTheBoxsKeys()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *editor = window->findChild<TemplateEditor *>();
+        const QString ours = editor->create("Ours");
+        editor->addRegion("fixed_text");
+        auto *theme = item(window, "themeView");
+        const auto clickIn = [&](const QString &name) {
+            window->grabWindow();
+            click(window, findItem(theme, name));
+        };
+        const QStringList picked{"Cut Box", "Copy Box", "(Paste Box)", "Duplicate Box"};
+        const QStringList none{"(Cut)", "(Copy)", "(Paste Box)", "Duplicate Template"};
+        const auto pick = [&] {
+            clickIn("templateObject_text");
+            QCOMPARE(editItems(window), picked);
+        };
+        const auto removesNothing = [&] {
+            QCOMPARE(editItems(window), none);
+            press(window, Qt::Key_X);
+            QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        };
+        pick();
+        clickIn("template_" + ours);
+        removesNothing();
+        pick();
+        window->grabWindow();
+        QTest::mouseClick(window, Qt::LeftButton, {}, findItem(theme, "editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint());
+        removesNothing();
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        pick();
+        QVERIFY(setMode(window, "show"));
+        QVERIFY(setMode(window, "theme"));
+        removesNothing();
+    }
+
+    // #642. These select a box without a click on it, so Copy and Duplicate mean it, but not Cut and Delete.
+    void workOnABoxInTheListIsForCopyAndDuplicate()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *editor = window->findChild<TemplateEditor *>();
+        const QString ours = editor->create("Band", "stage");
+        const QStringList boxes = regionIds(*editor);
+        auto *theme = item(window, "themeView");
+        const auto clickIn = [&](const QString &name) {
+            window->grabWindow();
+            click(window, findItem(theme, name));
+        };
+        const QStringList kept{"(Cut Box)", "Copy Box", "(Paste Box)", "Duplicate Box"};
+        const QStringList none{"(Cut)", "(Copy)", "(Paste Box)", "Duplicate Template"};
+        clickIn("templateObjectVisibility_" + boxes[1]);
+        QCOMPARE(editor->regionId(), boxes[1]);
+        QCOMPARE(editItems(window), kept);
+
+        clickIn("stageTemplate_" + ours);
+        QCOMPARE(editItems(window), none);
+        window->grabWindow();
+        const QPoint row = centre(findItem(theme, "templateObject_" + boxes[2]));
+        QTest::mousePress(window, Qt::LeftButton, {}, row);
+        for (int dy = 5; dy <= 30; dy += 5)
+            QTest::mouseMove(window, row + QPoint(0, dy));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, row + QPoint(0, 30));
+        QTRY_COMPARE(regionIds(*editor).indexOf(boxes[2]), 3);
+        QCOMPARE(editItems(window), kept);
+
+        clickIn("stageTemplate_" + ours);
+        QCOMPARE(editItems(window), none);
+        clickIn("moveBoxUp");
+        QCOMPARE(editItems(window), kept);
+
+        // Add Box in a template whose new box is text, which needs no menu.
+        editor->create("Ours");
+        QCOMPARE(editItems(window), none);
+        clickIn("addBox");
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        QCOMPARE(editItems(window), kept);
+    }
+
+    // #642. Cut and Delete forget a box that's gone. Another box can get its id later, or an undo can bring it back.
+    void cutLeavesABoxThatComesBack()
     {
         QQuickWindow *window = liveOperatorWindow();
         QVERIFY(setMode(window, "theme"));
@@ -496,7 +569,7 @@ private slots:
         };
         const auto removesNothing = [&] {
             const QStringList boxes = regionIds(*editor);
-            QCOMPARE(editItems(window).first(2), (QStringList{"(Cut)", "(Copy)"}));
+            QCOMPARE(editItems(window).first(2), (QStringList{"(Cut Box)", "Copy Box"}));
             press(window, Qt::Key_X);
             QTest::keyClick(window, Qt::Key_Delete);
             QCOMPARE(regionIds(*editor), boxes);
@@ -542,7 +615,7 @@ private slots:
                 if (saved) {
                     QVERIFY(!editor->flush() || regionIds(*editor) == boxes);
                     QCOMPARE(regionIds(*editor), boxes);
-                    QCOMPARE(editItems(window).first(2), (QStringList{"(Cut)", "(Copy)"}));
+                    QCOMPARE(editItems(window).value(0), QStringLiteral("(Cut Box)"));
                 }
                 if (cut)
                     press(window, Qt::Key_X);

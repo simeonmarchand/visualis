@@ -1,8 +1,8 @@
 import QtQuick
 import Visualis.Ui
 
-// The box that the Edit menu acts on in Theme mode (#642). Copy and Duplicate need a box that the user picked. Cut needs
-// more, as the Delete key does (#553). If no box is picked, Duplicate copies the template. Paste needs only a copied box.
+// The box that the Edit menu acts on in Theme mode (#642). ThemeView has the rule for when Copy and Duplicate act on a
+// box, and the stricter one for Cut. Without a box, Duplicate copies the template. Paste needs only a copied box.
 EditTarget {
     id: picked
 
@@ -13,7 +13,7 @@ EditTarget {
     canCopy: box !== null
     canPaste: view.templateEditor.pasteRefusal === ""
     canDuplicate: box === null || box.duplicateRefusal === ""
-    cutText: box || view.cutBox ? "Cut Box" : "Cut"
+    cutText: box ? "Cut Box" : "Cut"
     copyText: box ? "Copy Box" : "Copy"
     pasteText: "Paste Box"
     duplicateText: box ? "Duplicate Box" : "Duplicate Template"
