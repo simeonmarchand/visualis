@@ -299,6 +299,23 @@ private slots:
         QCOMPARE(t.chosen(), QString());
     }
 
+    // In the window's corner the menu opens over the pointer. A long press there, without a drag, chooses nothing.
+    void lettingGoWithoutADragChoosesNothing()
+    {
+        Tiles t;
+        const QPoint corner(790, 590);
+        t.rightPress(corner);
+        QVERIFY(Tiles::isOpen(t.spaceMenu));
+        auto *popup = t.spaceMenu->property("contentItem").value<QQuickItem *>()->parentItem();
+        QVERIFY(popup->contains(popup->mapFromScene(corner)));
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() * 2);   // held, not a slip
+        QTest::mouseMove(t.window, corner - QPoint(1, 1));   // a hand isn't perfectly still
+        t.rightRelease(corner - QPoint(1, 1));
+        QTest::qWait(50);   // nothing to wait for: show that it stays open
+        QVERIFY(Tiles::isOpen(t.spaceMenu));
+        QCOMPARE(t.chosen(), QString());
+    }
+
     void leavesOtherInputToWhatIsUnderIt()
     {
         Tiles t;

@@ -30,17 +30,24 @@ Item {
         onPressed: mouse => {
             if (mouse.buttons !== Qt.RightButton)
                 return   // the left button is down, and may be dragging something
+            pressedAt = Qt.point(mouse.x, mouse.y)
             RightClick.open(target, mouse.x, mouse.y)
             slip.restart()
         }
         // As in Mac menus, the operator can press, drag to an item and let go. A hand that slips during a click
-        // must not choose an item, so this starts only once the button has been held for a moment.
+        // must not choose an item, so the button must have been held for a moment, and the pointer must have moved.
+        // Near the window's edge the menu opens over the pointer, so a still hand would choose an item too.
+        property point pressedAt
+        function drags(mouse: MouseEvent): bool {
+            return !slip.running && Math.hypot(mouse.x - pressedAt.x, mouse.y - pressedAt.y)
+                >= Application.styleHints.startDragDistance
+        }
         onPositionChanged: mouse => {
-            if (!slip.running)
+            if (drags(mouse))
                 RightClick.dragTo(area.mapToItem(null, mouse.x, mouse.y))
         }
         onReleased: mouse => {
-            if (!slip.running)
+            if (drags(mouse))
                 RightClick.dropAt(area.mapToItem(null, mouse.x, mouse.y))
         }
     }
