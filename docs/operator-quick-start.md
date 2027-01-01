@@ -67,9 +67,15 @@ Right-click almost anything in Visualis to open a menu of actions for it. You ca
 - **A box in Edit or Theme.** The menu applies to the box under the pointer, even if another box is selected. If boxes overlap, it applies to the top one. To change the slide's background, right-click the slide where there's no box. To zoom or to show rulers and guides, right-click the area around the slide.
 - **A text field.** The menu has **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete** and **Select All**. You can't copy a password or an API key.
 - **A list in Settings or in a dialog.** The menu has the same commands as the row's buttons. In the song usage report and the MIDI cue log, you can copy one row or all of them.
-- **A banner or a message.** Choose **Copy** to copy the whole message, for example to send it to someone who can help.
+- **A banner or a message.** Choose **Copy** to copy the whole message. You can then send it to someone who can help.
 
-A right-click doesn't change what's on screen. If you're typing in a field, such as a slide's notes, and right-click something else, your text stays in the field, unsaved, while the menu is open. It's saved when you choose a command, click elsewhere or go to another field. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
+A right-click doesn't change what's on screen.
+
+You can right-click something else while you're typing in a field, such as a slide's notes. Your text stays in the field, unsaved, while the menu is open. Most fields save it when you choose a command, click elsewhere or go to another field. Right-clicking another text field saves the first one, as clicking it does.
+
+To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide.
+
+To choose a command in one movement, hold the button down, drag to the command and let go.
 
 ### Slide labels
 
