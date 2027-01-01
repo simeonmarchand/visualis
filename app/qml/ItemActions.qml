@@ -4,20 +4,20 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import Visualis.Ui
 
-// What the operator can do to a service's items from a menu, a key or a drop, with the dialogs that ask for more
-// (#570). Main has one of these, which every menu uses, so the dialogs exist once.
+// What the operator can do to a service's items from a menu, a key or a drop, and the dialogs those actions open
+// (#570). Main has the only ItemActions and every menu uses it, so each dialog exists once.
 Item {
     id: actions
 
     readonly property alias backgroundPicker: backgroundPicker
 
-    // ServicePane does these two, because their dialogs are there.
+    // ServicePane does these two, because it has their dialogs.
     signal newServiceRequested()
     signal importRequested()
     function newService() { actions.newServiceRequested() }
     function importFromPlanningCenter() { actions.importRequested() }
 
-    // Used by the menus' Remove from service and by the Delete key (#557). It asks first only when the
+    // The menus' Remove from service and the Delete key use this (#557). It asks the operator first only when the
     // item is live.
     function removeItem(serviceId: string, itemId: string, title: string) {
         if (itemId === LiveState.itemId)
@@ -32,7 +32,7 @@ Item {
                             () => AirGuard.mediaItem === item.id, edit)
     }
 
-    // Used by the menu's Clear media and Clear missing media (#622). `edit` makes the change.
+    // The menu's Clear media and Clear missing media use this (#622). `edit` makes the change.
     function clearItemFile(item: var, edit: var) {
         itemMediaDialog.run("Clear the file of \"" + item.title + "\"?", "Clear",
                             () => AirGuard.mediaItem === item.id, edit)
@@ -43,7 +43,7 @@ Item {
                     (name, body) => ServiceList.editText(serviceId, item.id, name, body), { body: item.body })
     }
 
-    // Over the song's and its groups' own, for this service only (#99).
+    // Overrides the song's and its groups' own backgrounds, for this service only (#99).
     function pickBackground(serviceId: string, item: var) {
         actions.backgroundPicker.pick(item.backgroundId, id => ServiceList.setItemBackground(serviceId, item.id, id))
     }
@@ -74,7 +74,7 @@ Item {
         headerNameDialog.open()
     }
 
-    // Each of these adds an item to a service after the selected one.
+    // Each of these adds an item to a service, after the selected item.
     function addSong() {
         songPicker.open()
     }
@@ -94,7 +94,7 @@ Item {
         deckDialog.serviceId = serviceId
         deckDialog.open()
     }
-    // A folder of PNG or JPEG slides exported by the program that made the deck. The slides
+    // A folder of PNG or JPEG slides, exported by the program that made the deck. The slides
     // keep the deck's fonts (#515).
     function addSlideImages(serviceId: string) {
         slideImagesDialog.serviceId = serviceId
@@ -145,7 +145,7 @@ Item {
         onChosen: name => ServiceList.renameHeader(serviceId, itemId, name)
     }
 
-    // Shows on the next slide, not at once: a background changes only when a slide does.
+    // The background shows on the next slide, because it changes only when a slide does.
     QtObject {
         readonly property BackgroundPicker picker: BackgroundPicker {
             id: backgroundPicker
@@ -221,7 +221,7 @@ Item {
         onAccepted: ServiceList.removeItem(serviceId, itemId)
     }
 
-    // Asks the operator before the file of the item on screen changes (#622).
+    // Asks the operator before changing the file of the item on screen (#622).
     AirEditDialog {
         id: itemMediaDialog
         objectName: "itemMediaDialog"

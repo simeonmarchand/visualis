@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The submenu for a service item's template, for this service only (#95). The song keeps its own.
+// The submenu for a service item's template, for this service only (#95). The song keeps its own template.
 TemplateChoiceMenu {
     id: templateMenu
 
@@ -16,12 +16,12 @@ TemplateChoiceMenu {
     noneText: ({ scripture: "The reading's default", title: "The built-in Title" })[kind] ?? "The song's own"
     canChoose: item !== null
     // Lists templates of the item's own kind, so a reading's attribution has a region to go in.
-    // The menu also lists and checks a template of another kind if the item already uses it,
+    // If the item already uses a template of another kind, the menu lists and checks that one too,
     // so the operator sees it. A text item made before title templates existed can use one (#363).
     entries: {
         const kind = templateMenu.kind
         // The "The built-in Title" entry above is already that template. Text items can
-        // also use a lower-third template to show on the lower-third layer (#385).
+        // also use a lower-third template, to show on the lower-third layer (#385).
         const ofKind = { scripture: TemplateLibrary.scriptureEntries,
                          title: TemplateLibrary.titleEntries.filter(t => !t.builtIn)
                              .concat(TemplateLibrary.lowerThirdEntries) }

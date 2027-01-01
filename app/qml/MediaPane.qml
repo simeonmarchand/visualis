@@ -184,7 +184,7 @@ ColumnLayout {
             onMoveRequested: (assetId, to) => Qt.callLater(pane.moveInPlaylist, assetId, to)
         }
 
-        // Behind the rows, so this is the empty space.
+        // This is behind the rows, so it covers only the empty space.
         MenuTarget {
             parent: grid
             anchors.fill: parent

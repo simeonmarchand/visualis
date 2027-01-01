@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Makes or imports a service (#262). The Services tab's + button and its empty space open it. Show opens it with no
-// service open, and then it can also open one (#570).
+// Makes or imports a service (#262). The Services tab's + button and its empty space open this menu. Show also opens
+// it when no service is open, and there the menu can open a service too (#570).
 ServiceMenu {
     id: newServiceMenu
 

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The submenu that opens a service, for a menu that shows while none is open (#570).
+// The submenu that opens a service, for a menu that shows while no service is open (#570).
 VMenu {
     id: openMenu
     title: "Open service"

@@ -141,7 +141,7 @@ private slots:
         QVERIFY(rig.send(QEvent::MouseButtonDblClick, at, 1017, Qt::LeftButton, Qt::LeftButton));
     }
 
-    // #570: a right press is reported only while the popup is open, and it still reaches what's under the popup.
+    // The filter reports a right press only while the popup is open, and the press still reaches what's under it (#570).
     void reportsARightPressWhileOpen()
     {
         FilterRig rig;

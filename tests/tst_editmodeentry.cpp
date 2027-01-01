@@ -318,7 +318,7 @@ private slots:
         QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), songTarget(m_songIds[1]));
     }
 
-    // A right-click in the sidebar means its item for Edit too, as a click does, but Show doesn't scroll to it (#570).
+    // After a right-click in the sidebar, Edit acts on that item, as after a click. Show doesn't scroll to it (#570).
     void aRightClickPicksItsItemForEdit()
     {
         sundayService();

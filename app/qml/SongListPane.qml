@@ -102,7 +102,7 @@ ColumnLayout {
             }
         }
 
-        // Behind the rows, so this is the empty space.
+        // This is behind the rows, so it covers only the empty space.
         MenuTarget {
             parent: list
             anchors.fill: parent

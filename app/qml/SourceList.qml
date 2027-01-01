@@ -26,7 +26,7 @@ Rectangle {
         return sources.menuFor(serviceId)
     }
 
-    // For the + button and the empty space.
+    // The menu of the + button and the empty space.
     NewServiceMenu {
         id: newServiceMenu
         objectName: "newServiceMenu"
@@ -172,7 +172,7 @@ Rectangle {
                 }
             }
 
-            // Behind the rows, so this is the empty space.
+            // This is behind the rows, so it covers only the empty space.
             MenuTarget {
                 parent: serviceList
                 anchors.fill: parent

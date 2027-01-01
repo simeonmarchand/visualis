@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// Smaller or Larger thumbnails in a menu (#570). It does what that button of `control` does.
+// The Smaller or Larger thumbnails item in a menu (#570). It does the same as that button of `control`.
 VMenuItem {
     required property ThumbnailSizeControl control
     property bool grows: false

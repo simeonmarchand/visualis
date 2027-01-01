@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Adds an item to the open service. The sidebar's + button opens it. As the menu of empty space (#570), it also has
-// Add song, which has its own button beside the +.
+// Adds an item to the open service. The sidebar's + button opens this menu. A right-click on empty space also opens
+// it (#570), and then it has Add song too. In the sidebar, Add song has its own button beside the +.
 ServiceMenu {
     id: addMenu
 

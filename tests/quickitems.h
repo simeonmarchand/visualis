@@ -97,8 +97,8 @@ inline QQuickItem *popupItem(QObject *popup, const QString &name)
     return content ? findItem(content, name) : nullptr;
 }
 
-// Returns the entry named `name` of the menu named `menuName`, or of its submenus, else null. Several menus have an
-// entry of the same name, such as an item's menu in the sidebar and in Show.
+// Returns the entry named `name` from the menu named `menuName` or its submenus, or null if there is none. Several
+// menus have an entry of the same name, such as an item's menu in the sidebar and in Show.
 inline QObject *menuEntry(QQuickWindow *window, const QString &menuName, const QString &name)
 {
     auto *menu = window->findChild<QObject *>(menuName);
