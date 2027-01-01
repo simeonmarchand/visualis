@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Visualis.Ui
 
 // Apple-style inspector row: left label with overridden/mixed indicators, right control slot,
 // and an optional reset button (spec §5).
@@ -49,5 +50,31 @@ RowLayout {
         tooltipText: root.resetTooltip
         Layout.alignment: Qt.AlignVCenter
         onClicked: root.resetRequested()
+
+        // The row's right-click menu (#571). It's in the button because a child of the row would be laid out as a
+        // control, and because the row has the menu only while it has the button.
+        MenuTarget {
+            x: -parent.x
+            y: -parent.y
+            width: root.width
+            height: root.height
+            key: "inspectorRow:" + root.resetObjectName
+            menuFor: () => {
+                rowMenu.active = true
+                return rowMenu.item
+            }
+        }
+        Loader {
+            id: rowMenu
+            active: false   // until the first right-click, because the inspectors have dozens of rows
+            sourceComponent: VMenu {
+                objectName: "inspectorRowMenu"
+                VMenuItem {
+                    objectName: "resetRowItem"
+                    text: root.resetTooltip
+                    onTriggered: root.resetRequested()
+                }
+            }
+        }
     }
 }
