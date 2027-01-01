@@ -13,7 +13,8 @@ StageRegions {
     // tick of `now`.
     readonly property string itemTime: LiveState.itemTiming.text(root.now)
 
-    // What each source shows now. Only one of nextText and endText has text, and neither does before a blank slide.
+    // What each source shows now. At most one of nextText and endText has text. Before a blank slide in the same
+    // item, both are empty.
     texts: ({
         current_slide: LiveState.currentText,
         next_slide: LiveState.nextText || LiveState.endText,

@@ -742,7 +742,7 @@ private slots:
         snapshot(stage, "stage-cleared");
     }
 
-    // #639: a reading's markup is for the audience. The stage shows its words.
+    // #639: A reading's markup is for the audience. The stage shows only its words.
     void stageShowsAReadingWithoutTags()
     {
         QQuickWindow *audience = output("audience");
@@ -759,7 +759,8 @@ private slots:
             QVERIFY2(!t->property("text").toString().contains(u'<'), qPrintable(t->objectName()));
     }
 
-    // #639: "TEXT CLEARED" sits above the dimmed words or picture, wherever the box is and however it's turned.
+    // #639: "TEXT CLEARED" is above the dimmed words or picture, wherever the box is and however it is turned. It fits the
+    // box's width.
     void textClearedCoversNoWords_data()
     {
         QTest::addColumn<QRectF>("frame");
@@ -773,6 +774,7 @@ private slots:
         QTest::newRow("large, at its bottom") << large << 0.0 << text << VAlign::Bottom;
         QTest::newRow("small, at the top") << QRectF(0.5, 0, 0.4, 0.06) << 0.0 << text << VAlign::Top;
         QTest::newRow("turned") << QRectF(0.1, 0.5, 0.8, 0.4) << 180.0 << text << VAlign::Top;
+        QTest::newRow("narrow picture") << QRectF(0.3, 0.3, 0.08, 0.4) << 0.0 << image << VAlign::Top;
         QTest::newRow("picture") << picture << 0.0 << image << VAlign::Top;
         QTest::newRow("picture, centered") << picture << 0.0 << image << VAlign::Center;
         QTest::newRow("picture, at its bottom") << picture << 0.0 << image << VAlign::Bottom;
@@ -810,6 +812,8 @@ private slots:
         QVERIFY2(!labelAt.intersects(wordsAt.adjusted(0.5, 0.5, -0.5, -0.5)),
                  qPrintable(QStringLiteral("label %1–%2, words %3–%4").arg(labelAt.top()).arg(labelAt.bottom())
                                 .arg(wordsAt.top()).arg(wordsAt.bottom())));
+        const QQuickItem *label = findItem(stage, "stageCleared_box");
+        QVERIFY(label->property("contentWidth").toReal() <= stage->width() * frame.width());
         m_live->goToSlide(1);   // brings the text back
         QTRY_COMPARE(sceneRect(stage, words), before);
     }

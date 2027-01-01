@@ -140,7 +140,7 @@ struct FakeMedia {
 
 const Transition kFade{TransitionKind::Fade, 800};
 
-// A scripture item with one slide for each of `passages`, given as StyledText (#639).
+// A scripture item with one slide for each of `passages`, which are StyledText (#639).
 LiveItem reading(const QStringList &passages)
 {
     Song s;
@@ -1543,7 +1543,7 @@ private slots:
         QCOMPARE(live.endText(), QStringLiteral("(end of song)"));   // a library song's end isn't the service's
     }
 
-    // The stage draws the current and next slide's text as it comes, so a reading's has no markup in it (#639).
+    // The stage draws the text of the current and next slides unchanged, so a reading's text has no markup in it (#639).
     void aReadingsTextIsItsWords_data()
     {
         QTest::addColumn<QString>("markup");
@@ -1567,7 +1567,7 @@ private slots:
         QCOMPARE(live.currentText(), words);
     }
 
-    // A side-by-side reading's next slide gives the first translation only, as its current slide does (#639).
+    // For a side-by-side reading, the next slide gives only the first translation, as the current slide does (#639).
     void aSideBySideReadingsTextIsItsFirstTranslation()
     {
         Song s;
@@ -1584,7 +1584,7 @@ private slots:
         QCOMPARE(live.nextText(), QStringLiteral("4 First"));
     }
 
-    // The look-ahead into a service's next item reads a reading the same way (#639).
+    // The look-ahead into a service's next item handles a reading the same way (#639).
     void theNextItemsReadingIsItsWords()
     {
         LiveState live;

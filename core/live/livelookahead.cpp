@@ -96,7 +96,7 @@ QString LiveState::nextText() const
     const LiveSlide *s = lookAhead(step);
     if (!s)
         return {};
-    // The text "main" draws, as in currentText(). The slide's own text lacks a reading's small capitals (#639).
+    // The text that "main" draws, as in currentText(). The slide's own text lacks a reading's small capitals (#639).
     const QString text = s->previewContent().regions.value(kMainRegionId).plainText();
     if (step->inLiveItem || !text.isEmpty())
         return text;

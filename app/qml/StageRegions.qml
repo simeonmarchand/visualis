@@ -93,7 +93,7 @@ Item {
             // A box that shows the live slide keeps cleared audience text, dimmed with its fill.
             readonly property bool dimsWhenCleared: modelData.dimsWhenCleared ?? false
             readonly property bool showsCleared: dimsWhenCleared && root.hasSlide && root.textCleared
-            // The height "TEXT CLEARED" takes at the top of the box. The words or the picture start below it (#639).
+            // The height of "TEXT CLEARED" at the top of the box. The words or the picture start below it (#639).
             readonly property real clearedHeight: showsCleared ? clearedLabel.height : 0
             // The Component a picture source draws. Null draws its text.
             readonly property Component imageView: root.imageViews[source] ?? null
@@ -201,17 +201,21 @@ Item {
                     }
                 }
 
-                // In the box, so it turns and flips with the words.
+                // This is inside the box, so it turns and flips with the words.
                 Text {
                     id: clearedLabel
                     objectName: "stageCleared_" + region.regionId
                     visible: region.showsCleared
+                    anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
+                    horizontalAlignment: Text.AlignRight
                     text: "TEXT CLEARED"
                     color: "#e0b040"
                     // A low box keeps most of its height for the words.
                     font.pixelSize: Math.max(1, Math.round(Math.min(root.height * 0.035, parent.height * 0.25)))
+                    fontSizeMode: Text.HorizontalFit   // a narrow box shrinks it
+                    minimumPixelSize: 1
                     font.weight: Font.Bold
                 }
             }
