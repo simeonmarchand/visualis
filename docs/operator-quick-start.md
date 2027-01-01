@@ -64,7 +64,7 @@ Right-click almost anything in Show mode, Edit, Theme or the sidebar to open a m
 - **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
 - **A box in Edit or Theme.** The menu applies to the box under the pointer, even if another box is selected. If boxes overlap, it applies to the top one. To change the slide's background, right-click the slide where there's no box. To zoom or to show rulers and guides, right-click the area around the slide.
 
-A right-click never changes what's on screen. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
+A right-click doesn't change what's on screen, with one exception. If you're typing in a field in Edit's or Theme's right-hand panel, opening a menu applies what you've typed, as clicking elsewhere does. If what you're editing is live, the change can show at once. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
 
 ### Slide labels
 
