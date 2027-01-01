@@ -306,7 +306,7 @@ This section describes API.Bible (#208). ESV has its own rules and comes with #6
 
 - **Core parses the responses** (`core/scripture/apibible.h`) into the same `Verse`s as the bundled Bibles. Its tests use responses that hold public-domain or made-up text.
 - **Core keeps the fetched chapters** (`core/scripture/apibibletext.h`), and `BibleSource` reads them.
-- **The app keeps the file** (`ApiBibleStore`). It writes all the text at once and tries again if that fails. On a library switch and at quit, it writes whatever is not yet saved.
+- **The app keeps the file** (`ApiBibleStore`). It writes all the text at once and tries again if that fails. On a library switch and at quit, it writes whatever is not yet saved. If another program has the file at launch, it keeps trying to read it, and saves nothing until it has.
 - **The app requests the chapters.** `ApiBibles` decides what to fetch and when, one chapter at a time. `ApiBibleClient` sends the requests.
 
 ### What is stored
@@ -323,7 +323,7 @@ This section describes API.Bible (#208). ESV has its own rules and comes with #6
 3. when the operator chooses "Refresh scripture" in the service's menu
 4. when the operator looks up a passage in search or "Scripture…". The fetch starts half a second after the last key press, or at once after a click on a translation. Typing a whole book, or more than 10 chapters, doesn't start a fetch.
 
-The app reads the key from the Keychain once, and only when there's a chapter to fetch. After an error the app waits before it tries again, and each wait is longer than the last. After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
+The app reads the key from the Keychain once, and only when there's a chapter to fetch. After an error the app waits before it tries again, and each wait is longer than the last: up to 10 minutes without a connection, and up to 3 hours after a server error. After a second answer that the key's requests are used up, it waits 3 hours. A chapter that API.Bible refuses, or whose answer can't be read, isn't asked for again until a restart, a new key or "Refresh scripture". After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
 
 ### Rules
 

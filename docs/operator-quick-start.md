@@ -280,6 +280,7 @@ You can then use them for readings, and you can make one of them the default.
 - A reading that's live never changes by itself. If its text arrives while it's live, you see the text the next time you take the reading live.
 - To get a service's passages again, open the service's menu and choose **Refresh scripture**.
 - Visualis gets each passage again after two weeks, and never shows text that is more than 30 days old.
+- To stop using a translation, choose **Choose translations…**, untick it, and choose **Save**. This also works without a key or the internet.
 - Backups and exports don't include this text. To use these translations on another Mac, save the key there.
 - A printed service has at most 100 verses from API.Bible. A line on the page says where the text stops.
 

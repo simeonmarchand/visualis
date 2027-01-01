@@ -19,10 +19,10 @@ struct ApiBibleError {
         BadKey,       // nothing will work until the church changes its key
         NotAllowed,   // the key works, but not for this Bible
         NotFound,     // no such Bible or chapter
-        Busy,         // too many requests, or the month's are used up
+        Busy,         // too many requests, or the key's requests for the month are used up
         Offline,
         Server,
-        Malformed,    // it answered, but not with something that can be read
+        Unusable,     // it refused the request, or its answer can't be read, so asking again wouldn't help
     };
     Kind kind = None;
     int httpStatus = 0;

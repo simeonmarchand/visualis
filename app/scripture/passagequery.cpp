@@ -179,7 +179,9 @@ void PassageQuery::followText()
     }
     if (m_getting && !m_isSlow && !m_slow.isActive())
         m_slow.start();
-    m_instead = m_isSlow || !outlook.why.isEmpty() ? findInstead() : QString();
+    // Once offered, it stays while ApiBibles retries, so that it isn't gone as the operator clicks it.
+    const bool stillOffered = !another && m_getting && !m_instead.isEmpty();
+    m_instead = m_isSlow || stillOffered || !outlook.why.isEmpty() ? findInstead() : QString();
 }
 
 QString PassageQuery::findInstead() const

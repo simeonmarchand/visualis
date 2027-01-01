@@ -297,6 +297,18 @@ private slots:
         QVERIFY(findItem(settings->contentItem(), "chooseBibleabc-01"));
         click(settings, "chooseBiblesCancel");
         QTRY_VERIFY(!opened(settings, "chooseBiblesDialog"));
+
+        // Without a key, they can still be removed.
+        store->remove();
+        m_engine->singletonInstance<BibleKeys *>("Visualis.Ui", "BibleKeys")->removeKey(BibleKeys::kApiBible);
+        QTRY_VERIFY(item(settings, "api-bibleChoose")->isEnabled());
+        click(settings, "api-bibleChoose");
+        QTRY_VERIFY(item(settings, "chooseBiblesProblem")->isVisible());
+        QTRY_VERIFY(findItem(settings->contentItem(), "chooseBiblenxt-01"));
+        saveSnapshot(settings, "choose-translations-no-key");
+        click(settings, "chooseBiblenxt-01");
+        click(settings, "chooseBiblesSave");
+        QTRY_VERIFY(!findItem(settings->contentItem(), "translationCopyrightNXT"));
     }
 
     void theOldNltKeyCanBeRemoved()

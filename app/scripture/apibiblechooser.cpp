@@ -40,8 +40,7 @@ void ApiBibleChooser::load()
     m_api->listBibles(this, [this, load = m_load](const ApiBibleList &list, const ApiBibleError &error) {
         if (load != m_load)
             return;
-        if (error)
-            return fail(error.message);
+        m_noList = error.message;
         arrived(list);
     });
 }
@@ -75,6 +74,7 @@ void ApiBibleChooser::cancel()
     m_removal.clear();
     m_search.clear();
     m_problem.clear();
+    m_noList.clear();
     m_loading = false;
     emit changed();
 }

@@ -90,7 +90,7 @@ VDialog {
 
             Label {
                 anchors.centerIn: parent
-                visible: list.count === 0 && ApiBibleChooser.problem === ""
+                visible: list.count === 0 && (ApiBibleChooser.problem === "" || searchField.text !== "")
                 text: ApiBibleChooser.loading ? "Getting the list from API.Bible…" : "No translation matches."
                 font: Theme.fontBody
                 color: Theme.textTertiary

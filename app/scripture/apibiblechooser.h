@@ -27,7 +27,8 @@ class ApiBibleChooser : public QObject
     Q_PROPERTY(QVariantList bibles READ bibles NOTIFY changed)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
-    // Why there is no list, or why the choice couldn't be saved.
+    // Why the choice couldn't be saved, or why there is no list. Without a list, `bibles` still has the library's own
+    // translations, so that they can be removed without a working key.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     // {names, users, unchecked, isDefault} for the library's translations that are now unticked. `names` has their
     // abbreviations. `users` has the services with a reading that chose one of them. `unchecked` is true when those
@@ -43,7 +44,7 @@ public:
     QString search() const { return m_search; }
     void setSearch(const QString &search);
     bool loading() const { return m_loading; }
-    QString problem() const { return m_problem; }
+    QString problem() const { return !m_problem.isEmpty() ? m_problem : m_noList; }
     QVariantMap removal() const { return m_removal; }
     bool edited() const { return m_chosen != m_registered; }
 
@@ -75,5 +76,6 @@ private:
     QVariantMap m_removal;
     QString m_search;
     QString m_problem;
+    QString m_noList;   // why the list didn't come
     bool m_loading = false;
 };

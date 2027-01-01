@@ -93,11 +93,14 @@ private:
     bool refuse(const QString &why);   // reports it; false
     void report(const QStringList &warnings);   // what the banner says about the passage now
     bool isLive() const;   // the listed passage is what's on screen
+    QList<visualis::LiveSlide> listedSlides() const;
+    void announce();   // emits changed()
 
     QPointer<ServiceList> m_services;
     QPointer<visualis::LiveState> m_live;
     QPointer<BibleLibrary> m_bibles;
     QString m_default;   // the default translation the history was last announced with
+    QList<visualis::LiveSlide> m_announced;   // the slides when `changed` was last emitted
     bool m_wasShown = false;   // what `changed` last announced
     bool m_wasLive = false;
     bool m_warned = false;   // the last report was a warning about the live passage

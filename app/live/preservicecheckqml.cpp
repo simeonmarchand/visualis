@@ -139,8 +139,10 @@ void PreserviceCheck::update()
     std::optional<visualis::ServiceCheck> service = m_services->serviceCheck();
     if (service) {
         service->plan.comparison = m_plan->comparison();
-        if (m_scripture)
-            service->fetch = {m_scripture->fetching(), m_scripture->problem()};
+        if (const visualis::Service *open = m_services->openService(); open && m_scripture) {
+            const ApiBibles::Outlook outlook = m_scripture->outlook(open->items);
+            service->fetch = {outlook.kind == ApiBibles::Outlook::OnTheWay || outlook.kind == ApiBibles::Outlook::NotAsked, outlook.why};
+        }
         addTextChecks(*service);
     }
     const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),

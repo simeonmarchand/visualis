@@ -382,6 +382,75 @@ private slots:
         QTRY_COMPARE(app.text("John 4:1"), "Four.");
     }
 
+    // A Mac left running would use up the key's requests for the month.
+    void doesntTryAgainWhatCantWork_data()
+    {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<int>("requests");
+        QTest::newRow("400") << 400 << 1;
+        QTest::newRow("429") << 429 << 2;   // once more soon, in case it only was too many at once
+    }
+    void doesntTryAgainWhatCantWork()
+    {
+        QFETCH(const int, status);
+        QFETCH(const int, requests);
+        FakeApiBible server;
+        server.on(path("JHN.3"), {status, "{}"});
+        App app(m_folder, server);
+        const QUuid id = app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(server.requests.size(), requests);
+        QTRY_VERIFY(!app.api.problem().isEmpty());
+        QTest::qWait(kQuietMs);
+        QCOMPARE(server.requests.size(), requests);
+        serve(server, "JHN", 3, "Three.");
+        app.api.refreshService(id.toString(QUuid::WithoutBraces));
+        QTRY_COMPARE(app.text("John 3:1"), "Three.");
+        QCOMPARE(app.api.problem(), "");
+    }
+
+    void aRemovedTranslationsErrorGoesWithIt()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {403, "{}"});
+        App app(m_folder, server);
+        app.addService(m_today, {"John 3:1"});
+        app.services.createService("Another");
+        QTRY_VERIFY(!app.api.problem().isEmpty());
+        serve(server, "JHN", 3, "Three.");
+        app.api.removeBible(kBible);
+        QCOMPARE(app.api.problem(), "");
+        app.bibles.registryChanged();   // as when it's ticked again
+        QTRY_COMPARE(app.text("John 3:1"), "Three.");
+    }
+
+    // The pre-service check is about the open service only.
+    void theOutlookIsOfTheGivenReadings()
+    {
+        FakeApiBible server;
+        server.on(path("JHN.3"), {400, "{}"});
+        serve(server, "JHN", 4, "Four.", true);
+        App app(m_folder, server);
+        const auto reading = [](const QString &reference, const QString &pasted = {}) {
+            ServiceItem item;
+            item.kind = ServiceItem::Kind::Scripture;
+            item.body = reference;
+            itempassage::setTranslations(item.passage, {"NXT"});
+            if (!pasted.isEmpty() && !itempassage::setPastedText(item.passage, "NXT", pasted, reference).isEmpty())
+                qFatal("not pasted");
+            return item;
+        };
+        using Outlook = ApiBibles::Outlook;
+        app.addService(m_today, {"John 3:1", "John 4:1"});
+        app.services.createService("Another");
+        QTRY_COMPARE(app.api.outlook({reading("John 3:1")}).kind, Outlook::Never);
+        QVERIFY(!app.api.outlook({reading("John 4:1"), reading("John 3:1")}).why.isEmpty());
+        QCOMPARE(app.api.outlook({reading("John 4:1")}).kind, Outlook::OnTheWay);
+        QCOMPARE(app.api.outlook({reading("John 3:1", "1 Pasted.")}).kind, Outlook::NotMissing);
+        server.release();
+        QTRY_COMPARE(app.api.outlook({reading("John 4:1")}).kind, Outlook::NotMissing);
+    }
+
     void remembersAChapterThatTheBibleLacks()
     {
         FakeApiBible server;   // answers 404

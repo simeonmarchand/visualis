@@ -387,6 +387,10 @@ private slots:
         QCOMPARE(m_query->instead(), QStringLiteral("KJV"));
         QTest::qWait(100);
         QCOMPARE(server.requests.size(), 1);   // ApiBibles tries this one again later
+        api->want("NXT", parseReference("Psalm 1").ranges);   // as a retry does
+        QVERIFY(m_query->getting());
+        QCOMPARE(m_query->instead(), QStringLiteral("KJV"));   // it isn't gone under the pointer
+        QTRY_VERIFY(!m_query->getting());
         m_query->setText("Psalm 2 NXT");       // but another passage doesn't wait for that
         QTRY_VERIFY(!m_query->getting() && m_query->problem().isEmpty());
 

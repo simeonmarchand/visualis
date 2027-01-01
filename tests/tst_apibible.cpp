@@ -104,6 +104,45 @@ private slots:
         QCOMPARE(read.verses.value(0).markup, sent);
     }
 
+    // The layout is a guess: nobody has seen how API.Bible sends a table, such as the census in Numbers 1.
+    void keepsATablesCellsApart()
+    {
+        const auto tag = [](const QString &name, const QJsonArray &items) {
+            return QJsonObject{{"type", "tag"}, {"name", name}, {"attrs", QJsonObject{{"style", name}}}, {"items", items}};
+        };
+        const ApiBibleChapter read = parseApiBibleChapter(
+            answer("NUM.1", {para("p", {number("1", "NUM 1:1"), text("The count:", "NUM.1.1")}),
+                             tag("table", {tag("row", {tag("cell", {text("Reuben", "NUM.1.1")}), tag("cell", {text("46,500", "NUM.1.1")})}),
+                                           tag("row", {tag("cell", {number("2", "NUM 1:2"), text("Simeon", "NUM.1.2")}),
+                                                       tag("cell", {text("59,300", "NUM.1.2")})})})}, 2),
+            "NUM", 1);
+        QVERIFY2(read.ok(), qPrintable(read.error));
+        QCOMPARE(read.verses.size(), 2);
+        QCOMPARE(read.verses[0].text, "The count: Reuben 46,500");
+        QCOMPARE(read.verses[0].markup, "The count:<br>Reuben 46,500");
+        QCOMPARE(read.verses[1].text, "Simeon 59,300");
+        QCOMPARE(read.verses[1].markup, "Simeon 59,300");
+    }
+
+    // For the log, when an answer can't be read. It must help, and never have words of the text in it.
+    void describesAnAnswerWithoutItsText()
+    {
+        const QString shape = describeApiBibleAnswer(
+            answer("JHN.3", {para("p", {number("1", "JHN 3:1"), chars("wj", {text("Secret words", "JHN.3.1")}),
+                                        number("2 Secret", "JHN 3:2")})}, 36));
+        for (const char *part : {"content copyright id verseCount", "1 block", "para", "verse", "text", "wj", "number", "verseId",
+                                 "JHN.3.1"})
+            QVERIFY2(shape.contains(QLatin1String(part)), qPrintable(QString::fromLatin1(part) + " / " + shape));
+        QVERIFY2(shape.contains("a number that can't be read: 8 characters"), qPrintable(shape));
+        QVERIFY2(!shape.contains("Secret"), qPrintable(shape));
+        QVERIFY(describeApiBibleAnswer(answer("JHN.3", {para("p", {number("3:1", "")})}, 1)).contains("can't be read: \"3:1\""));
+
+        QCOMPARE(describeApiBibleAnswer("<html>Secret</html>"), "not JSON, 19 bytes");
+        QCOMPARE(describeApiBibleAnswer(R"({"data":{"content":"Secret words"}})"), "data: content; content is a string of 12 characters");
+        QCOMPARE(describeApiBibleAnswer(R"({"error":"Secret words","Secret words":1})"), "top level: ? error");
+        QVERIFY(describeApiBibleAnswer(QByteArray(R"({"data":{"content":[)") + QByteArray(5000, '[') + QByteArray(5000, ']') + "]}}").size() < 800);
+    }
+
     void breaksPoetryIntoLines()
     {
         const ApiBibleChapter read = parseApiBibleChapter(

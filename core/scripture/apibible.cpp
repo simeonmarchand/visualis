@@ -199,8 +199,9 @@ private:
                 startVerse(item[QLatin1String("attrs")][QLatin1String("number")].toString());
             } else if (name != QLatin1String("note") && name != QLatin1String("chapter") && name != QLatin1String("figure")) {
                 const QString style = styleOf(item);
-                if (style == QLatin1String("qs"))   // "Selah" has a line of its own
+                if (style == QLatin1String("qs") || name == QLatin1String("row"))   // "Selah" has a line of its own
                     m_newLine = true;
+                m_newCell = m_newCell || name == QLatin1String("cell");
                 QStringList inside = tags;
                 if (const QString tag = markupTag(style); !tag.isEmpty() && !tags.contains(tag))
                     inside << tag;
@@ -265,7 +266,7 @@ private:
         Row &row = m_rows[at];
         if (std::exchange(m_newLine, false) || (row.block != m_block && m_poetry))
             row.words.lineBreak();
-        else if (row.block != m_block)
+        else if (std::exchange(m_newCell, false) || row.block != m_block)
             row.words.space();
         row.block = m_block;
         row.words.append(words, tags);
@@ -281,7 +282,62 @@ private:
     bool m_title = false;             // in a psalm title
     bool m_startsParagraph = false;   // the next verse is the first thing in its paragraph
     bool m_newLine = false;           // the next words start a line
+    bool m_newCell = false;           // the next words start a cell of a table
     bool m_badNumber = false;
+};
+
+// Collects what an answer's content is made of, without its text.
+struct ContentParts {
+    QSet<QString> types, tags, styles, attributes;
+    QString verseId;     // the first
+    QString badNumber;   // the first verse number that can't be read
+    int left = 20'000;   // items to look at
+
+    // A name from the answer, or "?" when it might be something else.
+    static QString name(const QString &word)
+    {
+        static const QRegularExpression pattern(QStringLiteral("^[A-Za-z][A-Za-z0-9_.:-]{0,23}$"));
+        return pattern.match(word).hasMatch() ? word : QStringLiteral("?");
+    }
+    static QString names(const QStringList &words)
+    {
+        QStringList out;
+        for (const QString &word : words)
+            if (const QString n = name(word); !out.contains(n))
+                out << n;
+        out.sort();
+        return out.size() > 20 ? out.first(20).join(u' ') + QStringLiteral(" …") : out.join(u' ');
+    }
+    // A reference or a number as it is. Anything that could be words is only counted.
+    static QString code(const QString &value)
+    {
+        static const QRegularExpression pattern(QStringLiteral("^(?=.*\\d)[A-Z0-9a-c.:,\\x{2013}-]{1,20}$"));
+        return pattern.match(value).hasMatch() ? u'"' + value + u'"' : QStringLiteral("%1 characters").arg(value.size());
+    }
+
+    void add(const QJsonArray &items, int depth = 0)
+    {
+        for (const QJsonValue &value : items) {
+            if (--left < 0 || depth > 20)
+                return;
+            const QJsonObject item = value.toObject();
+            const QJsonObject attrs = item[QLatin1String("attrs")].toObject();
+            const QString tag = item[QLatin1String("name")].toString();
+            types << item[QLatin1String("type")].toString();
+            if (!tag.isEmpty())
+                tags << tag;
+            if (const QString style = attrs[QLatin1String("style")].toString(); !style.isEmpty())
+                styles << style;
+            for (const QString &key : attrs.keys())
+                attributes << key;
+            if (verseId.isEmpty())
+                verseId = attrs[QLatin1String("verseId")].toString();
+            if (const QString number = attrs[QLatin1String("number")].toString();
+                tag == QLatin1String("verse") && badNumber.isNull() && !readVerseNumber(number))
+                badNumber = number.isNull() ? QStringLiteral("") : number;
+            add(item[QLatin1String("items")].toArray(), depth + 1);
+        }
+    }
 };
 
 // The string at `localKey` in `o`, or the string at `key` when there is none.
@@ -332,6 +388,40 @@ ApiBibleChapter parseApiBibleChapter(const QByteArray &json, const QString &book
     if (verses.isEmpty() || verses.last().verse == 0)
         return failed(QStringLiteral("has no verses that can be read"));
     return {verses, data[QLatin1String("verseCount")].toInt(), {}};
+}
+
+QString describeApiBibleAnswer(const QByteArray &json)
+{
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+    if (!doc.isObject())
+        return QStringLiteral("not JSON, %1 bytes").arg(json.size());
+    const QJsonObject top = doc.object();
+    const QJsonValue data = top[QLatin1String("data")];
+    if (data.isArray())
+        return QStringLiteral("data is a list of %1; the first has: %2").arg(data.toArray().size())
+            .arg(ContentParts::names(data.toArray().first().toObject().keys()));
+    if (!data.isObject())
+        return QStringLiteral("top level: %1").arg(ContentParts::names(top.keys()));
+    QStringList out{QStringLiteral("data: %1").arg(ContentParts::names(data.toObject().keys()))};
+    const QJsonValue content = data[QLatin1String("content")];
+    if (content.isString())
+        out << QStringLiteral("content is a string of %1 characters").arg(content.toString().size());
+    else if (!content.isArray())
+        out << QStringLiteral("content isn't a list");
+    if (!content.isArray())
+        return out.join(QStringLiteral("; "));
+    ContentParts parts;
+    parts.add(content.toArray());
+    const qsizetype blocks = content.toArray().size();
+    out << (blocks == 1 ? QStringLiteral("1 block") : QStringLiteral("%1 blocks").arg(blocks));
+    for (const auto &[what, found] : {std::pair{"types", parts.types}, std::pair{"names", parts.tags},
+                                      std::pair{"styles", parts.styles}, std::pair{"attributes", parts.attributes}})
+        out << QStringLiteral("%1: %2").arg(QLatin1String(what), ContentParts::names(found.values()));
+    if (!parts.verseId.isEmpty())
+        out << QStringLiteral("first verseId: %1").arg(ContentParts::code(parts.verseId));
+    if (!parts.badNumber.isNull())
+        out << QStringLiteral("a number that can't be read: %1").arg(ContentParts::code(parts.badNumber));
+    return out.join(QStringLiteral("; "));
 }
 
 } // namespace visualis

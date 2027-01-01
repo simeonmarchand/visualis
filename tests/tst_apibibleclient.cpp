@@ -96,14 +96,17 @@ private slots:
         QTest::addColumn<bool>("cutOff");
         QTest::addColumn<int>("forTheList");
         QTest::addColumn<int>("forAChapter");
-        QTest::newRow("400") << 400 << QByteArray("{}") << false << int(Kind::Server) << int(Kind::Server);
+        QTest::newRow("400") << 400 << QByteArray("{}") << false << int(Kind::Unusable) << int(Kind::Unusable);
+        QTest::newRow("408") << 408 << QByteArray("{}") << false << int(Kind::Server) << int(Kind::Server);
         QTest::newRow("401") << 401 << QByteArray("{}") << false << int(Kind::BadKey) << int(Kind::BadKey);
         // On 2026-12-31, API.Bible answered a list request that had a made-up key with 403.
         QTest::newRow("403") << 403 << QByteArray("{}") << false << int(Kind::BadKey) << int(Kind::NotAllowed);
+        QTest::newRow("403, used up") << 403 << QByteArray(R"({"message":"Monthly Quota exceeded"})") << false
+                                      << int(Kind::Busy) << int(Kind::Busy);
         QTest::newRow("404") << 404 << QByteArray("{}") << false << int(Kind::NotFound) << int(Kind::NotFound);
         QTest::newRow("429") << 429 << QByteArray("{}") << false << int(Kind::Busy) << int(Kind::Busy);
         QTest::newRow("500") << 500 << QByteArray("{}") << false << int(Kind::Server) << int(Kind::Server);
-        QTest::newRow("not JSON") << 200 << QByteArray("<html>") << false << int(Kind::Malformed) << int(Kind::Malformed);
+        QTest::newRow("not JSON") << 200 << QByteArray("<html>") << false << int(Kind::Unusable) << int(Kind::Unusable);
         QTest::newRow("cut off") << 200 << QByteArray("{") << true << int(Kind::Offline) << int(Kind::Offline);
     }
     void saysWhatWentWrong()
@@ -200,7 +203,7 @@ private slots:
         Answer<ApiBibleChapter> chapter;
         api->chapter(kBible, "JHN", 3, chapter.done());
         QVERIFY(chapter.wait());
-        QCOMPARE(chapter.error.kind, Kind::Server);
+        QCOMPARE(chapter.error.kind, Kind::Unusable);
         QVERIFY(elsewhere.requests.isEmpty());
     }
 
@@ -222,6 +225,33 @@ private slots:
         QVERIFY2(log.contains("500"), qPrintable(log));   // it does log the failure
         QVERIFY(!log.contains(kKey));
         QVERIFY(!log.contains("Secret"));
+    }
+
+    // Nobody has seen a real answer, so the log has to say what to change, and not once for every chapter.
+    void describesAFewAnswersPerBible()
+    {
+        FakeApiBible server;
+        const QString bible = "describe-01";
+        const auto path = [&bible](int c) { return QStringLiteral("/v1/bibles/%1/chapters/JHN.%2").arg(bible).arg(c).toLatin1(); };
+        server.on(path(1), {200, FakeApiBible::chapter("JHN", 1, {"Secret words."})});
+        for (int c = 2; c <= 8; ++c)
+            server.on(path(c), {200, QStringLiteral(R"({"data":{"id":"JHN.%1","content":"Secret words."}})").arg(c).toLatin1()});
+        const auto api = client(server);
+        s_log.clear();
+        const auto before = qInstallMessageHandler(keepLog);
+        bool answered = true;
+        for (int c = 1; c <= 8; ++c) {
+            Answer<ApiBibleChapter> answer;
+            api->chapter(bible, "JHN", c, answer.done());
+            answered = answer.wait() && answered;
+        }
+        qInstallMessageHandler(before);
+        QVERIFY(answered);
+        const QStringList described = s_log.filter("data: ");
+        QCOMPARE(described.size(), 4);   // the first good one, and three bad ones
+        QVERIFY2(described[1].contains("content is a string of 13 characters"), qPrintable(described[1]));
+        QVERIFY(s_log.size() <= 5);
+        QVERIFY(!s_log.join('\n').contains("Secret"));
     }
 
 private:

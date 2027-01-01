@@ -67,6 +67,8 @@ public:
         QString why;
     };
     Outlook outlook(const QString &abbrev, const QList<visualis::VerseRange> &ranges) const;
+    // The same for the readings in `items`: that of the chapter that is worst off.
+    Outlook outlook(const QList<visualis::ServiceItem> &items) const;
     // Fetches every chapter of the service's readings again, even after an error. ServiceList reports the
     // result.
     Q_INVOKABLE void refreshService(const QString &serviceId);
@@ -93,6 +95,9 @@ private:
     void closeLibrary();
     void openLibrary();
     void lookForNeeds();
+    // Calls `visit` for each translation that a reading in `items` shows, unless it shows pasted text for it.
+    void forEachShown(const QList<visualis::ServiceItem> &items,
+                      const std::function<void(const QString &abbrev, const QString &reference)> &visit) const;
     // The API.Bible chapters that the readings in `items` show.
     QList<visualis::ChapterId> chaptersOf(const QList<visualis::ServiceItem> &items) const;
     // The chapters of `reference` in `abbrev`, if that translation comes from API.Bible.
@@ -145,6 +150,7 @@ private:
     int m_refreshed = 0;
     int m_firstWaitMs = 30'000;
     int m_waitMs = m_firstWaitMs;
+    bool m_wasBusy = false;   // the last answer was Busy too, whatever errors came between
     QTimer m_wait;        // after an error
     QTimer m_look;        // gathers a burst of changes into one look at the services
     QTimer m_publish;     // gathers the chapters of a long queue, since each change renders the readings again

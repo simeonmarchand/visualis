@@ -47,4 +47,8 @@ ApiBibleList parseApiBibleList(const QByteArray &json);
 // keeps its words without the style. An answer for another chapter, or one without verses, is an error.
 ApiBibleChapter parseApiBibleChapter(const QByteArray &json, const QString &book, int chapter);
 
+// What `json`, an answer to either request, is made of, for the log: its keys, tags, styles and attributes, and the
+// first verse number that can't be read. It never has words of the text.
+QString describeApiBibleAnswer(const QByteArray &json);
+
 } // namespace visualis

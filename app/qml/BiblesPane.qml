@@ -371,7 +371,9 @@ ScrollView {
                         text: "Choose translations…"
                         variant: "secondary"
                         compact: true
-                        enabled: !BibleKeys.busy && providerRow.modelData.hasKey && BibleLibrary.translations.length > 0
+                        // Also without a key, so that the church's translations can be removed.
+                        enabled: !BibleKeys.busy && (providerRow.modelData.hasKey || ApiBibles.available)
+                                 && BibleLibrary.translations.length > 0
                         onClicked: chooseDialog.open()
                     }
                     Label {

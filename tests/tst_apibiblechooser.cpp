@@ -188,6 +188,28 @@ private slots:
         QCOMPARE(app.row("abc-01").value("chosen"), true);
     }
 
+    // The church's plan ended, or it has no internet.
+    void removesATranslationWithoutAList()
+    {
+        FakeApiBible server;
+        server.on("/v1/bibles", {200, kList});
+        App app(m_folder, server);
+        QVERIFY(app.loaded());
+        app.chooser.setChosen("nxt-01", true);
+        app.chooser.setChosen("abc-01", true);
+        QVERIFY(app.chooser.apply());
+        server.on("/v1/bibles", {403, "{}"});
+        QVERIFY(!app.loaded());
+        QCOMPARE(app.chooser.problem(), "API.Bible rejected the key.");
+        QCOMPARE(ids(app.chooser), (QStringList{"abc-01", "nxt-01"}));
+        app.chooser.setChosen("nxt-01", false);
+        QCOMPARE(app.chooser.problem(), "API.Bible rejected the key.");
+        QVERIFY(app.chooser.apply());
+        QVERIFY(!app.registered().contains("NXT"));
+        QCOMPARE(app.bibles.texts().api, (QList<ApiText>{{"ABC", "abc-01"}}));
+        QCOMPARE(findTranslation(app.bibles.registered(), "ABC")->attributionFull, "Copyright 2019 Test Press");
+    }
+
     void saysWhyThereIsNoList()
     {
         FakeApiBible server;

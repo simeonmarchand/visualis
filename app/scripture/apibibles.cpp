@@ -25,7 +25,8 @@ namespace {
 constexpr int kDaysAhead = 14;
 constexpr auto kLookMs = 200ms;
 constexpr auto kBusyLookMs = 2000ms;   // while another program has the library locked
-constexpr int kLongestWaitMs = 10 * 60'000;
+constexpr int kLongestOfflineMs = 10 * 60'000;      // trying costs no request then
+constexpr int kLongestWaitMs = 3 * 60 * 60'000;    // the key has 5,000 requests a month
 
 QList<ChapterId> chaptersOf(const ApiText &text, const QList<VerseRange> &ranges)
 {
@@ -128,17 +129,22 @@ bool ApiBibles::needed(const ChapterId &id) const
     return it == m_store.chapters().cend() || textAge(it->fetchedAt, QDateTime::currentDateTimeUtc()) != TextAge::Fresh;
 }
 
-QList<ChapterId> ApiBibles::chaptersOf(const QList<ServiceItem> &items) const
+void ApiBibles::forEachShown(const QList<ServiceItem> &items,
+                             const std::function<void(const QString &abbrev, const QString &reference)> &visit) const
 {
-    QList<ChapterId> out;
     for (const ServiceItem &item : items) {
         if (item.kind != ServiceItem::Kind::Scripture)
             continue;
-        for (const QStringList &tried : readingTranslations(item.passage, m_bibles->defaultTranslation(), {})) {
+        for (const QStringList &tried : readingTranslations(item.passage, m_bibles->defaultTranslation(), {}))
             if (!tried.isEmpty() && !itempassage::showsPasted(item.passage, tried.first()))
-                out << chaptersOf(tried.first(), readingReference(item));
-        }
+                visit(tried.first(), readingReference(item));
     }
+}
+
+QList<ChapterId> ApiBibles::chaptersOf(const QList<ServiceItem> &items) const
+{
+    QList<ChapterId> out;
+    forEachShown(items, [&](const QString &abbrev, const QString &reference) { out << chaptersOf(abbrev, reference); });
     return out;
 }
 
@@ -212,6 +218,16 @@ ApiBibles::Outlook ApiBibles::outlook(const QString &abbrev, const QList<VerseRa
     return out;
 }
 
+ApiBibles::Outlook ApiBibles::outlook(const QList<ServiceItem> &items) const
+{
+    Outlook out;
+    forEachShown(items, [&](const QString &abbrev, const QString &reference) {
+        if (const Outlook one = outlook(abbrev, parseReference(reference).ranges); one.kind > out.kind)
+            out = one;
+    });
+    return out;
+}
+
 bool ApiBibles::available() const
 {
     return m_bibles && !m_bibles->texts().api.isEmpty();
@@ -263,6 +279,7 @@ void ApiBibles::tryAgain()
     m_unusable.clear();
     m_wait.stop();
     m_waitMs = m_firstWaitMs;
+    m_wasBusy = false;
     emit changed();
 }
 
@@ -378,6 +395,7 @@ void ApiBibles::answered(const ChapterId &id, const ApiBibleChapter &chapter, co
     case ApiBibleError::NotFound:
         m_waitsAfter.clear();
         m_waitMs = m_firstWaitMs;
+        m_wasBusy = false;
         return keep(id, {now, error.kind == ApiBibleError::NotFound, chapter.verses});
     case ApiBibleError::BadKey:
         return stop(tr("%1 Check it in Settings > Bibles.").arg(error.message));
@@ -392,17 +410,21 @@ void ApiBibles::answered(const ChapterId &id, const ApiBibleChapter &chapter, co
         refreshing = std::ranges::any_of(m_refreshing, [&id](const ChapterId &other) { return other.bibleId == id.bibleId; });
         break;
     }
-    case ApiBibleError::Malformed:
+    case ApiBibleError::Unusable:
         m_unusable.insert(id, why);
         break;
     case ApiBibleError::Busy:
     case ApiBibleError::Offline:
-    case ApiBibleError::Server:
+    case ApiBibleError::Server: {
         m_queue << id;   // after the others, in case only this one fails
         m_waitsAfter = why;
-        m_wait.start(m_waitMs);
-        m_waitMs = qMin(m_waitMs * 2, kLongestWaitMs);
+        // The first Busy may only be about too many requests at once. After a second one, the month's are used up.
+        const bool usedUp = error.kind == ApiBibleError::Busy && std::exchange(m_wasBusy, true);
+        const int longest = error.kind == ApiBibleError::Offline ? kLongestOfflineMs : kLongestWaitMs;
+        m_wait.start(usedUp ? kLongestWaitMs : qMin(m_waitMs, longest));
+        m_waitMs = qMin(m_waitMs * 2, longest);
         break;
+    }
     }
     if (refreshing)
         refreshFailed(why);
@@ -463,6 +485,8 @@ void ApiBibles::removeBible(const QString &bibleId)
     const auto isOfIt = [&bibleId](const ChapterId &id) { return id.bibleId == bibleId; };
     m_queue.removeIf(isOfIt);
     m_refreshing.removeIf(isOfIt);
+    m_notAllowed.remove(bibleId);
+    m_unusable.removeIf([&isOfIt](const auto &it) { return isOfIt(it.key()); });
     if (m_inFlight && isOfIt(*m_inFlight)) {
         m_client.reset();
         m_inFlight.reset();
