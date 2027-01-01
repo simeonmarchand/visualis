@@ -26,6 +26,8 @@ Rectangle {
     // whether that worked. Main sets it, since the selection also changes what Edit shows.
     required property var selectSlides
 
+    required property ItemMenus itemMenus   // the sidebar's, for the items' headers (#570)
+
     // Edit's song session, which the slide menu edits through (#514).
     required property SongEditor session
 
@@ -149,6 +151,7 @@ Rectangle {
         id: serviceGrid
         matte: view.color
         selection: slideSelection
+        itemMenus: view.itemMenus
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: serviceBar.top
@@ -279,7 +282,9 @@ Rectangle {
     ShowSlideMenu {
         id: slideMenu
         session: view.session
+        actions: view.itemMenus.actions
         onEditRequested: songId => view.editRequested(songId)
+        onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onLabelSettingsRequested: view.labelSettingsRequested()
     }
 

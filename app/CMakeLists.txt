@@ -128,6 +128,14 @@ qt_add_qml_module(visualis_ui
         qml/ServiceDropArea.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/ItemMenus.qml
+        qml/ItemActions.qml
+        qml/ItemMenu.qml
+        qml/ResolveMenu.qml
+        qml/HeaderMenu.qml
+        qml/AddItemMenu.qml
+        qml/ItemTemplateMenu.qml
+        qml/ItemReferenceMenu.qml
         qml/LengthDialog.qml
         qml/PlannedLengthDialog.qml
         qml/SlideTimeDialog.qml

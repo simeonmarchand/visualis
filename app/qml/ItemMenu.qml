@@ -1,0 +1,210 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Visualis.Ui
+
+// A service item's menu, in the sidebar and on the item's header in Show. ResolveMenu and HeaderMenu are the
+// menus of an unresolved song and of a service header.
+ServiceMenu {
+    id: itemMenu
+    objectName: "itemMenu"
+    forItem: true
+
+    required property ItemActions actions
+    // What the item's header in Show looks like, as {collapsed, slideCount}, or null in the
+    // sidebar. The menu then also has what the header's buttons do.
+    property var gridHeader: null
+    readonly property bool inShow: gridHeader !== null
+    readonly property string kind: item?.kind ?? ""
+    // Whether the item can have media that goes missing, its own file or its own background.
+    readonly property bool takesMedia: (item?.canHaveBackground ?? false) || (item?.canTakeMedia ?? false)
+
+    signal editRequested(string songId)
+    signal readingEditRequested(string itemId)
+    signal arrangementsToggled(string itemId)
+
+    onClosed: gridHeader = null
+
+    VMenuItem {
+        objectName: "editItem"
+        text: "Edit…"
+        offered: itemMenu.inShow && ((itemMenu.item?.songId ?? "") !== "" || itemMenu.kind === "scripture")
+        onTriggered: {
+            if (itemMenu.kind === "scripture")
+                itemMenu.readingEditRequested(itemMenu.itemId)
+            else
+                itemMenu.editRequested(itemMenu.item.songId)
+        }
+    }
+    VMenuItem {
+        objectName: "editTextItem"
+        text: "Edit text…"
+        offered: itemMenu.kind === "text"
+        onTriggered: itemMenu.actions.editText(itemMenu.serviceId, itemMenu.item)
+    }
+    VMenuItem {
+        objectName: "itemArrangements"
+        text: "Arrangements"
+        offered: itemMenu.inShow && (itemMenu.item?.songId ?? "") !== ""
+        onTriggered: itemMenu.arrangementsToggled(itemMenu.itemId)
+    }
+    VMenuItem {
+        objectName: "itemCollapse"
+        text: itemMenu.gridHeader?.collapsed ? "Show its slides" : "Hide its slides"
+        offered: (itemMenu.gridHeader?.slideCount ?? 0) > 0
+        onTriggered: ServiceList.setCollapsed(itemMenu.itemId, !itemMenu.gridHeader.collapsed)
+    }
+    VMenuSeparator {}
+    ItemTemplateMenu {
+        objectName: "itemTemplateMenu"
+        offered: !["media", "presentation", "header"].includes(itemMenu.kind)   // those draw without a template
+        serviceId: itemMenu.serviceId
+        item: itemMenu.item
+        noneObjectName: "itemTemplateOwn"
+        entryObjectNamePrefix: "itemTemplate_"
+    }
+    // Overrides which outputs show a lower-third item (#387).
+    VMenu {
+        id: lowerThirdRouteMenu
+        objectName: "itemLowerThirdRouteMenu"
+        title: "Show on"
+        // Only a text item can take a lower-third template.
+        offered: itemMenu.item?.kind === "text" || (itemMenu.item?.usesLowerThird ?? false)
+        enabled: itemMenu.item?.usesLowerThird ?? false
+        readonly property string chosen: itemMenu.item?.lowerThirdRoute ?? ""
+        readonly property string templateLabel: {
+            switch (itemMenu.item?.templateLowerThirdRoute ?? "both") {
+            case "main": return "Main screen"
+            case "livestream": return "Livestream"
+            default: return "Both"
+            }
+        }
+        VMenuItem {
+            objectName: "itemRouteDefault"
+            text: "Template's default (" + lowerThirdRouteMenu.templateLabel + ")"
+            inChoiceList: true
+            chosen: lowerThirdRouteMenu.chosen === ""
+            enabled: itemMenu.itemId !== ""
+            onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "")
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "itemRoute_both"
+            text: "Both (Main & Livestream)"
+            inChoiceList: true
+            chosen: lowerThirdRouteMenu.chosen === "both"
+            enabled: itemMenu.itemId !== ""
+            onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "both")
+        }
+        VMenuItem {
+            objectName: "itemRoute_main"
+            text: "Main screen only"
+            inChoiceList: true
+            chosen: lowerThirdRouteMenu.chosen === "main"
+            enabled: itemMenu.itemId !== ""
+            onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "main")
+        }
+        VMenuItem {
+            objectName: "itemRoute_livestream"
+            text: "Livestream only"
+            inChoiceList: true
+            chosen: lowerThirdRouteMenu.chosen === "livestream"
+            enabled: itemMenu.itemId !== ""
+            onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "livestream")
+        }
+    }
+    ItemReferenceMenu {
+        objectName: "itemReferenceMenu"
+        serviceId: itemMenu.serviceId
+        item: itemMenu.item
+        noneObjectName: "itemReferenceOwn"
+        entryObjectNamePrefix: "itemReference_"
+    }
+    VMenuItem {
+        objectName: "itemBackground"
+        text: "Background…"
+        offered: itemMenu.item?.canHaveBackground ?? false
+        onTriggered: itemMenu.actions.pickBackground(itemMenu.serviceId, itemMenu.item)
+    }
+    VMenuItem {
+        objectName: "chooseItemMedia"
+        text: "Choose media…"
+        offered: itemMenu.item?.canTakeMedia ?? false
+        onTriggered: itemMenu.actions.pickMedia(itemMenu.serviceId, itemMenu.item)
+    }
+    VMenuItem {
+        objectName: "clearItemMedia"
+        text: "Clear media"
+        // Only a plan's item stays in the service without its file (#622).
+        offered: (itemMenu.item?.canClearMedia ?? false)
+                 || ((itemMenu.item?.canTakeMedia ?? false) && itemMenu.item.mediaId === "")
+        enabled: itemMenu.item?.canClearMedia ?? false
+        onTriggered: {
+            const serviceId = itemMenu.serviceId
+            const itemId = itemMenu.itemId
+            itemMenu.actions.clearItemFile(itemMenu.item, () => ServiceList.clearItemMedia(serviceId, itemId))
+        }
+    }
+    // The length that the stage's Item time box counts against (#562).
+    VMenuItem {
+        objectName: "itemPlannedLength"
+        text: "Planned length…"
+        offered: itemMenu.kind !== "header"
+        enabled: itemMenu.item !== null
+        onTriggered: itemMenu.actions.askPlannedLength(itemMenu.serviceId, itemMenu.item)
+    }
+    // Moves the item through its slides by itself (#377).
+    VMenuItem {
+        objectName: "itemSlideTimer"
+        text: "Slide timer…"
+        offered: itemMenu.kind !== "header"
+        enabled: itemMenu.item !== null
+        onTriggered: itemMenu.actions.askSlideTimer(itemMenu.serviceId, itemMenu.item)
+    }
+    // The item's own media is missing or damaged (#100). A song's or group's own background
+    // is changed in the song editor.
+    VMenuSeparator {}
+    VMenuItem {
+        objectName: "relinkMedia"
+        text: "Relink media…"
+        offered: itemMenu.takesMedia
+        enabled: itemMenu.item?.canRelink ?? false
+        onTriggered: {
+            const serviceId = itemMenu.serviceId
+            const itemId = itemMenu.itemId
+            itemMenu.actions.backgroundPicker.pick("", id => ServiceList.relinkItem(serviceId, itemId, id))
+        }
+    }
+    VMenuItem {
+        objectName: "removeMissingMedia"
+        // A plan's item stays in the service without its file (#622).
+        text: itemMenu.item?.canClearMedia ? "Clear missing media"
+              : itemMenu.kind === "media" ? "Remove missing media" : "Remove missing background"
+        offered: itemMenu.takesMedia
+        enabled: itemMenu.item?.canRelink ?? false
+        onTriggered: {
+            const serviceId = itemMenu.serviceId
+            const itemId = itemMenu.itemId
+            const remove = () => ServiceList.removeMissingMedia(serviceId, itemId)
+            if (itemMenu.item?.canClearMedia)
+                itemMenu.actions.clearItemFile(itemMenu.item, remove)
+            else
+                remove()
+        }
+    }
+    // Converts the deck again from its file. The item keeps its place and settings (#347).
+    VMenuItem {
+        objectName: "reimportDeck"
+        text: "Re-import deck"
+        offered: itemMenu.kind === "presentation"
+        enabled: (itemMenu.item?.canReimport ?? false) && !DeckImporter.busy
+        onTriggered: DeckImporter.reimportDeck(itemMenu.serviceId, itemMenu.itemId)
+    }
+    VMenuSeparator {}
+    VMenuItem {
+        objectName: "removeServiceItem"
+        text: "Remove from service"
+        shortcutText: "\u232B"
+        enabled: itemMenu.itemId !== ""
+        onTriggered: itemMenu.actions.removeItem(itemMenu.serviceId, itemMenu.itemId, itemMenu.item?.title ?? "")
+    }
+}

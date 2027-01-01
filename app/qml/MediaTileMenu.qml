@@ -136,6 +136,7 @@ ServiceMenu {
         enabled: tileMenu.canReorder && tileMenu.place < tileMenu.lastPlace
         onTriggered: tileMenu.moveRequested(tileMenu.place + 1)
     }
+    VMenuSeparator {}
     PlaylistItem {
         objectName: "removeFromPlaylist"
         text: "Remove from Playlist"

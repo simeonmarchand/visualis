@@ -11,6 +11,7 @@ ColumnLayout {
     id: leftRail
     spacing: 0
 
+    required property ItemMenus itemMenus   // as ServicePane's
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     property string tab: "songs"   // "songs", "media" or "services"
@@ -349,6 +350,7 @@ ColumnLayout {
 
                 ServicePane {
                     id: servicePane
+                    itemMenus: leftRail.itemMenus
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()

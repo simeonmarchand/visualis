@@ -1,7 +1,9 @@
 #include "operatorharness.h"
+#include "testbibles.h"
 #include "testbuild.h"
 #include "library/showselection.h"
 #include "live/stagemessages.h"
+#include "scripture/biblelibrary.h"
 
 #include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
@@ -22,6 +24,23 @@ private:
     {
         return {m_live->itemId(), m_live->itemIndex(), m_live->slideIndex(), m_live->textCleared(),
                 m_live->property("backgroundId"), m_live->property("backgroundCleared")};
+    }
+
+    // Adds a reading to service `service`. Returns whether the library could read it.
+    bool addReading(const QString &service)
+    {
+        const QString usfx = QStringLiteral(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><usfx><book id=\"JHN\"><id id=\"JHN\">- Test Bible</id><c id=\"11\" />"
+            "<p style=\"p\"><v id=\"35\" bcv=\"JHN.11.35\" />Jesus wept.<ve /></p></book></usfx>");
+        QFile file(m_dir.filePath("bible.xml"));
+        const QString path = m_dir.filePath("bibles.sqlite");
+        if (!file.open(QIODevice::WriteOnly) || file.write(usfx.toUtf8()) < 0)
+            return false;
+        file.close();
+        if (writeTestBiblesFrom(path, file.fileName(), {"KJV"}).isEmpty())
+            return false;
+        m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary")->setBiblesPath(path);
+        return m_services->addScripture(service, "John 11:35");
     }
 
     // Presses the right button on `item` and lets go. Returns an empty string if the menu named `menu` was open
@@ -46,6 +65,29 @@ private:
         if (onScreen() != before)
             return QStringLiteral("it changed what's on screen");
         return {};
+    }
+
+    // What the open menu lists, in order. A separator is "-", and a disabled item is in parentheses.
+    static QStringList listed(QQuickWindow *window, const QString &menuName)
+    {
+        auto *menu = window->findChild<QObject *>(menuName);
+        QStringList texts;
+        for (int i = 0; i < menu->property("count").toInt(); ++i) {
+            QQuickItem *entry = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i));
+            if (!entry->isVisible() || entry->height() <= 0)
+                continue;
+            const QString text = entry->property("text").toString();
+            texts << (text.isEmpty() ? QStringLiteral("-") : entry->isEnabled() ? text : u'(' + text + u')');
+        }
+        return texts;
+    }
+
+    bool choose(QQuickWindow *window, const QString &menuName, const QString &itemName)
+    {
+        auto *menu = window->findChild<QObject *>(menuName);
+        return clickCentre(window, popupItem(menu, itemName))
+               && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
     }
 
     static int marks(QQuickWindow *window)
@@ -153,6 +195,96 @@ private slots:
         QCOMPARE(onScreen(), before);
         QVERIFY(closeMenu(window, "showSlideMenu"));
         QCOMPARE(selection->keysBySong(), selected);
+    }
+
+    // An item's header in Show has the item's menu from the sidebar and what the header's buttons do. It doesn't
+    // select the item, because that scrolls the grid.
+    void anItemsHeaderInShowOpensTheItemsMenu()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 0, 1));
+        QCOMPARE(m_services->selectedIndex(), 0);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const double scrolledTo = grid->property("contentY").toDouble();
+
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "itemMenu"), QString());
+        QCOMPARE(window->findChild<QObject *>("itemMenu")->property("itemId").toString(), itemField(1, "id"));
+        QCOMPARE(m_services->selectedIndex(), 0);
+        QCOMPARE(grid->property("contentY").toDouble(), scrolledTo);
+        QCOMPARE(listed(window, "itemMenu"),
+                 (QStringList{"Edit…", "Arrangements", "Hide its slides", "-", "Template", "Background…", "Planned length…",
+                              "Slide timer…", "-", "(Relink media…)", "(Remove missing background)", "-",
+                              "Remove from service"}));
+
+        QVERIFY(choose(window, "itemMenu", "itemArrangements"));
+        QTRY_VERIFY(item(window, "serviceArrangementBar1")->property("open").toBool());
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "itemMenu"), QString());
+        QVERIFY(choose(window, "itemMenu", "itemCollapse"));
+        QTRY_VERIFY(m_services->collapsed().contains(itemField(1, "id")));
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "itemMenu"), QString());
+        QVERIFY(listed(window, "itemMenu").contains("Show its slides"));
+        QVERIFY(choose(window, "itemMenu", "editItem"));
+        QTRY_COMPARE(window->property("mode").toString(), "edit");
+    }
+
+    void theSidebarsItemMenuHasNoneOfTheGridsItems()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "itemMenu"), QString());
+        QVERIFY(closeMenu(window, "itemMenu"));
+        QCOMPARE(opens(window, item(window, "serviceItem1"), "itemMenu"), QString());
+        QCOMPARE(window->findChild<QObject *>("itemMenu")->property("itemId").toString(), itemField(1, "id"));
+        QCOMPARE(listed(window, "itemMenu"),
+                 (QStringList{"Template", "Background…", "Planned length…", "Slide timer…", "-", "(Relink media…)",
+                              "(Remove missing background)", "-", "Remove from service"}));
+    }
+
+    void aServiceHeaderOpensItsOwnMenu()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QStringList items{"Color", "Rename…", "-", "Remove from service"};
+        QCOMPARE(opens(window, item(window, "serviceItem2"), "headerMenu"), QString());
+        QCOMPARE(listed(window, "headerMenu"), items);
+        QVERIFY(closeMenu(window, "headerMenu"));
+        m_services->select(0);
+        click(window, "gridCollapse0");   // so the header is in view
+        click(window, "gridCollapse1");
+        QQuickItem *title = nullptr;
+        QPoint placed;
+        QTRY_VERIFY((title = findItem(window->contentItem(), "gridHeaderTitle2")) && settled(title, placed));
+        QCOMPARE(opens(window, title, "headerMenu"), QString());
+        QCOMPARE(listed(window, "headerMenu"), items);
+        QCOMPARE(window->findChild<QObject *>("headerMenu")->property("itemId").toString(), itemField(2, "id"));
+    }
+
+    // A slide that isn't a song slide has no settings of its own, so its menu offers its item's.
+    void aSlideThatIsNotASongSlideOffersItsItemsActions_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QStringList>("items");
+        const QStringList run{"-", "(Time on Screen…)", "Run Macro"};
+        QTest::newRow("reading") << "reading" << QStringList{"Edit…", "-", "Template", "Reference", "Slide timer…"} + run;
+        QTest::newRow("text") << "text" << QStringList{"Edit text…", "-", "Template", "Background…", "Slide timer…"} + run;
+        QTest::newRow("presentation") << "presentation" << QStringList{"Slide timer…"} + run;
+        QTest::newRow("media") << "media" << QStringList{"Choose media…", "Slide timer…"} + run;
+    }
+    void aSlideThatIsNotASongSlideOffersItsItemsActions()
+    {
+        QFETCH(QString, kind);
+        QFETCH(QStringList, items);
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        if (kind == "reading")
+            QVERIFY(addReading(sunday));
+        else if (kind == "text")
+            QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        else if (kind == "presentation")
+            QVERIFY(m_services->addStoredPresentation(sunday, storeDeck("Announcements", 2)));
+        else
+            QVERIFY(m_services->addMedia(sunday, importImage("Sunrise"), "Sunrise", -1));
+        QQuickWindow *window = activeOperatorWindow();
+        QCOMPARE(opens(window, serviceTile(window, 0, 0), "showSlideMenu"), QString());
+        QCOMPARE(listed(window, "showSlideMenu"), items);
     }
 
     void aSlideInEditsStripOpensItsMenu()

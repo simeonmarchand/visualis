@@ -151,6 +151,7 @@ ColumnLayout {
             enabled: !SlideExporter.running
             onTriggered: pane.slidesExportRequested(tileMenu.presentationId, tileMenu.presentationTitle)
         }
+        VMenuSeparator {}
         VMenuItem {
             objectName: "deletePresentation"
             text: "Delete…"

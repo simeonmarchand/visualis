@@ -11,16 +11,18 @@ import Visualis.Ui
 // The song session holds one song. The items change slides of one song through the session, so Undo in
 // Edit reverts every item. The view that opens the menu selects the slides in the session first. For
 // slides of several songs, the menu asks first and SongLibrary makes the change. For one song, every item
-// is disabled unless the session holds exactly those slides. It doesn't hold them if the slide isn't a
-// song slide or if the session refused the selection. Time on Screen (#602) and Run Macro (#604) change
-// the service item, not the song, so they also work for a slide that isn't a song slide.
+// is disabled unless the session holds exactly those slides. It doesn't hold them if it refused the selection.
+// Time on Screen (#602) and Run Macro (#604) change the service item, not the song. A slide that isn't a song slide
+// has those two and what its item's menu offers for its look, and none of the song's items (#570).
 Item {
     id: root
 
     // Edit's song session.
     required property SongEditor session
+    required property ItemActions actions
 
     signal editRequested(string songId)
+    signal readingEditRequested(string itemId)
     signal labelSettingsRequested()   // the list of slide labels in Settings
 
     // The slides the items act on, as a list of slide keys per song id, the way ShowSelection.keysBySong()
@@ -47,6 +49,11 @@ Item {
     // Whether Time on Screen and Run Macro can change the slides. The slides must all be in one item. After a
     // refusal, the slide's key can name another slide, either now or once a held edit is saved.
     readonly property bool itemReady: refusal === "" && (itemSlides?.keys.length ?? 0) > 0
+    readonly property bool songSlides: count > 0
+    // The service item of a slide that isn't a song slide, as ServiceList.items had it when the menu opened, or null.
+    // The slide has no settings of its own, so the menu offers its item's.
+    readonly property var item: songSlides ? null : itemSlides?.item ?? null
+    readonly property string itemServiceId: itemSlides?.serviceId ?? ""
     // Why the session refused to select the slides, or "". After a refusal, the same key can still be
     // selected in an open song that differs from the stored song the tile shows.
     property string refusal: ""
@@ -197,21 +204,75 @@ Item {
         // slide of a service, the new text goes on air at once, as it does for an edit made in Edit.
         VMenuItem {
             objectName: "showSlideMenuQuickEdit"
+            offered: root.songSlides
             text: "Quick Edit"
             enabled: root.ready
             onTriggered: quickEdit.openFor(root.songId, root.slideKey, root.source)
         }
         VMenuItem {
             objectName: "showSlideMenuEdit"
+            offered: root.songSlides
             text: "Edit Slide"
             enabled: root.ready
             onTriggered: root.editRequested(root.songId)
+        }
+        VMenuItem {
+            objectName: "slideItemEdit"
+            text: "Edit…"
+            offered: root.item?.kind === "scripture" || (root.item?.songId ?? "") !== ""
+            onTriggered: {
+                if (root.item.kind === "scripture")
+                    root.readingEditRequested(root.item.id)
+                else
+                    root.editRequested(root.item.songId)
+            }
+        }
+        VMenuItem {
+            objectName: "slideItemEditText"
+            text: "Edit text…"
+            offered: root.item?.kind === "text"
+            onTriggered: root.actions.editText(root.itemServiceId, root.item)
+        }
+        VMenuSeparator {}
+        ItemTemplateMenu {
+            objectName: "slideItemTemplateMenu"
+            offered: root.item !== null && !["media", "presentation"].includes(root.item.kind)
+            serviceId: root.itemServiceId
+            item: root.item
+            noneObjectName: "slideItemTemplateOwn"
+            entryObjectNamePrefix: "slideItemTemplate_"
+        }
+        ItemReferenceMenu {
+            objectName: "slideItemReferenceMenu"
+            serviceId: root.itemServiceId
+            item: root.item
+            noneObjectName: "slideItemReferenceOwn"
+            entryObjectNamePrefix: "slideItemReference_"
+        }
+        VMenuItem {
+            objectName: "slideItemBackground"
+            text: "Background…"
+            offered: root.item?.canHaveBackground ?? false
+            onTriggered: root.actions.pickBackground(root.itemServiceId, root.item)
+        }
+        VMenuItem {
+            objectName: "slideItemMedia"
+            text: "Choose media…"
+            offered: root.item?.canTakeMedia ?? false
+            onTriggered: root.actions.pickMedia(root.itemServiceId, root.item)
+        }
+        VMenuItem {
+            objectName: "slideItemTimer"
+            text: "Slide timer…"
+            offered: root.item !== null
+            onTriggered: root.actions.askSlideTimer(root.itemServiceId, root.item)
         }
         VMenuSeparator {}
         // Show mode lists disabled slides, dimmed (#533). This item enables a disabled slide and
         // disables an enabled one.
         VMenuItem {
             objectName: "showSlideMenuDisable"
+            offered: root.songSlides
             // For several slides, it disables them all if any is enabled.
             readonly property bool enables: root.settings.enabled === false && !root.settings.enabledMixed
             text: enables ? "Enable" : "Disable"
@@ -226,6 +287,7 @@ Item {
         // re-renders, as it does after a style change in Edit.
         TemplateChoiceMenu {
             objectName: "showSlideMenuThemes"
+            offered: root.songSlides
             title: "Themes"
             enabled: root.targetReady
             chosen: root.settings.templateId ?? ""
@@ -238,6 +300,7 @@ Item {
         }
         VMenuItem {
             objectName: "showSlideMenuTransitions"
+            offered: root.songSlides
             text: "Transitions…"
             enabled: root.targetReady
             onTriggered: transitionDialog.open()
@@ -259,6 +322,7 @@ Item {
         }
         VMenuItem {
             objectName: "showSlideMenuHotKey"
+            offered: root.songSlides
             text: "Hot Key…"
             enabled: root.ready
             onTriggered: hotKeyDialog.open()
@@ -266,6 +330,7 @@ Item {
         VMenuSeparator {}
         VMenuItem {
             objectName: "showSlideMenuMedia"
+            offered: root.songSlides
             text: "Add Media Action…"
             enabled: root.targetReady && !root.itemBackground
             toolTip: root.itemBackground ? "This item has its own background, which shows over the slide's. Change it with Background… in the item's menu in the service list." : ""
@@ -277,6 +342,7 @@ Item {
         VMenu {
             id: groupMenu
             objectName: "showSlideMenuGroup"
+            offered: root.songSlides
             title: "Group"
             // Moving a group's only slide would delete the group from the song.
             enabled: root.ownGroup !== undefined && root.ownGroup.slideCount > 1 && !root.removalChangesAir
@@ -305,6 +371,7 @@ Item {
         // submenu is also enabled for the live slide.
         SlideLabelMenu {
             objectName: "showSlideMenuLabel"
+            offered: root.songSlides
             enabled: root.targetReady
             settings: root.settings
             onChose: slideLabel => root.change("Change the label of", { label: slideLabel })
@@ -313,12 +380,14 @@ Item {
         VMenuSeparator {}
         VMenuItem {
             objectName: "showSlideMenuCopyStyle"
+            offered: root.songSlides
             text: "Copy Text Style"
             enabled: root.ready
             onTriggered: root.session.copySlideStyle(root.slideKey)
         }
         VMenuItem {
             objectName: "showSlideMenuPasteStyle"
+            offered: root.songSlides
             text: "Paste Text Style"
             enabled: root.targetReady && !root.severalSongs && root.session.hasCopiedStyle
             onTriggered: {
@@ -331,6 +400,7 @@ Item {
         // into any song.
         VMenuItem {
             objectName: "showSlideMenuCut"
+            offered: root.songSlides
             text: "Cut"
             shortcutText: "\u2318X"
             enabled: root.canRemove
@@ -339,6 +409,7 @@ Item {
         }
         VMenuItem {
             objectName: "showSlideMenuCopy"
+            offered: root.songSlides
             text: "Copy"
             shortcutText: "\u2318C"
             enabled: root.ready
@@ -346,14 +417,17 @@ Item {
         }
         VMenuItem {
             objectName: "showSlideMenuPaste"
+            offered: root.songSlides
             text: "Paste"
             shortcutText: "\u2318V"
             enabled: root.canInsert && root.session.hasCopiedSlide
             toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's live now." : ""
             onTriggered: root.paste()
         }
+        VMenuSeparator {}
         VMenuItem {
             objectName: "showSlideMenuDelete"
+            offered: root.songSlides
             text: "Delete"
             shortcutText: "\u232B"
             enabled: root.canRemove

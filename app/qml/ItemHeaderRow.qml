@@ -24,7 +24,8 @@ Item {
     signal textEditRequested(string itemId)
     signal arrangementsToggled(string itemId)
     signal focusRestored()
-    signal settingsRequested(string itemId, Item button)
+    signal settingsRequested(Item button)
+    required property var itemMenu   // returns the item's menu, as MenuTarget.menu does
 
     // The operator types a name or drags a chip in the Arrangements bar.
     readonly property bool busy: serviceArrangementBar.nameMode !== "" || serviceArrangementBar.dragging
@@ -192,8 +193,14 @@ Item {
                     focusPolicy: Qt.NoFocus
                     restIconColor: header.textOnFill
                     hoverFillColor: Theme.bgSurface   // not the bar's shade, nor a pressed button's
-                    onClicked: header.settingsRequested(header.itemId, settingsButton)
+                    onClicked: header.settingsRequested(settingsButton)
                 }
+            }
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "gridHeader:" + header.itemId
+                menu: header.itemMenu
             }
 
             // This separates the header from the open Arrangements bar, which has the same fill.

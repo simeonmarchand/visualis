@@ -31,12 +31,24 @@ ListView {
     // `slide` is a map from ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source`
     // is the tile or row that Quick Edit opens over (#530).
     required property var slideMenuFor
+    required property ItemMenus itemMenus
     // The open slide menu is about all the selected slides.
     property bool selectionMenuOpen: false
     signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
+    function toggleArrangements(itemId: string) {
+        openArrangementsItemId = openArrangementsItemId === itemId ? "" : itemId
+    }
+
+    // What the item menu of a header does in Show.
+    Connections {
+        target: list.itemMenus.itemMenu
+        function onEditRequested(songId) { list.editRequested(songId) }
+        function onReadingEditRequested(itemId) { list.readingEditRequested(itemId) }
+        function onArrangementsToggled(itemId) { list.toggleArrangements(itemId) }
+    }
 
     Connections {
         target: ServiceList
@@ -321,97 +333,6 @@ ListView {
         return liveIndex >= 0 && itemIndex === markedItem && liveIndex === markedSlide
     }
 
-    // The header settings menu (#412) holds the colors from Theme.headerColors, Rename and Remove.
-    // Its items act on the service and header the menu opened for. The menu closes if that service
-    // closes or the header is removed.
-    VMenu {
-        id: headerMenu
-        objectName: "headerMenu"
-        minimumWidth: 200
-        property string serviceId: ""
-        property string itemId: ""
-        property string itemTitle: ""
-        property string itemColor: ""
-
-        function openFor(id: string, button: Item) {
-            const item = ServiceList.items[list.indexOfItem(id)]
-            if (!item)
-                return
-            serviceId = ServiceList.openId
-            itemId = id
-            readItem(item)
-            popup(button, 0, button.height)
-        }
-
-        function readItem(item: var) {
-            itemTitle = item.title
-            itemColor = item.color ?? ""
-        }
-
-        Connections {
-            target: ServiceList
-            function onServiceChanged() {
-                if (!headerMenu.visible)
-                    return
-                const item = ServiceList.openId === headerMenu.serviceId
-                    ? ServiceList.items[list.indexOfItem(headerMenu.itemId)] : undefined
-                if (item)
-                    headerMenu.readItem(item)
-                else
-                    headerMenu.dismiss()
-            }
-        }
-
-        VMenu {
-            id: colorMenu
-            objectName: "headerColorMenu"
-            title: "Color"
-            minimumWidth: 160
-
-            VMenuItem {
-                objectName: "headerColorNone"
-                text: "None"
-                inChoiceList: true
-                chosen: headerMenu.itemColor === ""
-                onTriggered: ServiceList.setHeaderColor(headerMenu.serviceId, headerMenu.itemId, "")
-            }
-            Instantiator {
-                model: Theme.headerColors
-                delegate: VMenuItem {
-                    required property var modelData
-                    objectName: "headerColor" + modelData.name
-                    text: modelData.name
-                    swatch: modelData.color
-                    inChoiceList: true
-                    chosen: headerMenu.itemColor !== "" && Qt.colorEqual(headerMenu.itemColor, modelData.color)
-                    onTriggered: ServiceList.setHeaderColor(headerMenu.serviceId, headerMenu.itemId,
-                                                            modelData.color.toString())
-                }
-                onObjectAdded: (index, object) => colorMenu.insertItem(index + 1, object)
-                onObjectRemoved: (index, object) => colorMenu.removeItem(object)
-            }
-        }
-        VMenuItem {
-            objectName: "headerRename"
-            text: "Rename…"
-            onTriggered: headerNameDialog.open()
-        }
-        VMenuItem {
-            objectName: "headerRemove"
-            text: "Remove from service"
-            onTriggered: ServiceList.removeItem(headerMenu.serviceId, headerMenu.itemId)
-        }
-    }
-
-    NameDialog {
-        id: headerNameDialog
-        objectName: "headerNameDialog"
-        title: "Rename header"
-        placeholder: "Header, e.g. Worship"
-        initialName: headerMenu.itemTitle
-        onChosen: name => ServiceList.renameHeader(headerMenu.serviceId, headerMenu.itemId, name)
-    }
-
     NameDialog {
         id: textEditDialog
         objectName: "textEditDialog"
@@ -459,14 +380,15 @@ ListView {
             live: itemIndex === list.liveItem
             serviceId: ServiceList.openId
             arrangementsOpen: itemId !== "" && list.openArrangementsItemId === itemId
-            onArrangementsToggled: id => {
-                list.openArrangementsItemId = (list.openArrangementsItemId === id ? "" : id)
-            }
+            onArrangementsToggled: id => list.toggleArrangements(id)
             onFocusRestored: list.forceActiveFocus()
             onEditRequested: songId => list.editRequested(songId)
             onReadingEditRequested: itemId => list.readingEditRequested(itemId)
             onTextEditRequested: itemId => textEditDialog.openFor(itemId)
-            onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
+            onSettingsRequested: button => headerItem.itemMenu().popup(button, 0, button.height)
+            itemMenu: () => list.itemMenus.menuForHeader(headerItem.item, {
+                collapsed: headerItem.collapsed, slideCount: headerItem.slideCount
+            })
         }
     }
 
