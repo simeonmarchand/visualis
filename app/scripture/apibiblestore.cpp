@@ -17,7 +17,7 @@ namespace {
 constexpr int kMaxReads = 4;
 constexpr int kLastTries = 3;   // each can wait a second for another program's lock, and quitting waits for them
 
-// The last write of a file, which nothing tries again.
+// Writes a file for the last time. Nothing retries this write if it fails.
 void writeLast(const QString &path, const FetchedChapters &chapters)
 {
     QString error;
@@ -103,7 +103,7 @@ void ApiBibleStore::wasRead(const ApiBiblesFile &file)
     m_chapters = file.chapters;
     const Removal removal = std::exchange(m_removal, {});
     const bool removed = removal.applyTo(m_chapters);
-    // What can't be read may have the text that was removed, so the file is written without it.
+    // An unreadable file may still contain the removed text, so the new file is written without its contents.
     const bool unseen = file.state == ApiBiblesFile::State::Unreadable && (removal.all || !removal.bibles.isEmpty());
     if (!deleteOld() && (removed || unseen))
         changed();

@@ -192,7 +192,7 @@ private slots:
         QCOMPARE(removed.first().value(0).toString(), "api-bible");
     }
 
-    // Tyndale's own API closed on 2027-01-01 (#208). Its key isn't listed or tested, only removed.
+    // Tyndale's own API closed on 2027-01-01 (#208). The app doesn't list or test its key, and can only remove it.
     void anOldNltKeyCanOnlyBeRemoved()
     {
         QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);

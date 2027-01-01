@@ -28,7 +28,7 @@ struct ChurchTranslations {
         QString attribution = abbrev;
         for (const BibleTranslation &t : registered) {
             if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
-                // API.Bible's terms (section 7) ask for the abbreviation here and the notice in the app (#208).
+                // API.Bible's terms (section 7) require the abbreviation here and the notice in the app (#208).
                 attribution = !t.attributionFull.isEmpty() && !t.fromApiBible() ? t.attributionFull
                               : !t.attributionShort.isEmpty() ? t.attributionShort
                                                               : t.abbrev;

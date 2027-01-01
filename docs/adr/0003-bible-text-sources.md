@@ -18,7 +18,7 @@ Simeon checked what is available on 2026-12-01:
   | Translation | API | Terms |
   |---|---|---|
   | ESV | Crossway's api.esv.org | Non-commercial. At most 500 verses cached. |
-  | NLT, NKJV, CSB | API.Bible's free plan | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text refreshed every 30 days. No modifying the text. |
+  | NLT, NKJV, CSB | API.Bible's free plan | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text must be refreshed at least every 30 days. The text must not be modified. |
 
   None of these APIs allows downloading a whole Bible.
 - **Publisher distribution licenses**, like the ones ProPresenter has, are a separate agreement with each publisher. They require per-install licensing and encrypted text on disk.

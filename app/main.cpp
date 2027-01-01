@@ -186,7 +186,7 @@ int main(int argc, char *argv[])
     engine.singletonInstance<SlideTimer *>("Visualis.Ui", "SlideTimer");
     // Downloads the library's media that iCloud removed from this Mac (#620), the same way.
     engine.singletonInstance<MediaDownload *>("Visualis.Ui", "MediaDownload");
-    // Gets the services' readings from API.Bible ahead of time (#208), the same way.
+    // Fetches the services' readings from API.Bible ahead of time (#208), the same way.
     engine.singletonInstance<ApiBibles *>("Visualis.Ui", "ApiBibles");
     // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;

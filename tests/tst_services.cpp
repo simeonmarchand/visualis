@@ -243,7 +243,7 @@ private slots:
         QCOMPARE(m_services->list().size(), 2);
     }
 
-    // What has to be fetched before the coming services (#208), without loading every service.
+    // Finds what must be fetched before the coming services (#208), without loading every service.
     void readingsOfADateRange()
     {
         const QDate first(2026, 11, 22);

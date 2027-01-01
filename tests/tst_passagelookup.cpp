@@ -636,8 +636,8 @@ private slots:
         QCOMPARE(kept.last(), QStringLiteral("Acts 8:36–37"));   // "Acts 8:36" dropped
     }
 
-    // #208: search offers the default from API.Bible by its name. Its fallback would be another translation than the
-    // row said, a moment before the text arrives.
+    // #208: search offers the default translation from API.Bible by its name. Showing the fallback just before the
+    // text arrives would show a different translation than the row named.
     void aPassageThatApiBibleHasntSentIsRefused()
     {
         App app(buildBibles({"KJV", "BSB"}));

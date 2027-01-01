@@ -35,8 +35,8 @@ VerseRange range(const QString &book, int c1, std::optional<int> v1, int c2, std
 
 } // namespace
 
-// #208: the chapters fetched from API.Bible, in memory and in their file. All the text is made up. The rules for
-// ranges are tested in tst_bibles, on the same cases as the bundled Bibles.
+// #208: the chapters fetched from API.Bible, in memory and in their file. All the text is made up. tst_bibles tests
+// the rules for ranges, on the same cases as the bundled Bibles.
 class ApiBibleTextTest : public QObject
 {
     Q_OBJECT
@@ -66,7 +66,7 @@ private slots:
         QCOMPARE(textAge(kNow.addDays(-14), kNow), TextAge::Due);
         QCOMPARE(textAge(kNow.addDays(-30).addSecs(60), kNow), TextAge::Due);
         QCOMPARE(textAge(kNow.addDays(-30), kNow), TextAge::Expired);
-        // The Mac's clock was wrong when it was fetched, so its age isn't known.
+        // The Mac's clock was wrong when the chapter was fetched, so its age is unknown.
         QCOMPARE(textAge(kNow.addDays(2), kNow), TextAge::Due);
         QCOMPARE(textAge(QDateTime(), kNow), TextAge::Expired);
     }
@@ -94,7 +94,7 @@ private slots:
         QCOMPARE(expired.error, "John 4 in RVX is over 30 days old, so it has to be fetched again.");
         QVERIFY(expired.passage.verses.isEmpty());
 
-        // Another Bible's chapter is never used.
+        // A chapter from another Bible is never used.
         QVERIFY(!fetchedVerses(chapters, {"RVX", "other-01"}, {range("JHN", 3, 2, 3, 2)}, kNow).ok());
     }
 
@@ -113,7 +113,7 @@ private slots:
         QCOMPARE(readApiBibles(m_path).chapters, newer);   // the whole contents
     }
 
-    // API.Bible's terms, section 12, and Decision 14.
+    // Required by section 12 of API.Bible's terms and by Decision 14.
     void onlyThisUserMayReadTheFile()
     {
 #ifdef Q_OS_WIN
@@ -122,7 +122,7 @@ private slots:
         const QFile::Permissions others = QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther;
         QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QVERIFY(!(QFile::permissions(m_path) & others));
-        // A file that lost its permissions, such as a copied one, gets them back.
+        // A file that lost its permissions, for example because it was copied, gets them back.
         QVERIFY(QFile::setPermissions(m_path, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther));
         QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"One."})}}, kNow), "");
         QVERIFY(!(QFile::permissions(m_path) & others));
@@ -134,7 +134,7 @@ private slots:
         QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})}, other}, kNow), "");
         QCOMPARE(writeApiBibles(m_path, {other}, kNow), "");
         QCOMPARE(readApiBibles(m_path).chapters, FetchedChapters{other});
-        // It's gone from the file, not only from its tables.
+        // The text is gone from the file's bytes as well as from its tables.
         QFile file(m_path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray bytes = file.readAll();
@@ -142,7 +142,7 @@ private slots:
         QVERIFY(!bytes.contains("Zebedee"));
     }
 
-    // The record of when it was fetched stays for a while, so a reading can say that its text is too old.
+    // The record of when a chapter was fetched stays for a while, so a reading can say that its text is too old.
     void deletesTextThatIsTooOldToShow()
     {
         const FetchedChapters chapters{{{kBible, "JHN", 3}, chapter("JHN", 3, {"Zebedee words."})},
@@ -191,7 +191,7 @@ private slots:
         }), "1");
     }
 
-    // Another library window, or a look at the file, can read it while it's being written.
+    // Another library window or another program can read the file while it's being written.
     void canBeReadWhileItsWritten()
     {
         QCOMPARE(writeApiBibles(m_path, {{{kBible, "JHN", 1}, chapter("JHN", 1, {"One."})}}, kNow), "");

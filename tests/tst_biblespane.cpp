@@ -289,7 +289,7 @@ private slots:
         QTest::qWait(0);
         saveSnapshot(settings, "bibles-page-api");
 
-        // The search field and Cancel.
+        // The search field and the Cancel button.
         click(settings, "api-bibleChoose");
         QTRY_VERIFY(findItem(settings->contentItem(), "chooseBiblenxt-01"));
         item(settings, "chooseBiblesSearch")->setProperty("text", "better");

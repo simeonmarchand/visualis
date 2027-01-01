@@ -21,12 +21,12 @@ const ChapterId kOther{QStringLiteral("other-01"), QStringLiteral("JHN"), 3};
 
 FetchedChapter chapter(const QString &text, int daysAgo = 0)
 {
-    // Whole seconds, as the file keeps them.
+    // The time is in whole seconds, because the file stores whole seconds.
     const QDateTime at = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch(), QTimeZone::UTC).addDays(-daysAgo);
     return {at, false, {Verse{"JHN", 3, 1, 1, true, text, text}}};
 }
 
-// Another program that holds the file's lock until it's destroyed.
+// Acts as another program that locks the file until this object is destroyed.
 class Lock
 {
 public:
@@ -50,8 +50,8 @@ private:
 
 } // namespace
 
-// #208: what the API.Bible text in memory and its file do when saves fail, libraries change and the app quits. All
-// the text is made up. The file itself is tested in tst_apibibletext.
+// #208: what happens to the API.Bible text in memory and in its file when a save fails, the library changes or the app
+// quits. All the text is made up. tst_apibibletext tests the file itself.
 class ApiBibleStoreTest : public QObject
 {
     Q_OBJECT
@@ -94,7 +94,7 @@ private slots:
         QTRY_VERIFY(inFile().isEmpty());
     }
 
-    // The next two are about text that the terms say must go, so losing the removal isn't an option.
+    // The next two tests cover text that the terms require the app to delete, so the removal must not be lost.
     void aRemovalReachesTheFileAfterASwitch()
     {
         const auto store = opened();

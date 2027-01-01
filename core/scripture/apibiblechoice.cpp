@@ -13,7 +13,7 @@ namespace visualis {
 
 namespace {
 
-// Appendix B of API.Bible's terms (https://api.bible/terms-and-conditions), read on 2027-01-01.
+// From appendix B of API.Bible's terms (https://api.bible/terms-and-conditions), read on 2027-01-01.
 QString siteFromTheTerms(const QString &abbreviation)
 {
     static const QHash<QString, QString> sites{

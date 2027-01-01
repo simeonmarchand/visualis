@@ -15,22 +15,23 @@ class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
 
-// Settings > Bibles > Choose translations… (#208): the English Bibles that the church's API.Bible key can use, and
-// which of them are its translations. Nothing changes until apply().
+// Settings > Bibles > Choose translations… (#208). Lists the English Bibles that the church's API.Bible key can use,
+// and which of them are the church's translations. Nothing changes until apply().
 class ApiBibleChooser : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, abbrev, name, notice, chosen, problem}: those that match `search`, the licensed ones first. One with a
-    // `problem` can't be ticked.
+    // {id, abbrev, name, notice, chosen, problem} for each Bible that matches `search`, licensed ones first. A Bible
+    // with a `problem` can't be ticked.
     Q_PROPERTY(QVariantList bibles READ bibles NOTIFY changed)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
-    // Why the list isn't here, or why the choice couldn't be saved.
+    // Why there is no list, or why the choice couldn't be saved.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
-    // {names, users, unchecked, isDefault} for the library's translations that are unticked: their abbreviations, the
-    // services with a reading that chose one, whether those couldn't be read, and whether the church's default is one.
+    // {names, users, unchecked, isDefault} for the library's translations that are now unticked. `names` has their
+    // abbreviations. `users` has the services with a reading that chose one of them. `unchecked` is true when those
+    // services couldn't be read. `isDefault` is true when one of them is the church's default.
     Q_PROPERTY(QVariantMap removal READ removal NOTIFY changed)
     Q_PROPERTY(bool edited READ edited NOTIFY changed)
 
@@ -46,12 +47,13 @@ public:
     QVariantMap removal() const { return m_removal; }
     bool edited() const { return m_chosen != m_registered; }
 
-    // Asks for the list again. The ticks start at the library's translations.
+    // Requests the list again, and resets the ticks to the library's translations.
     Q_INVOKABLE void load();
     Q_INVOKABLE void setChosen(const QString &id, bool chosen);
-    // Registers the ticked ones and removes the others. False, with `problem` set, when nothing was changed.
+    // Registers the ticked translations and removes the others. On failure it changes nothing, sets `problem` and
+    // returns false.
     Q_INVOKABLE bool apply();
-    // Forgets the list, also one that is still on its way.
+    // Clears the list, and ignores one that was requested but hasn't arrived.
     Q_INVOKABLE void cancel();
 
 signals:

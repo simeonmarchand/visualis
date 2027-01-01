@@ -28,9 +28,9 @@ struct BibleTranslation {
     bool bundled() const { return source == QLatin1String("bundled"); }
     // From a file the church chose (installedbibles.h, #418).
     bool installed() const { return source == QLatin1String("installed"); }
-    // From API.Bible, with the church's key (#208).
+    // Whether the translation comes from API.Bible, with the church's key (#208).
     bool fromApiBible() const { return source == QLatin1String("api_bible"); }
-    // Its id there, from `sourceConfig`: {"bibleId": "de4e12af7f28f599-02"}. Empty for any other translation.
+    // Its API.Bible id, from `sourceConfig`: {"bibleId": "de4e12af7f28f599-02"}. Empty for any other translation.
     QString apiBibleId() const;
     bool operator==(const BibleTranslation &) const = default;
 };
@@ -73,8 +73,8 @@ public:
     // Not ok for a bundled translation, or if there was no such translation.
     Result remove(const QString &id);
 
-    // Makes kDefaultTranslation the church's default when the chosen one was among `before` and isn't registered
-    // any more. Otherwise, adding it again later would make it the default again without telling anyone.
+    // Makes kDefaultTranslation the church's default when the chosen default was in `before` and is no longer
+    // registered. Otherwise, adding that translation again later would make it the default without telling anyone.
     Result resetRemovedDefault(const QList<BibleTranslation> &before);
 
     // The titles of the services with a reading that chose `abbrev`, newest first. A reading that shows the

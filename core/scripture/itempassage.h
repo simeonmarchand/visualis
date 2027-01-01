@@ -71,8 +71,8 @@ constexpr int kMaxBreaks = 1'000;
 // and "NLT" are one.
 QStringList pastedTranslations(const QJsonObject &passage);
 QString pastedText(const QJsonObject &passage, const QString &abbrev);
-// Whether the reading shows `abbrev` from its pasted text, also when that text is for other verses. Then no other
-// source is asked for the translation.
+// Whether the reading shows `abbrev` from its pasted text, even when that text is for other verses. If so, no other
+// source is asked for that translation.
 bool showsPasted(const QJsonObject &passage, const QString &abbrev);
 // Text pasted while the reading's reference is `reference`. Empty text takes the
 // translation's pasted text out. Over the caps, it changes nothing and says why. While the text

@@ -98,7 +98,7 @@ private slots:
         QTest::addColumn<int>("forAChapter");
         QTest::newRow("400") << 400 << QByteArray("{}") << false << int(Kind::Server) << int(Kind::Server);
         QTest::newRow("401") << 401 << QByteArray("{}") << false << int(Kind::BadKey) << int(Kind::BadKey);
-        // Seen on 2026-12-31: the list answers a made-up key with 403.
+        // On 2026-12-31, API.Bible answered a list request that had a made-up key with 403.
         QTest::newRow("403") << 403 << QByteArray("{}") << false << int(Kind::BadKey) << int(Kind::NotAllowed);
         QTest::newRow("404") << 404 << QByteArray("{}") << false << int(Kind::NotFound) << int(Kind::NotFound);
         QTest::newRow("429") << 429 << QByteArray("{}") << false << int(Kind::Busy) << int(Kind::Busy);

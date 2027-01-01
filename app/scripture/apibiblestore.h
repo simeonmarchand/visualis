@@ -10,9 +10,9 @@
 
 // The open library's text from API.Bible, in memory and in its file (#208, Phase 4 spec section 8).
 //
-// Memory has the whole truth. Each change marks it unsaved, and a save writes all of it, one save at a time and off
-// the GUI thread. So text that was removed is gone from the file with the next save that works. A save that fails
-// is tried again, and close() and quitting write what is still unsaved.
+// The copy in memory is always complete and current. Each change marks it unsaved. A save writes all of it, off the
+// GUI thread, and only one save runs at a time. Removed text is therefore gone from the file after the next
+// successful save. A failed save is retried. close() and quitting write whatever is still unsaved.
 class ApiBibleStore : public QObject
 {
     Q_OBJECT
@@ -21,33 +21,33 @@ public:
     explicit ApiBibleStore(QObject *parent = nullptr);
     ~ApiBibleStore() override;   // as close(), and waits for the write
 
-    // Reads the file at `path`, and says so with opened(). There may be none yet.
+    // Reads the file at `path`, then emits opened(). The file may not exist yet.
     void open(const QString &path);
-    // Forgets the text, and writes what isn't saved yet.
+    // Writes any unsaved changes and clears the text from memory.
     void close();
-    // Whether the file was read. Until then `chapters` is empty, and keep() must not be called.
+    // Whether the file has been read. Until then `chapters` is empty, and keep() must not be called.
     bool isOpen() const { return m_open; }
     const visualis::FetchedChapters &chapters() const { return m_chapters; }
 
     void keep(const visualis::ChapterId &id, const visualis::FetchedChapter &chapter);
-    // These two also work while the file is being read.
+    // These two functions also work while the file is being read.
     void remove(const QString &bibleId);
     void removeAll();
     // Deletes the text that is too old to show. Returns whether there was any.
     bool deleteOld();
 
-    // For tests: how long to wait before trying a failed save again.
+    // For tests. Sets how long to wait before retrying a failed save.
     void setRetryMs(int ms) { m_saveAgain.setInterval(ms); }
 
 signals:
     void opened();
 
 private:
-    // What is removed before the file was read.
+    // What was removed before the file had been read.
     struct Removal {
         bool all = false;
         QSet<QString> bibles;
-        // Returns whether `chapters` had any of it.
+        // Returns whether `chapters` had any of the removed text.
         bool applyTo(visualis::FetchedChapters &chapters) const;
     };
 

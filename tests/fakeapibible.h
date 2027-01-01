@@ -12,8 +12,8 @@
 #include <functional>
 #include <utility>
 
-// A stand-in for API.Bible on localhost (#208). It answers each path (query ignored) with what on() set, and 404
-// for anything else, and it records what it was sent.
+// A fake API.Bible server on localhost (#208). It answers each path with what on() set, ignoring the query, and
+// answers any other path with 404. It records the requests it receives.
 class FakeApiBible : public QObject
 {
 public:
@@ -42,7 +42,7 @@ public:
 
     QUrl url() const { return QUrl(QStringLiteral("http://127.0.0.1:%1/v1").arg(m_server.serverPort())); }
     void on(const QByteArray &path, const Reply &reply) { m_replies[path] = reply; }
-    // Sends the held answers to the requests that have come in.
+    // Sends the held answers to the requests that have arrived.
     void release()
     {
         for (const auto &send : std::exchange(m_held, {}))
@@ -56,7 +56,7 @@ public:
         return out;
     }
 
-    // A chapter's answer with these verses, 1 to n.
+    // An answer for a chapter with these verses, numbered 1 to n.
     static QByteArray chapter(const QString &book, int chapter, const QStringList &verses)
     {
         QJsonArray items;

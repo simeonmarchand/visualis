@@ -26,7 +26,7 @@ constexpr int kVersion = 1;   // the file's user_version
 constexpr int kRecordDays = 90;   // how long it's remembered that a chapter was here once
 constexpr char kBusyTimeout[] = "QSQLITE_BUSY_TIMEOUT=1000";   // for another program's lock
 
-// Held while the file is open. On macOS, SQLite gives an I/O error instead of waiting when another thread of this
+// Locked while the file is open. On macOS, SQLite returns an I/O error instead of waiting when another thread of this
 // program has the file locked.
 QMutex *fileMutex()
 {
@@ -103,7 +103,7 @@ TextAge textAge(const QDateTime &fetchedAt, const QDateTime &now)
 {
     if (!fetchedAt.isValid() || fetchedAt.addDays(kTextExpiredDays) <= now)
         return TextAge::Expired;
-    // A time in the future means that the clock was wrong, so the text may be older than it looks.
+    // A time in the future means that the clock was wrong, so the text may be older than its date says.
     return fetchedAt.addDays(kTextDueDays) <= now || fetchedAt > now.addDays(1) ? TextAge::Due : TextAge::Fresh;
 }
 
@@ -149,7 +149,7 @@ PassageResult fetchedVerses(const FetchedChapters &chapters, const ApiText &text
         result.error = error;
         return result;
     };
-    // First whether everything is here: until it is, nothing can be said about what the translation lacks.
+    // Check first that every chapter is here. Until then, it's unknown which verses the translation lacks.
     for (const auto &[book, c] : chaptersIn(ranges)) {
         const auto it = chapters.constFind({text.bibleId, book, c});
         if (it == chapters.cend())
@@ -237,7 +237,7 @@ QString writeApiBibles(const QString &path, const FetchedChapters &chapters, con
         state = readVersion(q);
         if (state == ApiBiblesFile::State::TooNew)
             return QStringLiteral("a newer Visualis wrote its file");
-        // secure_delete writes zeros over what is deleted.
+        // secure_delete overwrites deleted data with zeros.
         if (state != ApiBiblesFile::State::Ok || !q.exec(QStringLiteral("PRAGMA secure_delete = ON"))
             || !q.exec(QStringLiteral("BEGIN IMMEDIATE")))
             return q.lastError().text();
@@ -251,7 +251,7 @@ QString writeApiBibles(const QString &path, const FetchedChapters &chapters, con
         return {};
     };
     const auto tryIt = [&]() -> QString {
-        // Made here, because SQLite would let other users read it. Its journal gets the same permissions.
+        // Create the file here, because SQLite would let other users read it. Its journal gets the same permissions.
         if (QFile file(path); !file.exists() && !file.open(QIODevice::WriteOnly | QIODevice::NewOnly, onlyThisUser))
             return file.errorString();
         if (!QFile::setPermissions(path, onlyThisUser))

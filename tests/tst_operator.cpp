@@ -2335,7 +2335,7 @@ private slots:
         QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground.mediaAsset(), QUuid::fromString(second));
     }
 
-    // #208: tst_apibibles tests what it does.
+    // #208: tst_apibibles tests what this action does.
     void refreshScriptureReachesApiBibles()
     {
         QVERIFY(m_services->createService("Easter Sunday"));

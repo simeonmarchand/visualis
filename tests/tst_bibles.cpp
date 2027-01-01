@@ -82,8 +82,8 @@ UsfxImport findable()
     return b;
 }
 
-// `imported`'s chapters as if API.Bible had sent them (#208). The other chapters that `ranges` name are ones it
-// doesn't have.
+// `imported`'s chapters as if API.Bible had sent them (#208). Any other chapter that `ranges` name is one that
+// `imported` doesn't have.
 FetchedChapters fetched(const UsfxImport &imported, const QList<VerseRange> &ranges)
 {
     const QDateTime now = QDateTime::currentDateTimeUtc();
@@ -379,7 +379,7 @@ private slots:
         QVERIFY(r.passage.verses.isEmpty());
         if (translation != "TST")
             return;
-        // API.Bible can't say how many chapters a Bible's book has, so a chapter is only there or not (#208).
+        // API.Bible can't say how many chapters a book has, so the app knows only whether a chapter is there (#208).
         const PassageResult f = fetchedVerses(importText(fixture()), ranges);
         const QString noChapters = error.contains("chapters in") || error.contains("have John") ? "TST doesn't have " : error;
         QVERIFY2(f.error.startsWith(noChapters), qPrintable(f.error));

@@ -49,7 +49,7 @@ private slots:
         QCOMPARE(t.attributionFull, m_bible.copyright);
         QVERIFY(t.enabled);
 
-        // Choosing it again takes a changed notice.
+        // Choosing the Bible again updates its notice.
         ApiBible newer = m_bible;
         newer.copyright = "Copyright 2027 Test Press.";
         QVERIFY(saveApiBibles(*m_library, {newer}, {}).ok);
@@ -100,7 +100,7 @@ private slots:
     {
         QVERIFY(saveApiBibles(*m_library, {m_bible, {"id-02", "OTH", "Other", {}}}, {}).ok);
         QVERIFY(TranslationStore(*m_library).setDefaultTranslation("NXT").ok);
-        // Its abbreviation is free for the one that replaces it.
+        // The Bible that replaces it can use its abbreviation.
         QVERIFY(saveApiBibles(*m_library, {{"id-03", "NXT", "Another edition", {}}}, {"id-01"}).ok);
         QCOMPARE(registered("NXT").apiBibleId(), "id-03");
         QCOMPARE(registered("OTH").apiBibleId(), "id-02");

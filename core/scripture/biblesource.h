@@ -45,8 +45,8 @@ struct BibleTexts {
     bool operator==(const BibleTexts &) const = default;
 };
 
-// Reads verses from the installed text for an installed translation, from memory for an API.Bible one, and from
-// the bundled Bibles for any other. Everything that shows Bible text reads it through this class. Like BundledSource, use it
+// Reads an installed translation from its installed text, an API.Bible translation from memory, and any other from
+// the bundled Bibles. Everything that shows Bible text reads it through this class. Like BundledSource, use it
 // on the thread that made it.
 //
 // When another program locks the file, verses() returns what it read before the lock. So a lock can delay a

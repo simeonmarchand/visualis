@@ -431,7 +431,7 @@ void TestPreserviceCheck::saysWhyAReadingsTextCantBeFetched()
              (QList<CheckLine>{{Area::Scripture, Status::Warning, "API.Bible rejected the key."}, reading, fine}));
     QCOMPARE(scriptureChecks(missing, {true, ""}),
              (QList<CheckLine>{{Area::Scripture, Status::Checking, "Getting text from API.Bible…"}, reading, fine}));
-    // It doesn't matter to a service whose readings all show as planned.
+    // The problem doesn't affect a service whose readings all show as planned.
     QCOMPARE(scriptureChecks({{"Romans 8", true, {}}}, {true, "Couldn't reach API.Bible."}), QList<CheckLine>{fine});
 }
 

@@ -24,12 +24,12 @@ class QQmlEngine;
 class ServiceList;
 class SongLibrary;
 
-// Gets the chapters that readings in API.Bible translations need, ahead of time (#208, Phase 4 spec section 8).
+// Fetches the chapters that readings in API.Bible translations need, ahead of time (#208, Phase 4 spec section 8).
 //
-// It looks at the open service and the services of the next 14 days whenever one of them, the translations or the
-// library changes. It asks for one chapter at a time and never for the same one twice. The key is read from the
-// Keychain once, and only when there's a chapter to get. Going live never makes a request. Text that arrives goes
-// to BibleLibrary, and a live reading keeps its words, as it does for an installed text that is read late.
+// It checks the open service and the services of the next 14 days whenever a service, the translations or the library
+// changes. It requests one chapter at a time and never requests the same one twice. It reads the key from the
+// Keychain once, and only when there is a chapter to fetch. Going live never makes a request. Text that arrives goes
+// to BibleLibrary. A live reading keeps its words, as it does when an installed text is read late.
 class ApiBibles : public QObject
 {
     Q_OBJECT
@@ -38,7 +38,7 @@ class ApiBibles : public QObject
     // Whether the library has a translation from API.Bible.
     Q_PROPERTY(bool available READ available NOTIFY changed)
     Q_PROPERTY(bool fetching READ fetching NOTIFY changed)
-    // Why chapters can't be fetched now, for the operator. Empty when nothing is wrong.
+    // Tells the operator why chapters can't be fetched now. Empty when nothing is wrong.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
 public:
@@ -51,10 +51,10 @@ public:
     bool fetching() const { return m_inFlight.has_value() || !m_queue.isEmpty(); }
     QString problem() const;
 
-    // Gets the chapters of `ranges` that aren't here, before any others, and without the wait after an error,
-    // because the operator is waiting for them. Does nothing for a translation that doesn't come from API.Bible.
+    // Fetches the missing chapters of `ranges` before any others, because the operator is waiting for them. It skips
+    // the wait after an error. It does nothing for a translation that doesn't come from API.Bible.
     void want(const QString &abbrev, const QList<visualis::VerseRange> &ranges);
-    // Whether the chapters of `ranges` that can't be shown now are going to come.
+    // Whether the chapters of `ranges` that can't be shown now are still going to be fetched.
     struct Outlook {
         enum Kind {
             NotMissing,   // they're here, or the translation doesn't come from API.Bible
@@ -67,18 +67,18 @@ public:
         QString why;
     };
     Outlook outlook(const QString &abbrev, const QList<visualis::VerseRange> &ranges) const;
-    // Gets every chapter of the service's readings again, and tries again after an error. ServiceList reports how
-    // it went.
+    // Fetches every chapter of the service's readings again, even after an error. ServiceList reports the
+    // result.
     Q_INVOKABLE void refreshService(const QString &serviceId);
-    // The English Bibles that the key can use, or why there is no list. `done` doesn't run once `context` is gone,
-    // or once the list is asked for again.
+    // Requests the English Bibles that the key can use. `done` gets the list, or the reason there is none. It doesn't
+    // run if `context` is destroyed or the list is requested again first.
     void listBibles(QObject *context, ApiBibleClient::Done<visualis::ApiBibleList> done);
-    // The key was saved or removed. Removing it deletes all the text.
+    // Call this when the key was saved or removed. Removing the key deletes all the text.
     void keyChanged(bool removed);
-    // A translation was removed, so its text is deleted.
+    // Call this when a translation was removed. It deletes the translation's text.
     void removeBible(const QString &bibleId);
 
-    // For tests: another address, and a shorter first wait after an error.
+    // For tests. Sets another address and a shorter first wait after an error.
     void setBaseUrl(const QUrl &url) { m_baseUrl = url; }
     void setFirstWaitMs(int ms)
     {
@@ -93,15 +93,15 @@ private:
     void closeLibrary();
     void openLibrary();
     void lookForNeeds();
-    // The chapters that the readings among `items` show from API.Bible.
+    // The API.Bible chapters that the readings in `items` show.
     QList<visualis::ChapterId> chaptersOf(const QList<visualis::ServiceItem> &items) const;
-    // The chapters of `reference` in `abbrev`, when that comes from API.Bible.
+    // The chapters of `reference` in `abbrev`, if that translation comes from API.Bible.
     QList<visualis::ChapterId> chaptersOf(const QString &abbrev, const QString &reference) const;
     bool needed(const visualis::ChapterId &id) const;
     void enqueue(const QList<visualis::ChapterId> &ids, bool first = false);
     void fetchNext();
-    // Hands over the key, reading it from the Keychain if that wasn't done yet. Without one, `key` is empty and
-    // `why` says so. `done` doesn't run once `context` is gone.
+    // Passes the key to `done`, and reads it from the Keychain first if that hasn't happened yet. If there is no key,
+    // `key` is empty and `why` gives the reason. `done` doesn't run if `context` is destroyed first.
     using KeyDone = std::function<void(const QByteArray &key, const QString &why)>;
     void withKey(QObject *context, KeyDone done);
     void readKey();
@@ -136,7 +136,7 @@ private:
 
     QList<visualis::ChapterId> m_queue;
     std::optional<visualis::ChapterId> m_inFlight;
-    // Why chapters can't be fetched. Each is empty when that isn't wrong.
+    // The reasons why chapters can't be fetched. Each one is empty when it doesn't apply.
     QString m_stopped;                                // nothing can be: no key, or a bad one
     QString m_waitsAfter;                             // the last error, which a retry may cure
     QHash<QString, QString> m_notAllowed;             // by Bible: the key can't use it

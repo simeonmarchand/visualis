@@ -58,7 +58,7 @@ class PassageQueryTest : public QObject
         return saved;
     }
 
-    // Registers NXT, which comes from `server`, and has the query follow it.
+    // Registers NXT, which comes from `server`, and connects the query to it.
     std::unique_ptr<ApiBibles> fetchFrom(const FakeApiBible &server, int pauseMs = 50, int slowMs = 60'000)
     {
         BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", "Notice", true};

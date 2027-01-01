@@ -55,7 +55,7 @@ void ApiBibleChooser::arrived(const ApiBibleList &list)
         if (id.isEmpty())
             continue;
         m_registered.insert(id);
-        // One that the key lost is still listed, so that it can be removed.
+        // A translation that the key can no longer use is still listed, so that the operator can remove it.
         if (std::none_of(m_list.cbegin(), m_list.cend(), [&id](const ApiBible &b) { return b.id == id; }))
             m_list << ApiBible{id, t.abbrev, t.name, t.attributionFull};
     }
@@ -109,7 +109,7 @@ void ApiBibleChooser::setChosen(const QString &id, bool chosen)
     emit changed();
 }
 
-// Judged as if the unticked ones were gone already.
+// Checks for problems as if the unticked translations were already removed.
 QString ApiBibleChooser::problemOf(const ApiBible &bible) const
 {
     if (m_chosen.contains(bible.id))
@@ -132,7 +132,7 @@ QVariantList ApiBibleChooser::bibles() const
     return out;
 }
 
-// It reads every reading in the library, so it runs when a tick changes and not whenever the list is shown.
+// This goes through every reading in the library, so it runs when a tick changes, not each time the list is shown.
 void ApiBibleChooser::findRemoval()
 {
     QStringList names, users;

@@ -11,8 +11,8 @@ namespace {
 
 constexpr int kMaxChapters = 10;
 
-// Whether typing `ranges` is reason enough to fetch them. A whole book or a long stretch of one is more likely a
-// reference that isn't finished. Adding the passage to a service fetches it in any case.
+// Whether to fetch `ranges` while the operator is typing. A whole book, or a long part of one, is probably an
+// unfinished reference. Adding the passage to a service always fetches it.
 bool worthAsking(const QList<VerseRange> &ranges)
 {
     const bool wholeBook = std::any_of(ranges.cbegin(), ranges.cend(), [](const VerseRange &r) {
@@ -169,7 +169,7 @@ void PassageQuery::followText()
 
     if (another || outlook.kind == Outlook::NotMissing)
         m_ask.stop();
-    // After an error, only another passage asks again. ApiBibles tries this one again by itself.
+    // After an error, this requests only a different passage. ApiBibles retries the failed one by itself.
     if (canAsk && !m_ask.isActive() && (outlook.kind == Outlook::NotAsked || (another && outlook.kind == Outlook::Later)))
         m_ask.start();
 

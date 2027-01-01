@@ -193,7 +193,7 @@ void BibleKeys::testKey(const QString &provider)
     }));
 }
 
-// One small request each provider answers only with a good key. The key goes in a header, and never
+// One small request for each provider, which succeeds only with a valid key. The key goes in a header, and never
 // into an address, a message or a log.
 void BibleKeys::send(const QString &provider, const QByteArray &key)
 {

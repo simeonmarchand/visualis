@@ -9,7 +9,7 @@ using namespace visualis;
 
 namespace {
 
-// Pieces of an answer in the shape that https://docs.api.bible/resources/content-output-formats/ shows.
+// Parts of an answer, in the format that https://docs.api.bible/resources/content-output-formats/ shows.
 QJsonObject text(const QString &words, const QString &verseId = {})
 {
     QJsonObject o{{"type", "text"}, {"text", words}};
@@ -46,7 +46,7 @@ QByteArray answer(const QString &id, const QJsonArray &content, int verseCount)
 
 } // namespace
 
-// #208: reading API.Bible's answers. The text in here is the KJV's, which is public domain, or made up.
+// #208: reading API.Bible's answers. The text in here is made up or from the KJV, which is public domain.
 class ApiBibleTest : public QObject
 {
     Q_OBJECT
@@ -93,7 +93,7 @@ private slots:
         QCOMPARE(read.verses[0].markup, "<wj>Follow <i>thou</i> me;</wj> said the <sc>Lord</sc> &amp; &lt;he&gt;. Amen.");
     }
 
-    // The terms forbid changing the punctuation, and USFX's tidying would (a space before a mark, a thin space).
+    // The terms forbid changing the punctuation. The USFX cleanup would change a space before a mark or a thin space.
     void changesNoCharacterOfTheText()
     {
         const QString sent = QStringLiteral("Is it so ? \u201cYes,\u202f\u2019 he said\u00a0\u2014 \u201d \u00b6 \"no\" .");
@@ -146,7 +146,7 @@ private slots:
             answer("GEN.2", {para("p", {number("4a", "GEN 2:4a"), text("These are the generations", "GEN.2.4a")}),
                              para("p", {number("4b", "GEN 2:4b"), text("in the day", "GEN.2.4b"), number("5", "GEN 2:5"),
                                         text("And every plant", "GEN.2.5")}),
-                             // Words that come after a later verse's number, and name their own verse.
+                             // These words come after a later verse's number but name their own verse.
                              para("p", {text("that the LORD God made", "GEN.2.4b")})}, 3),
             "GEN", 2);
         QVERIFY2(read.ok(), qPrintable(read.error));
@@ -176,7 +176,7 @@ private slots:
         QCOMPARE(read.verses[1], (Verse{"ACT", 1, 2, 3, false, "Two and three.", "Two and three."}));
     }
 
-    // As BundledSource gives a verse that the translation leaves out (Acts 8:37).
+    // BundledSource returns the same for a verse that the translation leaves out (Acts 8:37).
     void marksAnOmittedVerse()
     {
         const ApiBibleChapter read = parseApiBibleChapter(
@@ -191,7 +191,7 @@ private slots:
         QCOMPARE(verse(read.verses, 40).missing, false);
     }
 
-    // Nobody has seen what the API counts (#208), so a count doesn't refuse a chapter.
+    // We don't know what API.Bible counts (#208), so a wrong count doesn't reject a chapter.
     void acceptsAnotherVerseCount()
     {
         const QJsonArray one{para("p", {number("1", "JHN 3:1"), text("There was a man", "JHN.3.1")})};

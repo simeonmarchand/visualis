@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Ticks the API.Bible translations that the church uses (#208). ApiBibleChooser gets the list with the church's key
-// and holds the ticks. Save registers them.
+// The operator ticks the API.Bible translations that the church uses (#208). ApiBibleChooser fetches the list with
+// the church's key and stores the ticks. Save registers the ticked translations.
 VDialog {
     id: dialog
     objectName: "chooseBiblesDialog"
@@ -84,7 +84,7 @@ VDialog {
                 }
             }
 
-            // A tick makes a new list, which would jump to the top.
+            // Each tick creates a new list, which would scroll back to the top.
             property real keptY: 0
             onModelChanged: contentY = Math.min(keptY, Math.max(0, contentHeight - height))
 

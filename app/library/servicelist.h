@@ -130,7 +130,7 @@ public:
     // have no slides. A change to the church's translations shows at once, except in a reading
     // that's live: that one stays as it is on screen until something else goes live.
     void followBibles(BibleLibrary *bibles);
-    // Reports what "Refresh scripture" got (ApiBibles, #208).
+    // Reports the result of "Refresh scripture" (ApiBibles, #208).
     void reportScripture(const QString &report) { reportFromJob(report); }
     // The audience output's width divided by its height (#509). ServiceList splits readings to fit
     // that shape. A change of shape splits them again, except a live reading, as with a change of
@@ -465,7 +465,7 @@ public:
     QVariantList services() const;
     QString openId() const;
     QString openTitle() const;
-    // The open service as it is now, with edits that aren't saved yet. Null when none is open.
+    // The open service with its unsaved edits. Null when no service is open.
     const visualis::Service *openService() const { return m_open ? &*m_open : nullptr; }
     QString serviceBackgroundId() const;
     bool openImported() const { return m_open && !m_open->pcoPlanId.isEmpty(); }

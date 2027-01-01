@@ -8,8 +8,8 @@
 
 namespace visualis {
 
-// Reads the answers of API.Bible (https://docs.api.bible, #208). No network here: app/scripture/apibibleclient.h
-// asks for them.
+// Reads the answers of API.Bible (https://docs.api.bible, #208). This file makes no requests.
+// app/scripture/apibibleclient.h does that.
 
 // A Bible that the church's key can use.
 struct ApiBible {
@@ -42,9 +42,9 @@ ApiBibleList parseApiBibleList(const QByteArray &json);
 
 // Reads the answer to GET /bibles/{id}/chapters/{book.chapter} with content-type=json.
 //
-// The words and punctuation stay exactly as sent, as the terms require. Only the tags, and the spaces and line
-// ends between words, are Visualis's. Headings, notes and numbers are left out. A style that Visualis doesn't
-// know loses its style and keeps its words. An answer for another chapter, or one without verses, is an error.
+// The words and punctuation stay exactly as sent, as the terms require. Visualis adds only the tags, and the spaces
+// and line ends between words. It leaves out headings, notes and numbers. Text in a style that Visualis doesn't know
+// keeps its words without the style. An answer for another chapter, or one without verses, is an error.
 ApiBibleChapter parseApiBibleChapter(const QByteArray &json, const QString &book, int chapter);
 
 } // namespace visualis

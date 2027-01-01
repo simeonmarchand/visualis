@@ -13,8 +13,8 @@
 
 namespace visualis {
 
-// The chapters fetched from API.Bible (#208, Phase 4 spec section 8). The app reads them from memory, so nothing
-// that happens to their file can take a reading away. The file only carries them to the next start.
+// The chapters fetched from API.Bible (#208, Phase 4 spec section 8). The app reads them from memory, so a damaged or
+// missing file can't remove a reading. The file only keeps them until the app starts again.
 
 struct ChapterId {
     QString bibleId;   // API.Bible's id: "de4e12af7f28f599-02"
@@ -40,7 +40,7 @@ constexpr int kTextDueDays = 14;
 constexpr int kTextExpiredDays = 30;
 TextAge textAge(const QDateTime &fetchedAt, const QDateTime &now);
 
-// Deletes the text that is too old to show. The record that a chapter was here once stays for a while, so that a
+// Deletes the text that is too old to show. The record of when a chapter was fetched stays for a while, so that a
 // reading can say its text is too old. Returns whether any text was deleted.
 bool deleteOldText(FetchedChapters &chapters, const QDateTime &now);
 
@@ -55,16 +55,16 @@ struct ApiText {
 // The text in `texts` of the translation `abbrev`, ignoring case, or null.
 const ApiText *findApiText(const QList<ApiText> &texts, const QString &abbrev);
 
-// The chapters that `ranges` name, each once, in order. A chapter past the end of its book isn't one.
+// The chapters that `ranges` name, each once, in order. Chapters past the end of the book are left out.
 QList<std::pair<QString, int>> chaptersIn(const QList<VerseRange> &ranges);
 
-// Reads `ranges` of `text` from `chapters` by the rules of VerseSource. A chapter that isn't there, or is too old
-// to show, is an error that says so.
+// Reads `ranges` of `text` from `chapters` by the rules of VerseSource. Returns an error that gives the reason when a
+// chapter is missing or too old to show.
 PassageResult fetchedVerses(const FetchedChapters &chapters, const ApiText &text, const QList<VerseRange> &ranges,
                             const QDateTime &now);
 
-// "api-bibles.sqlite" in the library's folder. It's kept apart from the library, so that licensed text never goes
-// into a backup or an export, and only this user may read it.
+// "api-bibles.sqlite" in the library's folder. This file is separate from the library, so that licensed text never
+// goes into a backup or an export. Only this user may read it.
 QString apiBiblesPath(const QString &libraryFolder);
 
 struct ApiBiblesFile {
@@ -79,9 +79,10 @@ struct ApiBiblesFile {
 };
 ApiBiblesFile readApiBibles(const QString &path);
 
-// Makes `chapters` the file's whole contents, all or nothing, without the text in them that is too old to show. It
-// replaces a damaged file, since everything in it can be fetched again, and makes no file for no chapters. Returns
-// an error, or empty. Both functions can wait for another program's lock, so call them off the GUI thread.
+// Replaces the file's whole contents with `chapters`, without any text that is too old to show. If the write fails,
+// the file doesn't change. A damaged file is replaced, since everything in it can be fetched again. No file is created
+// when there are no chapters. Returns an error, or an empty string. Both functions can wait for another program's
+// lock, so call them off the GUI thread.
 QString writeApiBibles(const QString &path, const FetchedChapters &chapters, const QDateTime &now);
 
 } // namespace visualis

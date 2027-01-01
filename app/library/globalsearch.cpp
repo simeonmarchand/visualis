@@ -303,7 +303,7 @@ void GlobalSearch::findVerses()
     // which holds the GUI thread.
     BibleTexts texts = m_bibles ? m_bibles->texts() : BibleTexts{};
     texts.fetched.reset();   // it isn't searched, and chapters can arrive at any time
-    // API.Bible's translations have only the chapters that readings name here, so a search would mislead.
+    // For an API.Bible translation, this Mac has only the chapters that readings name, so a search would mislead.
     const QString translation = !m_bibles ? QString()
                                 : findApiText(texts.api, m_bibles->defaultTranslation()) ? m_bibles->fallbackTranslation()
                                                                                          : m_bibles->defaultTranslation();

@@ -68,7 +68,7 @@ Core has a `VerseSource` interface. Code above it calls `verses(translation, ran
 
 ### 1.2 API translations
 
-Each church enters its own keys (plan 7.5). The API.Bible terms were read on 2027-01-01 for #208, from its [terms](https://api.bible/terms-and-conditions), [guides](https://docs.api.bible) and [help center](https://care.api.bible). The ESV terms come from Simeon's research on 2026-12-01 and are to be confirmed on #638.
+Each church enters its own keys (plan 7.5). The API.Bible terms were read on 2027-01-01 for #208, from its [terms](https://api.bible/terms-and-conditions), [guides](https://docs.api.bible) and [help center](https://care.api.bible). The ESV terms come from Simeon's research on 2026-12-01, and #638 has to confirm them.
 
 | Provider | Translations | Terms to respect |
 |---|---|---|
@@ -77,10 +77,10 @@ Each church enters its own keys (plan 7.5). The API.Bible terms were read on 202
 
 Tyndale's own API (api.nlt.to) closed on 2027-01-01, so NLT comes from API.Bible.
 
-More of API.Bible's terms, and what the app does about them:
+API.Bible has more terms, and the app handles them as follows:
 - **Credit (section 7).** A slide shows the abbreviation that the API gives. Settings > Bibles shows the translation's name, its full notice, a link to the publisher, and the link to https://api.bible that the Starter plan requires.
 - **Usage reports (FUMS, section 14).** Only web apps have to send them, and the guide exempts mobile apps. No page mentions desktop apps. Visualis isn't a web app, so it sends none.
-- **Protection of the text (section 12).** The terms ask for DRM, which an open-source app can't really have. Each church accepts the terms with its own key (Simeon, 2027-01-01). Visualis lets only the Mac's user read the stored text, keeps it out of backups and exports, and prints at most 100 verses of it at a time.
+- **Protection of the text (section 12).** The terms ask for DRM, which an open-source app can't really have. Each church accepts the terms with its own key (Simeon, 2027-01-01). Visualis lets only the Mac's user read the stored text and keeps it out of backups and exports. It prints at most 100 verses of it at a time.
 
 The app must not use any of these APIs to download a whole Bible. It fetches only the passages a service uses.
 
@@ -94,7 +94,7 @@ A `licensed` source reads an imported file from the library folder and implement
 
 ## 2. Translation registry and licensing record
 
-Library migration **v9** (`Library::migrations()`, S3) adds `bible_translation`. Migrations are fixed numbered steps, so the later table in this spec (`service_item.passage` in S6) comes in the next migration its slice ships, not in v9.
+Library migration **v9** (`Library::migrations()`, S3) adds `bible_translation`. Migrations are fixed numbered steps. The later table in this spec (`service_item.passage` in S6) therefore comes in the next migration its slice ships, not in v9.
 
 | Column | Values |
 |---|---|
@@ -304,33 +304,33 @@ This section describes API.Bible (#208). ESV has its own rules and comes with #6
 
 ### Where the code goes
 
-- **Core parses the answers** (`core/scripture/apibible.h`) into the same `Verse`s as the bundled Bibles. Its tests use answers that hold public-domain or made-up text.
+- **Core parses the responses** (`core/scripture/apibible.h`) into the same `Verse`s as the bundled Bibles. Its tests use responses that hold public-domain or made-up text.
 - **Core keeps the fetched chapters** (`core/scripture/apibibletext.h`), and `BibleSource` reads them.
-- **The app keeps the file** (`ApiBibleStore`). It writes all the text at once, tries again when that fails, and writes what is left on a library switch and at quit.
-- **The app asks for them:** `ApiBibles` decides what to get and when, one chapter at a time, and `ApiBibleClient` sends the requests.
+- **The app keeps the file** (`ApiBibleStore`). It writes all the text at once and tries again if that fails. On a library switch and at quit, it writes whatever is not yet saved.
+- **The app requests the chapters.** `ApiBibles` decides what to fetch and when, one chapter at a time. `ApiBibleClient` sends the requests.
 
 ### What is stored
 
 - The app fetches **whole chapters**, and only those that a reading or a lookup names. It needs a chapter's real end to apply the rules in section 3 ("Validating against a translation").
-- Readings use the chapters from memory. `api-bibles.sqlite` in the library folder carries them to the next start, so a locked or damaged file can't take a reading away. The text isn't in the library itself, so it never goes into a backup or an export. Another Mac fetches it with its own key.
-- A chapter is fetched again after 14 days if a service or a passage in the lookup history still needs it. After 30 days its text isn't shown any more, and it's deleted.
-- Removing the key deletes all the text in the open library, and removing a translation deletes its text.
+- Readings use the chapters in memory, so they still work if the file is locked or damaged. The file, `api-bibles.sqlite` in the library folder, keeps the chapters for the next start. The text isn't in the library itself, so it never goes into a backup or an export. Another Mac fetches it with its own key.
+- The app fetches a chapter again after 14 days if a service or a passage in the lookup history still needs it. After 30 days the app stops showing the chapter's text and deletes it.
+- Removing the key deletes all the fetched text in the open library. Removing a translation deletes that translation's text.
 
 ### When the app fetches text
 
 1. when a library opens, for the open service and the services of the next 14 days
 2. after a Planning Center import or re-import, and when a reading, its translation or the default changes
 3. when the operator chooses "Refresh scripture" in the service's menu
-4. when the operator looks up a passage in search or "Scripture…": half a second after the last key, or at once after a click on a translation. A whole book, or more than 10 chapters, isn't fetched for being typed.
+4. when the operator looks up a passage in search or "Scripture…". The fetch starts half a second after the last key press, or at once after a click on a translation. Typing a whole book, or more than 10 chapters, doesn't start a fetch.
 
-The key is read from the Keychain once, and only when there's a chapter to get. After an error the app waits, longer each time. After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
+The app reads the key from the Keychain once, and only when there's a chapter to fetch. After an error the app waits before it tries again, and each wait is longer than the last. After a rejected key it stops until the key changes or the operator chooses "Refresh scripture".
 
 ### Rules
 
-- While a looked-up passage is on its way, its row says so and Show live is off. Adding it to a service never waits. After **3 s**, or at once after an error, the row offers the default or the fallback, whichever can show the passage.
+- While the app fetches a looked-up passage, the passage's row says so and Show live is off. The operator can add the passage to a service without waiting. After **3 s**, or at once after an error, the row offers the default or the fallback, whichever can show the passage.
 - Show live never puts the fallback on screen in place of an API.Bible translation that the row names. It refuses, and says why.
-- Verse search looks in the fallback while the default comes from API.Bible, and its heading says so. Only the chapters that readings and lookups name are on this Mac.
-- **The app never fetches when a slide goes live,** and text that arrives never changes what's live. A live reading shows it the next time it goes live.
+- Verse search looks in the fallback while the default comes from API.Bible, and its heading says so. This is because the Mac has only the chapters that readings and lookups name.
+- **The app never fetches when a slide goes live,** and text that arrives never changes what's live. A live reading shows the new text the next time it goes live.
 - The app uses the text exactly as the provider sent it (API.Bible terms). It may split the text into slides but never changes a word.
 
 ### Fallback

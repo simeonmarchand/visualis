@@ -348,7 +348,7 @@ private slots:
         QCOMPARE(attributionOf(0), QStringLiteral("BSB"));
     }
 
-    // #208: Show live waits while API.Bible sends the passage, and "Use" picks a translation that is here.
+    // #208: "Show live" waits while API.Bible sends the passage, and "Use" picks a translation that can show it now.
     void searchWaitsForAPassageFromApiBible()
     {
         requireTestKeychain();

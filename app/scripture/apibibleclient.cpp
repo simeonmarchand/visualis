@@ -31,7 +31,7 @@ ApiBibleError errorFor(int status, ApiBibleError::Kind forbidden)
     return error(ApiBibleError::Server, QStringLiteral("API.Bible answered with an error (HTTP %1).").arg(status));
 }
 
-// Hands an answer to `done`, read by `parse`.
+// Reads an answer with `parse` and passes the result to `done`.
 template <typename T, typename Parse>
 auto parsed(ApiBibleClient::Done<T> done, Parse parse)
 {
@@ -72,7 +72,7 @@ void ApiBibleClient::chapter(const QString &bibleId, const QString &book, int ch
                                {"include-chapter-numbers", "false"}, {"include-verse-numbers", "true"}});
     send({url, ApiBibleError::NotAllowed, parsed<ApiBibleChapter>(std::move(done), [book, chapter](const QByteArray &body) {
         const ApiBibleChapter read = parseApiBibleChapter(body, book, chapter);
-        // What the API counts isn't documented. A higher count could mean that the end is missing (#208).
+        // API.Bible doesn't document what it counts. A higher count may mean that the end is missing (#208).
         if (read.ok() && read.verseCount > read.verses.last().verseEnd)
             qCInfo(lcApiBible) << book << chapter << "has verse count" << read.verseCount << "and last verse" << read.verses.last().verseEnd;
         return read;
@@ -100,7 +100,7 @@ void ApiBibleClient::send(const Request &next)
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("Visualis/%1").arg(QCoreApplication::applicationVersion()));
     request.setTransferTimeout(m_timeoutMs);
-    // Qt would send the key to wherever a redirect points.
+    // If Qt followed a redirect, it would send the key to that address.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply *reply = m_network->get(request);
     reply->setParent(this);   // destroying the client ends it
@@ -109,7 +109,7 @@ void ApiBibleClient::send(const Request &next)
 
 void ApiBibleClient::finished(QNetworkReply *reply, const Request &request)
 {
-    // The answer may destroy this client, and a reply must outlive its own signal.
+    // The callback may destroy this client, but the reply must exist until its own signal returns.
     reply->setParent(nullptr);
     reply->deleteLater();
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();

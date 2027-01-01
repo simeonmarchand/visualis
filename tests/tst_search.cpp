@@ -551,7 +551,7 @@ private slots:
         QCOMPARE(row.value("snippet").toString(), kKjvJohn);
     }
 
-    // #208: only the chapters that readings name are here, so a search of NXT would find nothing and not say why.
+    // #208: this Mac has only the NXT chapters that readings name, so a search would find nothing and not say why.
     void versesComeFromTheFallbackWhileTheDefaultIsFromApiBible()
     {
         QVERIFY(useBibles());

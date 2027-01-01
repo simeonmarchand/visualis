@@ -265,22 +265,22 @@ You can then use the translation like the others. You can make it the default, c
 
 ### CSB, NLT, NKJV and others from API.Bible
 
-These translations come from the internet, with your church's own free key.
+Visualis gets these translations from the internet with your church's own free key.
 
 1. Make an account on [api.bible](https://api.bible) and choose your translations there. The free plan allows three copyrighted ones.
 2. Open Settings (⌘,) and choose **Bibles**. Under **API.Bible**, paste the key and choose **Save**.
 3. Choose **Choose translations…**, tick the ones you want, and choose **Save**.
 
-You can then use them for readings, and one of them can be the default.
+You can then use them for readings, and you can make one of them the default.
 
-- Visualis gets the text ahead of time, for the open service and for the services of the next 14 days. Connect the Mac to the internet some time before the service. During the service it isn't needed.
-- If a passage isn't here yet, its reading shows your fallback translation with a warning. The pre-service check lists it too.
-- If you look up a passage in search, Visualis gets it then. **Show live** is off until the text is here. If that takes a while, the row offers a translation that is already on this Mac.
-- Searching for words in verses uses your fallback translation while the default is one from API.Bible.
-- A reading that's live never changes by itself. When its text arrives, it shows the next time you take the reading live.
+- Visualis gets the text ahead of time, for the open service and for the services of the next 14 days. Connect the Mac to the internet some time before the service. You don't need the connection during the service.
+- If a passage isn't on this Mac yet, its reading shows your fallback translation with a warning. The pre-service check lists it too.
+- If you look up a passage in search, Visualis gets it then. **Show live** is off until the text arrives. If that takes more than a few seconds, the row offers a translation that is already on this Mac.
+- While your default translation is one from API.Bible, searching for words in verses uses your fallback translation.
+- A reading that's live never changes by itself. If its text arrives while it's live, you see the text the next time you take the reading live.
 - To get a service's passages again, open the service's menu and choose **Refresh scripture**.
 - Visualis gets each passage again after two weeks, and never shows text that is more than 30 days old.
-- Backups and exports don't include this text. On another Mac, save the key there.
+- Backups and exports don't include this text. To use these translations on another Mac, save the key there.
 - A printed service has at most 100 verses from API.Bible. A line on the page says where the text stops.
 
 ## Props

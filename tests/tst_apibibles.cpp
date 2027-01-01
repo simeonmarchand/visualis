@@ -29,7 +29,7 @@ QByteArray path(const QString &chapter, const QString &bible = kBible)
     return QStringLiteral("/v1/bibles/%1/chapters/%2").arg(bible, chapter).toLatin1();
 }
 
-// It never reaches a Keychain.
+// This never reads a real Keychain.
 class FakeKey : public CredentialStore
 {
 public:
@@ -59,7 +59,7 @@ class ApiBiblesTest : public QObject
 {
     Q_OBJECT
 
-    // An open library with the API.Bible translation NXT, and its parts as the app wires them.
+    // An open library with the API.Bible translation NXT, and its objects connected as in the app.
     struct App {
         explicit App(const QString &folder, FakeApiBible &server, bool withTranslation = true)
             : bibles(&songs, folder + "-bibles.sqlite")
@@ -98,7 +98,7 @@ class ApiBiblesTest : public QObject
                 qFatal("not saved");
             return s.id;
         }
-        // What a reading of `reference` shows now, or why it can't.
+        // What a reading of `reference` shows now, or why it can't be shown.
         QString text(const QString &reference, const QString &translation = "NXT") const
         {
             BibleSource source(bibles.texts());
@@ -123,7 +123,7 @@ class ApiBiblesTest : public QObject
         server.on(path(QStringLiteral("%1.%2").arg(book).arg(chapter)),
                   {200, FakeApiBible::chapter(book, chapter, {text, "Second."}), {}, held});
     }
-    // Puts chapters into the library's file before it opens.
+    // Writes chapters to the library's file before the library opens.
     void store(const FetchedChapters &chapters)
     {
         QVERIFY(QDir().mkpath(m_folder));
@@ -167,11 +167,11 @@ private slots:
         QCOMPARE(asked, (QList<QByteArray>{path("ACT.3"), path("JHN.3"), path("JHN.4")}));   // each once
         QCOMPARE(app.key->reads, 1);
         QCOMPARE(app.api.problem(), "");
-        // It's in the file for the next start.
+        // The chapter is in the file for the next start.
         QTRY_COMPARE(readApiBibles(apiBiblesPath(m_folder)).chapters.size(), 3);
     }
 
-    // An unsigned build can show a Keychain dialog, so nothing reads the key for no reason.
+    // An unsigned build can show a Keychain dialog, so the app reads the key only when it needs it.
     void readsNoKeyWithNothingToGet_data()
     {
         QTest::addColumn<bool>("registered");
@@ -219,7 +219,7 @@ private slots:
         server.on(path("JHN.3"), {500, {}});
         App app(m_folder, server);
         QTRY_COMPARE(app.text("John 3:1"), "John 3 in NXT is over 30 days old, so it has to be fetched again.");
-        // Its text is deleted even though no service needs it and nothing new came.
+        // The text is deleted even though no service needs it and no new text arrived.
         QTRY_VERIFY(readApiBibles(apiBiblesPath(m_folder)).chapters.value({kBible, "JHN", 3}).verses.isEmpty());
     }
 
@@ -239,7 +239,7 @@ private slots:
         QTRY_COMPARE(app.text("John 4:1"), "Four.");
     }
 
-    // The look runs on the GUI thread, also while a service is live (#208 review).
+    // The check runs on the GUI thread, even while a service is live (#208 review).
     void lookingForChaptersNeverWaitsForALockedLibrary()
     {
         FakeApiBible server;
@@ -272,7 +272,7 @@ private slots:
         QVERIFY(app.bibles.setDefaultTranslation("NXT"));
         QTest::qWait(kQuietMs);
         QVERIFY(server.requests.isEmpty());
-        // The reading still shows nothing else in NXT when its pasted text is for other verses.
+        // When its pasted text is for other verses, the reading still shows no other NXT text.
         QVERIFY(app.services.setReadingReference(app.services.openId(), item, "John 4:1"));
         QTest::qWait(kQuietMs);
         QVERIFY(server.requests.isEmpty());
@@ -300,7 +300,7 @@ private slots:
         QVERIFY(app.services.goLive(0));
         QVERIFY2(shown().contains("Fetched."), qPrintable(shown()));
         QVERIFY(app.services.expandReading(app.services.openService()->items.first()).expansion.fromApiBible);
-        // Slides credit the abbreviation. Settings has the full notice.
+        // Slides show the abbreviation as the credit. Settings shows the full notice.
         QCOMPARE(app.live.content().regions.value("attribution").text, "NXT");
     }
 
@@ -446,7 +446,7 @@ private slots:
         QVERIFY(!app.api.problem().isEmpty());   // Settings still says what is wrong with the other
     }
 
-    // Recent passages stay a click away in search.
+    // The operator can still open recent passages from search with one click.
     void keepsThePassagesOfTheLookupHistory()
     {
         QSettings().setValue("scripture/lookupHistory", QVariantList{

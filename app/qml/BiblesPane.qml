@@ -102,7 +102,7 @@ ScrollView {
                     color: Theme.warning
                     wrapMode: Text.WordWrap
                 }
-                // API.Bible's terms ask for the whole notice, the publisher's site and a link to API.Bible.
+                // API.Bible's terms require the whole notice, the publisher's site and a link to API.Bible.
                 Label {
                     objectName: "translationCopyright" + row.modelData.abbrev
                     Layout.fillWidth: true

@@ -174,11 +174,11 @@ PrintWords songWords(const LiveItem &live)
     return words;
 }
 
-// API.Bible's terms (section 12) allow at most this many of its verses in one print (#208).
+// The most API.Bible verses that its terms (section 12) allow in one print (#208).
 constexpr int kMaxApiBibleVerses = 100;
 
-// Cuts `verses` to the `left` that this print may still have, and counts those down. Returns the line that says where
-// the reading stops, or empty when they all fit.
+// Cuts `verses` to the `left` verses that this print may still include, and subtracts them from `left`. Returns the
+// line that says where the reading stops, or an empty string when all the verses fit.
 QString cutToLimit(QList<ReadingVerse> &verses, int &left)
 {
     const bool none = left == 0;

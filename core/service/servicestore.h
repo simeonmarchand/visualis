@@ -67,7 +67,7 @@ public:
     // Every service, newest date first, then by title.
     QList<ServiceSummary> list() const;
     // The Scripture items of the services dated `from` to `to`, each with only its id, title, body and passage.
-    // Nothing when the read failed.
+    // Returns nothing when the read failed.
     std::optional<QList<ServiceItem>> readings(QDate from, QDate to) const;
     // The service imported from this Planning Center plan, if any (the first, if several).
     std::optional<ServiceSummary> findByPcoPlan(const QString &pcoPlanId) const;

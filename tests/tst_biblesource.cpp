@@ -262,7 +262,7 @@ private slots:
                  "John 2 in NXT is over 30 days old, so it has to be fetched again.");
         QCOMPARE(source.verses("NXT", {VerseRange{"JHN", 3, 1, 3, 1}}).error,
                  "John 3 in NXT hasn't been fetched from API.Bible yet.");
-        // The registry says which text a translation has, even when a bundled one has its abbreviation.
+        // The registry decides which text a translation uses, even when a bundled one has the same abbreviation.
         QVERIFY(!source.verses("KJV", kJohn).ok());
         QCOMPARE(source.findVerses("NXT", "fetched", 10).total, 0);
         QCOMPARE(textOf(source, "RVX"), "Palabra instalada.");

@@ -12,7 +12,7 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
-// Why API.Bible gave no answer that can be used.
+// Why API.Bible gave no usable answer.
 struct ApiBibleError {
     enum Kind {
         None,
@@ -31,10 +31,10 @@ struct ApiBibleError {
     explicit operator bool() const { return kind != None; }
 };
 
-// Asks API.Bible for the Bibles a key can use and for their chapters (#208, https://docs.api.bible).
+// Asks API.Bible for the Bibles that a key can use and for their chapters (#208, https://docs.api.bible).
 //
-// Every call returns at once and answers later through its callback. Destroying the client ends its requests, and no
-// callback runs after that.
+// Every call returns at once and delivers its answer later through its callback. Destroying the client cancels its
+// requests, and no callback runs after that.
 class ApiBibleClient : public QObject
 {
     Q_OBJECT
@@ -45,14 +45,14 @@ public:
 
     static QUrl defaultBaseUrl() { return QUrl(QStringLiteral("https://rest.api.bible/v1")); }
 
-    // The key goes only into a request header. It isn't logged.
+    // The key is sent only in a request header. It is never logged.
     ApiBibleClient(QNetworkAccessManager *network, const QUrl &baseUrl, const QByteArray &key, QObject *parent = nullptr);
 
-    // The English Bibles that the key can use, with their copyright notices.
+    // Requests the English Bibles that the key can use, with their copyright notices.
     void bibles(Done<visualis::ApiBibleList> done);
     void chapter(const QString &bibleId, const QString &book, int chapter, Done<visualis::ApiBibleChapter> done);
 
-    // For tests: a shorter time to wait for an answer that never comes.
+    // For tests. Sets a shorter timeout for requests.
     void setTransferTimeoutMs(int ms) { m_timeoutMs = ms; }
 
 private:

@@ -23,14 +23,14 @@ class ApiBibles;
 // If the search closes without that, as after a refusal, the click stays for another try at the same passage. In both
 // cases the click belongs to that passage, so typing another reference clears it.
 //
-// A passage that API.Bible still has to send (#208) is asked for after a pause in the typing, or at once after a click.
+// A passage that must come from API.Bible (#208) is requested after a pause in the typing, or at once after a click.
 class PassageQuery : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     Q_MOC_INCLUDE("scripture/apibibles.h")
     Q_PROPERTY(BibleLibrary *bibles READ bibles WRITE setBibles NOTIFY changed)
-    // Gets the text of API.Bible's translations. Without one, such a passage only has a problem.
+    // Sets the object that fetches API.Bible text. Without it, a passage whose text is missing only shows a problem.
     Q_PROPERTY(ApiBibles *fetcher READ fetcher WRITE setFetcher NOTIFY changed)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY changed)
     // The result of readReference for the text. It has whether the text can be read, its display form ("John 3:16"),
@@ -44,13 +44,13 @@ class PassageQuery : public QObject
     // The translations to pick from, as {abbrev, name}, with the church's default first. The others are the ones in
     // the registry that are ready, as in Edit's picker.
     Q_PROPERTY(QVariantList translations READ translations NOTIFY translationsChanged)
-    // Why `translation` can't show the passage now. Empty when it can, and while its text is on its way.
+    // Why `translation` can't show the passage now. Empty when it can, and while its text is being fetched.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
-    // Whether its text is on its way from API.Bible, and the line that says so.
+    // Whether the text is being fetched from API.Bible, and the message that says so.
     Q_PROPERTY(bool getting READ getting NOTIFY changed)
     Q_PROPERTY(QString progress READ progress NOTIFY changed)
-    // The translation to offer when API.Bible is slow or can't send the text: the church's default or its fallback,
-    // whichever can show the passage now. Else empty.
+    // The translation to offer when API.Bible is slow or can't send the text. This is the church's default or its
+    // fallback, whichever can show the passage now. Empty when neither can.
     Q_PROPERTY(QString instead READ instead NOTIFY changed)
 
 public:
@@ -111,7 +111,7 @@ private:
     void endClick();
     void choose(const QString &abbrev);
     void ask();
-    // The state of the text that has to come from API.Bible, and when to ask for it.
+    // The state of the text that must come from API.Bible, and when to request it.
     void followText();
     QString findInstead() const;
     bool offers(const QString &abbrev) const;

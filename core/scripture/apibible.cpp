@@ -17,7 +17,7 @@ namespace visualis {
 
 namespace {
 
-// Paragraph styles (USX, https://ubsicap.github.io/usx/parastyles.html) that aren't the verses' own words: titles,
+// Paragraph styles (USX, https://ubsicap.github.io/usx/parastyles.html) whose text isn't part of a verse: titles,
 // headings, references under them, Psalm 119's letters, and introductions. The request asks for none of them.
 bool isHeading(const QString &style)
 {
@@ -31,13 +31,13 @@ bool isHeading(const QString &style)
     return headings.contains(name);
 }
 
-// A poetry line. "qa" is a heading, and "qs" (Selah) is a style inside a line.
+// Whether the style is a poetry line. "qa" is a heading, and "qs" (Selah) is a style inside a line.
 bool isPoetry(const QString &style)
 {
     return style.startsWith(QLatin1Char('q'));
 }
 
-// The markup tag for a style inside a paragraph, or empty.
+// The markup tag for a style inside a paragraph, or empty when it has none.
 QString markupTag(const QString &style)
 {
     if (style == QLatin1String("wj"))
@@ -49,14 +49,14 @@ QString markupTag(const QString &style)
     return {};
 }
 
-// Only these are Visualis's to change. Another space, such as a no-break or a thin one, belongs to the text.
+// Visualis may change only these spaces. Any other space, such as a no-break or thin space, belongs to the text.
 bool isPlainSpace(QChar c)
 {
     return c == u' ' || c == u'\n' || c == u'\r' || c == u'\t';
 }
 
-// A verse's text and markup, built word by word. A run of spaces becomes one, or a line break where a poetry line
-// starts, and the spaces at the edge of a style go outside its tags.
+// Builds a verse's text and markup word by word. A run of spaces becomes one space, or a line break where a poetry
+// line starts. Spaces at the edge of a style go outside its tags.
 class VerseWriter
 {
 public:
@@ -105,7 +105,7 @@ private:
         m_open = tags;
     }
 
-    // The end tags of the open styles past the first `keep`.
+    // The end tags of the open styles after the first `keep`.
     QString closing(qsizetype keep) const
     {
         QString out;
@@ -120,10 +120,10 @@ private:
     Gap m_gap = Gap::None;
 };
 
-// Larger than any verse number, so that a wrong number can't fill in millions of verses.
+// This is larger than any verse number. It stops a wrong number from adding millions of empty verses.
 constexpr int kMaxVerse = 999;
 
-// "17", "17-18", or a part of a verse: "17a".
+// Reads "17", "17-18", or a part of a verse such as "17a".
 std::optional<std::pair<int, int>> readVerseNumber(const QString &number)
 {
     static const QRegularExpression pattern(QStringLiteral("^(\\d{1,3})[a-z]?(?:[-\\x{2013}](\\d{1,3})[a-z]?)?$"));
@@ -163,8 +163,6 @@ public:
         }
         return out;
     }
-
-    // How many verse numbers the chapter showed, with each part of a verse counted.
 
 private:
     struct Row {
@@ -286,7 +284,7 @@ private:
     bool m_badNumber = false;
 };
 
-// The string in `o` called `localKey`, or else the one called `key`.
+// The string at `localKey` in `o`, or the string at `key` when there is none.
 QString localOr(const QJsonObject &o, QLatin1String localKey, QLatin1String key)
 {
     const QString local = o[localKey].toString().trimmed();

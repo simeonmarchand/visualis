@@ -59,7 +59,7 @@ ApiBibles::ApiBibles(SongLibrary *songs, BibleLibrary *bibles, ServiceList *serv
     });
     m_hourly.start(1h);
     connect(&m_store, &ApiBibleStore::opened, this, [this] {
-        // What was asked for meanwhile may be here.
+        // The chapter may have arrived since it was requested.
         m_queue.removeIf([this](const ChapterId &id) { return !needed(id) && !m_refreshing.contains(id); });
         publish();
         fetchNext();
@@ -68,7 +68,7 @@ ApiBibles::ApiBibles(SongLibrary *songs, BibleLibrary *bibles, ServiceList *serv
 
     connect(m_songs, &SongLibrary::libraryClosing, this, &ApiBibles::closeLibrary);
     connect(m_songs, &SongLibrary::libraryChanged, this, &ApiBibles::openLibrary);
-    // BibleLibrary also says this when it gets the text from here. The look finds nothing to do then.
+    // BibleLibrary also sends this signal when it gets text from this class. The check then finds nothing to fetch.
     connect(m_bibles, &BibleLibrary::changed, &m_look, qOverload<>(&QTimer::start));
     connect(m_bibles, &BibleLibrary::changed, this, &ApiBibles::changed);   // available
     if (m_services) {
@@ -114,7 +114,7 @@ void ApiBibles::closeLibrary()
     publish();
 }
 
-// Until the library's text was read from its file, nothing is fetched, or it would be fetched twice.
+// Nothing is fetched until the library's text has been read from its file. Otherwise it would be fetched twice.
 void ApiBibles::openLibrary()
 {
     closeLibrary();
@@ -312,7 +312,7 @@ void ApiBibles::fetchNext()
         m_client = std::make_unique<ApiBibleClient>(&m_network, m_baseUrl, *m_key);
     const ChapterId id = m_queue.takeFirst();
     m_inFlight = id;
-    // Another library, or another key, destroys the client, and then this never runs.
+    // Opening another library or changing the key destroys the client, and then this callback never runs.
     m_client->chapter(id.bibleId, id.book, id.chapter, [this, id](const ApiBibleChapter &chapter, const ApiBibleError &error) {
         m_inFlight.reset();
         answered(id, chapter, error);

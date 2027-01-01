@@ -15,9 +15,9 @@
 class QJSEngine;
 class QQmlEngine;
 
-// The church's API keys for the Bible providers (Phase 4 spec section 2): ESV (Crossway) and API.Bible. Each key is one Keychain entry, never in the library, settings or
-// logs. Every Keychain call runs on its own thread, in the order made, and every request is
-// asynchronous, so neither can hold up the operator window.
+// The church's API keys for two Bible providers, ESV (Crossway) and API.Bible (Phase 4 spec section 2). Each key is
+// one Keychain entry, never in the library, settings or logs. Every Keychain call runs on its own thread, in the order
+// made, and every request is asynchronous, so neither can hold up the operator window.
 //
 // Keys are read only when asked (refresh(), testKey()): nothing touches the Keychain at startup.
 class BibleKeys : public QObject
@@ -25,11 +25,11 @@ class BibleKeys : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, name, site, about, hasKey, status, hasBibles} for each provider, in a fixed order. `about` says what its
-    // key does. `hasBibles` is true when the church chooses translations from it.
+    // {id, name, site, about, hasKey, status, hasBibles} for each provider, in a fixed order. `about` says what the
+    // key is for. `hasBibles` is true when the church chooses translations from that provider.
     Q_PROPERTY(QVariantList providers READ providers NOTIFY changed)
     // Whether a key for Tyndale's own NLT API is still saved. That API closed on 2027-01-01, so the key can only be
-    // removed: removeKey("nlt").
+    // removed, with removeKey("nlt").
     Q_PROPERTY(bool oldNltKey READ oldNltKey NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
 

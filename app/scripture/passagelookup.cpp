@@ -122,7 +122,7 @@ bool PassageLookup::show(const QString &reference, const QString &translation)
     const ReadReference read = readReference(reference);
     if (!read.ok())
         return refuse(read.error);
-    // The operator saw this translation's name, and its text may be a moment away, so its fallback isn't shown (#208).
+    // The operator saw this translation's name, and its text may arrive soon, so the fallback isn't shown (#208).
     if (m_bibles && findApiText(m_bibles->texts().api, translation))
         if (const QString why = m_bibles->whyNotShown(translation, read.ranges); !why.isEmpty())
             return refuse(why);
