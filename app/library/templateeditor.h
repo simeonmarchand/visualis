@@ -46,8 +46,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
     // as "current_slide", or "" for a source this version doesn't know. `style` is the RegionStyle
     // that StageView draws with.
-    // `removeRefusal` and `duplicateRefusal` say why the box can't be deleted or cut, or duplicated (#642). Each is ""
-    // when it can be.
+    // `removeRefusal` says why the box can't be deleted or cut. `duplicateRefusal` says why it can't be duplicated
+    // (#642). Each is "" when nothing prevents the action.
     // `caption` labels a stage box on the canvas (#522). It has the box's name, what the box shows
     // when the name doesn't say, and "hidden" for a hidden box.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
@@ -124,7 +124,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString error READ error NOTIFY problemsChanged)
     // True when Copy Style holds a look that Paste Style can apply (#390).
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
-    // Why Paste can't add the copied box to this template (#642), or "" when it can.
+    // Says why Paste can't add the copied box to this template (#642), or "" when it can.
     Q_PROPERTY(QString pasteRefusal READ pasteRefusal NOTIFY pasteRefusalChanged)
     // Edit > Undo and Redo (#404) step through the template's edits since it was selected.
     // Selecting another template, or a change to this one outside the editor, resets the history.
@@ -239,14 +239,15 @@ public:
     // warning. Removing the credit region turns the credit off. Slide overrides for a removed box
     // stay stored, so a box added back with the same id gets them again. Returns false if the box stays.
     Q_INVOKABLE bool removeRegion();
-    // Duplicate (#642) adds a copy of the selected box just above it, moved a little so that both can be seen, and
-    // selects the copy. Like an added box, it gets an id and a name that no other box has. Returns its id, or "" with a
-    // warning if the editor refuses, which `duplicateRefusal` in `regions` also explains.
+    // Duplicate (#642) adds a copy of the selected box just above it and selects the copy. The copy is offset a little
+    // so that both boxes can be seen. Like an added box, it gets an id and a name that no other box has. Returns the
+    // copy's id. If the editor refuses, it warns and returns "", and `duplicateRefusal` in `regions` gives the reason.
     Q_INVOKABLE QString duplicateRegion();
-    // Cut, Copy and Paste (#642) keep one box here, not on the Mac's clipboard, until another box is copied or another
-    // library opens. A built-in template's box can be copied. Cut is a copy and removeRegion, and returns false if the
-    // box stays. Paste adds the box on top, in its old place or beside the box that's exactly there, and selects it.
-    // It works in any template that can show the box (`pasteRefusal`), and returns as duplicateRegion does.
+    // Cut, Copy and Paste (#642) keep one box here, not on the Mac's clipboard. It is kept until another box is copied
+    // or another library opens. A built-in template's box can be copied. Cut removes the box as removeRegion does and
+    // keeps it. If the box can't be removed, Cut returns false and the box copied before is still kept. Paste adds the
+    // box on top and selects it. The box goes in its old place, or beside the box that is exactly there. Paste works in
+    // any template that can show the box (`pasteRefusal`). It returns the same values as duplicateRegion.
     Q_INVOKABLE void copyRegion();
     Q_INVOKABLE bool cutRegion();
     Q_INVOKABLE QString pasteRegion();

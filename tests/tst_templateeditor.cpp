@@ -909,7 +909,7 @@ private slots:
         QVERIFY(!m_editor->error().isEmpty());
     }
 
-    // #642. The copy goes just above the original, moved so that both can be seen, and is selected.
+    // #642. The copy goes just above the original and is selected. It is offset so that both boxes can be seen.
     void aDuplicatedBoxIsACopyJustAboveTheOriginal()
     {
         m_editor->create("Band", "stage");
@@ -939,7 +939,7 @@ private slots:
         to.style.frame = from.style.frame;
         QCOMPARE(to.style, from.style);
 
-        // One undo step, which selects the original again.
+        // This is one undo step, and undoing it selects the original again.
         m_editor->undo();
         QCOMPARE(regionIds(*m_editor), ordered);
         QCOMPARE(m_editor->regionId(), original);
@@ -968,7 +968,8 @@ private slots:
         }
     }
 
-    // The ids and names count on from the copied box's own, as "text", "text2" and "text3" do for added boxes.
+    // The numbers in the ids and names continue from the copied box's own, as "text", "text2" and "text3" do for added
+    // boxes.
     void aCopiedBoxGetsItsOwnIdAndName()
     {
         m_editor->create("Ours");
@@ -980,7 +981,7 @@ private slots:
         m_editor->renameRegion("Welcome");
         QCOMPARE(m_editor->duplicateRegion(), QStringLiteral("text4"));
         QCOMPARE(m_editor->regionName(), QStringLiteral("Welcome 2"));
-        // A name as long as a name can be still saves.
+        // The copy of a box whose name has the maximum length can still be saved.
         m_editor->renameRegion(QString(TemplateEditor::maxTextLength(), 'n'));
         QVERIFY(!m_editor->duplicateRegion().isEmpty());
         QCOMPARE(m_editor->regionName().size(), TemplateEditor::maxTextLength());
@@ -989,7 +990,7 @@ private slots:
         QCOMPARE(stored().regions.size(), 6);
     }
 
-    // #642. Paste puts the box on top, at the same place, also in another template.
+    // #642. Paste puts the box on top, at the same place. It does the same in another template.
     void aCopiedBoxIsPastedOnTopAlsoInAnotherTemplate()
     {
         m_editor->create("Ours");
@@ -1026,7 +1027,7 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
-    // Nothing outside a stage template could show a hidden box again.
+    // Outside a stage template, the user would have no way to show a hidden box again.
     void aHiddenBoxPastedOutsideAStageTemplateShows()
     {
         m_editor->create("Band", "stage");
@@ -1040,8 +1041,8 @@ private slots:
         QVERIFY(!m_editor->regionHidden());
     }
 
-    // Only a stage box shows a stage source. Other templates have boxes that a song or reading fills in, and only the
-    // slide's text means the same on a stage.
+    // Only a stage box shows a stage source. Other templates have boxes that a song or reading fills in. Of those, only
+    // the slide's text means the same on a stage.
     void aBoxThatCantBePastedSaysWhy()
     {
         const auto refuses = [this](const QString &why) {
@@ -1097,7 +1098,7 @@ private slots:
         QCOMPARE(m_editor->pasteRefusal(), QStringLiteral("Copy a box first."));
     }
 
-    // Cut is Copy and Delete in one undo step.
+    // Cut does Copy and Delete in one undo step.
     void aCutBoxCanBePastedBack()
     {
         m_editor->create("Ours");
@@ -1125,7 +1126,7 @@ private slots:
         QCOMPARE(stored().creditSlides, CreditSlides::Last);
     }
 
-    // Add Box numbers the name with the id. After a rename, the number can belong to another box's name already.
+    // Add Box gives the name the same number as the id. After a rename, another box's name may already have that number.
     void anAddedBoxGetsANameNoOtherBoxHas()
     {
         m_editor->create("Band", "stage");
@@ -1138,6 +1139,18 @@ private slots:
         QCOMPARE(added(), (QStringList{first + "2", "Clock 2"}));
         m_editor->renameRegion("Clock 3");
         QCOMPARE(added(), (QStringList{first + "3", "Clock 4"}));
+    }
+
+    // A slide's own text for the cut box is stored under its id, so Duplicate mustn't take the id.
+    void aDuplicateLeavesACutBoxItsId()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("fixed_text");
+        QCOMPARE(m_editor->duplicateRegion(), QStringLiteral("text2"));
+        QVERIFY(m_editor->cutRegion());
+        m_editor->selectRegion("text");
+        QCOMPARE(m_editor->duplicateRegion(), QStringLiteral("text3"));
+        QCOMPARE(m_editor->pasteRegion(), QStringLiteral("text2"));
     }
 
     void aBoxGoesToTheFrontOrTheBack()
@@ -1158,7 +1171,7 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
-    // Each refusal changes nothing, and the box says the same reason for its menu.
+    // Each refusal changes nothing, and the box gives the same reason for its menu.
     void aBoxThatCantBeDuplicatedSaysWhy()
     {
         const auto refuses = [this](const QString &why) {
@@ -1170,7 +1183,7 @@ private slots:
         };
         refuses("built in");
 
-        // A song fills "main" and the credit in by id, so a second one would stay empty.
+        // A song fills in "main" and the credit by id, so a second one would stay empty.
         m_editor->create("Ours");
         refuses("only one");
         m_editor->setCreditSlides("last");
@@ -2192,7 +2205,7 @@ private slots:
 private:
     // The stored copy of the template being edited.
     Template stored() const { return m_templates->templates().value(QUuid::fromString(m_editor->templateId())); }
-    // What the editor says went wrong last, or "".
+    // The editor's latest error message, or "".
     QString problems() const { return (m_editor->warnings() + QStringList{m_editor->error()}).join(QString()); }
     // The text that TemplateEditor.regions has under `key` for box `id`.
     QString boxValue(const QString &id, const QString &key) const

@@ -579,7 +579,7 @@ private slots:
         QVERIFY(!isRequiredRegion(stage, "main"));
     }
 
-    // #642. Songs and readings fill these boxes in by their ids, so a second one would stay empty.
+    // #642. Songs and readings fill in these boxes by id, so a second one would stay empty.
     void whichBoxesASongOrReadingFillsIn()
     {
         for (TemplateKind kind : {TemplateKind::Lyrics, TemplateKind::Scripture, TemplateKind::Title, TemplateKind::LowerThird})

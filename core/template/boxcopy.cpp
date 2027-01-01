@@ -12,8 +12,8 @@ namespace visualis {
 
 namespace {
 
-// `text`, or if `taken` says another box has it, the same text with the next free number after `separator`. A number
-// already at its end counts on, so "text2" gives "text3".
+// Returns `text`. If `taken` says another box has it, returns the same text with the next free number after `separator`.
+// If `text` already ends in a number, that number is increased, so "text2" gives "text3".
 QString numberedUntilFree(const QString &text, const QString &separator, const std::function<bool(const QString &)> &taken)
 {
     if (!taken(text))
@@ -35,11 +35,13 @@ QString numberedUntilFree(const QString &text, const QString &separator, const s
     return next;
 }
 
-// Whether a box of `tmpl` has a given value in `field`, for numberedUntilFree.
-std::function<bool(const QString &)> takenIn(const Template &tmpl, QString TextRegion::*field)
+// Whether a box of `tmpl`, or the one in `held`, has a given value in `field`, for numberedUntilFree.
+std::function<bool(const QString &)> takenIn(const Template &tmpl, const std::optional<CopiedBox> &held,
+                                             QString TextRegion::*field)
 {
-    return [&tmpl, field](const QString &value) {
-        return std::ranges::any_of(tmpl.regions, [&](const TextRegion &r) { return r.*field == value; });
+    return [&tmpl, &held, field](const QString &value) {
+        return (held && held->region.*field == value)
+            || std::ranges::any_of(tmpl.regions, [&](const TextRegion &r) { return r.*field == value; });
     };
 }
 
@@ -71,6 +73,8 @@ QString copyRefusal(const Template &tmpl, const CopiedBox &box)
     if (region.source == RegionSource::FixedText)
         return {};
     if (box.kind == TemplateKind::Stage) {
+        if (tmpl.kind == TemplateKind::Stage)
+            return {};   // even a source this version doesn't know, whose name `extra` keeps
         if (region.source == RegionSource::Unknown)
             return QStringLiteral("\"%1\" is from a later version of Visualis, so it can't be copied here.").arg(region.name);
         return sourceRefusal(tmpl.kind, region.source);
@@ -85,17 +89,17 @@ QString copyRefusal(const Template &tmpl, const CopiedBox &box)
     return {};
 }
 
-QString freeRegionId(const Template &tmpl, const QString &id)
+QString freeRegionId(const Template &tmpl, const QString &id, const std::optional<CopiedBox> &held)
 {
-    return numberedUntilFree(id, {}, takenIn(tmpl, &TextRegion::id));
+    return numberedUntilFree(id, {}, takenIn(tmpl, held, &TextRegion::id));
 }
 
-QString freeRegionName(const Template &tmpl, const QString &name)
+QString freeRegionName(const Template &tmpl, const QString &name, const std::optional<CopiedBox> &held)
 {
-    return numberedUntilFree(name, QStringLiteral(" "), takenIn(tmpl, &TextRegion::name));
+    return numberedUntilFree(name, QStringLiteral(" "), takenIn(tmpl, held, &TextRegion::name));
 }
 
-QString insertCopy(Template &tmpl, const CopiedBox &box, qsizetype at)
+QString insertCopy(Template &tmpl, const CopiedBox &box, qsizetype at, const std::optional<CopiedBox> &held)
 {
     TextRegion region = box.region;
     if (tmpl.kind != TemplateKind::Stage)
@@ -103,8 +107,8 @@ QString insertCopy(Template &tmpl, const CopiedBox &box, qsizetype at)
     // Without a credit box, the template's credit is off.
     if (tmpl.kind == TemplateKind::Lyrics && region.id == kCreditRegionId && !tmpl.region(kCreditRegionId))
         tmpl.creditSlides = box.creditSlides;
-    region.id = freeRegionId(tmpl, region.id);
-    region.name = freeRegionName(tmpl, region.name);
+    region.id = freeRegionId(tmpl, region.id, held);
+    region.name = freeRegionName(tmpl, region.name, held);
     QList<QRectF> taken;
     for (const TextRegion &r : tmpl.regions)
         taken << r.style.frame;

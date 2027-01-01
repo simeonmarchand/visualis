@@ -23,7 +23,7 @@ Template templateWith(const QRectF &frame)
     return t;
 }
 
-// The places of `t`'s text boxes, each once, rounded to a pixel or so.
+// The distinct places of `t`'s text boxes, rounded to about a pixel.
 qsizetype placesTaken(const Template &t)
 {
     QSet<QString> places;
@@ -50,7 +50,7 @@ private slots:
         QCOMPARE(freeFrameNear(box, 0, {box}), QRectF(0.12, 0.22, 0.3, 0.1));
         QCOMPARE(freeFrameNear(box, 0, {box, QRectF(0.12, 0.22, 0.3, 0.1)}), QRectF(0.14, 0.24, 0.3, 0.1));
 
-        // On an axis without room it goes the other way, or as far as it can.
+        // On an axis without room, the copy moves the other way, or as far as it can.
         const QRectF corner(0.7, 0.9, 0.3, 0.1);
         QCOMPARE(freeFrameNear(corner, 0, {corner}), QRectF(0.68, 0.88, 0.3, 0.1));
         const QRectF right(0.7, 0.2, 0.3, 0.1);
@@ -59,9 +59,9 @@ private slots:
         QCOMPARE(freeFrameNear(strip, 0, {strip}), QRectF(0, 0.88, 1, 0.1));
         const QRectF wide(0.002, 0, 0.99, 1);
         QCOMPARE(freeFrameNear(wide, 0, {wide}), QRectF(0.01, 0, 0.99, 1));
-        // A turned box can stick out past the edge.
+        // A turned box can extend past the edge.
         QCOMPARE(freeFrameNear(corner, 45, {corner}), QRectF(0.72, 0.92, 0.3, 0.1));
-        // When the way right and down is full, it goes back past the start.
+        // When every place to the right and down is taken, the copy goes to the other side of the original.
         const QRectF beside(0.68, 0.88, 0.3, 0.1);
         QCOMPARE(freeFrameNear(beside, 0, {beside, corner}), QRectF(0.66, 0.86, 0.3, 0.1));
 
@@ -69,7 +69,7 @@ private slots:
         QVERIFY(frameAllowed(freeFrameNear(thirds, 0, {thirds}), 0));
     }
 
-    // A box that fills the slide has nowhere to go.
+    // A box that fills the slide can't move.
     void aFullSlideBoxsCopyStaysOnIt()
     {
         const QRectF slide(0, 0, 1, 1);
@@ -79,8 +79,8 @@ private slots:
         QCOMPARE(t.region("text2")->style.frame, slide);
     }
 
-    // Duplicate copies the newest box each time, and Paste the same one. Either way, a template can fill up with copies
-    // that all show.
+    // Duplicate copies the newest box each time, and Paste copies the same box each time. With either one, a template can
+    // be filled with copies that are all visible.
     void everyCopyUpToTheLimitHasItsOwnPlace_data()
     {
         QTest::addColumn<QRectF>("frame");
@@ -126,6 +126,37 @@ private slots:
         QCOMPARE(freeRegionName(t, longest), longest.chopped(2) + " 2");
     }
 
+    // A box from a later version keeps what it shows, so that version still draws the copy.
+    void aCopyKeepsASourceThisVersionDoesntKnow()
+    {
+        Template t = builtInStageTemplate();
+        t.id = QUuid::createUuid();
+        QByteArray json = templateToJson(t);
+        QVERIFY(json.contains("\"timer\""));
+        json.replace("\"source\":\"timer\"", "\"source\":\"hologram\"").replace("\"source\": \"timer\"", "\"source\": \"hologram\"");
+        Template read = *templateFromJson(json).tmpl;
+        const CopiedBox box = *copiedBox(read, "timer");
+        QCOMPARE(box.region.source, RegionSource::Unknown);
+        const QString copy = insertCopy(read, box, 0);
+        const Template again = *templateFromJson(templateToJson(read)).tmpl;
+        QCOMPARE(again.region(copy)->source, RegionSource::Unknown);
+        QCOMPARE(again.region(copy)->extra.value("source").toString(), QStringLiteral("hologram"));
+    }
+
+    // Slides keep their own text for a box by its id. A copy made between Cut and Paste leaves that id for the cut box.
+    void aCopyLeavesTheIdOfTheBoxHeldForPaste()
+    {
+        Template t = templateWith(QRectF(0, 0, 0.1, 0.1));
+        t.regions << textBox("text2", "Text 2", QRectF(0.5, 0.5, 0.1, 0.1));
+        const std::optional<CopiedBox> held = copiedBox(t, "text2");
+        t.regions.removeLast();
+        const QString copy = insertCopy(t, *copiedBox(t, "text"), 2, held);
+        QCOMPARE(copy, QStringLiteral("text3"));
+        QCOMPARE(t.region(copy)->name, QStringLiteral("Text 3"));
+        QCOMPARE(insertCopy(t, *held, 3), QStringLiteral("text2"));
+        QCOMPARE(t.region("text2")->name, QStringLiteral("Text 2"));
+    }
+
     void whichBoxesATemplateTakes()
     {
         const Template lyrics = builtInLyricsTemplate(), scripture = builtInScriptureTemplate(), stage = builtInStageTemplate();
@@ -137,7 +168,8 @@ private slots:
         QCOMPARE(copyRefusal(lyrics, clock), QStringLiteral("Only a stage box can show \"Clock\"."));
         CopiedBox later = clock;
         later.region.source = RegionSource::Unknown;
-        QVERIFY(copyRefusal(stage, later).contains("later version"));
+        QCOMPARE(copyRefusal(stage, later), QString());
+        QVERIFY(copyRefusal(lyrics, later).contains("later version"));
 
         const CopiedBox main = *copiedBox(lyrics, "main"), reference = *copiedBox(scripture, "reference");
         QCOMPARE(copyRefusal(stage, main), QString());   // it shows the current slide there

@@ -683,7 +683,7 @@ QString TemplateEditor::duplicateRegion()
         setProblems({refusal}, {});
         return {};
     }
-    return regionAdded(insertCopy(m_tmpl, *box, selectedIndex() + 1));
+    return regionAdded(insertCopy(m_tmpl, *box, selectedIndex() + 1, m_copiedBox));
 }
 
 void TemplateEditor::setCopiedBox(std::optional<CopiedBox> box)
