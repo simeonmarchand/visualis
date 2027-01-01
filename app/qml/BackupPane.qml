@@ -12,10 +12,39 @@ import Visualis.Ui
 ScrollView {
     id: pane
     objectName: "backupPane"
-    clip: true
     contentWidth: availableWidth
+    contentItem.clip: false   // SettingsWindow clips it, with room for a row's outline
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
+
+    readonly property string changeFolderText: LibraryBackup.folder !== "" ? "Change…" : "Choose…"
+
+    VMenu {
+        id: folderMenu
+        objectName: "backupFolderMenu"
+        VMenuItem {
+            objectName: "chooseBackupFolderItem"
+            text: pane.changeFolderText
+            onTriggered: backupFolderDialog.open()
+        }
+        VMenuItem {
+            objectName: "backUpNowItem"
+            text: "Back Up Now"
+            enabled: LibraryBackup.canBackUp
+            onTriggered: LibraryBackup.backUpNow()
+        }
+    }
+    VMenu {
+        id: backupMenu
+        objectName: "backupMenu"
+        property string path: ""
+        VMenuItem {
+            objectName: "restoreBackupItem"
+            text: "Restore…"
+            enabled: LibraryRestore.canRestore
+            onTriggered: LibraryRestore.inspect(backupMenu.path)
+        }
+    }
 
     ColumnLayout {
         width: pane.availableWidth
@@ -37,10 +66,17 @@ ScrollView {
                 font: Theme.fontBody
                 color: LibraryBackup.folder !== "" ? Theme.textPrimary : Theme.textTertiary
                 elide: Text.ElideMiddle
+
+                MenuTarget {
+                    anchors.fill: parent
+                    key: "backupFolder"
+                    markInset: -Theme.xs   // as in MenuRow
+                    menuFor: () => folderMenu
+                }
             }
             VButton {
                 objectName: "chooseBackupFolder"
-                text: LibraryBackup.folder !== "" ? "Change…" : "Choose…"
+                text: pane.changeFolderText
                 iconName: "folder"
                 compact: true
                 onClicked: backupFolderDialog.open()
@@ -163,12 +199,17 @@ ScrollView {
         Repeater {
             model: LibraryBackup.backups
 
-            RowLayout {
+            MenuRow {
                 id: backupRow
                 required property var modelData
                 required property int index
+                objectName: "backup" + index
                 Layout.fillWidth: true
-                spacing: Theme.sm
+                key: "backup:" + backupRow.modelData.path
+                menuFor: () => {
+                    backupMenu.path = backupRow.modelData.path
+                    return backupMenu
+                }
 
                 Label {
                     Layout.fillWidth: true

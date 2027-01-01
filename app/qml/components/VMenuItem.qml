@@ -22,6 +22,12 @@ MenuItem {
     // item that is only unavailable for now is disabled instead.
     property bool offered: true
 
+    // `clicked` comes before `triggered`, and an item acts on `triggered`.
+    onClicked: {
+        if (subMenu === null)
+            RightClick.choosing()
+    }
+
     // This width fits the whole label, so the VMenu can grow to show it.
     implicitWidth: leftPadding + row.leftPadding + (hasSwatch ? swatchBox.width + row.spacing : 0)
                    + label.implicitWidth + row.rightPadding + rightPadding

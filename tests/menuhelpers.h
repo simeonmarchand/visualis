@@ -9,7 +9,7 @@
 #include <functional>
 #include <utility>
 
-// Steps for the tests of right-click menus (#570, #571, #572).
+// These are steps for the tests of right-click menus (#570 to #573).
 
 // Right-clicks the point `at`. Returns "" if the menu named `menuName` under `scope` opened as soon as the button was
 // down and stayed open, and `state` returned the same value before and after. `state` returns what the click must not
@@ -58,6 +58,36 @@ inline QStringList menuTexts(QObject *menu)
 {
     return clickCentre(window, popupItem(menu, entry))
            && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+}
+
+// Returns the menu that is open in `window`, or null.
+inline QObject *openMenu(const QQuickWindow *window)
+{
+    std::function<QObject *(const QQuickItem *)> find = [&find](const QQuickItem *item) -> QObject * {
+        for (const QQuickItem *child : item->childItems()) {
+            // The QObject parent of a menu's list is the menu.
+            if (child->isVisible() && child->parent() && child->parent()->inherits("QQuickMenu")
+                && child->parent()->property("visible").toBool())
+                return child->parent();
+            if (QObject *menu = find(child))
+                return menu;
+        }
+        return nullptr;
+    };
+    return find(window->contentItem());
+}
+
+// Returns the text editors shown at or under `item`.
+inline QList<QQuickItem *> textEditors(QQuickItem *item)
+{
+    QList<QQuickItem *> found;
+    if (!item->isVisible())
+        return found;
+    if (item->inherits("QQuickTextInput") || item->inherits("QQuickTextEdit"))
+        found << item;
+    for (QQuickItem *child : item->childItems())
+        found += textEditors(child);
+    return found;
 }
 
 // Returns the marked targets in `item`, each as its key and its place in the window. While a list is still building a

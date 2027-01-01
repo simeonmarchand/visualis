@@ -22,6 +22,12 @@ Item {
     property real markSideInset: markInset
     readonly property bool marked: alsoMarked || (key !== "" && RightClick.key === key)
 
+    // If this is on, a text field under the target gets the click, because the menu there is about the text. A
+    // TextMenuTarget is over its own editor, so it turns this off.
+    property bool textFirst: true
+    // This is what the target covers, if that is more than its parent.
+    property Item covers: parent
+
     MouseArea {
         id: area
         anchors.fill: parent
@@ -30,55 +36,23 @@ Item {
         onPressed: mouse => {
             if (mouse.buttons !== Qt.RightButton)
                 return   // the left button is down, and may be dragging something
-            pressedAt = area.mapToItem(null, mouse.x, mouse.y)
+            if (target.textFirst && RightClick.isOverText(target, mouse.x, mouse.y)) {
+                mouse.accepted = false
+                return
+            }
+            RightClick.pressed(area.mapToItem(null, mouse.x, mouse.y))
             RightClick.open(target, mouse.x, mouse.y)
-            slip.restart()
         }
-        // As in Mac menus, the operator can press, drag to an item and let go. A small movement during a click must
-        // not choose an item, so the operator must hold the button for a moment and move the pointer.
-        // Near the window's edge the menu opens over the pointer, so without the move a long press would choose an item.
-        property point pressedAt   // in the window, because a list can move the target under a still pointer
-        function drags(at: point): bool {
-            return !slip.running && Math.hypot(at.x - pressedAt.x, at.y - pressedAt.y)
-                >= Application.styleHints.startDragDistance
-        }
-        onPositionChanged: mouse => {
-            const at = area.mapToItem(null, mouse.x, mouse.y)
-            if (drags(at))
-                RightClick.dragTo(at)
-        }
-        onReleased: mouse => {
-            const at = area.mapToItem(null, mouse.x, mouse.y)
-            if (drags(at))
-                RightClick.dropAt(at)
-        }
-    }
-    Timer {
-        id: slip
-        interval: Application.styleHints.mouseDoubleClickInterval
+        onPositionChanged: mouse => RightClick.moved(area.mapToItem(null, mouse.x, mouse.y))
+        onReleased: mouse => RightClick.released(area.mapToItem(null, mouse.x, mouse.y))
     }
 
-    // An accent line with a light line inside it. The selected look has only the accent line. The light line
-    // also shows on a colored header and on a picture.
-    Rectangle {
-        objectName: "menuMark"
+    MenuMark {
         visible: target.marked
         anchors.fill: parent
         anchors.margins: target.markInset
         anchors.leftMargin: target.markSideInset
         anchors.rightMargin: target.markSideInset
         radius: target.markRadius
-        color: "transparent"
-        border.width: 2
-        border.color: Theme.accent
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 2
-            radius: Math.max(0, parent.radius - 2)
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.textPrimary
-        }
     }
 }

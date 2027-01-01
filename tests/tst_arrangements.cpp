@@ -679,11 +679,14 @@ private slots:
         QTRY_VERIFY(name->isVisible() && name->hasActiveFocus());
         QTest::qWait(50);   // the field closes a moment after it loses the focus
         QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
-        // A right-click doesn't end the naming, as a left click on a chip doesn't.
+        // A right-click in the bar or elsewhere opens a menu and keeps the name that's being typed (#573).
         QTest::keyClick(window, Qt::Key_X);
         window->grabWindow();
-        for (const QPoint at : {chip("sequenceStepChip_0"), chip("masterGroupChip_0"), beside}) {
+        for (const QPoint at : {chip("sequenceStepChip_0"), chip("masterGroupChip_0"), beside, centreOf(*item(window, "librarySong0"))}) {
             QTest::mouseClick(window, Qt::RightButton, {}, at);
+            QVERIFY(openMenu(window));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!openMenu(window));
             QTest::qWait(50);   // as above
             QCOMPARE(bar->property("nameMode").toString(), QStringLiteral("rename"));
             QCOMPARE(name->property("text").toString(), QStringLiteral("x"));
@@ -696,6 +699,54 @@ private slots:
         QVERIFY(choose("arrangementBarMenu", "deleteArrangementItem"));
         QTRY_VERIFY((question = bar->findChild<QObject *>("arrangementDeleteDialog")) && question->property("opened").toBool());
         QCOMPARE(editor.arrangements().size(), 1);   // nothing is deleted before the answer
+    }
+
+    // A question ends the naming. The hidden name field must not get the focus back after it, because the live keys would
+    // then do nothing (#573).
+    void theKeysWorkAfterAQuestionEndsTheNaming_data()
+    {
+        QTest::addColumn<bool>("fromTheMenu");
+        QTest::newRow("Delete in the bar's menu") << true;
+        QTest::newRow("a step's x button") << false;
+    }
+    void theKeysWorkAfterAQuestionEndsTheNaming()
+    {
+        QFETCH(const bool, fromTheMenu);
+        const QString songId = createMultiGroupSong(QStringLiteral("Keys Song"));
+        ArrangementEditor editor;
+        openEditor(editor, songId);
+        QVERIFY(!editor.createArrangement(QStringLiteral("Full")).isEmpty());
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->resize(1280, 800);
+        m_services->showLibrarySong();
+        m_songs->select(songId);
+        QVERIFY(m_songs->goLive(1));   // the chorus
+        QTRY_VERIFY(findItem(window->contentItem(), "libraryArrangementsToggle")->isVisible());
+        click(window, findItem(window->contentItem(), "libraryArrangementsToggle"));
+        QQuickItem *bar = findItem(window->contentItem(), "libraryArrangementBar");
+        QTRY_VERIFY(findItem(bar, "sequenceStepChip_2"));
+        QMetaObject::invokeMethod(bar, "beginRename");
+        QTRY_VERIFY(findItem(bar, "arrangementNameInput")->hasActiveFocus());
+        window->grabWindow();
+
+        if (fromTheMenu) {
+            QTest::mouseClick(window, Qt::RightButton, {}, bar->mapToScene(QPointF(bar->width() - 4, 4)).toPoint());
+            QVERIFY(openMenu(window));
+            QVERIFY(chooseFromMenu(window, openMenu(window), "deleteArrangementItem"));
+        } else {
+            click(window, findItem(bar, "removeStepButton_1"));   // the live step
+        }
+        const QString dialog = fromTheMenu ? "arrangementDeleteDialog" : "arrangementOrderDialog";
+        QObject *question = nullptr;
+        QTRY_VERIFY((question = bar->findChild<QObject *>(dialog)) && question->property("opened").toBool());
+        QTRY_COMPARE(bar->property("nameMode").toString(), QString());
+        QVERIFY(QMetaObject::invokeMethod(question, "reject"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QTRY_VERIFY(window->property("liveKeysEnabled").toBool());
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 2);
     }
 
     // A bar's menus close when the bar is reused for another item or its order changes (#571). The service here has the

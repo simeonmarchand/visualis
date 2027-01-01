@@ -181,43 +181,53 @@ SideWindow {
             }
         }
 
-        StackLayout {
+        // Clips the panes that scroll. It's a little wider than they are, so the outline of a right-clicked row shows.
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: -Theme.xs
+            Layout.rightMargin: -Theme.xs
             visible: !searchResultsContainer.searching
-            currentIndex: tabs.currentIndex
+            clip: true
 
-            // Only the tab in front is enabled, so a field on the other can't keep the keys: typing
-            // or Return there would act where no one can see it.
-            PlanningCenterPane {
-                id: planningCenterPane
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            BiblesPane {
-                id: biblesPane
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            DisplaysPane {
-                onOutputWindowRequested: role => settingsWindow.outputWindowRequested(role)
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            MidiPane {
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            MappingsPane {
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            GroupsPane {
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            SlideLabelsPane {
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            GeneralPane {
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
-            }
-            BackupPane {
-                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+            StackLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.xs
+                anchors.rightMargin: Theme.xs
+                currentIndex: tabs.currentIndex
+
+                // Only the tab in front is enabled, so a field on the other can't keep the keys: typing
+                // or Return there would act where no one can see it.
+                PlanningCenterPane {
+                    id: planningCenterPane
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                BiblesPane {
+                    id: biblesPane
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                DisplaysPane {
+                    onOutputWindowRequested: role => settingsWindow.outputWindowRequested(role)
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                MidiPane {
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                MappingsPane {
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                GroupsPane {
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                SlideLabelsPane {
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                GeneralPane {
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
+                BackupPane {
+                    enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+                }
             }
         }
     }

@@ -59,6 +59,7 @@ RowLayout {
             y: -parent.y
             width: root.width
             height: root.height
+            covers: root
             key: "inspectorRow:" + root.resetObjectName
             menuFor: () => {
                 rowMenu.active = true

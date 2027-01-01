@@ -40,7 +40,75 @@ ColumnLayout {
         function onModelReset() {
             colorDialog.cancelIfOpen()
             startOverDialog.close()
+            rowMenu.dismiss()
         }
+    }
+
+    VMenu {
+        id: rowMenu
+        objectName: "groupPresetMenu"
+        property int row: -1
+        property string color: ""
+
+        VMenuItem {
+            objectName: "renameGroupPreset"
+            text: "Rename"
+            onTriggered: pane.rename(rowMenu.row)
+        }
+        VMenuItem {
+            objectName: "colorGroupPreset"
+            text: "Color…"
+            onTriggered: pane.chooseColor(rowMenu.row, rowMenu.color)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "removeGroupPreset"
+            text: "Remove"
+            onTriggered: pane.remove(rowMenu.row)
+        }
+    }
+    VMenu {
+        id: spaceMenu
+        objectName: "groupSpaceMenu"
+        VMenuItem {
+            objectName: "addGroupPresetItem"
+            text: "Add Group"
+            onTriggered: pane.addGroup()
+        }
+    }
+
+    // The rows' controls and their right-click menu use these.
+    function rename(row: int) {
+        list.positionViewAtIndex(row, ListView.Contain)
+        const group = list.itemAtIndex(row) as GroupRow
+        group?.editName()
+    }
+    function chooseColor(row: int, color: string) {
+        const shown = Theme.groupFill(color)
+        colorDialog.row = row
+        colorDialog.placeholder = color === "" ? shown : "transparent"
+        colorDialog.selectedColor = shown
+        colorDialog.open()
+    }
+    function remove(row: int) {
+        // A name or key field can still have the focus. Saving it first keeps the removed row from reporting its text
+        // later.
+        pane.forceActiveFocus()
+        GroupLibrary.remove(row)
+    }
+
+    component GroupRow: MenuRow {
+        markInset: 0   // the list clips at its rows
+        property TextField nameEdit
+        function editName() {
+            nameEdit.forceActiveFocus()
+            nameEdit.selectAll()
+        }
+    }
+
+    function addGroup() {
+        if (GroupLibrary.add() >= 0)
+            list.positionViewAtEnd()
     }
 
     Label {
@@ -91,25 +159,35 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: RowLayout {
+        // This is behind the rows, so it covers only the empty space.
+        MenuTarget {
+            parent: list
+            anchors.fill: parent
+            z: -1
+            key: "space:groups"
+            menuFor: () => spaceMenu
+        }
+
+        delegate: GroupRow {
             id: row
             required property int index
             required property string name
             required property string color
             required property string hotKey
             width: ListView.view.width - Theme.md
-            spacing: Theme.sm
+            nameEdit: nameField
+            key: "groupPreset:" + row.index
+            menuFor: () => {
+                rowMenu.row = row.index
+                rowMenu.color = row.color
+                return rowMenu
+            }
 
             VColorSwatch {
                 objectName: "groupPresetColor" + row.index
                 color: Theme.groupFill(row.color)
                 tooltipText: "Color for new " + row.name + " groups"
-                onClicked: {
-                    colorDialog.row = row.index
-                    colorDialog.placeholder = row.color === "" ? color : "transparent"
-                    colorDialog.selectedColor = color
-                    colorDialog.open()
-                }
+                onClicked: pane.chooseColor(row.index, row.color)
             }
             TextField {
                 id: nameField
@@ -145,12 +223,7 @@ ColumnLayout {
                 objectName: "groupPresetRemove" + row.index
                 iconName: "trash"
                 tooltipText: "Remove " + row.name
-                // The click leaves the focus in a name or key field. Saving it first keeps the removed row
-                // from reporting its text later.
-                onClicked: {
-                    forceActiveFocus()
-                    GroupLibrary.remove(row.index)
-                }
+                onClicked: pane.remove(row.index)
             }
         }
     }
@@ -173,10 +246,7 @@ ColumnLayout {
             objectName: "addGroupPreset"
             text: "Add Group"
             iconName: "plus"
-            onClicked: {
-                if (GroupLibrary.add() >= 0)
-                    list.positionViewAtEnd()
-            }
+            onClicked: pane.addGroup()
         }
         Label {
             objectName: "groupListReport"

@@ -156,10 +156,11 @@ Rectangle {
             clip: true
             text: root.formattedValue()
 
-            onActiveFocusChanged: {
-                if (activeFocus && root.editable)
+            Component.onCompleted: TextFieldClicks.acceptRightClicks(valueInput)
+            FieldFocus.onActiveChanged: {
+                if (FieldFocus.active && root.editable)
                     selectAll()
-                else if (!activeFocus)
+                else if (!FieldFocus.active)
                     root._rebindDisplay()
             }
 

@@ -121,6 +121,24 @@ bool SongUsageReport::remove(const QString &entryId)
     return true;
 }
 
+QString SongUsageReport::rowText(int row) const
+{
+    if (row < 0 || row >= m_rows.size())
+        return {};
+    QStringList columns = songUsageColumns(m_rows[row]);
+    for (QString &column : columns)
+        column = column.simplified();   // a tab or a new line in a name would start another column or row
+    return columns.join(u'\t');
+}
+
+QString SongUsageReport::allText() const
+{
+    QStringList lines;
+    for (int row = 0; row < m_rows.size(); ++row)
+        lines << rowText(row);
+    return lines.join(u'\n');
+}
+
 QString SongUsageReport::suggestedFileName() const
 {
     return tr("Song usage %1 to %2.csv").arg(from(), to());

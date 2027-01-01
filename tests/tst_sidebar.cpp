@@ -1301,9 +1301,8 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(menu, "close"));
             QTRY_VERIFY(!menu->property("visible").toBool());
         };
-        for (QObject *menu : item(window, "sidebar")->findChildren<QObject *>()) {
-            if (menu->inherits("QQuickMenu") && !menu->parent()->inherits("QQuickMenu"))
-                check(menu);
+        for (QObject *menu : sidebarMenus(window)) {
+            check(menu);
             if (QTest::currentTestFailed())
                 return;
         }
@@ -1318,14 +1317,10 @@ private slots:
     void everySidebarMenuHoldsTheKeys()
     {
         QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
-        QList<QObject *> menus;
-        for (QObject *object : item(window, "sidebar")->findChildren<QObject *>()) {
-            if (object->inherits("QQuickMenu") && !object->parent()->inherits("QQuickMenu"))
-                menus.append(object);
-        }
+        const QList<QObject *> menus = sidebarMenus(window);
         QVERIFY2(menus.size() >= 9, "the search missed the known sidebar menus");
 
-        for (QObject *menu : std::as_const(menus)) {
+        for (QObject *menu : menus) {
             const QString failure = popupHoldsTheKeys(window, menu);
             QVERIFY2(failure.isEmpty(), qPrintable(menu->objectName() + ": " + failure));
         }
@@ -1979,6 +1974,20 @@ private slots:
     }
 
 private:
+    // These are the sidebar's menus. Submenus and a dialog's menus are left out, because they open only from their menu
+    // or dialog. tst_settingsmenus opens the dialogs' menus (#573).
+    static QList<QObject *> sidebarMenus(QQuickWindow *window)
+    {
+        QList<QObject *> menus = item(window, "sidebar")->findChildren<QObject *>();
+        menus.removeIf([](const QObject *object) {
+            const QObject *outer = object->parent();
+            while (outer && !outer->inherits("QQuickPopup"))
+                outer = outer->parent();
+            return outer || !object->inherits("QQuickMenu");
+        });
+        return menus;
+    }
+
     QStringList titles() const
     {
         QStringList list;

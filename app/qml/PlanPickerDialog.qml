@@ -23,6 +23,26 @@ VDialog {
     onOpened: PlanImporter.loadServiceTypes()
     onServiceTypeIdChanged: if (serviceTypeId !== "") PlanImporter.loadPlans(serviceTypeId)
 
+    function importPlan(plan: var) { PlanImporter.importPlan(serviceTypeId, plan.id) }
+
+    VMenu {
+        id: planMenu
+        objectName: "planMenu"
+        property var plan: null   // as in PlanImporter.plans
+        VMenuItem {
+            objectName: "importPlanItem"
+            text: "Import"
+            enabled: !PlanImporter.busy
+            onTriggered: dialog.importPlan(planMenu.plan)
+        }
+        VMenuItem {
+            objectName: "openPlanItem"
+            text: "Open in Planning Center"
+            enabled: (planMenu.plan?.url ?? "") !== ""
+            onTriggered: Qt.openUrlExternally(planMenu.plan.url)
+        }
+    }
+
     contentItem: ColumnLayout {
         spacing: Theme.md
 
@@ -177,7 +197,16 @@ VDialog {
                         leftPadding: Theme.sm + 2
                         rightPadding: Theme.sm + 2
                         onClicked: plans.currentIndex = index
-                        onDoubleClicked: PlanImporter.importPlan(dialog.serviceTypeId, modelData.id)
+                        onDoubleClicked: dialog.importPlan(modelData)
+
+                        MenuTarget {
+                            anchors.fill: parent
+                            key: "plan:" + planRow.modelData.id
+                            menuFor: () => {
+                                planMenu.plan = planRow.modelData
+                                return planMenu
+                            }
+                        }
 
                         contentItem: RowLayout {
                             spacing: Theme.sm
@@ -288,7 +317,7 @@ VDialog {
             iconName: "cloud-download"
             variant: "primary"
             enabled: !PlanImporter.busy && dialog.plan !== null
-            onClicked: PlanImporter.importPlan(dialog.serviceTypeId, dialog.plan.id)
+            onClicked: dialog.importPlan(dialog.plan)
         }
     }
 }

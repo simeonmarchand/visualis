@@ -49,7 +49,8 @@ void MidiCueLog::add(const MidiMessage &message, Outcome outcome, const QString 
     }
     const QString input = m_inputs ? m_inputs->nameOf(message.input) : message.input;
     beginInsertRows({}, 0, 0);
-    m_entries.prepend({time, input, midiText(message), result, outcome, message.input, message.kind, message.channel});
+    m_entries.prepend({time, input, midiText(message), result, outcome, message.input, message.kind, message.channel,
+                       ++m_lastSerial});
     endInsertRows();
 }
 
@@ -72,11 +73,31 @@ QVariant MidiCueLog::data(const QModelIndex &index, int role) const
             return e.result + QStringLiteral(" (nothing to do)");
         return e.count > 1 ? QStringLiteral("%1 (%2 messages)").arg(e.result).arg(e.count) : e.result;
     case OutcomeRole: return int(e.outcome);
+    case SerialRole: return e.serial;
     }
     return {};
 }
 
+QString MidiCueLog::rowText(int row) const
+{
+    if (row < 0 || row >= rowCount())
+        return {};
+    QStringList columns;
+    for (const int role : {TimeRole, InputRole, MessageRole, ResultRole})
+        columns << data(index(row), role).toString();
+    return columns.join(u'\t');
+}
+
+QString MidiCueLog::allText() const
+{
+    QStringList lines;
+    for (int row = 0; row < rowCount(); ++row)
+        lines << rowText(row);
+    return lines.join(u'\n');
+}
+
 QHash<int, QByteArray> MidiCueLog::roleNames() const
 {
-    return {{TimeRole, "time"}, {InputRole, "input"}, {MessageRole, "message"}, {ResultRole, "result"}, {OutcomeRole, "outcome"}};
+    return {{TimeRole, "time"}, {InputRole, "input"}, {MessageRole, "message"}, {ResultRole, "result"}, {OutcomeRole, "outcome"},
+            {SerialRole, "serial"}};
 }

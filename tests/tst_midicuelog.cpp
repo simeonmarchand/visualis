@@ -72,6 +72,33 @@ private slots:
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Ran));
     }
 
+    // This is the text that Copy and Copy All in Settings put on the clipboard (#573).
+    void theTextOfTheLog()
+    {
+        MidiCueLog log(m_midi.get());
+        QCOMPARE(log.allText(), QString());
+        log.setClock([] { return QDateTime({2026, 12, 20}, {9, 30, 5}); });
+        log.add(noteOn(60), MidiCueLog::Outcome::Ran, "Next Slide");
+        log.add(noteOn(61), MidiCueLog::Outcome::NothingToDo, "Clear Text");
+        const QString newest = "09:30:05\tVisualis\tNote On 61 (velocity 100), channel 1\tClear Text (nothing to do)";
+        QCOMPARE(log.rowText(0), newest);
+        QCOMPARE(log.allText(), newest + "\n09:30:05\tVisualis\tNote On 60 (velocity 100), channel 1\tNext Slide");
+        QCOMPARE(log.rowText(2), QString());
+    }
+
+    // A cue's serial stays the same when later cues move its row, and no other cue has the same serial. The mark of an
+    // open menu uses the serial.
+    void aCueKeepsItsSerial()
+    {
+        MidiCueLog log(m_midi.get());
+        log.add(noteOn(60), MidiCueLog::Outcome::Ran, "Next Slide");
+        const QVariant first = roleData(log, 0, "serial");
+        QVERIFY(first.isValid());
+        log.add(noteOn(61), MidiCueLog::Outcome::Ran, "Clear Text");
+        QCOMPARE(roleData(log, 1, "serial"), first);
+        QVERIFY(roleData(log, 0, "serial") != first);
+    }
+
     // A message from an input MidiInputs doesn't list shows the input's key.
     void anUnlistedInputShowsItsKey()
     {

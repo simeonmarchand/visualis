@@ -57,7 +57,7 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 ### Right-click
 
-Right-click almost anything in Show mode, Edit, Theme, the sidebar, the right rail or the toolbar to open a menu of actions for it. You can also Ctrl-click, or click the trackpad with two fingers. An outline shows what the menu applies to.
+Right-click almost anything in Visualis to open a menu of actions for it. You can also Ctrl-click, or click the trackpad with two fingers. An outline shows what the menu applies to.
 
 - **A slide.** If you right-click one of several selected slides, the menu applies to all of them. If you right-click a slide outside the selection, the menu is for that slide only, and the selection stays. Some commands still end the selection, such as **Paste**. For a slide of a reading, text item, presentation or media item, the menu has the commands that apply to its item.
 - **An item's header in Show mode.** The menu has the same commands as the item's menu in the sidebar. It also has commands to edit the item or hide its slides.
@@ -66,8 +66,17 @@ Right-click almost anything in Show mode, Edit, Theme, the sidebar, the right ra
 - **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
 - **A box in Edit or Theme.** The menu applies to the box under the pointer, even if another box is selected. If boxes overlap, it applies to the top one. To change the slide's background, right-click the slide where there's no box. To zoom or to show rulers and guides, right-click the area around the slide.
 - **Copying a box in Theme.** Right-click a box to cut, copy, paste or duplicate it, bring it to the front, or send it to the back. To paste a box into another template, open that template and press ⌘V, or right-click the slide and choose **Paste Box**. If a command is dimmed, point at it to see why. Visualis keeps the copied box until you copy another one or open another library. If the template is in use, the screen shows the change at once.
+- **A text field.** The menu has **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete** and **Select All**. You can't copy a password or an API key.
+- **A list in Settings or in a dialog.** The menu has the same commands as the row's buttons. In the song usage report and the MIDI cue log, you can copy one row or all of them.
+- **A banner or a message.** Choose **Copy** to copy the whole message. You can then send it to someone who can help.
 
-A right-click doesn't change what's on screen, with one exception. If you're typing in a field in Edit's or Theme's right-hand panel, opening a menu applies what you've typed, as clicking elsewhere does. If what you're editing is live, the change can show at once. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
+A right-click doesn't change what's on screen.
+
+You can right-click something else while you're typing in a field, such as a slide's notes. Your text stays in the field, unsaved, while the menu is open. Most fields save it when you choose a command, click elsewhere or go to another field. Right-clicking another text field saves the first one, as clicking it does.
+
+To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide.
+
+To choose a command in one movement, hold the button down, drag to the command and let go.
 
 ### Slide labels
 

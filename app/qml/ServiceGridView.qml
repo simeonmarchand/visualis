@@ -365,7 +365,7 @@ ListView {
         z: -1
         key: "space:show"
         menuFor: () => {
-            list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+            list.forceActiveFocus()   // out of a search field, so the keys drive slides after the menu
             return list.spaceMenu
         }
     }
@@ -403,7 +403,7 @@ ListView {
             onTextEditRequested: list.itemActions.editText(ServiceList.openId, headerItem.item)
             onSettingsRequested: button => list.headerMenuFor(headerItem).popup(button, 0, button.height)
             menuFor: () => {
-                list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                list.forceActiveFocus()   // out of a search field, so the keys drive slides after the menu
                 return list.headerMenuFor(headerItem)
             }
         }
@@ -484,7 +484,7 @@ ListView {
                                 markInset: tile.borderWidth
                                 markRadius: Theme.radiusMd - markInset
                                 menuFor: () => {
-                                    list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                                    list.forceActiveFocus()   // out of a search field, so the keys drive slides after the menu
                                     return list.slideMenuFor(slideRow.itemIndex, tile.slideData, tile)
                                 }
                             }
@@ -585,7 +585,7 @@ ListView {
                         markInset: slideCard.border.width
                         markRadius: Theme.radiusMd - markInset
                         menuFor: () => {
-                            list.forceActiveFocus()   // out of any text field, so the keys drive slides after the menu
+                            list.forceActiveFocus()   // out of a search field, so the keys drive slides after the menu
                             return list.slideMenuFor(slideItem.itemIndex, slideItem.slideData, slideCard)
                         }
                     }

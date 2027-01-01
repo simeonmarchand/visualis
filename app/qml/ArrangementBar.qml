@@ -167,7 +167,7 @@ Rectangle {
         interval: 0
         repeat: false
         onTriggered: {
-            if (!nameInput.activeFocus && bar.nameMode !== ""
+            if (!nameInput.FieldFocus.active && bar.nameMode !== ""
                 && !saveNameBtn.down && !cancelNameBtn.down) {
                 bar.nameMode = ""
             }
@@ -483,7 +483,7 @@ Rectangle {
     MenuTarget {
         anchors.fill: parent
         key: bar.menuKey
-        menuFor: () => bar.nameMode === "" && editor.loaded ? bar.loadedMenu(barMenu) : null
+        menuFor: () => editor.loaded ? bar.loadedMenu(barMenu) : null
         markRadius: 0
     }
 
@@ -554,11 +554,17 @@ Rectangle {
                     }
                     onAccepted: bar.commitNameEdit()
                     Keys.onEscapePressed: bar.cancelNameEdit(true)
-                    onActiveFocusChanged: {
+                    FieldFocus.onActiveChanged: {
                         // Passive focus loss (Esc shortcut or clicking elsewhere) closes inline
                         // entry on the next tick without stealing focus back from the new target.
-                        if (!activeFocus && bar.nameMode !== "")
+                        if (!FieldFocus.active && bar.nameMode !== "")
                             focusCancelTimer.restart()
+                    }
+                    // If a question ended the naming, Qt gives the focus back to this field when the question closes,
+                    // although it's hidden. The live keys would then do nothing.
+                    onActiveFocusChanged: {
+                        if (activeFocus && bar.nameMode === "")
+                            focus = false
                     }
                 }
 
@@ -744,8 +750,6 @@ Rectangle {
                         anchors.fill: parent
                         key: bar.menuKey + ":group:" + masterChip.modelData.id
                         menuFor: () => {
-                            if (bar.nameMode !== "")
-                                return null   // the menu would take the focus, which ends the naming
                             const menu = bar.loadedMenu(groupMenu) as ArrangementGroupMenu
                             menu.group = masterChip.modelData
                             return menu
@@ -904,8 +908,6 @@ Rectangle {
                                 anchors.fill: parent
                                 key: bar.menuKey + ":step:" + stepChip.index + ":" + stepChip.modelData.groupId
                                 menuFor: () => {
-                                    if (bar.nameMode !== "")
-                                        return null   // the menu would take the focus, which ends the naming
                                     const menu = bar.loadedMenu(stepMenu) as ArrangementStepMenu
                                     menu.index = stepChip.index
                                     menu.step = stepChip.modelData

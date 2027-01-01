@@ -12,10 +12,26 @@ import Visualis.Ui
 ScrollView {
     id: pane
     objectName: "midiPane"
-    clip: true
     contentWidth: availableWidth
+    contentItem.clip: false   // SettingsWindow clips it, with room for a row's outline
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
+
+    VMenu {
+        id: inputMenu
+        objectName: "midiInputMenu"
+        property var input: ({})   // as in MidiInputs.inputs
+        VMenuItem {
+            objectName: "toggleMidiInputItem"
+            text: inputMenu.input.chosen ? "Don't Use" : "Use"
+            onTriggered: MidiInputs.setChosen(inputMenu.input.key, !inputMenu.input.chosen)
+        }
+    }
+    CopyMenu {
+        id: cueMenu
+        objectName: "midiCueMenu"
+        allText: () => MidiCueLog.allText()
+    }
 
     ColumnLayout {
         width: pane.availableWidth
@@ -60,6 +76,14 @@ ScrollView {
                         MidiInputs.setChosen(inputRow.input.key, checked)
                         checked = Qt.binding(() => inputRow.input.chosen)
                     }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: "midiInput:" + inputRow.input.key
+                        menuFor: () => {
+                            inputMenu.input = inputRow.input
+                            return inputMenu
+                        }
+                    }
                 }
                 Label {
                     visible: inputRow.input.chosen && !inputRow.input.present
@@ -99,6 +123,14 @@ ScrollView {
             id: cueLog
             objectName: "midiCueLog"
             Layout.fillWidth: true
+            // Room for a row's outline inside what the list clips.
+            Layout.topMargin: -Theme.xs
+            Layout.leftMargin: -Theme.xs
+            Layout.rightMargin: -Theme.xs
+            topMargin: Theme.xs
+            bottomMargin: Theme.xs
+            leftMargin: Theme.xs
+            rightMargin: Theme.xs
             Layout.preferredHeight: 240
             visible: count > 0
             clip: true
@@ -113,7 +145,7 @@ ScrollView {
                 text: "00:00:00"
             }
 
-            delegate: RowLayout {
+            delegate: MenuRow {
                 id: entry
                 required property int index
                 required property string time
@@ -121,9 +153,15 @@ ScrollView {
                 required property string message
                 required property string result
                 required property int outcome
+                required property int serial
                 objectName: "midiCueLogEntry" + index
-                width: ListView.view.width
-                spacing: Theme.sm
+                width: ListView.view.width - 2 * Theme.xs
+                key: "cue:" + entry.serial
+                menuFor: () => {
+                    // This takes the text now, because a new cue moves the rows down.
+                    cueMenu.copied = MidiCueLog.rowText(entry.index)
+                    return cueMenu
+                }
 
                 Label {
                     Layout.preferredWidth: timeWidth.advanceWidth

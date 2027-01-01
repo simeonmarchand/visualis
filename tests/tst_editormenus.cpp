@@ -117,6 +117,22 @@ private slots:
         QTRY_VERIFY(name->isVisible() && name->hasActiveFocus());
         for (const char key : {'N', 'e', 'w'})
             QTest::keyClick(m_window, key);
+        // A right-click on another box keeps the name open. A right-click on the name opens the menu for its text (#573).
+        QCOMPARE(opens("templateObject_" + boxes[0], "templateBoxMenu"), QString());
+        QVERIFY(close("templateBoxMenu"));
+        QVERIFY(name->isVisible() && name->hasActiveFocus());
+        QCOMPARE(name->property("text").toString(), QStringLiteral("New"));
+        // Beside the name, the row still has its own menu.
+        QCOMPARE(opens("templateObjectVisibility_" + box, "templateBoxMenu"), QString());
+        QVERIFY(close("templateBoxMenu"));
+        QVERIFY(name->isVisible() && name->hasActiveFocus());
+        QVERIFY(clickCentre(m_window, name, Qt::RightButton));
+        QCOMPARE(openMenu(m_window)->objectName(), QStringLiteral("textMenu"));
+        QVERIFY(chooseFromMenu(m_window, openMenu(m_window), "textMenuSelectAll"));
+        QVERIFY(name->isVisible() && name->hasActiveFocus());
+        QCOMPARE(name->property("selectedText").toString(), QStringLiteral("New"));
+        for (const char key : {'N', 'e', 'w'})
+            QTest::keyClick(m_window, key);
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE(m_editor->regionName(), QStringLiteral("New"));
 
@@ -292,9 +308,17 @@ private slots:
         QCOMPARE(keys("main"), QStringLiteral("⌘V"));
         at("templateObjectsList")->forceActiveFocus();
         QCOMPARE(keys("text"), QStringLiteral("⌘C⌘V⌘D"));
+        at("templateInspector")->setProperty("tab", "box");   // a hidden field can't keep the focus
         at("regionName")->forceActiveFocus();
-        QVERIFY(at("regionName")->hasActiveFocus());
+        QVERIFY(at("regionName")->isVisible() && at("regionName")->hasActiveFocus());
         QCOMPARE(keys("text"), QString());
+        // While a menu is open over a name being typed, the user is still typing (#573).
+        QCOMPARE(opens("templateObject_text", "templateBoxMenu"), QString());
+        QVERIFY(!at("themeView")->property("copyKeyMeansBox").toBool());
+        QVERIFY(close("templateBoxMenu"));
+        QVERIFY(at("regionName")->hasActiveFocus());
+        at("templateObjectsList")->forceActiveFocus();
+        QVERIFY(at("themeView")->property("copyKeyMeansBox").toBool());
 
         const auto reason = [this](const char *entry) {
             return menu("templateBoxMenu")->findChild<QObject *>(entry)->property("toolTip").toString();

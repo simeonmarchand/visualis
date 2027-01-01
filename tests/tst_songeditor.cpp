@@ -4798,6 +4798,41 @@ private slots:
         QVERIFY(picker->findChild<QQuickItem *>("noBackground")->isEnabled());
     }
 
+    // A right-click alone doesn't save text that is being typed in the inspector (#573). If it did, a half-typed note
+    // would show on the stage.
+    void aRightClickKeepsWhatsBeingTypedUnsaved()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QTRY_VERIFY(slideTile(strip, 1));
+        QVERIFY(clickCentre(main, slideTile(strip, 1)));
+        QTRY_COMPARE(windowEditor->selectedKeys().size(), 1);
+        QVERIFY(clickCentre(main, findItem(editView, "slideNotesToggle")));
+        QQuickItem *notes = findItem(editView, "slideNotesField");
+        QTRY_VERIFY(notes->isVisible());
+        notes->forceActiveFocus();
+        for (const char key : {'w', 'a', 'i', 't'})
+            QTest::keyClick(main, key);
+        main->grabWindow();
+        const auto state = [&] { return QVariantList{windowEditor->slideNotes(), notes->property("text")}; };
+        const QVariantList typed{QString(), QStringLiteral("wait")};
+        QCOMPARE(state(), typed);
+        for (QQuickItem *at : {slideTile(strip, 1), findItem(main->contentItem(), "audienceOutputToggle")}) {
+            QVERIFY(clickCentre(main, at, Qt::RightButton));
+            QVERIFY(openMenu(main));
+            QCOMPARE(state(), typed);
+            QTest::keyClick(main, Qt::Key_Escape);
+            QTRY_VERIFY(!openMenu(main));
+            QCOMPARE(state(), typed);
+            QVERIFY(notes->hasActiveFocus());
+        }
+        QVERIFY(clickCentre(main, slideTile(strip, 1)));   // a left click saves it, as before
+        notes->setProperty("focus", false);
+        QTRY_COMPARE(windowEditor->slideNotes(), QStringLiteral("wait"));
+    }
+
     // #180: Edit mode UI controls for B/I/U/S, Capitalization, Justify, Letter Spacing, Box Opacity
     // & Fill, inline editor typography, Slide Enabled, Slide Background, and Slide Notes drawer.
     void editModeTypographyBoxFillAndSlideMetadataUi()

@@ -60,7 +60,7 @@ InspectorFrame {
                 inspector.contextATab = "slide"
             inspector._prevSelectedCount = n
             const selKey = inspector.session.selectedKeys.join(",")
-            if (selKey !== inspector._trackedNotesSelection || !notesField.activeFocus) {
+            if (selKey !== inspector._trackedNotesSelection || !notesField.FieldFocus.active) {
                 inspector._trackedNotesSelection = selKey
                 inspector.syncNotesField()
             }
@@ -70,7 +70,7 @@ InspectorFrame {
             if (n === 0 && inspector.contextATab === "slide")
                 inspector.contextATab = "document"
             inspector._prevSelectedCount = n
-            if (!notesField.activeFocus)
+            if (!notesField.FieldFocus.active)
                 inspector.syncNotesField()
         }
     }
@@ -185,8 +185,8 @@ InspectorFrame {
                     }
                     inspector._notesDirty = true
                 }
-                onActiveFocusChanged: {
-                    if (!activeFocus)
+                FieldFocus.onActiveChanged: {
+                    if (!FieldFocus.active)
                         inspector.commitSlideNotes()
                 }
             }

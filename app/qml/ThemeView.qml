@@ -79,8 +79,14 @@ Item {
     // has it. The keys of Copy and Duplicate do, unless the user is typing. Paste needs no selected box.
     readonly property bool cutKeyMeansBox: boxArmed && view.Window.activeFocusItem === view
     readonly property bool copyKeyMeansBox: boxInUse && !typing
-    readonly property bool typing: view.Window.activeFocusItem instanceof TextInput
-                                   || view.Window.activeFocusItem instanceof TextEdit
+    // An open right-click menu has the focus, but the user is still typing in the field that had it before (#573).
+    readonly property bool typing: _lastField?.FieldFocus.active ?? false
+    property Item _lastField: null
+    readonly property Item _focused: view.Window.activeFocusItem
+    on_FocusedChanged: {
+        if (_focused instanceof TextInput || _focused instanceof TextEdit)
+            _lastField = _focused
+    }
     // The box for the Edit menu's Cut, and the one for its Copy and Duplicate, as in TemplateEditor.regions, or null.
     readonly property var cutBox: cutKeyMeansBox ? selectedBox : null
     readonly property var pickedBox: copyKeyMeansBox ? selectedBox : null

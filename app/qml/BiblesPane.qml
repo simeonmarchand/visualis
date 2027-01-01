@@ -12,14 +12,37 @@ import Visualis.Ui
 ScrollView {
     id: pane
     objectName: "biblesPane"
-    clip: true
     contentWidth: availableWidth
+    contentItem.clip: false   // SettingsWindow clips it, with room for a row's outline
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
     // Only what this build can show: no bundled translation missing from it, nothing turned off.
     readonly property var enabledAbbrevs: BibleLibrary.translations.filter(t => t.ready).map(t => t.abbrev)
     readonly property var bundledAbbrevs: BibleLibrary.translations.filter(t => t.bundled && t.ready).map(t => t.abbrev)
+
+    readonly property bool canRemove: BibleInstaller.status === BibleInstaller.Idle
+
+    VMenu {
+        id: translationMenu
+        objectName: "translationMenu"
+        property var translation: ({})   // as in BibleLibrary.translations
+        VMenuItem {
+            objectName: "defaultTranslationItem"
+            text: "Make Default"
+            enabled: pane.enabledAbbrevs.includes(translationMenu.translation.abbrev)
+                     && translationMenu.translation.abbrev !== BibleLibrary.defaultTranslation
+            onTriggered: BibleLibrary.setDefaultTranslation(translationMenu.translation.abbrev)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "removeTranslationItem"
+            text: "Remove…"
+            offered: translationMenu.translation.installed ?? false
+            enabled: pane.canRemove
+            onTriggered: removeDialog.ask(translationMenu.translation.abbrev)
+        }
+    }
 
     // Settings calls this each time it opens, as the dialog's onOpened did.
     function shown() {
@@ -52,78 +75,88 @@ ScrollView {
         Repeater {
             model: BibleLibrary.translations
 
-            delegate: ColumnLayout {
+            delegate: MenuRow {
                 id: row
                 required property var modelData
+                objectName: "translationRow" + modelData.abbrev
                 Layout.fillWidth: true
-                spacing: Theme.xs
+                key: "translation:" + row.modelData.abbrev
+                menuFor: () => {
+                    translationMenu.translation = row.modelData
+                    return translationMenu
+                }
 
-                RowLayout {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: Theme.sm
+                    spacing: Theme.xs
 
-                    Label {
-                        text: row.modelData.abbrev
-                        font: Theme.fontSection
-                        color: Theme.textPrimary
-                        Layout.minimumWidth: 48
-                    }
-                    Label {
-                        text: row.modelData.name
-                        font: Theme.fontBody
-                        color: Theme.textSecondary
-                        elide: Text.ElideRight
+                    RowLayout {
                         Layout.fillWidth: true
+                        spacing: Theme.sm
+
+                        Label {
+                            text: row.modelData.abbrev
+                            font: Theme.fontSection
+                            color: Theme.textPrimary
+                            Layout.minimumWidth: 48
+                        }
+                        Label {
+                            text: row.modelData.name
+                            font: Theme.fontBody
+                            color: Theme.textSecondary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        VButton {
+                            objectName: "removeTranslation" + row.modelData.abbrev
+                            visible: row.modelData.installed
+                            enabled: pane.canRemove
+                            text: "Remove…"
+                            variant: "ghost"
+                            compact: true
+                            onClicked: removeDialog.ask(row.modelData.abbrev)
+                        }
+                        VBadge {
+                            text: row.modelData.source
+                            tone: "neutral"
+                        }
+                        VBadge {
+                            text: row.modelData.status
+                            tone: row.modelData.status === "Ready" ? "success" : "warning"
+                        }
                     }
-                    VButton {
-                        objectName: "removeTranslation" + row.modelData.abbrev
-                        visible: row.modelData.installed
-                        enabled: BibleInstaller.status === BibleInstaller.Idle
-                        text: "Remove…"
-                        variant: "ghost"
-                        compact: true
-                        onClicked: removeDialog.ask(row.modelData.abbrev)
+                    Label {
+                        objectName: "translationNote" + row.modelData.abbrev
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        text: row.modelData.note
+                        font: Theme.fontCaption
+                        color: Theme.warning
+                        wrapMode: Text.WordWrap
                     }
-                    VBadge {
-                        text: row.modelData.source
-                        tone: "neutral"
+                    // API.Bible's terms require the whole notice, the publisher's site and a link to API.Bible.
+                    Label {
+                        objectName: "translationCopyright" + row.modelData.abbrev
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        text: row.modelData.copyright
+                        textFormat: Text.PlainText
+                        font: Theme.fontCaption
+                        color: Theme.textTertiary
+                        wrapMode: Text.WordWrap
                     }
-                    VBadge {
-                        text: row.modelData.status
-                        tone: row.modelData.status === "Ready" ? "success" : "warning"
+                    Label {
+                        objectName: "translationLinks" + row.modelData.abbrev
+                        readonly property string publisher: row.modelData.publisher.toString()
+                        visible: row.modelData.fromApi
+                        text: (publisher !== "" ? "<a href=\"" + encodeURI(publisher) + "\">Publisher's site</a>  ·  " : "")
+                              + "Text from <a href=\"https://api.bible\">API.Bible</a>"
+                        textFormat: Text.StyledText
+                        font: Theme.fontCaption
+                        color: Theme.textTertiary
+                        linkColor: Theme.accent
+                        onLinkActivated: link => Qt.openUrlExternally(link)
                     }
-                }
-                Label {
-                    objectName: "translationNote" + row.modelData.abbrev
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: row.modelData.note
-                    font: Theme.fontCaption
-                    color: Theme.warning
-                    wrapMode: Text.WordWrap
-                }
-                // API.Bible's terms require the whole notice, the publisher's site and a link to API.Bible.
-                Label {
-                    objectName: "translationCopyright" + row.modelData.abbrev
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: row.modelData.copyright
-                    textFormat: Text.PlainText
-                    font: Theme.fontCaption
-                    color: Theme.textTertiary
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    objectName: "translationLinks" + row.modelData.abbrev
-                    readonly property string publisher: row.modelData.publisher.toString()
-                    visible: row.modelData.fromApi
-                    text: (publisher !== "" ? "<a href=\"" + encodeURI(publisher) + "\">Publisher's site</a>  ·  " : "")
-                          + "Text from <a href=\"https://api.bible\">API.Bible</a>"
-                    textFormat: Text.StyledText
-                    font: Theme.fontCaption
-                    color: Theme.textTertiary
-                    linkColor: Theme.accent
-                    onLinkActivated: link => Qt.openUrlExternally(link)
                 }
             }
         }

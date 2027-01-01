@@ -40,6 +40,7 @@ public:
         MessageRole,                   // midiText(message)
         ResultRole,                    // what it did, as the operator reads it
         OutcomeRole,                   // Outcome
+        SerialRole,                    // names the entry, whose row changes as cues come in
     };
 
     // A service sends a few hundred cues, each usually followed by a Note Off.
@@ -61,6 +62,12 @@ public:
     // Where the log reads the time, for tests. The default is the system clock.
     void setClock(std::function<QDateTime()> clock) { m_clock = std::move(clock); }
 
+    // Returns the entry as one line for the clipboard (#573), with tabs between its columns. Returns "" if there is no
+    // such row.
+    Q_INVOKABLE QString rowText(int row) const;
+    // Returns every entry, newest first, one per line.
+    Q_INVOKABLE QString allText() const;
+
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -77,6 +84,7 @@ private:
         QString inputKey;
         visualis::MidiMessage::Kind kind;
         int channel = 0;
+        int serial = 0;
         int count = 1;
     };
 
@@ -85,5 +93,6 @@ private:
 
     QPointer<MidiInputs> m_inputs;
     QList<Entry> m_entries;   // newest first
+    int m_lastSerial = 0;
     std::function<QDateTime()> m_clock = [] { return QDateTime::currentDateTime(); };
 };
