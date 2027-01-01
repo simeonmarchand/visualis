@@ -19,11 +19,14 @@ Rectangle {
 
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
+    // Returns the right-click menu of the space below the boxes.
+    required property var spaceMenuFor
 
     // Applies what the user is typing elsewhere. Each change made here calls this first.
     signal beforeMutate()
     signal templatePicked(string templateId)
     signal templateAdded()
+    signal renameRequested()   // for the open template
     signal deleteRequested(string note)
     signal boxPicked(string regionId)
     signal boxAdded()
@@ -50,6 +53,12 @@ Rectangle {
             const top = Math.max(stageSection.y, rowBottom - sectionsScroll.height)
             sectionsScroll.contentY = Math.max(0, Math.min(top, sectionsColumn.implicitHeight - sectionsScroll.height))
         }
+    }
+
+    function createTemplate(name: string, kind: string) {
+        list.beforeMutate()
+        if (list.editor.create(name, kind) !== "")
+            list.templateAdded()
     }
 
     // Called by the section headers' Duplicate button and the Edit menu's Duplicate (#558).
@@ -148,11 +157,7 @@ Rectangle {
                     objectName: "new" + section.infix + "TemplateButton"
                     iconName: "plus"
                     tooltipText: section.newName
-                    onClicked: {
-                        list.beforeMutate()
-                        if (list.editor.create(section.newName, section.kind) !== "")
-                            list.templateAdded()
-                    }
+                    onClicked: list.createTemplate(section.newName, section.kind)
                 },
                 HeaderButton {
                     objectName: "duplicate" + section.infix + "TemplateButton"
@@ -170,6 +175,12 @@ Rectangle {
                     onClicked: list.deleteRequested(section.deleteNote)
                 }
             ]
+
+            MenuTarget {
+                anchors.fill: parent
+                key: "templateKind:" + section.kind
+                menuFor: () => templateMenu.forSection(section, null)
+            }
         }
         ColumnLayout {
             objectName: section.prefix + "List"
@@ -200,6 +211,11 @@ Rectangle {
                         enabled: templateRow.selected && !list.editor.builtIn
                         onRequested: list.deleteRequested(section.deleteNote)
                     }
+                    MenuTarget {
+                        anchors.fill: parent
+                        key: deleteTarget.key
+                        menuFor: () => templateMenu.forSection(section, templateRow.modelData)
+                    }
                 }
             }
         }
@@ -229,6 +245,15 @@ Rectangle {
             contentHeight: sectionsColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: VScrollBar {}
+
+            MenuTarget {
+                parent: sectionsScroll
+                anchors.fill: parent
+                z: -1
+                key: "templates"
+                menuFor: () => newTemplateMenu
+                markRadius: 0
+            }
 
             ColumnLayout {
                 id: sectionsColumn
@@ -289,6 +314,7 @@ Rectangle {
             canHide: list.editor.kind === "stage"
             maxNameLength: list.editor.maxTextLength
             boxMenuFor: list.boxMenuFor
+            spaceMenuFor: list.spaceMenuFor
             onPicked: id => list.boxPicked(id)
             // A name being typed is saved to the box it was typed for.
             onRenamed: (id, name) => {
@@ -352,16 +378,75 @@ Rectangle {
         }
     }
 
-    VMenu {
+    AddBoxMenu {
         id: addBoxMenu
-        minimumWidth: 180
+        editor: list.editor
+        onChosen: source => list.addBox(source)
+    }
+
+    // The right-click menu of a template, which needn't be the open one, and of a kind's heading (#571).
+    VMenu {
+        id: templateMenu
+        objectName: "templateMenu"
+        property TemplateSection section: null
+        property var entry: null   // the template, as in `section.entries`, or null for the heading
+
+        function forSection(ofSection: TemplateSection, template: var): VMenu {
+            section = ofSection
+            entry = template
+            return templateMenu
+        }
+        // Opens the template before an item acts on it. A busy library keeps the one that's open.
+        function act(action: var) {
+            const id = templateMenu.entry.id
+            list.templatePicked(id)
+            if (list.editor.templateId === id)
+                action()
+        }
+
+        VMenuItem {
+            objectName: "newTemplateItem"
+            text: templateMenu.section?.newName ?? ""
+            onTriggered: list.createTemplate(templateMenu.section.newName, templateMenu.section.kind)
+        }
+        VMenuItem {
+            objectName: "duplicateTemplateItem"
+            text: "Duplicate"
+            offered: templateMenu.entry !== null
+            onTriggered: templateMenu.act(() => list.duplicateTemplate())
+        }
+        VMenuItem {
+            objectName: "renameTemplateItem"
+            text: "Rename…"
+            offered: templateMenu.entry?.builtIn === false
+            onTriggered: templateMenu.act(() => list.renameRequested())
+        }
+        VMenuItem {
+            objectName: "foldTemplatesItem"
+            text: templateMenu.section?.open ? "Collapse" : "Expand"
+            offered: templateMenu.entry === null
+            onTriggered: list.editor.setKindOpen(templateMenu.section.kind, !templateMenu.section.open)
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "deleteTemplateItem"
+            text: "Delete…"
+            offered: templateMenu.entry?.builtIn === false
+            onTriggered: templateMenu.act(() => list.deleteRequested(templateMenu.section.deleteNote))
+        }
+    }
+
+    // The right-click menu of the space below the templates.
+    VMenu {
+        id: newTemplateMenu
+        objectName: "newTemplateMenu"
         Repeater {
-            model: list.editor.sources
+            model: sectionsColumn.children.filter(s => s instanceof TemplateSection)
             delegate: VMenuItem {
-                required property var modelData
-                objectName: "addStageBox_" + modelData.source
-                text: modelData.name
-                onTriggered: list.addBox(modelData.source)
+                required property TemplateSection modelData
+                objectName: "newTemplateItem_" + modelData.kind
+                text: modelData.newName
+                onTriggered: list.createTemplate(modelData.newName, modelData.kind)
             }
         }
     }

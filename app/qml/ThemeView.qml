@@ -127,6 +127,21 @@ Item {
         onRemoveRequested: view.removeBox()
     }
 
+    TemplateSurfaceMenu {
+        id: surfaceMenu
+        objectName: "templateSurfaceMenu"
+        editor: view.templateEditor
+        onBoxAddRequested: source => {
+            view.commitPending()
+            templateList.addBox(source)
+        }
+        onBackgroundRequested: {
+            view.commitPending()
+            inspector.pickBackground()
+        }
+        onDuplicateRequested: templateList.duplicateTemplate()
+    }
+
     DeleteConfirm {
         id: confirmDelete
         objectName: "confirmDeleteTemplate"
@@ -149,6 +164,8 @@ Item {
             regions: view.regions
             boxArmed: view.boxArmed
             boxMenuFor: id => boxMenu.forBox(id)
+            spaceMenuFor: () => surfaceMenu
+            onRenameRequested: inspector.editName()
             onBeforeMutate: view.commitPending()
             onTemplatePicked: id => view.pick(id)
             onTemplateAdded: inspector.openTab("template")
@@ -166,6 +183,7 @@ Item {
             aspect: view.templateEditor.canvasAspect
             aspectLocked: view.aspectLocked
             boxMenuFor: id => boxMenu.forBox(id)
+            surfaceMenuFor: () => surfaceMenu
             onBoxPicked: id => view.focusBoxes(id)
         }
 

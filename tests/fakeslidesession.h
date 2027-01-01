@@ -56,6 +56,8 @@ public:
     bool resettable = false;        // what slidesResettable says
     int slideResets = 0;            // resetSlides calls
     QStringList boxEdits;           // "<region>: <command>" for each align, copy, paste and reset of a box (#571)
+    QStringList resetPaths;         // resetSlideProperty's paths
+    QStringList overridden;         // what overriddenProperties says
     QVariantMap resets;             // what resettable says
 
     // Opens another document the way SongEditor::setSongId does. It emits leavingDocument while the
@@ -159,7 +161,7 @@ public:
         return {};
     }
     QString slideScaling() const override { return QStringLiteral("shrink"); }
-    QStringList overriddenProperties() const override { return {}; }
+    QStringList overriddenProperties() const override { return overridden; }
     QStringList mixedProperties() const override { return {}; }
     bool slidesResettable() const override { return resettable; }
     QVariantMap slideTransition() const override { return transitionToJson(Transition{}).toVariantMap(); }
@@ -255,7 +257,7 @@ public:
         editedPaths << path;
         lastRegionEdited = m_regionId;
     }
-    void resetSlideProperty(const QString &) override {}
+    void resetSlideProperty(const QString &path) override { resetPaths << path; }
     void resetSlides() override { ++slideResets; }
     QVariantMap resettableIn(const QString &) const override { return resets; }
     void setSlideTransition(const QVariantMap &) override {}

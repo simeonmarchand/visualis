@@ -195,6 +195,9 @@ qt_add_qml_module(visualis_ui
         qml/AlignMenu.qml
         qml/SlideBoxMenu.qml
         qml/TemplateBoxMenu.qml
+        qml/SlideSurfaceMenu.qml
+        qml/TemplateSurfaceMenu.qml
+        qml/AddBoxMenu.qml
         qml/BoxStylePanel.qml
         qml/CollapsibleHeader.qml
         qml/ShadowSection.qml

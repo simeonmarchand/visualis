@@ -568,6 +568,55 @@ private slots:
         QVERIFY(!popupItem(menu, "editBoxText")->isVisible());
     }
 
+    // Where no box is, the slide has its own menu, which works on the slide shown when none is selected (#571).
+    void theSlidesMenuActsOnTheSlideShown()
+    {
+        m_session->resets = {{"slide", true}};
+        QQuickItem *artboard = nullptr;
+        QTRY_VERIFY((artboard = findItem(m_shell, "editSlideArtboard")) && artboard->width() > 100);
+        const QPoint corner = artboard->mapToScene(QPointF(artboard->width() - 6, artboard->height() - 6)).toPoint();
+        auto *menu = m_window->findChild<QObject *>("slideSurfaceMenu");
+        QTest::mousePress(m_window.get(), Qt::RightButton, {}, corner);
+        QVERIFY(menu->property("visible").toBool());
+        QTest::mouseRelease(m_window.get(), Qt::RightButton, {}, corner);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(m_session->selectedKeys(), QStringList());
+        QVERIFY(!popupItem(menu, "clearSlideBackgroundItem")->isEnabled());
+        QVERIFY(clickCentre(m_window.get(), popupItem(menu, "resetAllItem")));
+        QCOMPARE(m_session->slideResets, 1);
+        QCOMPARE(m_session->selectedKeys().size(), 1);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QTest::mouseClick(m_window.get(), Qt::RightButton, {}, corner);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(m_window.get(), popupItem(menu, "slideBackgroundItem")));
+        auto *picker = m_window->findChild<QObject *>("slideEditorBackgroundPicker");
+        QTRY_VERIFY(picker->property("opened").toBool());
+    }
+
+    // An inspector row that differs from the template has its reset button's command in a menu (#571).
+    void anOverriddenRowsMenuResetsIt()
+    {
+        m_session->overridden = {"weight"};
+        QVERIFY(QMetaObject::invokeMethod(m_shell, "pickBox", Q_ARG(QString, "main")));
+        QQuickItem *tab = findItem(m_shell, "textInspectorTab");
+        QTRY_VERIFY(tab->isVisible());
+        m_window->grabWindow();   // lays the tab out
+        const auto label = [&](const char *control) {   // left of the control, where the row's label is
+            return findItem(tab, control)->mapToScene(QPointF(-40, 10)).toPoint();
+        };
+        QTest::mouseClick(m_window.get(), Qt::RightButton, {}, label("fontFamily"));
+        QVERIFY(!m_window->findChild<QObject *>("inspectorRowMenu"));   // it follows the template
+        QTest::mousePress(m_window.get(), Qt::RightButton, {}, label("fontWeight"));
+        auto *menu = m_window->findChild<QObject *>("inspectorRowMenu");
+        QVERIFY(menu && menu->property("visible").toBool());
+        QTest::mouseRelease(m_window.get(), Qt::RightButton, {}, label("fontWeight"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(m_session->resetPaths, QStringList());
+        QVERIFY(clickCentre(m_window.get(), popupItem(menu, "resetRowItem")));
+        QCOMPARE(m_session->resetPaths, QStringList{"weight"});
+    }
+
     // The open menu takes the focus from the text, and the edit goes on all the same (#571).
     void theTextsMenuKeepsTheEditGoing()
     {

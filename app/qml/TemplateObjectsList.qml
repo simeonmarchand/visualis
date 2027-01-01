@@ -25,6 +25,8 @@ Rectangle {
 
     // Takes a box's id and returns its right-click menu.
     required property var boxMenuFor
+    // Returns the right-click menu of the space below the boxes.
+    required property var spaceMenuFor
 
     signal picked(string id)
     signal renamed(string id, string name)
@@ -97,6 +99,15 @@ Rectangle {
             // and a new model would rebuild the rows and cancel a double-click or drag under way.
             model: list.regions.length
             ScrollBar.vertical: VScrollBar {}
+
+            MenuTarget {
+                parent: rows
+                anchors.fill: parent
+                z: -1
+                key: "templateBoxes"
+                menuFor: () => list.spaceMenuFor()
+                markRadius: 0
+            }
 
             delegate: BoxRow {
                 id: row

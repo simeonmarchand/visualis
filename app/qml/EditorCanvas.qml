@@ -30,6 +30,9 @@ Item {
     // False while a drag or a text edit needs the mouse, so the zoomed canvas doesn't pan.
     property bool panEnabled: true
 
+    // Returns the right-click menu of the slide where no box is, or null to open the menu of the space around it.
+    property var surfaceMenuFor: null
+
     // What the editor draws on the screen. It is under the guides and clipped to the screen's edge.
     property alias screenItems: screenSlot.data
     // What the editor draws over the screen. It isn't clipped, so handles at the edges stay whole.
@@ -65,6 +68,48 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: Theme.bgSurfaceHover
+    }
+
+    // What the status bar's buttons do, for a right-click around the slide (#571).
+    component ViewItem: VMenuItem {
+        property real zoom: -1
+        inChoiceList: true
+        chosen: canvas.zoomScale === zoom
+        onTriggered: if (zoom >= 0) canvas.zoomScale = zoom
+    }
+    VMenu {
+        id: viewMenu
+        objectName: "canvasViewMenu"
+        ViewItem { text: "Fit"; zoom: 0 }
+        ViewItem { objectName: "viewZoom50"; text: "50%"; zoom: 0.5 }
+        ViewItem { text: "75%"; zoom: 0.75 }
+        ViewItem { text: "100%"; zoom: 1 }
+        ViewItem { text: "125%"; zoom: 1.25 }
+        VMenuSeparator {}
+        ViewItem {
+            objectName: "viewRulers"
+            text: "Rulers"
+            chosen: canvas.rulersVisible
+            onTriggered: canvas.rulersVisible = !canvas.rulersVisible
+        }
+        ViewItem {
+            objectName: "viewGuides"
+            text: "Safe Area and Snap Guides"
+            chosen: canvas.guidesVisible
+            onTriggered: canvas.guidesVisible = !canvas.guidesVisible
+        }
+        ViewItem {
+            objectName: "viewGrid"
+            text: "Grid Overlay"
+            chosen: canvas.gridVisible
+            onTriggered: canvas.gridVisible = !canvas.gridVisible
+        }
+        ViewItem {
+            objectName: "viewCheckerboard"
+            text: "Transparency Grid"
+            chosen: canvas.checkerboardVisible
+            onTriggered: canvas.checkerboardVisible = !canvas.checkerboardVisible
+        }
     }
 
     VMenu {
@@ -181,6 +226,15 @@ Item {
                 ScrollBar.vertical: VScrollBar {}
                 ScrollBar.horizontal: VScrollBar {}
 
+                MenuTarget {
+                    parent: stageViewport   // not the content, so the mark stays in view when the canvas is zoomed
+                    anchors.fill: parent
+                    z: -1
+                    key: "canvas"
+                    menuFor: () => viewMenu
+                    markRadius: 0
+                }
+
                 // The bar is in the margin above the artboard. Its parent is the viewport, not the content, so
                 // nothing moves when it shows or hides. If a zoomed slide is under the bar, scroll to the top to uncover it.
                 OnScreenBar {
@@ -295,6 +349,15 @@ Item {
                                     }
                                 }
                             }
+                        }
+
+                        // Over the slide, so its picture doesn't cover the mark, and under the boxes.
+                        MenuTarget {
+                            objectName: "canvasSurface"
+                            anchors.fill: parent
+                            key: "canvasSurface"
+                            menuFor: () => canvas.surfaceMenuFor?.() ?? viewMenu
+                            markRadius: 0
                         }
 
                         Item {

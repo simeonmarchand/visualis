@@ -173,6 +173,84 @@ private slots:
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
     }
 
+    // A template's menu is about that template, which opens once an item is chosen.
+    void aTemplateOpensItsMenu()
+    {
+        QVERIFY(openTheme("lyrics"));
+        const QString ours = m_editor->templateId(), builtIn = idText(builtInLyricsTemplate().id);
+        QCOMPARE(opens("template_" + builtIn, "templateMenu"), QString());
+        QCOMPARE(listed("templateMenu"), (QStringList{"New template", "Duplicate"}));
+        QVERIFY(choose("templateMenu", "duplicateTemplateItem"));
+        const QString copy = m_editor->templateId();
+        QVERIFY(copy != ours && copy != builtIn && !m_editor->builtIn());
+        layOut();
+
+        QCOMPARE(opens("template_" + ours, "templateMenu"), QString());
+        QCOMPARE(listed("templateMenu"), (QStringList{"New template", "Duplicate", "Rename…", "-", "Delete…"}));
+        QVERIFY(choose("templateMenu", "renameTemplateItem"));
+        QCOMPARE(m_editor->templateId(), ours);
+        QTRY_VERIFY(at("templateName")->hasActiveFocus());
+        QCOMPARE(at("templateName")->property("selectedText").toString(), QStringLiteral("Ours"));
+
+        // Delete asks, as its button does.
+        QCOMPARE(opens("template_" + copy, "templateMenu"), QString());
+        QVERIFY(choose("templateMenu", "deleteTemplateItem"));
+        QCOMPARE(m_editor->templateId(), copy);
+        QTRY_VERIFY(menu("confirmDeleteTemplate")->property("opened").toBool());
+        QVERIFY(m_templates->templates().contains(QUuid::fromString(copy)));
+    }
+
+    void headingsAndEmptySpaceOfferANewTemplate()
+    {
+        QVERIFY(openTheme("lyrics"));
+        QCOMPARE(opens("stageTemplateHeader", "templateMenu"), QString());
+        QCOMPARE(listed("templateMenu"), (QStringList{"New stage layout", "Expand"}));
+        QVERIFY(close("templateMenu"));
+        QQuickItem *sections = at("templateSections");
+        QCOMPARE(opens(sections->mapToScene(QPointF(60, sections->height() - 8)).toPoint(), "newTemplateMenu"), QString());
+        QCOMPARE(listed("newTemplateMenu"), (QStringList{"New template", "New scripture template", "New title template",
+                                                         "New lower third", "New stage layout"}));
+        QVERIFY(choose("newTemplateMenu", "newTemplateItem_title"));
+        QCOMPARE(m_editor->kind(), QStringLiteral("title"));
+    }
+
+    // Where no box is, the menu has what the template can get. Around the slide, it's about the canvas.
+    void theCanvasHasAMenuForTheSlideAndOneAroundIt()
+    {
+        QVERIFY(openTheme("lyrics"));
+        const QPoint corner = at("editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint();
+        QCOMPARE(opens(corner, "templateSurfaceMenu"), QString());
+        QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Text Box", "-", "Background…", "(Clear Background)", "-",
+                                                             "Duplicate Template"}));
+        QVERIFY(choose("templateSurfaceMenu", "addTextBoxItem"));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text"}));
+        QCOMPARE(opens(corner, "templateSurfaceMenu"), QString());
+        QVERIFY(choose("templateSurfaceMenu", "templateBackgroundItem"));
+        QTRY_VERIFY(menu("templateBackgroundPicker")->property("opened").toBool());
+        QVERIFY(close("templateBackgroundPicker"));
+
+        const QPoint around = at("canvasViewport")->mapToScene(QPointF(8, at("canvasViewport")->height() - 8)).toPoint();
+        QCOMPARE(opens(around, "canvasViewMenu"), QString());
+        QVERIFY(listed("canvasViewMenu").contains("*Fit"));
+        QVERIFY(choose("canvasViewMenu", "viewZoom50"));
+        QCOMPARE(at("templateCanvas")->property("zoomScale").toDouble(), 0.5);
+        const bool grid = at("canvasGridOverlay")->isVisible();
+        QCOMPARE(opens(around, "canvasViewMenu"), QString());
+        QVERIFY(listed("canvasViewMenu").contains("*50%") && listed("canvasViewMenu").contains(grid ? "*Grid Overlay" : "Grid Overlay"));
+        QVERIFY(choose("canvasViewMenu", "viewGrid"));
+        QCOMPARE(at("canvasGridOverlay")->isVisible(), !grid);
+
+        QVERIFY(!m_editor->create("Stage", "stage").isEmpty());
+        layOut();
+        QQuickItem *boxes = at("templateObjectsList");
+        const int count = int(m_editor->regions().size());
+        for (int i = 0; i < count - 1; ++i)   // so the list has space below its rows
+            m_editor->removeRegion();
+        layOut();
+        QCOMPARE(opens(boxes->mapToScene(QPointF(60, boxes->height() - 6)).toPoint(), "templateSurfaceMenu"), QString());
+        QCOMPARE(listed("templateSurfaceMenu"), (QStringList{"Add Box", "-", "Background…", "-", "Duplicate Template"}));
+    }
+
     // A built-in template can't be changed, so its boxes offer only what works.
     void aBuiltInsBoxOffersOnlyItsStyle()
     {
@@ -182,6 +260,9 @@ private slots:
         layOut();
         QCOMPARE(opens("boxMenuTarget_main", "templateBoxMenu"), QString());
         QCOMPARE(listed("templateBoxMenu"), QStringList{"Copy Text Style"});
+        QVERIFY(close("templateBoxMenu"));
+        QCOMPARE(opens(at("editSlideArtboard")->mapToScene(QPointF(6, 6)).toPoint(), "templateSurfaceMenu"), QString());
+        QCOMPARE(listed("templateSurfaceMenu"), QStringList{"Duplicate Template"});
     }
 };
 

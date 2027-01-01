@@ -81,14 +81,30 @@ FocusScope {
             shell.session.regionId = regionId
             return
         }
+        shell.pickShownSlide()
+        shell.session.regionId = regionId
+        shell.objectSelected = true
+        stageCanvas.forceActiveFocus()
+    }
+
+    // Selects the slide on the canvas if none is selected.
+    function pickShownSlide() {
         stageCanvas.commitInlineEdit()
         if (shell.session.selectedKeys.length === 0) {
             inspector.applyPendingFields()
             shell.session.selectSlide(shell.session.activeSlideKey, false)
         }
-        shell.session.regionId = regionId
-        shell.objectSelected = true
-        stageCanvas.forceActiveFocus()
+    }
+
+    SlideSurfaceMenu {
+        id: surfaceMenu
+        objectName: "slideSurfaceMenu"
+        session: shell.session
+        activeSlide: shell.activeSlide
+        onSlidePicked: shell.pickShownSlide()
+        onBackgroundRequested: backgroundPicker.pick(shell.session.slideBackgroundId,
+                                                     id => shell.session.setSlideBackground(id),
+                                                     shell.session.slideBackgroundMixed)
     }
 
     SlideBoxMenu {
@@ -199,6 +215,8 @@ FocusScope {
             live: liveDocument.live
             emptyContent: shell.emptyContent
             boxMenuFor: id => boxMenu.forBox(id)
+            // A reading's slides can't be changed, so a right-click there is about the canvas.
+            surfaceMenuFor: () => shell.activeSlide && shell.session.slidesEditable ? surfaceMenu.forSlide() : null
             onBeforeMutate: inspector.applyPendingFields()
             onObjectPicked: regionId => {
                 shell.session.regionId = regionId
