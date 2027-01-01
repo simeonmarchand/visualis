@@ -1,7 +1,9 @@
 #include "library/songusagereportqml.h"
 #include "live/songusagestore.h"
+#include "menuhelpers.h"
 #include "operatorharness.h"
 
+#include <QClipboard>
 #include <QFile>
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -190,6 +192,48 @@ private slots:
         QVERIFY(from->setProperty("text", "2025-01-01"));
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(report()->from(), QString("2025-01-01"));
+    }
+
+    // The text that the right-click menu copies (#573).
+    void theTextOfTheRows()
+    {
+        use("Joy", {2026, 12, 13}, "24016");
+        use("Joy", {2026, 12, 20}, "24016");
+        use("Noel\tNoel", {2026, 12, 20});
+        QVERIFY(report()->setRange("2026-12-01", "2026-12-31"));
+        QCOMPARE(report()->rowText(0), QString("Joy\t\t24016\t2"));
+        QCOMPARE(report()->rowText(2), QString());
+        QCOMPARE(report()->allText(), QString("Joy\t\t24016\t2\nNoel Noel\t\tNo CCLI number\t1"));
+    }
+
+    void rightClickingASongAndAUse()
+    {
+        use("Joy", QDate::currentDate(), "24016");
+        use("Noel", QDate::currentDate());
+        QQuickWindow *window = openReport();
+        window->grabWindow();
+        const QObject *dialog = window->findChild<QObject *>("songUsageDialog");
+        const auto state = [&] { return QVariantList{dialog->property("openSong"), report()->songs().size()}; };
+        const auto open = [&](const char *row, const char *menu) {
+            return rightClickOpens(window, centreOf(*item(window, row)), window, menu, state);
+        };
+        QCOMPARE(open("songUsageSong1", "songUsageSongMenu"), QString());
+        QCOMPARE(menuTexts(openMenu(window)), QStringList({"Copy", "Copy All", "-", "Show Its Dates"}));
+        snapshot(window, "song-usage");
+        QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageCopy"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), report()->rowText(1));
+        QCOMPARE(open("songUsageSong0", "songUsageSongMenu"), QString());
+        QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageCopyAll"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), report()->allText());
+        QCOMPARE(open("songUsageSong0", "songUsageSongMenu"), QString());
+        QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageDates"));
+        QTRY_VERIFY(findItem(window->contentItem(), "songUsageRemove0_0"));
+        window->grabWindow();
+
+        QCOMPARE(open("songUsageRemove0_0", "songUsageUseMenu"), QString());
+        QVERIFY(chooseFromMenu(window, openMenu(window), "songUsageRemoveUse"));
+        QTRY_VERIFY(window->findChild<QObject *>("songUsageRemoveConfirm")->property("opened").toBool());
+        QCOMPARE(report()->songs().size(), 2);
     }
 
     void removeAsksAndThenRemovesTheEntry()

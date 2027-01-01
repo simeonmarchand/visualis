@@ -121,6 +121,26 @@ bool SongUsageReport::remove(const QString &entryId)
     return true;
 }
 
+QString SongUsageReport::rowText(int row) const
+{
+    if (row < 0 || row >= m_rows.size())
+        return {};
+    const SongUsageRow &song = m_rows[row];
+    // A tab or a new line in a name would start another column or row.
+    return QStringList{song.title.simplified(), song.authors.simplified(),
+                       song.ccliNumber.isEmpty() ? tr("No CCLI number") : song.ccliNumber.simplified(),
+                       QString::number(song.uses.size())}
+        .join(u'\t');
+}
+
+QString SongUsageReport::allText() const
+{
+    QStringList lines;
+    for (int row = 0; row < m_rows.size(); ++row)
+        lines << rowText(row);
+    return lines.join(u'\n');
+}
+
 QString SongUsageReport::suggestedFileName() const
 {
     return tr("Song usage %1 to %2.csv").arg(from(), to());

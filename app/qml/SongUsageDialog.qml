@@ -74,6 +74,41 @@ VDialog {
         onAccepted: SongUsageReport.remove(entryId)
     }
 
+    function toggleDates(songId: string) { openSong = openSong === songId ? "" : songId }
+
+    VMenu {
+        id: songMenu
+        objectName: "songUsageSongMenu"
+        property string songId: ""
+        property string copied: ""
+        VMenuItem {
+            objectName: "songUsageCopy"
+            text: "Copy"
+            onTriggered: Clipboard.copy(songMenu.copied)
+        }
+        VMenuItem {
+            objectName: "songUsageCopyAll"
+            text: "Copy All"
+            onTriggered: Clipboard.copy(SongUsageReport.allText())
+        }
+        VMenuSeparator {}
+        VMenuItem {
+            objectName: "songUsageDates"
+            text: dialog.openSong === songMenu.songId ? "Hide Its Dates" : "Show Its Dates"
+            onTriggered: dialog.toggleDates(songMenu.songId)
+        }
+    }
+    VMenu {
+        id: useMenu
+        objectName: "songUsageUseMenu"
+        property var use: null   // the delegate
+        VMenuItem {
+            objectName: "songUsageRemoveUse"
+            text: "Remove…"
+            onTriggered: useMenu.use?.askToRemove()
+        }
+    }
+
     contentItem: ColumnLayout {
         spacing: Theme.md
 
@@ -150,7 +185,17 @@ VDialog {
                         padding: Theme.sm
                         rightPadding: Theme.lg
                         hoverEnabled: true
-                        onClicked: dialog.openSong = songRow.opened ? "" : songRow.modelData.songId
+                        onClicked: dialog.toggleDates(songRow.modelData.songId)
+
+                        MenuTarget {
+                            anchors.fill: parent
+                            key: "songUsage:" + songRow.modelData.songId
+                            menuFor: () => {
+                                songMenu.songId = songRow.modelData.songId
+                                songMenu.copied = SongUsageReport.rowText(songRow.index)
+                                return songMenu
+                            }
+                        }
 
                         background: Rectangle {
                             radius: Theme.radiusSm
@@ -223,35 +268,52 @@ VDialog {
                     Repeater {
                         model: songRow.opened ? songRow.modelData.entries : []
 
-                        delegate: RowLayout {
+                        delegate: Item {
                             id: useRow
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
                             Layout.leftMargin: Theme.xl + Theme.sm
                             Layout.rightMargin: Theme.lg
-                            spacing: Theme.sm
+                            implicitHeight: useColumns.implicitHeight
 
-                            Label {
-                                Layout.fillWidth: true
-                                text: useRow.modelData.text
-                                textFormat: Text.PlainText
-                                font: Theme.fontBody
-                                color: Theme.textSecondary
-                                elide: Text.ElideRight
+                            function askToRemove() {
+                                removeConfirm.entryId = modelData.id
+                                removeConfirm.message = "“" + songRow.modelData.title + "”, " + modelData.text
+                                                        + ".\n\nThis removes every time the song was shown that day "
+                                                        + (modelData.inService ? "in that service" : "outside a service")
+                                                        + ", not only the first. If the congregation sang it too, keep the entry. It counts once either way. "
+                                                        + "You can't undo this."
+                                removeConfirm.open()
                             }
-                            VIconButton {
-                                objectName: "songUsageRemove" + songRow.index + "_" + useRow.index
-                                iconName: "trash"
-                                tooltipText: "Remove this use"
-                                onClicked: {
-                                    removeConfirm.entryId = useRow.modelData.id
-                                    removeConfirm.message = "“" + songRow.modelData.title + "”, " + useRow.modelData.text
-                                                            + ".\n\nThis removes every time the song was shown that day "
-                                                            + (useRow.modelData.inService ? "in that service" : "outside a service")
-                                                            + ", not only the first. If the congregation sang it too, keep the entry. It counts once either way. "
-                                                            + "You can't undo this."
-                                    removeConfirm.open()
+
+                            RowLayout {
+                                id: useColumns
+                                anchors.fill: parent
+                                spacing: Theme.sm
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: useRow.modelData.text
+                                    textFormat: Text.PlainText
+                                    font: Theme.fontBody
+                                    color: Theme.textSecondary
+                                    elide: Text.ElideRight
+                                }
+                                VIconButton {
+                                    objectName: "songUsageRemove" + songRow.index + "_" + useRow.index
+                                    iconName: "trash"
+                                    tooltipText: "Remove this use"
+                                    onClicked: useRow.askToRemove()
+                                }
+                            }
+
+                            MenuTarget {
+                                anchors.fill: parent
+                                key: "songUse:" + useRow.modelData.id
+                                menuFor: () => {
+                                    useMenu.use = useRow
+                                    return useMenu
                                 }
                             }
                         }

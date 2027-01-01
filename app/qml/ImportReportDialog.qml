@@ -19,6 +19,12 @@ VDialog {
 
     onClosed: copied = false
 
+    function copyReport() {
+        Clipboard.copy(report)
+        copied = true
+        copiedReset.restart()
+    }
+
     Timer {
         id: copiedReset
         interval: 1500
@@ -51,6 +57,21 @@ VDialog {
                 padding: Theme.md
                 text: dialog.report
                 background: Item {}
+
+                TextMenuTarget {
+                    anchors.fill: parent
+                    key: "importReport"
+                    editor: reportArea
+                    menu: TextMenu {
+                        objectName: "importReportMenu"
+                        editor: reportArea
+                        VMenuItem {
+                            objectName: "copyReportItem"
+                            text: "Copy Report"
+                            onTriggered: dialog.copyReport()
+                        }
+                    }
+                }
             }
         }
     }
@@ -61,13 +82,7 @@ VDialog {
             iconName: dialog.copied ? "check" : "copy"
             variant: "secondary"
             enabled: dialog.report !== ""
-            onClicked: {
-                reportArea.selectAll()
-                reportArea.copy()
-                reportArea.deselect()
-                dialog.copied = true
-                copiedReset.restart()
-            }
+            onClicked: dialog.copyReport()
         }
 
         Item { Layout.fillWidth: true }
