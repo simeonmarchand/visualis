@@ -2,6 +2,7 @@ set_source_files_properties(
     qml/components/Theme.qml
     qml/components/Icons.qml
     qml/components/OpenDialogs.qml
+    qml/components/RightClick.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 )
 
@@ -46,6 +47,8 @@ qt_add_qml_module(visualis_ui
         qml/components/VDialog.qml
         qml/components/VDialogFooter.qml
         qml/components/VColorDialog.qml
+        qml/components/RightClick.qml
+        qml/components/MenuTarget.qml
         qml/components/VMenu.qml
         qml/components/VMenuItem.qml
         qml/components/VMenuSeparator.qml

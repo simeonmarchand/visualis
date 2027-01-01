@@ -181,15 +181,13 @@ Item {
             objectName: "showSlideMenuRefusal"
             text: root.refusal
             toolTip: root.refusal   // in full, if the menu is too narrow for it
-            visible: root.refusal !== ""
-            height: visible ? implicitHeight : 0
+            offered: root.refusal !== ""
             enabled: false
         }
         VMenuItem {
             objectName: "showSlideMenuCount"
             text: root.countText
-            visible: root.count > 1
-            height: visible ? implicitHeight : 0
+            offered: root.count > 1
             enabled: false
         }
         // Edits the slide's text in a box over its tile, without leaving Show mode (#530). On the live
@@ -244,8 +242,7 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuTime"
             text: "Time on Screen…"
-            visible: root.itemSlides !== null
-            height: visible ? implicitHeight : 0
+            offered: root.itemSlides !== null
             enabled: root.itemReady && root.itemSlides.item.advanceSeconds > 0
             toolTip: root.itemSlides === null || root.refusal !== "" || enabled ? ""
                 : root.itemReady ? "This item has no slide timer. Set one first with Slide timer… in the item's menu in the service list."

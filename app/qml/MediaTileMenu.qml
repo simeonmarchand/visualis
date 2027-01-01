@@ -34,11 +34,9 @@ ServiceMenu {
         popup()
     }
 
-    // An item that shows only in a playlist. Elsewhere it's disabled too, so the arrow keys pass over it.
+    // An item that shows only in a playlist.
     component PlaylistItem: VMenuItem {
-        visible: tileMenu.inPlaylist
-        enabled: tileMenu.inPlaylist
-        height: visible ? implicitHeight : 0
+        offered: tileMenu.inPlaylist
     }
 
     // A submenu with a few fixed choices. The file's current choice is checked.

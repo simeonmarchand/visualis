@@ -8,6 +8,12 @@ import Visualis.Ui
 Menu {
     id: menu
 
+    // A left click outside the menu only closes it. It doesn't click the slide tile under it (#570). A submenu isn't
+    // modal, so its parent menu keeps working.
+    modal: !nested
+    dim: false
+    property bool nested: false   // a submenu. The parent menu's delegate sets it.
+
     // The menu grows wider than minimumWidth to show its longest label in full, up to
     // maximumWidth. A label too long for maximumWidth ends in an ellipsis.
     property real minimumWidth: 210
@@ -18,8 +24,56 @@ Menu {
     readonly property real widestItem: {
         let widest = 0
         for (let i = 0; i < count; ++i)
-            widest = Math.max(widest, itemAt(i)?.implicitWidth ?? 0)
+            widest = Math.max(widest, (itemAt(i) as VMenuItem)?.offered === false ? 0 : itemAt(i)?.implicitWidth ?? 0)
         return widest
+    }
+
+    // The separators with a shown item on both sides. Of several in a row, it has the first.
+    readonly property var separatorsToShow: {
+        const shown = []
+        let waiting = null
+        let anyItem = false
+        for (let i = 0; i < count; ++i) {
+            const entry = itemAt(i)
+            if (entry instanceof VMenuSeparator) {
+                if (anyItem && waiting === null)
+                    waiting = entry
+            } else if ((entry as VMenuItem)?.offered ?? true) {
+                if (waiting !== null)
+                    shown.push(waiting)
+                waiting = null
+                anyItem = true
+            }
+        }
+        return shown
+    }
+    onSeparatorsToShowChanged: {
+        for (let i = 0; i < count; ++i) {
+            const separator = itemAt(i) as VMenuSeparator
+            if (separator)
+                separator.offered = separatorsToShow.includes(separator)
+        }
+    }
+
+    // Whether the menu or one of its open submenus covers a point of the window.
+    function covers(scenePosition: point): bool {
+        const box = contentItem.parent
+        if (box.contains(box.mapFromItem(null, scenePosition)))
+            return true
+        for (let i = 0; i < count; ++i) {
+            const sub = (itemAt(i) as VMenuItem)?.subMenu as VMenu
+            if (sub?.visible && sub.covers(scenePosition))
+                return true
+        }
+        return false
+    }
+
+    // The index of the item at a point of the window, or -1. It's for a pointer whose button was pressed before
+    // the menu opened, because the menu gets no hover events from it.
+    function indexUnder(scenePosition: point): int {
+        const list = contentItem as ListView
+        const at = list.mapFromItem(null, scenePosition)
+        return list.contains(at) ? list.indexAt(at.x + list.contentX, at.y + list.contentY) : -1
     }
 
     implicitWidth: Math.min(Math.max(minimumWidth, widestItem + leftPadding + rightPadding), maximumWidth)
@@ -27,23 +81,25 @@ Menu {
     // When this is false, the parent menu leaves this submenu out.
     property bool offered: true
     delegate: VMenuItem {
-        id: item
-        readonly property bool offered: (subMenu as VMenu)?.offered ?? true
-        visible: item.offered
-        // This doesn't use `visible`, which is false until the menu shows. With it, the items would move
-        // under the pointer just after the menu opens.
-        height: item.offered ? implicitHeight : 0
-        // The arrow keys pass over a disabled item, but not over a hidden one.
-        Binding on enabled {
-            when: !item.offered
-            value: false
+        offered: (subMenu as VMenu)?.offered ?? true
+        onSubMenuChanged: {
+            const sub = subMenu as VMenu
+            if (sub)
+                sub.nested = true
         }
     }
 
     CountsAsOpen { open: menu.visible }
     // The menu closes on the first click of a double-click on an item, so the second click would
     // land on whatever is under it, such as a slide tile (#490). A submenu is a VMenu with its own guard.
-    SecondClickGuard { popup: menu }
+    SecondClickGuard {
+        popup: menu
+        // A right-click elsewhere closes the menu, and the same click opens the menu for the new place.
+        onRightPressed: scenePosition => {
+            if (!menu.nested && !menu.covers(scenePosition))
+                menu.dismiss()
+        }
+    }
 
     background: Rectangle {
         implicitWidth: menu.minimumWidth

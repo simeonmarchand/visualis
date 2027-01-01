@@ -141,6 +141,20 @@ private slots:
         QVERIFY(rig.send(QEvent::MouseButtonDblClick, at, 1017, Qt::LeftButton, Qt::LeftButton));
     }
 
+    // #570: a right press is reported only while the popup is open, and it still reaches what's under the popup.
+    void reportsARightPressWhileOpen()
+    {
+        FilterRig rig;
+        QSignalSpy pressed(&rig.filter, &SecondClickFilter::rightPressed);
+        rig.filter.setOpen(true);
+        QVERIFY(rig.send(QEvent::MouseButtonPress, {30, 40}, 1000, Qt::RightButton, Qt::RightButton));
+        QCOMPARE(pressed.size(), 1);
+        QCOMPARE(pressed[0][0].toPointF(), QPointF(30, 40));
+        rig.filter.setOpen(false);
+        QVERIFY(rig.send(QEvent::MouseButtonPress, {30, 40}, 2000, Qt::RightButton, Qt::RightButton));
+        QCOMPARE(pressed.size(), 1);
+    }
+
     // #493: with `within` set, only a press inside `within` counts while the popup is open. A press
     // outside `within` is the last press before the popup closes, so the guard passes the next
     // press.

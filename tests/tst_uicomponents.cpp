@@ -1039,10 +1039,9 @@ private slots:
         QTRY_COMPARE(m.menu->property("currentIndex").toInt(), 1);
     }
 
-    // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
-    // doesn't count that press. The whole double-click lands on the item under the popup, such as a
-    // text box that a double-click edits (#493).
-    void aDoubleClickOutsideAnOpenMenuLandsWhole()
+    // #570: a left click outside an open menu only closes it, and the rest of a double-click there does nothing
+    // either. On a slide tile, either click would take the slide live.
+    void aDoubleClickOutsideAnOpenMenuOnlyClosesIt()
     {
         QQmlApplicationEngine engine;
         MenusOverClicks m;
@@ -1051,8 +1050,63 @@ private slots:
 
         QTest::mouseDClick(m.window, Qt::LeftButton, {}, QPoint(400, 500));
         QTRY_VERIFY(!m.menu->property("visible").toBool());
-        QCOMPARE(m.clicks(), 1);
-        QCOMPARE(m.doubleClicks(), 1);
+        QCOMPARE(m.clicks(), 0);
+        QCOMPARE(m.doubleClicks(), 0);
+    }
+
+    // #570: a menu leaves out the items that never apply, and the arrow keys pass over them. A separator
+    // shows only between items that show.
+    void aMenuLeavesOutItemsAndTheSeparatorsAroundThem()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import QtQuick.Controls\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 400; height: 400; visible: true\n"
+                          "    VMenu {\n"
+                          "        objectName: 'menu'\n"
+                          "        VMenuItem { objectName: 'a'; text: 'A'; offered: false }\n"
+                          "        VMenuSeparator { objectName: 'afterA' }\n"
+                          "        VMenuItem { objectName: 'b'; text: 'B' }\n"
+                          "        VMenuSeparator { objectName: 'afterB' }\n"
+                          "        VMenuItem { objectName: 'c'; offered: false\n"
+                          "                    text: 'A label that is much longer than all the others in this menu' }\n"
+                          "        VMenuSeparator { objectName: 'afterC' }\n"
+                          "        VMenuItem { objectName: 'd'; text: 'D' }\n"
+                          "        VMenuSeparator { objectName: 'afterD' }\n"
+                          "        VMenuItem { objectName: 'e'; text: 'E'; offered: false }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/offereditems.qml"));
+        const std::unique_ptr<QObject> root(component.create());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *menu = root->findChild<QObject *>("menu");
+        QVERIFY(QMetaObject::invokeMethod(menu, "popup", Q_ARG(QPointF, QPointF(20, 20))));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const auto shown = [&] {
+            QStringList names;
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i));
+                if (entry->isVisible() && entry->height() > 0)
+                    names << entry->objectName();
+            }
+            return names.join(' ');
+        };
+        QCOMPARE(shown(), "b afterB d");
+        QCOMPARE(menu->property("width").toReal(), menu->property("minimumWidth").toReal());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_COMPARE(menu->property("currentIndex").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_COMPARE(menu->property("currentIndex").toInt(), 6);
+
+        QVERIFY(popupItem(menu, "a")->setProperty("offered", true));
+        QVERIFY(popupItem(menu, "c")->setProperty("offered", true));
+        QTRY_COMPARE(shown(), "a afterA b afterB c afterC d");
     }
 
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
