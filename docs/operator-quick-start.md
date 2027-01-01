@@ -57,13 +57,13 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 ### Right-click
 
-Right-click almost anything in Show mode or the sidebar to see what you can do with it. You can also Ctrl-click, or click the trackpad with two fingers. An outline marks what the menu is about.
+Right-click almost anything in Show mode or the sidebar to open a menu of what you can do with it. You can also Ctrl-click, or click the trackpad with two fingers. An outline shows what the menu applies to.
 
-- **A slide.** If it's one of several selected slides, the menu is about all of them. A slide of a reading, text item, presentation or media item offers what applies to its item.
-- **An item's header in Show mode.** It has the same menu as the item in the sidebar, and you can also edit the item or hide its slides.
-- **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import what the list holds.
+- **A slide.** If you right-click one of several selected slides, the menu applies to all of them. If you right-click a slide outside the selection, the menu is for that slide only, and the selection stays. For a slide of a reading, text item, presentation or media item, the menu has the commands that apply to its item.
+- **An item's header in Show mode.** The menu has the same commands as the item's menu in the sidebar. It also has commands to edit the item or hide its slides.
+- **Empty space.** In Show mode, you can add an item or change the view. In a sidebar list, you can add or import the kind of thing that list holds.
 
-A right-click never changes what's on screen. To close the menu, press Esc or click outside it. That click only closes the menu, so it's safe to click on a slide. To choose an item in one movement, hold the button down, drag to the item and let go.
+A right-click never changes what's on screen. To close the menu, press Esc or click outside it. That click only closes the menu, so you can safely click on a slide. To choose a command in one movement, hold the button down, drag to the command and let go.
 
 ### Slide labels
 

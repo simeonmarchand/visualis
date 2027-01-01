@@ -112,7 +112,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Show selection**: the song slides that ⌘A or ⌘-click selects in Show mode, so that the slide menu can change them together (#567). It holds song slides, not tiles, so a repeated slide is selected everywhere it's listed. It is separate from live state and from the song session's selection in Edit. The class is `ShowSelection`.
 
-**Menu target**: something with a right-click menu, such as a slide, a service item or the empty space of a list (#570). The open menu's target has an outline, which is separate from the live, next and selected marks. `MenuTarget` opens the menu and draws the outline, and `RightClick` knows which target's menu is open.
+**Menu target**: something with a right-click menu, such as a slide, a service item or the empty space of a list (#570). While a target's menu is open, the target has an outline. This outline is separate from the live, next and selected marks. `MenuTarget` opens the menu and draws the outline. `RightClick` records which target's menu is open.
 
 **List**: a text box that draws a marker before each line the operator typed (#600). The marker is either a bullet or a number. Numbers start again at 1 in each box and on each slide. The style key is `RegionStyle::list`. The box draws the marker beside the text, and the marker is never part of the text. Every line in the box has the same indent, including wrapped lines. The indent is wide enough for the widest marker. `app/output/textlist.h` decides which lines get a marker. Stage boxes ignore the key, and so does styled text such as a passage.
 
