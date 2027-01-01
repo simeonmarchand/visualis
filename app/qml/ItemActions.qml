@@ -5,11 +5,17 @@ import QtQuick.Dialogs
 import Visualis.Ui
 
 // What the operator can do to a service's items from a menu, a key or a drop, with the dialogs that ask for more
-// (#570). The sidebar and Show share one of these through ItemMenus.
+// (#570). Main has one of these, which every menu uses, so the dialogs exist once.
 Item {
     id: actions
 
     readonly property alias backgroundPicker: backgroundPicker
+
+    // ServicePane does these two, because their dialogs are there.
+    signal newServiceRequested()
+    signal importRequested()
+    function newService() { actions.newServiceRequested() }
+    function importFromPlanningCenter() { actions.importRequested() }
 
     // Used by the menus' Remove from service and by the Delete key (#557). It asks first only when the
     // item is live.
@@ -54,6 +60,11 @@ Item {
 
     function askSlideTimer(serviceId: string, item: var) {
         slideTimerDialog.openFor(serviceId, item)
+    }
+
+    // `slides` is from ShowView.itemSlides() (#602).
+    function askSlideTime(slides: var) {
+        slideTimeDialog.openFor(slides)
     }
 
     function renameHeader(serviceId: string, itemId: string, title: string) {
@@ -165,6 +176,7 @@ Item {
     }
     PlannedLengthDialog { id: plannedLengthDialog }
     SlideTimerDialog { id: slideTimerDialog }
+    SlideTimeDialog { id: slideTimeDialog }
 
     FileDialog {
         id: deckDialog

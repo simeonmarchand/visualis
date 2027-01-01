@@ -17,13 +17,20 @@ Rectangle {
 
     // ServicePane.serviceMenuFor.
     required property var menuFor
-    required property ItemMenus itemMenus
+    required property ItemActions actions
     signal serviceClicked(string serviceId)
     signal serviceDeleteRequested(string serviceId, string title)
 
     function serviceMenu(serviceId: string): VMenu {
         sources.forceActiveFocus()   // a right-click or "…" doesn't press the row, so its menu leaves the filter here
         return sources.menuFor(serviceId)
+    }
+
+    // For the + button and the empty space.
+    NewServiceMenu {
+        id: newServiceMenu
+        objectName: "newServiceMenu"
+        actions: sources.actions
     }
 
     component SourceRow: AbstractButton {
@@ -99,7 +106,7 @@ Rectangle {
                 focusPolicy: Qt.NoFocus
                 enabled: SongLibrary.error === ""
                 tooltipText: "New or imported service"
-                onClicked: sources.itemMenus.newServiceMenu.popup()
+                onClicked: newServiceMenu.popup()
             }
         }
 
@@ -142,7 +149,7 @@ Rectangle {
                         anchors.fill: parent
                         key: "service:" + serviceRow.serviceId
                         markSideInset: Theme.xs
-                        menu: () => sources.serviceMenu(serviceRow.serviceId)
+                        menuFor: () => sources.serviceMenu(serviceRow.serviceId)
                     }
                 ]
 
@@ -171,9 +178,9 @@ Rectangle {
                 anchors.fill: parent
                 z: -1
                 key: "space:services"
-                menu: () => {
+                menuFor: () => {
                     sources.forceActiveFocus()
-                    return sources.itemMenus.newServiceMenu
+                    return newServiceMenu
                 }
             }
 

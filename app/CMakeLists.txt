@@ -128,7 +128,6 @@ qt_add_qml_module(visualis_ui
         qml/ServiceDropArea.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
-        qml/ItemMenus.qml
         qml/ItemActions.qml
         qml/ItemMenu.qml
         qml/ResolveMenu.qml
@@ -141,6 +140,7 @@ qt_add_qml_module(visualis_ui
         qml/LengthDialog.qml
         qml/PlannedLengthDialog.qml
         qml/SlideTimeDialog.qml
+        qml/SlideTimeItem.qml
         qml/SlideTimerDialog.qml
         qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml
@@ -217,6 +217,7 @@ qt_add_qml_module(visualis_ui
         qml/PickedSlide.qml
         qml/QuickEditPopup.qml
         qml/ThumbnailSizeControl.qml
+        qml/ThumbnailSizeItem.qml
         qml/SongDocumentPanel.qml
         qml/PassageDocumentPanel.qml
         qml/SongPreview.qml

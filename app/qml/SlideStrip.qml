@@ -545,7 +545,7 @@ Rectangle {
                             anchors.fill: parent
                             key: SlidePicks.inEdit(rowItem.slide.key)
                             alsoMarked: slideContextMenu.visible && rowItem.isSelected
-                            menu: () => {
+                            menuFor: () => {
                                 strip.beforeMutate()
                                 strip.pickedSection = rowItem.modelData.sectionKey
                                 if (!strip.session.slidesEditable) {

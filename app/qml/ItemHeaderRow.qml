@@ -21,11 +21,11 @@ Item {
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)
-    signal textEditRequested(string itemId)
+    signal textEditRequested()
     signal arrangementsToggled(string itemId)
     signal focusRestored()
     signal settingsRequested(Item button)
-    required property var itemMenu   // returns the item's menu, as MenuTarget.menu does
+    required property var menuFor   // returns the item's menu, as MenuTarget.menuFor does
 
     // The operator types a name or drags a chip in the Arrangements bar.
     readonly property bool busy: serviceArrangementBar.nameMode !== "" || serviceArrangementBar.dragging
@@ -200,7 +200,7 @@ Item {
             MenuTarget {
                 anchors.fill: parent
                 key: "gridHeader:" + header.itemId
-                menu: header.itemMenu
+                menuFor: header.menuFor
             }
 
             // This separates the header from the open Arrangements bar, which has the same fill.

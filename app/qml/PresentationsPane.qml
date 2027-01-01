@@ -84,7 +84,7 @@ ColumnLayout {
                 anchors.fill: parent
                 key: "presentation:" + tile.modelData.id
                 markInset: tile.cardInset
-                menu: () => {
+                menuFor: () => {
                     pane.forceActiveFocus()
                     tileMenu.presentationId = tile.modelData.id
                     tileMenu.presentationTitle = tile.modelData.title
@@ -99,7 +99,7 @@ ColumnLayout {
             anchors.fill: parent
             z: -1
             key: "space:presentations"
-            menu: () => {
+            menuFor: () => {
                 pane.forceActiveFocus()
                 return spaceMenu
             }

@@ -27,7 +27,7 @@ private slots:
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
         QObject *menu = window->findChild<QObject *>("itemMenu");
-        QObject *entry = window->findChild<QObject *>("itemSlideTimer");
+        QObject *entry = menuEntry(window, "itemMenu", "itemSlideTimer");
         QObject *dialog = window->findChild<QObject *>("slideTimerDialog");
         QVERIFY(menu && entry && dialog);
         const auto open = [&](int row) {
@@ -474,14 +474,15 @@ private slots:
         QFETCH(int, itemIndex);
         deckSongAndText();
         QQuickWindow *window = activeOperatorWindow();
-        QObject *menu = window->findChild<QObject *>("showSlideMenu");
+        QObject *menu = slideMenu(window, itemIndex);
         QObject *dialog = window->findChild<QObject *>("slideTimeDialog");
         QVERIFY(menu && dialog);
         const auto ownTime = [&](int slide) {
             QQuickItem *badge = findItem(serviceTile(window, itemIndex, slide), "ownTimeBadge");
             return badge->isVisible() ? badge->property("text").toString() : QString();
         };
-        const auto entry = [&] { return popupItem(menu, "showSlideMenuTime"); };
+        const QString name = itemField(itemIndex, "songId").isEmpty() ? "itemSlideTime" : "showSlideMenuTime";
+        const auto entry = [&] { return popupItem(menu, name); };
 
         // The item has no timer yet, and the menu says what to do.
         QVERIFY(openSlideMenu(window, itemIndex, 1));
@@ -684,9 +685,14 @@ private slots:
     }
 
 private:
+    // The menu that the slides of item `itemIndex` open. A slide that isn't a song slide has its item's menu (#570).
+    QObject *slideMenu(QQuickWindow *window, int itemIndex) const
+    {
+        return window->findChild<QObject *>(itemField(itemIndex, "songId").isEmpty() ? "slideItemMenu" : "showSlideMenu");
+    }
     bool openSlideMenu(QQuickWindow *window, int itemIndex, int slide)
     {
-        QObject *menu = window->findChild<QObject *>("showSlideMenu");
+        QObject *menu = slideMenu(window, itemIndex);
         rightClick(window, serviceTile(window, itemIndex, slide));
         return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
     }

@@ -6,28 +6,23 @@ import Visualis.Ui
 // service open, and then it can also open one (#570).
 ServiceMenu {
     id: newServiceMenu
-    objectName: "newServiceMenu"
 
+    required property ItemActions actions
     property bool offersOpening: false
-
-    signal newServiceRequested()
-    signal importRequested()
-
-    onClosed: offersOpening = false
 
     VMenuItem {
         objectName: "newServiceItem"
         text: "New service…"
         shortcutText: "\u2318N"
         enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
-        onTriggered: newServiceMenu.newServiceRequested()
+        onTriggered: newServiceMenu.actions.newService()
     }
     VMenuItem {
         objectName: "newServiceImport"
         text: "Import from Planning Center…"
         shortcutText: "\u21E7\u2318I"
         enabled: SongLibrary.error === ""
-        onTriggered: newServiceMenu.importRequested()
+        onTriggered: newServiceMenu.actions.importFromPlanningCenter()
     }
     VMenuSeparator {}
     OpenServiceMenu { offered: newServiceMenu.offersOpening && hasServices }

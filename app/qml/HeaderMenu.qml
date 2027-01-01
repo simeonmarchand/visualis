@@ -6,7 +6,6 @@ import Visualis.Ui
 // from Theme.headerColors, Rename and Remove.
 ServiceMenu {
     id: headerMenu
-    objectName: "headerMenu"
     minimumWidth: 200
     forItem: true
 

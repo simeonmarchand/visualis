@@ -93,7 +93,7 @@ ColumnLayout {
                 key: "song:" + row.modelData.id
                 markInset: 1
                 markSideInset: Theme.sm
-                menu: () => {
+                menuFor: () => {
                     pane.forceActiveFocus()
                     rowMenu.songId = row.modelData.id
                     rowMenu.songTitle = row.modelData.title
@@ -108,7 +108,7 @@ ColumnLayout {
             anchors.fill: parent
             z: -1
             key: "space:songs"
-            menu: () => {
+            menuFor: () => {
                 pane.forceActiveFocus()
                 return spaceMenu
             }

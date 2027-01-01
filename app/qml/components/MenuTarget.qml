@@ -13,7 +13,7 @@ Item {
     required property string key
     // A function that sets the menu up for this thing and returns it. It returns null if there's no menu. It must
     // not change what's live, move anything or scroll.
-    required property var menu
+    required property var menuFor
     // The menu is also about this one, as one of several selected.
     property bool alsoMarked: false
     // Where the mark goes. The sides have their own inset because a sidebar row's background is narrower than the row.

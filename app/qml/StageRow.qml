@@ -72,6 +72,6 @@ AbstractButton {
         anchors.fill: parent
         key: row.list.itemName + ":" + row.itemId
         markInset: 1   // the row's border shows that the item is up
-        menu: () => row.list.menuFor(row.itemId, row.index)
+        menuFor: () => row.list.menuFor(row.itemId, row.index)
     }
 }

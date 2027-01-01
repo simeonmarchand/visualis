@@ -5,9 +5,9 @@ import Visualis.Ui
 
 // A menu whose actions target the service (and, when `forItem` is set, the selected item)
 // that was open when it opened (#130), or the service `forServiceId` names, for a sidebar row
-// (#157). `forItemId` names an item that isn't selected, for Show (#570). Target ids come only from `onAboutToShow`; while the menu is up, `serviceChanged`
-// refreshes the captured item's row by id so `canRelink` and checkmarks stay current, and the
-// menu closes if the open service changes, or if the selected item changes in any way but a slide timer's
+// (#157). `forItemId` names an item that isn't selected, for Show (#570). Target ids come only from
+// `onAboutToShow`; while the menu is up, `serviceChanged` refreshes the captured item's row by id so
+// `canRelink` and checkmarks stay current, and the menu closes if the open service changes, or if the selected item changes in any way but a slide timer's
 // step (#377).
 VMenu {
     id: menu

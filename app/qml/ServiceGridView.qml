@@ -27,11 +27,12 @@ ListView {
     signal readingEditRequested(string itemId)   // #206
     // Media dropped on slide `slideKey` of song `songId` (#513).
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
-    // A function that returns the menu for slide `slide` of item `itemIndex` (#514), as MenuTarget.menu does.
+    // A function that returns the menu for slide `slide` of item `itemIndex` (#514), as MenuTarget.menuFor does.
     // `slide` is a map from ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source`
     // is the tile or row that Quick Edit opens over (#530).
     required property var slideMenuFor
-    required property ItemMenus itemMenus
+    required property ItemActions itemActions
+    required property VMenu spaceMenu   // of the empty space
     // The open slide menu is about all the selected slides.
     property bool selectionMenuOpen: false
     signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
@@ -42,12 +43,31 @@ ListView {
         openArrangementsItemId = openArrangementsItemId === itemId ? "" : itemId
     }
 
-    // What the item menu of a header does in Show.
-    Connections {
-        target: list.itemMenus.itemMenu
-        function onEditRequested(songId) { list.editRequested(songId) }
-        function onReadingEditRequested(itemId) { list.readingEditRequested(itemId) }
-        function onArrangementsToggled(itemId) { list.toggleArrangements(itemId) }
+    ItemMenu {
+        id: itemMenu
+        objectName: "gridItemMenu"
+        actions: list.itemActions
+        onEditRequested: songId => list.editRequested(songId)
+        onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+        onArrangementsToggled: itemId => list.toggleArrangements(itemId)
+    }
+    ResolveMenu {
+        id: resolveMenu
+        objectName: "gridResolveMenu"
+        actions: list.itemActions
+    }
+    HeaderMenu {
+        id: headerMenu
+        objectName: "gridHeaderMenu"
+        actions: list.itemActions
+    }
+    // The menu of an item's header. It doesn't select the item, because that scrolls the grid.
+    function headerMenuFor(header: ItemHeaderRow): VMenu {
+        const menu = header.isHeader ? headerMenu : header.item.songPlaceholder ? resolveMenu : itemMenu
+        menu.forItemId = header.itemId
+        if (menu === itemMenu)
+            itemMenu.gridHeader = { collapsed: header.collapsed, slideCount: header.slideCount }
+        return menu
     }
 
     Connections {
@@ -338,34 +358,13 @@ ListView {
         return liveIndex >= 0 && itemIndex === markedItem && liveIndex === markedSlide
     }
 
-    NameDialog {
-        id: textEditDialog
-        objectName: "textEditDialog"
-        title: "Edit text slide"
-        placeholder: "Title"
-        withBody: true
-        property string serviceId: ""
-        property string itemId: ""
-        function openFor(id: string) {
-            const item = ServiceList.items[list.indexOfItem(id)]
-            if (!item || item.kind !== "text")
-                return
-            serviceId = ServiceList.openId
-            itemId = id
-            initialName = item.title ?? ""
-            initialBody = item.body ?? ""
-            open()
-        }
-        onChosen: (name, body) => ServiceList.editText(serviceId, itemId, name, body)
-    }
-
     // Behind the rows, so this is the empty space.
     MenuTarget {
         parent: list
         anchors.fill: parent
         z: -1
         key: "space:show"
-        menu: () => list.itemMenus.menuForSpace(true)
+        menuFor: () => list.spaceMenu
     }
 
     model: ServiceGridModel {
@@ -398,11 +397,9 @@ ListView {
             onFocusRestored: list.forceActiveFocus()
             onEditRequested: songId => list.editRequested(songId)
             onReadingEditRequested: itemId => list.readingEditRequested(itemId)
-            onTextEditRequested: itemId => textEditDialog.openFor(itemId)
-            onSettingsRequested: button => headerItem.itemMenu().popup(button, 0, button.height)
-            itemMenu: () => list.itemMenus.menuForHeader(headerItem.item, {
-                collapsed: headerItem.collapsed, slideCount: headerItem.slideCount
-            })
+            onTextEditRequested: list.itemActions.editText(ServiceList.openId, headerItem.item)
+            onSettingsRequested: button => list.headerMenuFor(headerItem).popup(button, 0, button.height)
+            menuFor: () => list.headerMenuFor(headerItem)
         }
     }
 
@@ -480,7 +477,7 @@ ListView {
                                 alsoMarked: list.selectionMenuOpen && tile.inSelection
                                 markInset: tile.borderWidth
                                 markRadius: Theme.radiusMd - markInset
-                                menu: () => list.slideMenuFor(slideRow.itemIndex, tile.slideData, tile)
+                                menuFor: () => list.slideMenuFor(slideRow.itemIndex, tile.slideData, tile)
                             }
 
                             // Accepts an image or video from the media bin as the background set on
@@ -578,7 +575,7 @@ ListView {
                         alsoMarked: list.selectionMenuOpen && slideCard.inSelection
                         markInset: slideCard.border.width
                         markRadius: Theme.radiusMd - markInset
-                        menu: () => list.slideMenuFor(slideItem.itemIndex, slideItem.slideData, slideCard)
+                        menuFor: () => list.slideMenuFor(slideItem.itemIndex, slideItem.slideData, slideCard)
                     }
                 }
             }

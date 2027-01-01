@@ -6,7 +6,6 @@ import Visualis.Ui
 // in the library (search there first), make it from pasted lyrics, or leave a blank slide.
 ServiceMenu {
     id: resolveMenu
-    objectName: "resolveMenu"
     forItem: true
 
     required property ItemActions actions
@@ -46,7 +45,7 @@ ServiceMenu {
     VMenuItem {
         objectName: "removePlaceholderItem"
         text: "Remove from service"
-        shortcutText: "\u232B"
+        shortcutText: resolveMenu.followsSelection ? "\u232B" : ""   // as in ItemMenu
         enabled: resolveMenu.itemId !== ""
         onTriggered: resolveMenu.actions.removeItem(resolveMenu.serviceId, resolveMenu.itemId, resolveMenu.item?.title ?? "")
     }

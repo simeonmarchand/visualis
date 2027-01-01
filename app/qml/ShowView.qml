@@ -26,7 +26,7 @@ Rectangle {
     // whether that worked. Main sets it, since the selection also changes what Edit shows.
     required property var selectSlides
 
-    required property ItemMenus itemMenus   // the sidebar's, for the items' headers (#570)
+    required property ItemActions itemActions   // the sidebar's
 
     // Edit's song session, which the slide menu edits through (#514).
     required property SongEditor session
@@ -151,7 +151,8 @@ Rectangle {
         id: serviceGrid
         matte: view.color
         selection: slideSelection
-        itemMenus: view.itemMenus
+        itemActions: view.itemActions
+        spaceMenu: gridSpaceMenu
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: serviceBar.top
@@ -163,9 +164,19 @@ Rectangle {
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
         slideMenuFor: (itemIndex, slide, source) => view.selectionMenu(slide, itemIndex)
-            ?? slideMenu.menuFor(menuSlide(itemIndex, slide, source))
+            ?? (slide.slideKey ? slideMenu.menuFor(menuSlide(itemIndex, slide, source)) : itemMenuFor(itemIndex, slide))
         selectionMenuOpen: slideMenu.openForSelection
         onSlideDeleteRequested: (itemIndex, slide, source) => slideMenu.askDelete(menuSlide(itemIndex, slide, source))
+
+        // A slide that isn't a song slide has its item's menu (#570).
+        function itemMenuFor(itemIndex: int, slide: var): VMenu {
+            const slides = view.itemSlides(itemIndex, [slide.itemSlideKey], slide.liveIndex + 1)
+            if (!slides)
+                return null
+            slideItemMenu.slides = slides
+            slideItemMenu.forItemId = slides.item.id
+            return slideItemMenu
+        }
 
         function menuSlide(itemIndex: int, slide: var, source: Item): var {
             const item = ServiceList.items[itemIndex]
@@ -182,12 +193,39 @@ Rectangle {
         }
     }
 
-    // What the menu of the grid's empty space does to the grid (#570).
-    Connections {
-        target: view.itemMenus.addMenu
-        function onSmallerRequested() { sizeControl.moved(sizeControl.smaller) }
-        function onLargerRequested() { sizeControl.moved(sizeControl.larger) }
-        function onViewRequested(shown) { serviceGrid.showView(shown) }
+    ItemMenu {
+        id: slideItemMenu
+        objectName: "slideItemMenu"
+        actions: view.itemActions
+        onEditRequested: songId => view.editRequested(songId)
+        onReadingEditRequested: itemId => view.readingEditRequested(itemId)
+    }
+
+    // The grid's empty space adds an item, and does what the buttons under the grid do (#570).
+    AddItemMenu {
+        id: gridSpaceMenu
+        objectName: "gridSpaceMenu"
+        actions: view.itemActions
+        forSpace: true
+
+        VMenuSeparator {}
+        ThumbnailSizeItem { objectName: "spaceSmaller"; control: sizeControl; offered: serviceGrid.gridView }
+        ThumbnailSizeItem { objectName: "spaceLarger"; control: sizeControl; grows: true; offered: serviceGrid.gridView }
+        VMenu {
+            objectName: "spaceViewMenu"
+            title: "View"
+            minimumWidth: 120
+
+            component ViewItem: VMenuItem {
+                required property int choice
+                inChoiceList: true
+                chosen: ServiceGridSettings.view === choice
+                onTriggered: serviceGrid.showView(choice)
+            }
+            ViewItem { objectName: "spaceViewGrid"; text: "Grid"; choice: ServiceGridSettings.Grid }
+            ViewItem { objectName: "spaceViewList"; text: "List"; choice: ServiceGridSettings.List }
+            ViewItem { objectName: "spaceViewText"; text: "Text"; choice: ServiceGridSettings.Text }
+        }
     }
 
     // Runs the Edit menu's command on a song slide that Show lists (#558). If the slide was scrolled out
@@ -290,9 +328,8 @@ Rectangle {
     ShowSlideMenu {
         id: slideMenu
         session: view.session
-        actions: view.itemMenus.actions
+        actions: view.itemActions
         onEditRequested: songId => view.editRequested(songId)
-        onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onLabelSettingsRequested: view.labelSettingsRequested()
     }
 
@@ -466,7 +503,7 @@ Rectangle {
         id: slideGrid
         color: view.color
         selection: slideSelection
-        itemMenus: view.itemMenus
+        itemActions: view.itemActions
         readonly property bool passage: ServiceList.showSource === ServiceList.Passage
         visible: !view.showsService
         anchors.left: parent.left

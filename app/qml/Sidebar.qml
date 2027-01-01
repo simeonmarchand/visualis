@@ -11,7 +11,7 @@ ColumnLayout {
     id: leftRail
     spacing: 0
 
-    required property ItemMenus itemMenus   // as ServicePane's
+    required property ItemActions itemActions
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     property string tab: "songs"   // "songs", "media" or "services"
@@ -242,7 +242,7 @@ ColumnLayout {
 
                     PresentationsPane {
                         id: presentationsPane
-                        actions: leftRail.itemMenus.actions
+                        actions: leftRail.itemActions
                         anchors.fill: parent
                         visible: leftRail.mediaKind === "presentations" || dragging
                         onExportRequested: (presentationId, title) =>
@@ -269,7 +269,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     menuFor: serviceId => servicePane.serviceMenuFor(serviceId)
-                    itemMenus: leftRail.itemMenus
+                    actions: leftRail.itemActions
                     onServiceClicked: serviceId => leftRail.showService(serviceId)
                     onServiceDeleteRequested: (serviceId, title) => servicePane.askDeleteService(serviceId, title)
                 }
@@ -351,7 +351,7 @@ ColumnLayout {
 
                 ServicePane {
                     id: servicePane
-                    itemMenus: leftRail.itemMenus
+                    actions: leftRail.itemActions
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()

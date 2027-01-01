@@ -34,7 +34,7 @@ Rectangle {
     signal tileClicked(int index)
     // As ServiceGridView's.
     required property var slideMenuFor   // without the item index
-    required property ItemMenus itemMenus
+    required property ItemActions itemActions
     // The menu of the song or passage shown, for the empty space and for a passage's slides (#570).
     readonly property alias spaceMenu: spaceMenu
     property bool selectionMenuOpen: false
@@ -89,20 +89,20 @@ Rectangle {
             shortcutText: "\u2318N"
             offered: pane.spaceMenu.serviceId === ""
             enabled: SongLibrary.error === ""
-            onTriggered: pane.itemMenus.newServiceMenu.newServiceRequested()
+            onTriggered: pane.itemActions.newService()
         }
         OpenServiceMenu { offered: pane.spaceMenu.serviceId === "" && hasServices }
         VMenuSeparator {}
-        VMenuItem {
-            text: "Smaller thumbnails"
-            enabled: zoomControls.smaller < zoomControls.value
-            onTriggered: zoomControls.moved(zoomControls.smaller)
-        }
-        VMenuItem {
-            text: "Larger thumbnails"
-            enabled: zoomControls.larger > zoomControls.value
-            onTriggered: zoomControls.moved(zoomControls.larger)
-        }
+        ThumbnailSizeItem { control: zoomControls }
+        ThumbnailSizeItem { control: zoomControls; grows: true }
+    }
+
+    // For the empty space while nothing is listed and no service is open.
+    NewServiceMenu {
+        id: newServiceMenu
+        objectName: "slideGridNewServiceMenu"
+        actions: pane.itemActions
+        offersOpening: true
     }
 
     implicitWidth: contentLayout.implicitWidth
@@ -258,8 +258,8 @@ Rectangle {
                     anchors.fill: parent
                     z: -1
                     key: "space:slides"
-                    menu: () => pane.songId !== "" || pane.addable ? pane.spaceMenu
-                        : ServiceList.openId === "" ? pane.itemMenus.menuForSpace(true) : null
+                    menuFor: () => pane.songId !== "" || pane.addable ? pane.spaceMenu
+                        : ServiceList.openId === "" ? newServiceMenu : null
                 }
 
                 delegate: SlideTile {
@@ -303,7 +303,7 @@ Rectangle {
                         alsoMarked: pane.selectionMenuOpen && tile.inSelection
                         markInset: tile.borderWidth
                         markRadius: Theme.radiusMd - markInset
-                        menu: () => pane.slideMenuFor(tile.modelData, tile)
+                        menuFor: () => pane.slideMenuFor(tile.modelData, tile)
                     }
                 }
             }

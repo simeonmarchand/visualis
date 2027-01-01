@@ -7,14 +7,13 @@ import Visualis.Ui
 // The open service's items (#51): add the library's selected song, headers, and text or
 // blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
 // to see its slides. Drop media or a song from the library to add it at the drop position
-// (#99, #263), or drop a file on an item that can show it (#622). The items' menus are in ItemMenus.
+// (#99, #263), or drop a file on an item that can show it (#622). 
 // The service menu opens from the sidebar's rows (#157).
 ColumnLayout {
     id: pane
     spacing: Theme.sm
 
-    required property ItemMenus itemMenus
-    readonly property ItemActions actions: itemMenus.actions
+    required property ItemActions actions
 
     // Settings at the Planning Center tab, for signing in before an import (#262).
     signal planningCenterSettingsRequested()
@@ -321,7 +320,7 @@ ColumnLayout {
                     TapHandler {
                         onTapped: {
                             ServiceList.pick(row.itemIndex)
-                            pane.itemMenus.itemMenu.popup()
+                            itemMenu.popup()
                         }
                     }
                     VTooltip {
@@ -368,11 +367,12 @@ ColumnLayout {
                 key: "item:" + row.modelData.id
                 markInset: 1
                 markSideInset: Theme.sm
-                menu: () => {
+                menuFor: () => {
                     pane.forceActiveFocus()
                     ServiceList.selectForMenu(row.itemIndex)
                     DeleteKey.pick(deleteTarget)
-                    return pane.itemMenus.menuForSelected(row.modelData)
+                    return row.modelData.kind === "header" ? headerMenu
+                         : row.modelData.songPlaceholder ? resolveMenu : itemMenu
                 }
             }
         }
@@ -383,9 +383,9 @@ ColumnLayout {
             anchors.fill: parent
             z: -1
             key: "space:service"
-            menu: () => {
+            menuFor: () => {
                 pane.forceActiveFocus()
-                return pane.itemMenus.menuForSpace(false)
+                return ServiceList.openId !== "" ? spaceMenu : null
             }
         }
 
@@ -512,7 +512,7 @@ ColumnLayout {
             compact: true
             focusPolicy: Qt.NoFocus
             visible: pane.selectedPlaceholder !== null
-            onClicked: pane.itemMenus.resolveMenu.popup(resolveButton, 0, resolveButton.height + 2)
+            onClicked: resolveMenu.popup(resolveButton, 0, resolveButton.height + 2)
         }
         VIconButton {
             id: addButton
@@ -521,7 +521,7 @@ ColumnLayout {
             focusPolicy: Qt.NoFocus
             enabled: ServiceList.openId !== ""
             tooltipText: "Add header, text, scripture, presentation, or blank slide"
-            onClicked: pane.itemMenus.addMenu.popup(addButton, 0, addButton.height + 2)
+            onClicked: addMenu.popup(addButton, 0, addButton.height + 2)
         }
     }
 
@@ -593,11 +593,39 @@ ColumnLayout {
         })
     }
 
-    // The sidebar's Services + and its empty space (#262): a blank service or a Planning Center import.
+    // What the menus offer as New service… and Import from Planning Center… (#262).
     Connections {
-        target: pane.itemMenus.newServiceMenu
+        target: pane.actions
         function onNewServiceRequested() { pane.newService() }
         function onImportRequested() { pane.importFromPlanningCenter() }
+    }
+
+    // The menus of the selected item, which a right-click selects first.
+    ItemMenu {
+        id: itemMenu
+        objectName: "itemMenu"
+        actions: pane.actions
+    }
+    ResolveMenu {
+        id: resolveMenu
+        objectName: "resolveMenu"
+        actions: pane.actions
+    }
+    HeaderMenu {
+        id: headerMenu
+        objectName: "headerMenu"
+        actions: pane.actions
+    }
+    AddItemMenu {
+        id: addMenu
+        objectName: "addMenu"
+        actions: pane.actions
+    }
+    AddItemMenu {
+        id: spaceMenu
+        objectName: "serviceSpaceMenu"
+        actions: pane.actions
+        forSpace: true
     }
 
     ServiceMenu {
@@ -625,7 +653,7 @@ ColumnLayout {
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
                 pane.actions.ask("Rename service", "Service name", false, serviceMenu.serviceTitle,
-                         name => ServiceList.renameService(serviceId, name))
+                                 name => ServiceList.renameService(serviceId, name))
             }
         }
         VMenuItem {
@@ -703,8 +731,6 @@ ColumnLayout {
                 reimportDialog.open()
         }
     }
-
-
 
     DeleteConfirm {
         id: deleteDialog

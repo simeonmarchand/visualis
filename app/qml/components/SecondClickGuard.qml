@@ -12,7 +12,7 @@ import Visualis.Ui
 // closes, the guard blocks a press that falls within the double-click distance and interval of
 // the last recorded press, which Qt would count as the second click of a double-click. A close by
 // key or from code with no recent press blocks nothing. The guard doesn't check key events. A
-// non-modal popup, such as a menu, passes a press outside it through to the item under it as
+// non-modal popup, such as a submenu, passes a press outside it through to the item under it as
 // it closes. The guard doesn't count that press, so the whole double-click lands on that item
 // (#493). SecondClickFilter implements the guard.
 SecondClickFilter {

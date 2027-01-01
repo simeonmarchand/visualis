@@ -2,18 +2,20 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// A service item's menu, in the sidebar and on the item's header in Show. ResolveMenu and HeaderMenu are the
-// menus of an unresolved song and of a service header.
+// A service item's menu, in the sidebar, on the item's header in Show, and on its slides there if they aren't song
+// slides (#570). ResolveMenu and HeaderMenu are the menus of an unresolved song and of a service header.
 ServiceMenu {
     id: itemMenu
-    objectName: "itemMenu"
     forItem: true
 
     required property ItemActions actions
-    // What the item's header in Show looks like, as {collapsed, slideCount}, or null in the
-    // sidebar. The menu then also has what the header's buttons do.
+    // On a header in Show, what it looks like, as {collapsed, slideCount}, else null. The menu then also
+    // has what the header's buttons do.
     property var gridHeader: null
-    readonly property bool inShow: gridHeader !== null
+    // On a slide, the slide, from ShowView.itemSlides(), else null. The slide has no settings of its own but its time and
+    // macro, so the menu has those, and of the item's only what changes how the slide looks or runs.
+    property var slides: null
+    readonly property bool onSlide: slides !== null
     readonly property string kind: item?.kind ?? ""
     // Whether the item can have media that goes missing, its own file or its own background.
     readonly property bool takesMedia: (item?.canHaveBackground ?? false) || (item?.canTakeMedia ?? false)
@@ -22,12 +24,11 @@ ServiceMenu {
     signal readingEditRequested(string itemId)
     signal arrangementsToggled(string itemId)
 
-    onClosed: gridHeader = null
-
     VMenuItem {
         objectName: "editItem"
         text: "Edit…"
-        offered: itemMenu.inShow && ((itemMenu.item?.songId ?? "") !== "" || itemMenu.kind === "scripture")
+        offered: (itemMenu.gridHeader !== null || itemMenu.onSlide)
+                 && ((itemMenu.item?.songId ?? "") !== "" || itemMenu.kind === "scripture")
         onTriggered: {
             if (itemMenu.kind === "scripture")
                 itemMenu.readingEditRequested(itemMenu.itemId)
@@ -44,7 +45,7 @@ ServiceMenu {
     VMenuItem {
         objectName: "itemArrangements"
         text: "Arrangements"
-        offered: itemMenu.inShow && (itemMenu.item?.songId ?? "") !== ""
+        offered: itemMenu.gridHeader !== null && (itemMenu.item?.songId ?? "") !== ""
         onTriggered: itemMenu.arrangementsToggled(itemMenu.itemId)
     }
     VMenuItem {
@@ -56,7 +57,7 @@ ServiceMenu {
     VMenuSeparator {}
     ItemTemplateMenu {
         objectName: "itemTemplateMenu"
-        offered: !["media", "presentation", "header"].includes(itemMenu.kind)   // those draw without a template
+        offered: !["media", "presentation"].includes(itemMenu.kind)   // those draw without a template
         serviceId: itemMenu.serviceId
         item: itemMenu.item
         noneObjectName: "itemTemplateOwn"
@@ -68,7 +69,7 @@ ServiceMenu {
         objectName: "itemLowerThirdRouteMenu"
         title: "Show on"
         // Only a text item can take a lower-third template.
-        offered: itemMenu.item?.kind === "text" || (itemMenu.item?.usesLowerThird ?? false)
+        offered: !itemMenu.onSlide && (itemMenu.kind === "text" || (itemMenu.item?.usesLowerThird ?? false))
         enabled: itemMenu.item?.usesLowerThird ?? false
         readonly property string chosen: itemMenu.item?.lowerThirdRoute ?? ""
         readonly property string templateLabel: {
@@ -135,8 +136,8 @@ ServiceMenu {
         objectName: "clearItemMedia"
         text: "Clear media"
         // Only a plan's item stays in the service without its file (#622).
-        offered: (itemMenu.item?.canClearMedia ?? false)
-                 || ((itemMenu.item?.canTakeMedia ?? false) && itemMenu.item.mediaId === "")
+        offered: !itemMenu.onSlide && ((itemMenu.item?.canClearMedia ?? false)
+                 || ((itemMenu.item?.canTakeMedia ?? false) && itemMenu.item.mediaId === ""))
         enabled: itemMenu.item?.canClearMedia ?? false
         onTriggered: {
             const serviceId = itemMenu.serviceId
@@ -148,7 +149,7 @@ ServiceMenu {
     VMenuItem {
         objectName: "itemPlannedLength"
         text: "Planned length…"
-        offered: itemMenu.kind !== "header"
+        offered: !itemMenu.onSlide
         enabled: itemMenu.item !== null
         onTriggered: itemMenu.actions.askPlannedLength(itemMenu.serviceId, itemMenu.item)
     }
@@ -156,9 +157,19 @@ ServiceMenu {
     VMenuItem {
         objectName: "itemSlideTimer"
         text: "Slide timer…"
-        offered: itemMenu.kind !== "header"
         enabled: itemMenu.item !== null
         onTriggered: itemMenu.actions.askSlideTimer(itemMenu.serviceId, itemMenu.item)
+    }
+    VMenuSeparator {}
+    SlideTimeItem {
+        objectName: "itemSlideTime"
+        actions: itemMenu.actions
+        target: itemMenu.slides
+    }
+    SlideMacroMenu {
+        objectName: "itemSlideMacro"
+        target: itemMenu.slides
+        enabled: (target?.keys.length ?? 0) > 0
     }
     // The item's own media is missing or damaged (#100). A song's or group's own background
     // is changed in the song editor.
@@ -166,7 +177,7 @@ ServiceMenu {
     VMenuItem {
         objectName: "relinkMedia"
         text: "Relink media…"
-        offered: itemMenu.takesMedia
+        offered: !itemMenu.onSlide && itemMenu.takesMedia
         enabled: itemMenu.item?.canRelink ?? false
         onTriggered: {
             const serviceId = itemMenu.serviceId
@@ -179,7 +190,7 @@ ServiceMenu {
         // A plan's item stays in the service without its file (#622).
         text: itemMenu.item?.canClearMedia ? "Clear missing media"
               : itemMenu.kind === "media" ? "Remove missing media" : "Remove missing background"
-        offered: itemMenu.takesMedia
+        offered: !itemMenu.onSlide && itemMenu.takesMedia
         enabled: itemMenu.item?.canRelink ?? false
         onTriggered: {
             const serviceId = itemMenu.serviceId
@@ -195,7 +206,7 @@ ServiceMenu {
     VMenuItem {
         objectName: "reimportDeck"
         text: "Re-import deck"
-        offered: itemMenu.kind === "presentation"
+        offered: !itemMenu.onSlide && itemMenu.kind === "presentation"
         enabled: (itemMenu.item?.canReimport ?? false) && !DeckImporter.busy
         onTriggered: DeckImporter.reimportDeck(itemMenu.serviceId, itemMenu.itemId)
     }
@@ -203,7 +214,9 @@ ServiceMenu {
     VMenuItem {
         objectName: "removeServiceItem"
         text: "Remove from service"
-        shortcutText: "\u232B"
+        offered: !itemMenu.onSlide
+        // In Show the Delete key acts on the picked slide, not on this item.
+        shortcutText: itemMenu.followsSelection ? "\u232B" : ""
         enabled: itemMenu.itemId !== ""
         onTriggered: itemMenu.actions.removeItem(itemMenu.serviceId, itemMenu.itemId, itemMenu.item?.title ?? "")
     }

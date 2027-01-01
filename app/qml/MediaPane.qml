@@ -175,7 +175,7 @@ ColumnLayout {
                 if (pane.clicksGoLive)
                     LiveState.pickBackground(modelData.id, pane.playlistId)
             }
-            menu: () => {
+            menuFor: () => {
                 pane.forceActiveFocus()
                 return tileMenu.menuFor(modelData, index)
             }
@@ -190,7 +190,7 @@ ColumnLayout {
             anchors.fill: parent
             z: -1
             key: "space:media"
-            menu: () => {
+            menuFor: () => {
                 pane.forceActiveFocus()
                 return spaceMenu
             }
@@ -293,18 +293,8 @@ ColumnLayout {
             onTriggered: playlistBar.askNew([])
         }
         VMenuSeparator {}
-        VMenuItem {
-            text: "Smaller thumbnails"
-            offered: !grid.listView
-            enabled: sizeControl.smaller < sizeControl.value
-            onTriggered: sizeControl.moved(sizeControl.smaller)
-        }
-        VMenuItem {
-            text: "Larger thumbnails"
-            offered: !grid.listView
-            enabled: sizeControl.larger > sizeControl.value
-            onTriggered: sizeControl.moved(sizeControl.larger)
-        }
+        ThumbnailSizeItem { control: sizeControl; offered: !grid.listView }
+        ThumbnailSizeItem { control: sizeControl; grows: true; offered: !grid.listView }
         VMenu {
             title: "View"
             minimumWidth: 120

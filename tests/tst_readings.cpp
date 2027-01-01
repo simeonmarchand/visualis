@@ -471,7 +471,7 @@ private slots:
     {
         QQuickWindow *window = activeOperatorWindow();
         QObject *addMenu = window->findChild<QObject *>("addMenu");
-        QObject *addScripture = window->findChild<QObject *>("addScripture");
+        QObject *addScripture = menuEntry(window, "addMenu", "addScripture");
         QObject *dialog = window->findChild<QObject *>("addReadingDialog");
         QVERIFY(addMenu && addScripture && dialog);
         addMenu->setProperty("serviceId", m_services->openId());

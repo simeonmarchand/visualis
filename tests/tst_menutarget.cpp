@@ -44,7 +44,7 @@ public:
                     objectName: "space"
                     anchors.fill: parent
                     key: "space"
-                    menu: () => spaceMenu
+                    menuFor: () => spaceMenu
                 }
                 Repeater {
                     model: names
@@ -67,7 +67,7 @@ public:
                             objectName: "target_" + tile.name
                             anchors.fill: parent
                             key: "tile:" + tile.name
-                            menu: () => {
+                            menuFor: () => {
                                 if (tile.name === "c")
                                     return null
                                 tileMenu.about = tile.name

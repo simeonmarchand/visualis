@@ -225,38 +225,46 @@ private slots:
         QQuickWindow *window = serviceOperatorWindow();
         click(window, serviceTile(window, 0, 1));
         QCOMPARE(m_services->selectedIndex(), 0);
-        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "itemMenu"), QString());
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "gridItemMenu"), QString());
         snapshot(window, "song-header");
-        QVERIFY(closeMenu(window, "itemMenu"));
-        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "itemMenu"), QString());
-        QCOMPARE(window->findChild<QObject *>("itemMenu")->property("itemId").toString(), itemField(1, "id"));
+        QVERIFY(closeMenu(window, "gridItemMenu"));
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "gridItemMenu"), QString());
+        QCOMPARE(window->findChild<QObject *>("gridItemMenu")->property("itemId").toString(), itemField(1, "id"));
         QCOMPARE(m_services->selectedIndex(), 0);
-        QCOMPARE(listed(window, "itemMenu"),
+        QCOMPARE(listed(window, "gridItemMenu"),
                  (QStringList{"Edit…", "Arrangements", "Hide its slides", "-", "Template", "Background…", "Planned length…",
                               "Slide timer…", "-", "(Relink media…)", "(Remove missing background)", "-",
                               "Remove from service"}));
 
-        QVERIFY(choose(window, "itemMenu", "itemArrangements"));
+        QVERIFY(choose(window, "gridItemMenu", "itemArrangements"));
         QTRY_VERIFY(item(window, "serviceArrangementBar1")->property("open").toBool());
-        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "itemMenu"), QString());
-        QVERIFY(choose(window, "itemMenu", "itemCollapse"));
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "gridItemMenu"), QString());
+        QVERIFY(choose(window, "gridItemMenu", "itemCollapse"));
         QTRY_VERIFY(m_services->collapsed().contains(itemField(1, "id")));
-        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "itemMenu"), QString());
-        QVERIFY(listed(window, "itemMenu").contains("Show its slides"));
-        QVERIFY(choose(window, "itemMenu", "editItem"));
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle1"), "gridItemMenu"), QString());
+        QVERIFY(listed(window, "gridItemMenu").contains("Show its slides"));
+        QVERIFY(choose(window, "gridItemMenu", "editItem"));
         QTRY_COMPARE(window->property("mode").toString(), "edit");
     }
 
     void theSidebarsItemMenuHasNoneOfTheGridsItems()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "itemMenu"), QString());
-        QVERIFY(closeMenu(window, "itemMenu"));
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "gridItemMenu"), QString());
+        QVERIFY(closeMenu(window, "gridItemMenu"));
         QCOMPARE(opens(window, item(window, "serviceItem1"), "itemMenu"), QString());
         QCOMPARE(window->findChild<QObject *>("itemMenu")->property("itemId").toString(), itemField(1, "id"));
         QCOMPARE(listed(window, "itemMenu"),
                  (QStringList{"Template", "Background…", "Planned length…", "Slide timer…", "-", "(Relink media…)",
                               "(Remove missing background)", "-", "Remove from service"}));
+        // The Delete key removes the item that was right-clicked here, but in Show it acts on the picked slide or item.
+        const auto hint = [&](const QString &menu) {
+            return menuEntry(window, menu, "removeServiceItem")->property("shortcutText").toString();
+        };
+        QCOMPARE(hint("itemMenu"), QStringLiteral("\u232B"));
+        QVERIFY(closeMenu(window, "itemMenu"));
+        QCOMPARE(opens(window, item(window, "gridHeaderTitle0"), "gridItemMenu"), QString());
+        QCOMPARE(hint("gridItemMenu"), QString());
     }
 
     void aServiceHeaderOpensItsOwnMenu()
@@ -272,9 +280,9 @@ private slots:
         QQuickItem *title = nullptr;
         QPoint placed;
         QTRY_VERIFY((title = findItem(window->contentItem(), "gridHeaderTitle2")) && settled(title, placed));
-        QCOMPARE(opens(window, title, "headerMenu"), QString());
-        QCOMPARE(listed(window, "headerMenu"), items);
-        QCOMPARE(window->findChild<QObject *>("headerMenu")->property("itemId").toString(), itemField(2, "id"));
+        QCOMPARE(opens(window, title, "gridHeaderMenu"), QString());
+        QCOMPARE(listed(window, "gridHeaderMenu"), items);
+        QCOMPARE(window->findChild<QObject *>("gridHeaderMenu")->property("itemId").toString(), itemField(2, "id"));
     }
 
     // A slide that isn't a song slide has no settings of its own, so its menu offers its item's.
@@ -303,8 +311,8 @@ private slots:
         else
             QVERIFY(m_services->addMedia(sunday, importImage("Sunrise"), "Sunrise", -1));
         QQuickWindow *window = activeOperatorWindow();
-        QCOMPARE(opens(window, serviceTile(window, 0, 0), "showSlideMenu"), QString());
-        QCOMPARE(listed(window, "showSlideMenu"), items);
+        QCOMPARE(opens(window, serviceTile(window, 0, 0), "slideItemMenu"), QString());
+        QCOMPARE(listed(window, "slideItemMenu"), items);
     }
 
     void emptySpaceInTheSidebarOffersWhatCanBeMadeThere()
@@ -314,10 +322,10 @@ private slots:
         QQuickWindow *window = serviceOperatorWindow();
         const QStringList add{"Add song", "Header…", "Text…", "Scripture…", "Blank slide", "Presentation…",
                               "Folder of slide images…"};
-        QCOMPARE(opensAt(window, below(item(window, "serviceItems")), "addMenu"), QString());
-        QCOMPARE(listed(window, "addMenu"), add);
+        QCOMPARE(opensAt(window, below(item(window, "serviceItems")), "serviceSpaceMenu"), QString());
+        QCOMPARE(listed(window, "serviceSpaceMenu"), add);
         QCOMPARE(m_services->selectedIndex(), 0);
-        QVERIFY(closeMenu(window, "addMenu"));
+        QVERIFY(closeMenu(window, "serviceSpaceMenu"));
 
         click(window, "drillBack");
         QCOMPARE(opensAt(window, below(item(window, "serviceRows")), "newServiceMenu"), QString());
@@ -348,16 +356,16 @@ private slots:
             const QQuickItem *tile = serviceTile(window, 0, 0);
             return tile->mapToScene(QPointF(tile->width() + 5, tile->height() / 2)).toPoint();
         };
-        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
-        QCOMPARE(listed(window, "addMenu"),
+        QCOMPARE(opensAt(window, gap(), "gridSpaceMenu"), QString());
+        QCOMPARE(listed(window, "gridSpaceMenu"),
                  (QStringList{"Add song", "Header…", "Text…", "Scripture…", "Blank slide", "Presentation…",
                               "Folder of slide images…", "-", "Smaller thumbnails", "Larger thumbnails", "View"}));
         const qsizetype items = m_services->items().size();
-        QVERIFY(choose(window, "addMenu", "addBlank"));
+        QVERIFY(choose(window, "gridSpaceMenu", "addBlank"));
         QCOMPARE(m_services->items().size(), items + 1);
 
-        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
-        QVERIFY(choose(window, "addMenu", "addScripture"));
+        QCOMPARE(opensAt(window, gap(), "gridSpaceMenu"), QString());
+        QVERIFY(choose(window, "gridSpaceMenu", "addScripture"));
         auto *reading = window->findChild<QObject *>("addReadingDialog");
         QTRY_VERIFY(reading->property("opened").toBool());
         QCOMPARE(reading->property("serviceId").toString(), m_services->openId());
@@ -365,13 +373,13 @@ private slots:
         QTRY_VERIFY(!reading->property("visible").toBool());
 
         const int width = item(window, "serviceGrid")->property("minTileWidth").toInt();
-        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
-        QVERIFY(choose(window, "addMenu", "spaceLarger"));
+        QCOMPARE(opensAt(window, gap(), "gridSpaceMenu"), QString());
+        QVERIFY(choose(window, "gridSpaceMenu", "spaceLarger"));
         QTRY_VERIFY(item(window, "serviceGrid")->property("minTileWidth").toInt() > width);
 
-        QCOMPARE(opensAt(window, gap(), "addMenu"), QString());
+        QCOMPARE(opensAt(window, gap(), "gridSpaceMenu"), QString());
         auto *views = window->findChild<QObject *>("spaceViewMenu");
-        QVERIFY(clickCentre(window, submenuItem(window->findChild<QObject *>("addMenu"), views)));
+        QVERIFY(clickCentre(window, submenuItem(window->findChild<QObject *>("gridSpaceMenu"), views)));
         QTRY_VERIFY(views->property("opened").toBool());
         QVERIFY(popupItem(views, "spaceViewGrid")->property("chosen").toBool());
         QVERIFY(clickCentre(window, popupItem(views, "spaceViewText")));
@@ -384,7 +392,7 @@ private slots:
         QTest::addColumn<bool>("hasSong");
         QTest::addColumn<QString>("menuName");
         QTest::addColumn<QStringList>("items");
-        QTest::newRow("no songs") << false << "newServiceMenu"
+        QTest::newRow("no songs") << false << "slideGridNewServiceMenu"
                                   << QStringList{"New service…", "Import from Planning Center…", "-", "Open service"};
         QTest::newRow("a library song") << true << "slideGridMenu"
                                         << QStringList{"Edit…", "Arrangements", "(Add to service (open a service first))", "-",

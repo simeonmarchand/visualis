@@ -368,8 +368,8 @@ private slots:
         const QString service = openPlan();
         QQuickWindow *window = activeOperatorWindow();
         auto *menu = window->findChild<QObject *>("itemMenu");
-        auto *choose = window->findChild<QObject *>("chooseItemMedia");
-        auto *clear = window->findChild<QObject *>("clearItemMedia");
+        auto *choose = menuEntry(window, "itemMenu", "chooseItemMedia");
+        auto *clear = menuEntry(window, "itemMenu", "clearItemMedia");
         auto *picker = window->findChild<QObject *>("itemMediaPicker");
         QVERIFY(menu && choose && clear && picker);
         m_services->select(Welcome);
@@ -570,7 +570,7 @@ private slots:
         QVERIFY(m_services->goLive(Welcome));
         QQuickWindow *window = activeOperatorWindow();
         auto *menu = window->findChild<QObject *>("itemMenu");
-        auto *clear = window->findChild<QObject *>("clearItemMedia");
+        auto *clear = menuEntry(window, "itemMenu", "clearItemMedia");
         auto *dialog = window->findChild<QObject *>("itemMediaDialog");
         QVERIFY(menu && clear && dialog);
         const auto askToClear = [&] {
@@ -606,7 +606,7 @@ private slots:
         QVERIFY(m_services->runPreflight(service));
         QTRY_VERIFY(flag(Welcome, "canRelink"));
         auto *menu = window->findChild<QObject *>("itemMenu");
-        auto *clear = window->findChild<QObject *>("removeMissingMedia");
+        auto *clear = menuEntry(window, "itemMenu", "removeMissingMedia");
         auto *dialog = window->findChild<QObject *>("itemMediaDialog");
         QVERIFY(menu && clear && dialog);
         m_services->select(Welcome);

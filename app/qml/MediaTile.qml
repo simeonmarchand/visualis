@@ -15,7 +15,7 @@ LibraryTile {
     property bool isSelected: false
     property bool acceptsMoves: false  // another tile can be dropped here to take this place
     property bool stacked: false       // each line has one tile, so files are above and below each other
-    required property var menu         // as MenuTarget's
+    required property var menuFor      // as MenuTarget's
 
     readonly property alias dragging: dragged.dragging
     readonly property bool isLive: modelData.id === LiveState.backgroundId && !LiveState.backgroundCleared
@@ -83,7 +83,7 @@ LibraryTile {
         anchors.fill: parent
         key: "media:" + tile.modelData.id
         markInset: tile.cardInset
-        menu: tile.menu
+        menuFor: tile.menuFor
     }
     // Accepts another tile of the open playlist and moves its file to this tile's place (#419).
     DropArea {
