@@ -75,13 +75,14 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
         connect(services, &ServiceList::selectionChanged, this, [this] {
             if (shown() != m_wasShown) {
                 m_wasShown = shown();
-                emit changed();
+                announce();
             }
         });
     if (bibles)   // the previews; what's on screen stays, as a live reading does
         connect(bibles, &BibleLibrary::changed, this, [this] {
-            if (!isLive())   // the live passage's slides don't depend on the Bibles
-                emit changed();
+            // API.Bible's chapters arrive one by one (#208), and most of them are for another reading.
+            if (listedSlides() != m_announced)
+                announce();
             // An entry saved without a translation uses the default.
             if (const QString now = m_bibles->defaultTranslation(); now != m_default) {
                 m_default = now;
@@ -103,7 +104,7 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
                 emit reported(QString());
             }
             if (shown())
-                emit changed();
+                announce();
         });
     }
 }
@@ -122,6 +123,10 @@ bool PassageLookup::show(const QString &reference, const QString &translation)
     const ReadReference read = readReference(reference);
     if (!read.ok())
         return refuse(read.error);
+    // The operator saw this translation's name, and its text may arrive soon, so the fallback isn't shown (#208).
+    if (m_bibles && findApiText(m_bibles->texts().api, translation))
+        if (const QString why = m_bibles->whyNotShown(translation, read.ranges); !why.isEmpty())
+            return refuse(why);
     ServiceItem item = newReading(read, translation, BibleLibrary::defaultOf(m_bibles));
     item.id = QUuid::createUuid();
     QString refusal;
@@ -137,7 +142,7 @@ bool PassageLookup::show(const QString &reference, const QString &translation)
     const QString picked = pickedTranslation(item);
     remember(item.title, item.body, picked.isEmpty() ? BibleLibrary::defaultOf(m_bibles) : picked);
     m_services->showPassage();
-    emit changed();
+    announce();
     return true;
 }
 
@@ -189,7 +194,7 @@ bool PassageLookup::listLive()
     m_item = *m_live->item().source;   // after a crash, the one recovered
     m_wasLive = true;
     m_services->showPassage();
-    emit changed();
+    announce();
     return true;
 }
 
@@ -210,6 +215,14 @@ QVariantList PassageLookup::history() const
     return listed;
 }
 
+QList<PassageLookup::Saved> PassageLookup::saved()
+{
+    QList<Saved> out;
+    for (const QVariantMap &entry : storedHistory())
+        out << Saved{entry.value("query").toString(), entry.value("translation").toString()};
+    return out;
+}
+
 bool PassageLookup::shown() const
 {
     return m_services && m_services->showSource() == ServiceList::ShowSource::Passage && !m_item.id.isNull();
@@ -226,7 +239,20 @@ QVariantList PassageLookup::slides() const
         return {};
     // On screen, the slides are the live item's, as a service reading's grid shows its live
     // copy: a tile then sends the verse it shows, whatever the Bibles say now.
-    return slideMaps(isLive() ? m_live->item().slides : render(m_item).slides, /*songGroups=*/false);
+    return slideMaps(listedSlides(), /*songGroups=*/false);
+}
+
+QList<LiveSlide> PassageLookup::listedSlides() const
+{
+    if (!shown())
+        return {};
+    return isLive() ? m_live->item().slides : render(m_item).slides;
+}
+
+void PassageLookup::announce()
+{
+    m_announced = listedSlides();
+    emit changed();
 }
 
 bool PassageLookup::refuse(const QString &why)

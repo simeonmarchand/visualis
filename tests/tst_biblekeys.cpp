@@ -143,7 +143,9 @@ private slots:
         QStringList ids;
         for (const QVariant &p : k->providers())
             ids << p.toMap().value("id").toString();
-        QCOMPARE(ids, (QStringList{"esv", "nlt", "api-bible"}));
+        QCOMPARE(ids, (QStringList{"esv", "api-bible"}));
+        for (const QVariant &p : k->providers())
+            QVERIFY(!p.toMap().value("about").toString().isEmpty());   // what the key does
         QCOMPARE(provider(*k, "esv").value("hasKey").toBool(), false);
     }
 
@@ -161,7 +163,8 @@ private slots:
         auto k = keys();
         k->refresh();
         QTRY_VERIFY(provider(*k, "esv").value("hasKey").toBool());
-        QVERIFY(!provider(*k, "nlt").value("hasKey").toBool());
+        QVERIFY(!provider(*k, "api-bible").value("hasKey").toBool());
+        QVERIFY(!k->oldNltKey());
     }
 
     void anEmptyKeyIsRefusedWithoutTouchingTheKeychain()
@@ -177,12 +180,32 @@ private slots:
 
     void removingAKeyForgetsIt()
     {
-        QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);
+        QVERIFY(BibleKeys::keychainStores()("api-bible")->saveSecret(kKey.toUtf8()).ok);
         auto k = keys();
         k->refresh();
-        QTRY_VERIFY(provider(*k, "nlt").value("hasKey").toBool());
+        QTRY_VERIFY(provider(*k, "api-bible").value("hasKey").toBool());
+        QSignalSpy removed(k.get(), &BibleKeys::keyRemoved);
+        k->removeKey("api-bible");
+        QTRY_VERIFY(!provider(*k, "api-bible").value("hasKey").toBool());
+        QVERIFY(!BibleKeys::keychainStores()("api-bible")->loadSecret());
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(removed.first().value(0).toString(), "api-bible");
+    }
+
+    // Tyndale's own API closed on 2027-01-01 (#208). The app doesn't list or test its key, and can only remove it.
+    void anOldNltKeyCanOnlyBeRemoved()
+    {
+        QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);
+        auto k = keys();
+        QVERIFY(!k->oldNltKey());   // not read yet
+        k->refresh();
+        QTRY_VERIFY(k->oldNltKey());
+        QVERIFY(provider(*k, "nlt").isEmpty());
+        QTRY_VERIFY(!k->busy());
+        k->testKey("nlt");
+        QVERIFY(!k->busy());
         k->removeKey("nlt");
-        QTRY_VERIFY(!provider(*k, "nlt").value("hasKey").toBool());
+        QTRY_VERIFY(!k->oldNltKey());
         QVERIFY(!BibleKeys::keychainStores()("nlt")->loadSecret());
     }
 
@@ -191,7 +214,6 @@ private slots:
         QTest::addColumn<QString>("id");
         QTest::addColumn<QByteArray>("where");
         QTest::newRow("esv") << "esv" << QByteArray("authorization: Token ") + kKey.toUtf8();
-        QTest::newRow("nlt") << "nlt" << QByteArray("key=") + kKey.toUtf8();
         QTest::newRow("api-bible") << "api-bible" << QByteArray("api-key: ") + kKey.toUtf8();
     }
 
@@ -214,34 +236,34 @@ private slots:
 
     void aRejectedKeyIsReportedWithoutShowingIt()
     {
-        QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);
+        QVERIFY(BibleKeys::keychainStores()("api-bible")->saveSecret(kKey.toUtf8()).ok);
         FakeProvider server;
         server.status = 401;
         auto k = keys();
-        k->setBaseUrl("nlt", server.url());
+        k->setBaseUrl("api-bible", server.url());
         QSignalSpy tested(k.get(), &BibleKeys::keyTested);
-        k->testKey("nlt");
+        k->testKey("api-bible");
         QTRY_COMPARE(tested.size(), 1);
         QCOMPARE(tested.first().value(1).toBool(), false);
-        const QString status = provider(*k, "nlt").value("status").toString();
+        const QString status = provider(*k, "api-bible").value("status").toString();
         QVERIFY2(status.contains("rejected"), qPrintable(status));
         QVERIFY(!status.contains(kKey));
     }
 
     void anUnreachableProviderIsReportedWithoutShowingTheKey()
     {
-        QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);
+        QVERIFY(BibleKeys::keychainStores()("api-bible")->saveSecret(kKey.toUtf8()).ok);
         QTcpServer closed;
         closed.listen(QHostAddress::LocalHost);
         const QUrl url(QStringLiteral("http://127.0.0.1:%1").arg(closed.serverPort()));
         closed.close();
         auto k = keys();
-        k->setBaseUrl("nlt", url);
+        k->setBaseUrl("api-bible", url);
         QSignalSpy tested(k.get(), &BibleKeys::keyTested);
-        k->testKey("nlt");
+        k->testKey("api-bible");
         QTRY_COMPARE(tested.size(), 1);
         QCOMPARE(tested.first().value(1).toBool(), false);
-        const QString status = provider(*k, "nlt").value("status").toString();
+        const QString status = provider(*k, "api-bible").value("status").toString();
         QVERIFY2(status.contains("reach"), qPrintable(status));
         QVERIFY(!status.contains(kKey));
     }
@@ -326,20 +348,20 @@ private slots:
         auto k = keys();
         QSignalSpy saved(k.get(), &BibleKeys::keySaved);
         QSignalSpy tested(k.get(), &BibleKeys::keyTested);
-        k->saveKey("nlt", kKey);   // NLT: the key goes in the URL
+        k->saveKey("api-bible", kKey);
         QTRY_COMPARE(saved.size(), 1);
         int tests = 0;
         for (const QUrl &url : {works.url(), rejects.url(), unreachable}) {
-            k->setBaseUrl("nlt", url);
-            k->testKey("nlt");
+            k->setBaseUrl("api-bible", url);
+            k->testKey("api-bible");
             ++tests;
             QTRY_COMPARE(tested.size(), tests);
         }
         QCOMPARE(tested.at(0).value(1).toBool(), true);
         QCOMPARE(tested.at(1).value(1).toBool(), false);
         QCOMPARE(tested.at(2).value(1).toBool(), false);
-        k->removeKey("nlt");
-        QTRY_VERIFY(!provider(*k, "nlt").value("hasKey").toBool());
+        k->removeKey("api-bible");
+        QTRY_VERIFY(!provider(*k, "api-bible").value("hasKey").toBool());
 
         std::lock_guard lock(mutex);
         QVERIFY(!messages.isEmpty());   // it did log

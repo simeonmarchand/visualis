@@ -78,6 +78,11 @@ TranslationStore::Result setSetting(Library &library, const char *key, const QSt
 
 } // namespace
 
+QString BibleTranslation::apiBibleId() const
+{
+    return fromApiBible() ? QJsonDocument::fromJson(sourceConfig.toUtf8()).object()[QLatin1String("bibleId")].toString() : QString();
+}
+
 std::optional<BibleTranslation> findTranslation(const QList<BibleTranslation> &all, const QString &abbrev)
 {
     for (const BibleTranslation &t : all)
@@ -155,6 +160,16 @@ TranslationStore::Result TranslationStore::remove(const QString &id)
     if (w.rowsAffected == 0)
         return {false, QStringLiteral("That translation is no longer in the library.")};
     return {};
+}
+
+TranslationStore::Result TranslationStore::resetRemovedDefault(const QList<BibleTranslation> &before)
+{
+    const QString key = QString::fromLatin1(kDefaultSetting);
+    const QString chosen = m_library.setting(key);
+    if (!findTranslation(before, chosen) || findTranslation(list(), chosen))
+        return {};
+    const Library::WriteNow reset = m_library.setSetting(key, QString::fromLatin1(kDefaultTranslation));
+    return {reset.ok(), reset.error, reset.busy()};
 }
 
 std::optional<QStringList> TranslationStore::usedBy(const QString &abbrev) const

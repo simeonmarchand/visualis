@@ -105,6 +105,8 @@ bool BibleSource::takeUnreadable()
 
 PassageResult BibleSource::verses(const QString &translation, const QList<VerseRange> &ranges)
 {
+    if (const ApiText *api = findApiText(m_texts.api, translation))
+        return fetchedVerses(m_texts.fetched ? *m_texts.fetched : FetchedChapters(), *api, ranges, QDateTime::currentDateTimeUtc());
     const InstalledText *text = findInstalled(m_texts, translation);
     if (!text)
         return m_bundled->verses(translation, ranges);
@@ -129,6 +131,8 @@ PassageResult BibleSource::verses(const QString &translation, const QList<VerseR
 
 VerseMatches BibleSource::findVerses(const QString &translation, const QString &text, int limit)
 {
+    if (findApiText(m_texts.api, translation))   // only the chapters that readings name are here, so a search would mislead
+        return {};
     const InstalledText *found = findInstalled(m_texts, translation);
     if (!found)
         return m_bundled->findVerses(translation, text, limit);

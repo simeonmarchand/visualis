@@ -663,6 +663,12 @@ ColumnLayout {
             enabled: !PlanImporter.busy
             onTriggered: pane.updateFromPlanningCenter(serviceMenu.serviceId)
         }
+        VMenuItem {
+            objectName: "refreshScripture"
+            text: "Refresh scripture"
+            enabled: serviceMenu.forService && ApiBibles.available
+            onTriggered: ApiBibles.refreshService(serviceMenu.serviceId)
+        }
         VMenuSeparator {}
         VMenuItem {
             objectName: "checkMedia"

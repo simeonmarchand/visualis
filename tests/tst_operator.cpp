@@ -28,6 +28,7 @@
 #include "pco/planimport.h"
 #include "pco/planimporter.h"
 #include "pco/songlink.h"
+#include "scripture/biblelibrary.h"
 #include "service/servicestore.h"
 #include "service/servicejson.h"
 #include "song/songjson.h"
@@ -2332,6 +2333,25 @@ private slots:
         QCOMPARE(m_services->serviceBackgroundId(), QString());
         QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
         QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground.mediaAsset(), QUuid::fromString(second));
+    }
+
+    // #208: tst_apibibles tests what this action does.
+    void refreshScriptureReachesApiBibles()
+    {
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *serviceMenu = window->findChild<QObject *>("serviceMenu");
+        QObject *action = window->findChild<QObject *>("refreshScripture");
+        QVERIFY(serviceMenu && action);
+        serviceMenu->setProperty("serviceId", easter);
+        QVERIFY(!action->property("enabled").toBool());   // no translation from API.Bible
+        BibleTranslation t{{}, "NXT", "Next Test Bible", "api_bible", R"({"bibleId":"nxt-01"})", "api_terms", "NXT", {}, true};
+        QVERIFY(TranslationStore(*m_songs->library()).save(t).ok);
+        m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary")->registryChanged();
+        QTRY_VERIFY(action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+        QTRY_COMPARE(m_services->report(), "No reading in this service gets its text from API.Bible.");
     }
 
     // #354 entry points. The service menu's Pre-service check… opens the check's list and checks

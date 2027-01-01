@@ -1,3 +1,4 @@
+#include "scripture/apibibletext.h"
 #include "scripture/bundledsource.h"
 #include "scripture/usfx.h"
 #include "testbibles.h"
@@ -79,6 +80,30 @@ UsfxImport findable()
         V("ACT", 9, 1, 2, true, QStringLiteral("Two verses merged, and Jésus spoke."), {}),
     };
     return b;
+}
+
+// `imported`'s chapters as if API.Bible had sent them (#208). Any other chapter that `ranges` name is one that
+// `imported` doesn't have.
+FetchedChapters fetched(const UsfxImport &imported, const QList<VerseRange> &ranges)
+{
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    FetchedChapters out;
+    for (const UsfxVerse &v : imported.verses) {
+        FetchedChapter &chapter = out[{QStringLiteral("id"), v.book, v.chapter}];
+        chapter.fetchedAt = now;
+        chapter.verses << Verse{v.book, v.chapter, v.verse, v.verseEnd, v.paragraph, v.text, v.markup,
+                                v.verse > 0 && v.text.isEmpty()};
+    }
+    for (const auto &[book, chapter] : chaptersIn(ranges))
+        if (const ChapterId id{QStringLiteral("id"), book, chapter}; !out.contains(id))
+            out.insert(id, {now, true, {}});
+    return out;
+}
+
+PassageResult fetchedVerses(const UsfxImport &imported, const QList<VerseRange> &ranges)
+{
+    return fetchedVerses(fetched(imported, ranges), {QStringLiteral("TST"), QStringLiteral("id")}, ranges,
+                         QDateTime::currentDateTimeUtc());
 }
 
 } // namespace
@@ -271,6 +296,12 @@ private slots:
         QCOMPARE(numbers(r.passage), expected);
         QCOMPARE(r.passage.translation, QStringLiteral("TST"));
         QCOMPARE(r.passage.ranges, ranges);
+        // API.Bible's text follows the same rules (#208).
+        const PassageResult f = fetchedVerses(importText(fixture()), ranges);
+        QVERIFY2(f.ok(), qPrintable(f.error));
+        QCOMPARE(f.passage.verses, r.passage.verses);
+        QCOMPARE(f.passage.translation, r.passage.translation);
+        QCOMPARE(f.passage.ranges, r.passage.ranges);
     }
 
     void returnsTextAndMarkup()
@@ -346,6 +377,13 @@ private slots:
         const PassageResult r = source.verses(translation, ranges);
         QCOMPARE(r.error, error);
         QVERIFY(r.passage.verses.isEmpty());
+        if (translation != "TST")
+            return;
+        // API.Bible can't say how many chapters a book has, so the app knows only whether a chapter is there (#208).
+        const PassageResult f = fetchedVerses(importText(fixture()), ranges);
+        const QString noChapters = error.contains("chapters in") || error.contains("have John") ? "TST doesn't have " : error;
+        QVERIFY2(f.error.startsWith(noChapters), qPrintable(f.error));
+        QVERIFY(f.passage.verses.isEmpty());
     }
 
     void reportsAMissingDatabase()

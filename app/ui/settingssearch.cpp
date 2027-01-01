@@ -34,7 +34,7 @@ const std::vector<Entry> &entries()
         {QStringLiteral("Bible API keys"),
          QStringLiteral("Bibles"),
          QStringLiteral("Save and test API keys for online Bible providers in the Keychain."),
-         QStringLiteral("esv nlt api.bible keychain provider scripture")},
+         QStringLiteral("esv csb nlt nkjv api.bible choose translations copyright keychain provider scripture")},
 
         {QStringLiteral("Outputs & displays"),
          QStringLiteral("Displays"),

@@ -27,14 +27,18 @@ class BibleLibrary : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, abbrev, name, source, bundled, installed, enabled, ready, licenseBasis, status, note},
+    // {id, abbrev, name, source, bundled, installed, fromApi, enabled, ready, licenseBasis, status, note, copyright,
+    // publisher},
     // bundled first, then by abbreviation. `source`, `status` and `note` are for the operator.
     // `note` says what to do about an installed translation whose text can't be shown. `ready` is
-    // false for a translation whose text can't be shown, and for one that's turned off.
+    // false for a translation that is turned off or whose text can't be shown. An API.Bible translation (#208) also
+    // has its `copyright` notice and its `publisher`'s site, which the terms require the app to show.
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
     Q_PROPERTY(QString standardTranslation READ standardTranslation CONSTANT)
+    // What the operator must do before a service when the default's text isn't always on this Mac. Otherwise empty.
+    Q_PROPERTY(QString defaultNote READ defaultNote NOTIFY changed)
     // Tells the operator what went wrong last, and which default or fallback couldn't be read
     // (#611) or used. It is empty when nothing is wrong.
     Q_PROPERTY(QString status READ status NOTIFY changed)
@@ -59,10 +63,15 @@ public:
     // installed translations again soon, until it can, and `changed` then has everything look its verses up again.
     void readInstalledSoon();
     bool readingInstalledSoon() const { return m_retry.isActive(); }
+    // Sets the API.Bible text that ApiBibles has now (#208).
+    void setFetched(std::shared_ptr<const visualis::FetchedChapters> fetched);
+    // Reads the library's translations again after one was added, changed or removed.
+    void registryChanged();
 
     QVariantList translations() const { return m_translations; }
     QString defaultTranslation() const { return m_default; }
     QString fallbackTranslation() const { return m_fallback; }
+    QString defaultNote() const;
     QString status() const;
 
     // As TranslationStore's, and refused for a bundled translation missing from this build.
@@ -115,6 +124,7 @@ private:
     visualis::BibleTexts m_texts;
     std::unique_ptr<visualis::BibleSource> m_source;   // whyNotShown's, opened on first use
     int m_revision = 0;      // of the installed texts
+    std::shared_ptr<const visualis::FetchedChapters> m_fetched;
     QHash<QString, int> m_changes;   // InstalledText::changes, by abbreviation in one case
     QTimer m_retry;          // runs while an installed text couldn't be read
     QList<Entry> m_entries;

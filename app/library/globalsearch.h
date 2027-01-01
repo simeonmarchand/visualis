@@ -57,8 +57,11 @@ class GlobalSearch : public QObject
     // {reference, query, translation, snippet}: verses of the church's default translation
     // with every word of the query (BibleSource::findVerses), the phrase first, then in Bible
     // order. `reference` is the verse's display form ("John 3:16"), `query` the text to add it
-    // with, `snippet` the verse. None for a query of under kVerseMinLetters letters.
+    // with, `snippet` the verse. When the default comes from API.Bible, which can't be searched (#208), these are
+    // verses of the fallback, and `versesInstead` names the fallback. Otherwise `versesInstead` is empty. There are
+    // no verses for a query of under kVerseMinLetters letters.
     Q_PROPERTY(QVariantList verses READ verses NOTIFY resultsChanged)
+    Q_PROPERTY(QString versesInstead READ versesInstead NOTIFY resultsChanged)
     // {bible, songs, media, verses}: how many matched in each group, before the cap.
     Q_PROPERTY(QVariantMap totals READ totals NOTIFY resultsChanged)
 
@@ -85,6 +88,7 @@ public:
     QVariantList bible() const { return m_results.bible; }
     PassageQuery *passage() { return &m_passage; }
     QVariantList verses() const { return m_results.verses; }
+    QString versesInstead() const { return m_results.versesInstead; }
     QVariantMap totals() const { return m_results.totals; }
 
 signals:
@@ -107,6 +111,7 @@ private:
         QVariantList media;
         QVariantList bible;
         QVariantList verses;
+        QString versesInstead;
         QVariantMap totals;
         bool operator==(const Results &) const = default;
     };

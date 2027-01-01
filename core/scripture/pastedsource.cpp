@@ -29,8 +29,7 @@ PastedSource::PastedSource(VerseSource &bundled, const ServiceItem &reading, QSt
 
 PassageResult PastedSource::verses(const QString &translation, const QList<VerseRange> &ranges)
 {
-    const QString text = itempassage::pastedText(m_reading.passage, translation);
-    if (text.isEmpty())
+    if (!itempassage::showsPasted(m_reading.passage, translation))
         return m_bundled.verses(translation, ranges);
 
     const QString key = translation.toUpper();
@@ -51,7 +50,7 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
         // once, in Bible order.
         const QList<VerseRange> expected = parseReference(readAgainst).ranges;
         const PastedPassage read =
-            parsePastedPassage(text, expected, countChapters(m_bundled, m_countIn, expected));
+            parsePastedPassage(itempassage::pastedText(m_reading.passage, translation), expected, countChapters(m_bundled, m_countIn, expected));
         QMap<std::tuple<QString, int, int>, Verse> firstCopies;
         for (const Verse &v : read.passage.verses)
             if (!firstCopies.contains({v.book, v.chapter, v.verse}))

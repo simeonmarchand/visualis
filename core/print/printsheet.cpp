@@ -174,6 +174,31 @@ PrintWords songWords(const LiveItem &live)
     return words;
 }
 
+// The most API.Bible verses that its terms (section 12) allow in one print (#208).
+constexpr int kMaxApiBibleVerses = 100;
+
+// Cuts `verses` to the `left` verses that this print may still include, and subtracts them from `left`. Returns the
+// line that says where the reading stops, or an empty string when all the verses fit.
+QString cutToLimit(QList<ReadingVerse> &verses, int &left)
+{
+    const bool none = left == 0;
+    for (qsizetype i = 0; i < verses.size(); ++i) {
+        const VerseRange &range = verses[i].range;
+        const int first = range.startVerse.value_or(0);
+        const int count = verses[i].continued || first == 0 ? 0 : range.endVerse.value_or(first) - first + 1;
+        if (count <= left) {
+            left -= count;
+            continue;
+        }
+        const QString from = formatReference({VerseRange{range.book, range.startChapter, first, range.startChapter, first}});
+        verses = none ? QList<ReadingVerse>() : verses.first(i);   // a psalm title alone isn't worth printing
+        left = 0;
+        return QStringLiteral("Not printed from %1 on. One print can have at most %2 verses from API.Bible.")
+            .arg(from).arg(kMaxApiBibleVerses);
+    }
+    return {};
+}
+
 // Returns each verse whole, even if a slide cuts it.
 QList<PrintBlock> verseBlocks(const QList<ReadingVerse> &verses)
 {
@@ -234,6 +259,7 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
     if (service.date.isValid())
         sheet.subtitle = service.date.toString(QStringLiteral("dddd, d MMMM yyyy"));
     int number = 0;
+    int apiVerses = kMaxApiBibleVerses;
     qint64 total = 0;
     for (const RenderedItem &item : items) {
         const ServiceItem &source = item.item();
@@ -253,7 +279,14 @@ PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &
             continue;
         if (const QString why = missingWords(item); !why.isEmpty())
             sheet.problems << QStringLiteral("\"%1\": %2").arg(source.title, why);
-        if (const PrintWords words = itemWords(item); !words.blocks.isEmpty())
+        RenderedItem printed = item;
+        const QString leftOut = item.expansion.fromApiBible ? cutToLimit(printed.expansion.verses, apiVerses) : QString();
+        PrintWords words = itemWords(printed);
+        if (!leftOut.isEmpty()) {
+            words.blocks << PrintBlock{{}, leftOut};
+            sheet.problems << QStringLiteral("\"%1\": %2").arg(source.title, leftOut);
+        }
+        if (!words.blocks.isEmpty())
             sheet.words << words;
     }
     if (total > 0)

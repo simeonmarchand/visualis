@@ -109,7 +109,10 @@ qt_add_library(visualis_core STATIC
     scripture/reference.h scripture/reference.cpp
     scripture/usfx.h scripture/usfx.cpp
     scripture/biblefile.h scripture/biblefile.cpp
+    scripture/apibible.h scripture/apibible.cpp
+    scripture/apibibletext.h scripture/apibibletext.cpp
     scripture/versesource.h
+    scripture/rangebounds.h scripture/rangebounds.cpp
     scripture/bundledsource.h scripture/bundledsource.cpp
     scripture/biblesource.h scripture/biblesource.cpp
     scripture/passage.h scripture/passage.cpp
@@ -119,6 +122,7 @@ qt_add_library(visualis_core STATIC
     scripture/pairing.h scripture/pairing.cpp
     scripture/itempassage.h scripture/itempassage.cpp
     scripture/translationstore.h scripture/translationstore.cpp
+    scripture/apibiblechoice.h scripture/apibiblechoice.cpp
     scripture/installedbibles.h scripture/installedbibles.cpp
     output/displaykeys.h
     output/displayplacement.h output/displayplacement.cpp

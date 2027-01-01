@@ -1,6 +1,7 @@
 #include "scripture/bundledsource.h"
 
 #include "scripture/books.h"
+#include "scripture/rangebounds.h"
 
 #include <QAtomicInteger>
 #include <QFileInfo>
@@ -68,11 +69,6 @@ QString bookName(const QString &code)
 {
     const ScriptureBook *book = scriptureBookByCode(code);
     return book ? QString::fromUtf8(book->name) : code;
-}
-
-QString plural(int n, const char *word)
-{
-    return QStringLiteral("%1 %2%3").arg(n).arg(QLatin1String(word)).arg(n == 1 ? "" : "s");
 }
 
 // A verse from a query that selected book, chapter, verse, verse_end, paragraph, text and
@@ -383,49 +379,25 @@ PassageResult BundledSource::lookUp(const QString &translation, const QList<Vers
         return run(m, QString::fromLatin1(sql), values) && next(m) ? m.value(0).toInt() : 0;
     };
 
-    for (const VerseRange &r : ranges) {
-        const QString name = bookName(r.book);
-        const int lastChapter = largest("SELECT max(chapter) FROM verse WHERE translation_id = ? AND book = ?", r.book, {});
-        if (lastChapter == 0)
-            return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, name));
-        for (int c : {r.startChapter, r.endChapter})
-            if (c < 1 || c > lastChapter)
-                return failed(QStringLiteral("%1 has %2 in %3, not %4.")
-                                  .arg(name, plural(lastChapter, "chapter"), translation).arg(c));
-        const auto lastVerseIn = [&](int chapter) {
-            return largest("SELECT max(verse_end) FROM verse WHERE translation_id = ? AND book = ? "
-                           "AND chapter = ? AND verse > 0", r.book, chapter);
-        };
-        const auto chapterName = [&](int chapter) {
-            return formatReference({VerseRange{r.book, chapter, {}, chapter, {}}});
-        };
-        const auto notThere = [&](int chapter, int last, int verse) {
-            return failed(QStringLiteral("%1 has %2 in %3, not %4.")
-                              .arg(chapterName(chapter), plural(last, "verse"), translation).arg(verse));
-        };
-        const int startLast = lastVerseIn(r.startChapter);
-        const int endLast = r.endChapter == r.startChapter ? startLast : lastVerseIn(r.endChapter);
-        for (const auto &[chapter, last] : {std::pair{r.startChapter, startLast}, std::pair{r.endChapter, endLast}})
-            if (last == 0)
-                return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, chapterName(chapter)));
-        if (r.startVerse && (*r.startVerse < 1 || *r.startVerse > startLast))
-            return notThere(r.startChapter, startLast, *r.startVerse);
-        // An end verse past the chapter's last verse stops at the last verse (#340). The query
-        // below returns nothing past it.
-        if (r.endVerse && *r.endVerse < 1)
-            return notThere(r.endChapter, endLast, *r.endVerse);
+    const BookSizes sizes{
+        [&](const QString &book) { return largest("SELECT max(chapter) FROM verse WHERE translation_id = ? AND book = ?", book, {}); },
+        [&](const QString &book, int chapter) {
+            return largest("SELECT max(verse_end) FROM verse WHERE translation_id = ? AND book = ? AND chapter = ? AND verse > 0",
+                           book, chapter);
+        }};
 
-        // A merged verse comes when any verse in it is in range; a psalm title (verse 0) when
-        // verse 1 of its chapter is.
-        const int startVerse = r.startVerse.value_or(1) == 1 ? 0 : *r.startVerse;
-        const int endVerse = r.endVerse.value_or(std::numeric_limits<int>::max());
+    for (const VerseRange &r : ranges) {
+        const RangeBounds bounds = resolveRange(r, translation, sizes);
+        if (!bounds.ok())
+            return failed(bounds.error);
         if (!run(q, QStringLiteral(
                         "SELECT book, chapter, verse, verse_end, paragraph, text, markup FROM verse "
                         "WHERE translation_id = ? AND book = ? "
                         "AND (chapter > ? OR (chapter = ? AND verse_end >= ?)) "
                         "AND (chapter < ? OR (chapter = ? AND verse <= ?)) "
                         "ORDER BY chapter, verse"),
-                 {id, r.book, r.startChapter, r.startChapter, startVerse, r.endChapter, r.endChapter, endVerse}))
+                 {id, r.book, r.startChapter, r.startChapter, bounds.startVerse, r.endChapter, r.endChapter,
+                  bounds.endVerse}))
             return result;   // verses() says why
         while (next(q))
             result.passage.verses << verseFrom(q);
