@@ -1,30 +1,19 @@
 // SlideEditorShell (#181): the slide editor works for any SlideSession, not just songs. A fake
 // non-song session with three regions (a scripture-style main + reference + attribution) drives
 // the shell's Objects panel, canvas selection, and Box/Text inspector.
-#include "fakeslidesession.h"
 #include "live/liveitem.h"
-#include "quickitems.h"
+#include "slideeditorshellharness.h"
 #include "template/templatejson.h"
 
 #include <QFile>
-#include <QQmlApplicationEngine>
-#include <QQmlComponent>
-#include <QQuickItem>
-#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QtQml/qqmlextensionplugin.h>
-#include <QtTest>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
 namespace {
-
-void click(QQuickWindow *window, QQuickItem *item)
-{
-    QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-}
 
 QStringList tabTexts(QQuickItem *tabs)
 {
@@ -36,52 +25,13 @@ QStringList tabTexts(QQuickItem *tabs)
 
 } // namespace
 
-class SlideEditorShellTest : public QObject
+class SlideEditorShellTest : public SlideEditorShellHarness
 {
     Q_OBJECT
 
 private slots:
-    void init()
-    {
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_session = std::make_unique<FakeSlideSession>();
-        QQmlComponent component(m_engine.get());
-        component.setData(R"(
-            import QtQuick
-            import Visualis.Ui
-            Window {
-                width: 1280; height: 800; visible: true
-                required property SlideSession session
-                SlideEditorShell {
-                    objectName: "shell"
-                    anchors.fill: parent
-                    session: parent.Window.window.session
-                    documentTabTitle: "Passage"
-                    documentPanel: Component {
-                        Rectangle {
-                            objectName: "passagePanel"
-                            implicitHeight: 40
-                            property int applied: 0
-                            function applyPendingFields() { ++applied }
-                        }
-                    }
-                }
-            }
-        )", QUrl(QStringLiteral("qrc:/tst_slideeditorshell.qml")));
-        m_window.reset(qobject_cast<QQuickWindow *>(
-            component.createWithInitialProperties({{"session", QVariant::fromValue<QObject *>(m_session.get())}})));
-        QVERIFY2(m_window, qPrintable(component.errorString()));
-        QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
-        m_shell = findItem(m_window->contentItem(), "shell");
-        QVERIFY(m_shell);
-    }
-
-    void cleanup()
-    {
-        m_window.reset();
-        m_engine.reset();
-        m_session.reset();
-    }
+    void init() { QVERIFY(openShell()); }
+    void cleanup() { closeShell(); }
 
     // With nothing on the canvas selected, the first inspector tab is the document's own panel.
     void documentTabShowsTheSuppliedPanel()
@@ -508,166 +458,6 @@ private slots:
         QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, positionAt(6));
         QCOMPARE(editor->property("selectionStart").toInt(), 2);
         QCOMPARE(editor->property("selectionEnd").toInt(), 6);
-    }
-
-    // A right-click on the canvas is about the top box under it, whichever is selected, and selects nothing (#571).
-    void aBoxsMenuIsAboutTheBoxUnderThePointer()
-    {
-        m_session->resets = {{"box", true}, {"text", true}};
-        // The label lies over the lyrics, which are selected.
-        m_session->placeRegion(QStringLiteral("label"), QRectF(0.4, 0.3, 0.2, 0.1));
-        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
-        click(m_window.get(), findItem(m_shell, "slideObject_main"));
-        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
-        QQuickItem *label = nullptr;
-        QTRY_VERIFY((label = findItem(m_shell, "boxMenuTarget_label")) && label->width() > 0);
-        auto *menu = m_window->findChild<QObject *>("slideBoxMenu");
-        const auto open = [&](QPoint at) {
-            QTest::mousePress(m_window.get(), Qt::RightButton, {}, at);
-            const bool onPress = menu->property("visible").toBool();
-            QTest::mouseRelease(m_window.get(), Qt::RightButton, {}, at);
-            return onPress && QTest::qWaitFor([&] { return menu->property("opened").toBool(); });
-        };
-        const auto choose = [&](const QString &entry) {
-            return clickCentre(m_window.get(), popupItem(menu, entry))
-                   && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
-        };
-
-        QVERIFY(open(centreOf(*label)));
-        QCOMPARE(menu->property("boxId").toString(), QStringLiteral("label"));
-        QVERIFY(label->property("marked").toBool());
-        QCOMPARE(m_session->regionId(), QStringLiteral("main"));
-        QVERIFY(m_session->boxEdits.isEmpty() && m_session->draggedEdges.isEmpty());
-        QVERIFY(choose("resetBox"));
-        QCOMPARE(m_session->boxEdits, QStringList{"label: reset"});
-        QCOMPARE(m_session->regionId(), QStringLiteral("label"));
-
-        QVERIFY(open(centreOf(*label)));
-        auto *align = menu->findChild<QObject *>("slideBoxAlignMenu");
-        QVERIFY(align && QMetaObject::invokeMethod(align->findChild<QObject *>("alignMenu_centerH"), "triggered"));
-        QCOMPARE(m_session->boxEdits.last(), QStringLiteral("label: align centerH"));
-        QTest::keyClick(m_window.get(), Qt::Key_Escape);
-        QTRY_VERIFY(!menu->property("visible").toBool());
-
-        // The rest of the lyrics' box is the lyrics'.
-        QVERIFY(open(findItem(m_shell, "boxMenuTarget_main")->mapToScene(QPointF(20, 20)).toPoint()));
-        QCOMPARE(menu->property("boxId").toString(), QStringLiteral("main"));
-        QCOMPARE(m_session->regionId(), QStringLiteral("label"));
-        QVERIFY(choose("copyBoxStyle"));
-        QCOMPARE(m_session->boxEdits.last(), QStringLiteral("main: copy"));
-
-        // Its text opens for typing. The Objects list has the same menu, also for a box without text of its own.
-        QVERIFY(open(centreOf(*label)));
-        QVERIFY(choose("editBoxText"));
-        QQuickItem *stage = findItem(m_shell, "editStagePreview");
-        QVERIFY(stage->property("editingText").toBool());
-        QTRY_VERIFY(findItem(m_shell, "inlineSlideEditor")->hasActiveFocus());
-        QCOMPARE(findItem(m_shell, "inlineSlideEditor")->property("text").toString(), QStringLiteral("Sing along"));
-        QVERIFY(open(centreOf(*findItem(m_shell, "slideObject_reference"))));
-        QCOMPARE(menu->property("boxId").toString(), QStringLiteral("reference"));
-        QVERIFY(!popupItem(menu, "editBoxText")->isVisible());
-    }
-
-    // Where no box is, the slide has its own menu, which works on the slide shown when none is selected (#571).
-    void theSlidesMenuActsOnTheSlideShown()
-    {
-        m_session->shownResettable = true;
-        QQuickItem *artboard = nullptr;
-        QTRY_VERIFY((artboard = findItem(m_shell, "editSlideArtboard")) && artboard->width() > 100);
-        const QPoint corner = artboard->mapToScene(QPointF(artboard->width() - 6, artboard->height() - 6)).toPoint();
-        auto *menu = m_window->findChild<QObject *>("slideSurfaceMenu");
-        QTest::mousePress(m_window.get(), Qt::RightButton, {}, corner);
-        QVERIFY(menu->property("visible").toBool());
-        QTest::mouseRelease(m_window.get(), Qt::RightButton, {}, corner);
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QCOMPARE(m_session->selectedKeys(), QStringList());
-        QVERIFY(!popupItem(menu, "clearSlideBackgroundItem")->isEnabled());
-        QVERIFY(clickCentre(m_window.get(), popupItem(menu, "resetAllItem")));
-        QCOMPARE(m_session->slideResets, 1);
-        QCOMPARE(m_session->selectedKeys().size(), 1);
-        QTRY_VERIFY(!menu->property("visible").toBool());
-
-        QTest::mouseClick(m_window.get(), Qt::RightButton, {}, corner);
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(clickCentre(m_window.get(), popupItem(menu, "slideBackgroundItem")));
-        auto *picker = m_window->findChild<QObject *>("slideEditorBackgroundPicker");
-        QTRY_VERIFY(picker->property("opened").toBool());
-    }
-
-    // An inspector row that differs from the template has its reset button's command in a menu (#571).
-    void anOverriddenRowsMenuResetsIt()
-    {
-        m_session->overridden = {"weight"};
-        QVERIFY(QMetaObject::invokeMethod(m_shell, "pickBox", Q_ARG(QString, "main")));
-        QQuickItem *tab = findItem(m_shell, "textInspectorTab");
-        QTRY_VERIFY(tab->isVisible());
-        m_window->grabWindow();   // lays the tab out
-        const auto label = [&](const char *control) {   // left of the control, where the row's label is
-            return findItem(tab, control)->mapToScene(QPointF(-40, 10)).toPoint();
-        };
-        QTest::mouseClick(m_window.get(), Qt::RightButton, {}, label("fontFamily"));
-        QVERIFY(!m_window->findChild<QObject *>("inspectorRowMenu"));   // it follows the template
-        QTest::mousePress(m_window.get(), Qt::RightButton, {}, label("fontWeight"));
-        auto *menu = m_window->findChild<QObject *>("inspectorRowMenu");
-        QVERIFY(menu && menu->property("visible").toBool());
-        QTest::mouseRelease(m_window.get(), Qt::RightButton, {}, label("fontWeight"));
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QCOMPARE(m_session->resetPaths, QStringList());
-        QVERIFY(clickCentre(m_window.get(), popupItem(menu, "resetRowItem")));
-        QCOMPARE(m_session->resetPaths, QStringList{"weight"});
-    }
-
-    // The open menu takes the focus from the text, and the edit goes on all the same (#571).
-    void theTextsMenuKeepsTheEditGoing()
-    {
-        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
-        click(m_window.get(), findItem(m_shell, "slideObject_main"));
-        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
-        QQuickItem *stage = findItem(m_shell, "editStagePreview");
-        QMetaObject::invokeMethod(stage, "startInlineEdit");
-        QQuickItem *editor = findItem(m_shell, "inlineSlideEditor");
-        QTRY_VERIFY(editor && editor->isVisible() && editor->hasActiveFocus());
-        const auto at = [&](int index) {
-            QRectF r;
-            QMetaObject::invokeMethod(editor, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, index));
-            return editor->mapToScene(r.center() + QPointF(2, 0)).toPoint();
-        };
-        auto *menu = m_window->findChild<QObject *>("canvasTextMenu");
-        const auto open = [&](QPoint where) {
-            QTest::mouseClick(m_window.get(), Qt::RightButton, {}, where);
-            return QTest::qWaitFor([&] { return menu->property("opened").toBool(); });
-        };
-        const auto closed = [&] { return !menu->property("visible").toBool(); };
-
-        QVERIFY(open(at(7)));   // "In the beginning", before "beginning"
-        QCOMPARE(editor->property("cursorPosition").toInt(), 7);
-        QVERIFY(stage->property("editingText").toBool());
-        QTest::keyClick(m_window.get(), Qt::Key_Escape);
-        QTRY_VERIFY(closed());
-        QVERIFY(stage->property("editingText").toBool());
-        QVERIFY(editor->hasActiveFocus());
-        QCOMPARE(m_session->textWrites, QStringList());
-
-        QVERIFY(open(at(7)));
-        QVERIFY(clickCentre(m_window.get(), popupItem(menu, "splitSlideHere")));
-        QTRY_VERIFY(closed());
-        QVERIFY(!stage->property("editingText").toBool());
-        QCOMPARE(m_session->splits, QStringList{"In the beginning was the Word at 7"});
-        QCOMPARE(m_session->textWrites, QStringList());
-    }
-
-    // A box that isn't the lyrics can't be split.
-    void onlyTheLyricsOfferTheSplit()
-    {
-        QVERIFY(QMetaObject::invokeMethod(m_shell, "pickBox", Q_ARG(QString, "label")));
-        QMetaObject::invokeMethod(findItem(m_shell, "editStagePreview"), "startInlineEdit");
-        QQuickItem *editor = findItem(m_shell, "inlineSlideEditor");
-        QTRY_VERIFY(editor && editor->isVisible() && editor->hasActiveFocus());
-        QTest::mouseClick(m_window.get(), Qt::RightButton, {}, centreOf(*editor));
-        auto *menu = m_window->findChild<QObject *>("canvasTextMenu");
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(popupItem(menu, "textMenuPaste")->isVisible());
-        QVERIFY(!popupItem(menu, "splitSlideHere")->isVisible());
     }
 
     // A list's markers follow the typing (#600). They aren't in the text, so the user can't select them or type
@@ -1134,11 +924,6 @@ private:
         click(m_window.get(), box);
         QTRY_VERIFY(m_shell->property("objectSelected").toBool());
     }
-
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    std::unique_ptr<FakeSlideSession> m_session;
-    std::unique_ptr<QQuickWindow> m_window;
-    QQuickItem *m_shell = nullptr;
 };
 
 QTEST_MAIN(SlideEditorShellTest)

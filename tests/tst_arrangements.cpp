@@ -1,6 +1,7 @@
 #include "arrangementharness.h"
 
 #include "live/airguard.h"
+#include "menuhelpers.h"
 #include "otherprogram.h"
 #include "song/songstore.h"
 
@@ -639,22 +640,14 @@ private slots:
         const QStringList whole{"Verse 1", "Chorus", "Bridge"};
         const auto order = [&] { return sequenceLabels(editor); };
         QCOMPARE(order(), whole);
-        const auto menuOpens = [&](QPoint at, const QString &name) {
-            QTest::mousePress(window, Qt::RightButton, {}, at);
-            auto *menu = bar->findChild<QObject *>(name);
-            const bool onPress = menu && menu->property("visible").toBool();
-            QTest::mouseRelease(window, Qt::RightButton, {}, at);
-            return onPress && QTest::qWaitFor([&] { return menu->property("opened").toBool(); }) && order() == whole
-                   && !bar->property("dragging").toBool();
-        };
+        const auto state = [&] { return QVariantList{order(), bar->property("dragging")}; };
+        const auto opens = [&](QPoint at, const QString &name) { return rightClickOpens(window, at, bar, name, state); };
         const auto choose = [&](const QString &name, const QString &entry) {
-            auto *menu = bar->findChild<QObject *>(name);
-            return clickCentre(window, popupItem(menu, entry))
-                   && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
+            return chooseFromMenu(window, bar->findChild<QObject *>(name), entry);
         };
         const auto chip = [&](const QString &name) { return centreOf(*findItem(bar, name)); };
 
-        QVERIFY(menuOpens(chip("sequenceStepChip_0"), "arrangementStepMenu"));
+        QCOMPARE(opens(chip("sequenceStepChip_0"), "arrangementStepMenu"), QString());
         QVERIFY(!popupItem(bar->findChild<QObject *>("arrangementStepMenu"), "moveStepLeft")->isEnabled());
         QVERIFY(choose("arrangementStepMenu", "moveStepRight"));
         QTRY_COMPARE(order(), (QStringList{"Chorus", "Verse 1", "Bridge"}));
@@ -663,7 +656,7 @@ private slots:
         window->grabWindow();
 
         // The live slide is in the chorus, so taking it out asks first, as its x does.
-        QVERIFY(menuOpens(chip("sequenceStepChip_1"), "arrangementStepMenu"));
+        QCOMPARE(opens(chip("sequenceStepChip_1"), "arrangementStepMenu"), QString());
         QVERIFY(choose("arrangementStepMenu", "removeStepItem"));
         QObject *question = nullptr;
         QTRY_VERIFY((question = bar->findChild<QObject *>("arrangementOrderDialog")) && question->property("opened").toBool());
@@ -671,7 +664,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(question, "reject"));
         QTRY_VERIFY(!question->property("visible").toBool());
 
-        QVERIFY(menuOpens(chip("masterGroupChip_0"), "arrangementGroupMenu"));
+        QCOMPARE(opens(chip("masterGroupChip_0"), "arrangementGroupMenu"), QString());
         QVERIFY(choose("arrangementGroupMenu", "appendGroupItem"));
         QTRY_COMPARE(order(), (QStringList{"Verse 1", "Chorus", "Bridge", "Verse 1"}));
         QVERIFY(editor.removeStep(3));
@@ -680,7 +673,7 @@ private slots:
 
         // Beside the chips, the menu is the bar's. Rename opens the bar's own field.
         const QPoint beside = bar->mapToScene(QPointF(bar->width() - 4, 4)).toPoint();
-        QVERIFY(menuOpens(beside, "arrangementBarMenu"));
+        QCOMPARE(opens(beside, "arrangementBarMenu"), QString());
         QVERIFY(choose("arrangementBarMenu", "renameArrangementItem"));
         QQuickItem *name = findItem(bar, "arrangementNameInput");
         QTRY_VERIFY(name->isVisible() && name->hasActiveFocus());
@@ -689,7 +682,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(bar->property("nameMode").toString(), QString());
 
-        QVERIFY(menuOpens(beside, "arrangementBarMenu"));
+        QCOMPARE(opens(beside, "arrangementBarMenu"), QString());
         QVERIFY(choose("arrangementBarMenu", "deleteArrangementItem"));
         QTRY_VERIFY((question = bar->findChild<QObject *>("arrangementDeleteDialog")) && question->property("opened").toBool());
         QCOMPARE(editor.arrangements().size(), 1);   // nothing is deleted before the answer
@@ -721,11 +714,7 @@ private slots:
         const QString second = m_services->items()[1].toMap().value("id").toString();
         QCOMPARE(bar->property("itemId").toString(), first);
         const auto orders = [&] { return QList{slideLabels(m_services->slidesFor(0)), slideLabels(m_services->slidesFor(1))}; };
-        const auto opens = [&](QPoint at, const QString &name) -> QObject * {
-            QTest::mouseClick(window, Qt::RightButton, {}, at);
-            auto *menu = bar->findChild<QObject *>(name);
-            return menu && QTest::qWaitFor([&] { return menu->property("opened").toBool(); }) ? menu : nullptr;
-        };
+        const auto opens = [&](QPoint at, const QString &name) { return rightClickOpens(window, at, bar, name); };
         const QPoint beside = bar->mapToScene(QPointF(bar->width() - 4, 4)).toPoint();
         const QList<std::pair<QPoint, QString>> menus{
             {centreOf(*findItem(bar, "sequenceStepChip_0")), "arrangementStepMenu"},
@@ -733,8 +722,8 @@ private slots:
             {beside, "arrangementBarMenu"},
         };
         for (const auto &[at, name] : menus) {
-            QObject *menu = opens(at, name);
-            QVERIFY2(menu, qPrintable(name));
+            QCOMPARE(opens(at, name), QString());
+            auto *menu = bar->findChild<QObject *>(name);
             const auto before = orders();
             bar->setProperty("itemId", second);
             QVERIFY2(!menu->property("visible").toBool(), qPrintable(name));
@@ -745,8 +734,8 @@ private slots:
         }
 
         // The first step is still the verse, but the order is another one.
-        QObject *menu = opens(menus[0].first, "arrangementStepMenu");
-        QVERIFY(menu);
+        QCOMPARE(opens(menus[0].first, "arrangementStepMenu"), QString());
+        auto *menu = bar->findChild<QObject *>("arrangementStepMenu");
         ArrangementEditor editor;
         openEditor(editor, songId, first);
         QVERIFY(editor.removeStep(3));

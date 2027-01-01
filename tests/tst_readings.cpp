@@ -1,4 +1,5 @@
 #include "fakeapibible.h"
+#include "menuhelpers.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
 #include "testbibles.h"
@@ -1247,27 +1248,21 @@ private slots:
         QVERIFY(verse33);
         auto *menu = window->findChild<QObject *>("readingBreaksMenu");
         const auto open = [&](QPoint at) {
-            QTest::mousePress(window, Qt::RightButton, {}, at);
-            const bool onPress = menu->property("visible").toBool();
-            QTest::mouseRelease(window, Qt::RightButton, {}, at);
-            return onPress && QTest::qWaitFor([&] { return menu->property("opened").toBool(); })
-                   && m_services->slidesFor(0).size() == before;
+            return rightClickOpens(window, at, window, "readingBreaksMenu",
+                                   [&] { return QVariantList{m_services->slidesFor(0).size()}; });
         };
-        const auto closed = [&] { return QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }); };
 
         const bool started = verse33->property("checked").toBool();
-        QVERIFY(open(centreOf(*verse33)));
+        QCOMPARE(open(centreOf(*verse33)), QString());
         QCOMPARE(popupItem(menu, "moveBreakItem")->property("text").toString(),
                  started ? QStringLiteral("Join the Slide Before") : QStringLiteral("Start a Slide Here"));
         QVERIFY(!popupItem(menu, "resetBreaksItem")->isEnabled());
-        QVERIFY(clickCentre(window, popupItem(menu, "moveBreakItem")));
-        QVERIFY(closed());
+        QVERIFY(chooseFromMenu(window, menu, "moveBreakItem"));
         QTRY_COMPARE(m_services->slidesFor(0).size(), started ? before - 1 : before + 1);
 
-        QTest::mouseClick(window, Qt::RightButton, {}, verses->mapToScene(QPointF(40, verses->height() - 6)).toPoint());
-        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(open(verses->mapToScene(QPointF(40, verses->height() - 6)).toPoint()), QString());
         QVERIFY(!popupItem(menu, "moveBreakItem")->isVisible());
-        QVERIFY(clickCentre(window, popupItem(menu, "resetBreaksItem")));
+        QVERIFY(chooseFromMenu(window, menu, "resetBreaksItem"));
         QTRY_COMPARE(m_services->slidesFor(0).size(), before);
     }
 

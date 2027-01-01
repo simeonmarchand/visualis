@@ -31,6 +31,7 @@
 #include <functional>
 
 #include "otherprogram.h"
+#include "menuhelpers.h"
 #include "quickitems.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -4426,32 +4427,24 @@ private slots:
         QVERIFY(menu);
         const auto open = [&] {
             main->grabWindow();   // lays the strip out
-            const QPoint at = centreOf(*findItem(strip, "slideGroupHeader_0"));
-            const QStringList selected = windowEditor->selectedKeys();
-            QTest::mousePress(main, Qt::RightButton, {}, at);
-            const bool onPress = menu->property("visible").toBool();
-            QTest::mouseRelease(main, Qt::RightButton, {}, at);
-            return onPress && QTest::qWaitFor([&] { return menu->property("opened").toBool(); })
-                   && windowEditor->selectedKeys() == selected;
+            return rightClickOpens(main, centreOf(*findItem(strip, "slideGroupHeader_0")), strip, "stripGroupMenu",
+                                   [&] { return QVariantList{windowEditor->selectedKeys()}; });
         };
-        const auto choose = [&](const QString &entry) {
-            return clickCentre(main, popupItem(menu, entry))
-                   && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
-        };
+        const auto choose = [&](const QString &entry) { return chooseFromMenu(main, menu, entry); };
         QTRY_VERIFY(findItem(strip, "slideGroupHeader_0"));
         // The Intro's slide is blank. Its lyrics box still has a menu, as a left click can pick it.
         QVERIFY(findItem(edit, "boxMenuTarget_main"));
 
         // Renaming goes to the group's field, also from the Slide tab.
         windowEditor->selectSlide(windowEditor->activeSlideKey(), false);
-        QVERIFY(open());
+        QCOMPARE(open(), QString());
         QVERIFY(choose("renameGroupItem"));
         QQuickItem *field = findItem(edit, "groupLabel0");
         QTRY_VERIFY(field->isVisible() && field->hasActiveFocus());
         QCOMPARE(field->property("selectedText").toString(), groups[0]);
 
         // The live slide is in this group, so removing it asks first.
-        QVERIFY(open());
+        QCOMPARE(open(), QString());
         QVERIFY(choose("removeGroupItem"));
         auto *question = edit->findChild<QObject *>("removeLiveGroupDialog");
         QTRY_VERIFY(question->property("opened").toBool());
@@ -4460,10 +4453,10 @@ private slots:
         QTRY_VERIFY(!question->property("visible").toBool());
 
         const qsizetype slides = windowEditor->previewSlides().size();
-        QVERIFY(open());
+        QCOMPARE(open(), QString());
         QVERIFY(choose("addSlideToGroupItem"));
         QCOMPARE(windowEditor->previewSlides().size(), slides + 1);
-        QVERIFY(open());
+        QCOMPARE(open(), QString());
         QVERIFY(choose("backgroundGroupItem"));
         QTRY_VERIFY(edit->findChild<QObject *>("slideEditorBackgroundPicker")->property("opened").toBool());
     }

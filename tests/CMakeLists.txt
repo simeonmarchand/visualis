@@ -345,6 +345,9 @@ visualis_add_test(tst_slideeditorshell Qt6::Quick visualis_ui visualis_uiplugin 
 target_sources(tst_slideeditorshell PRIVATE fakeslidesession.h)   # listed so AUTOMOC sees its Q_OBJECT
 target_include_directories(tst_slideeditorshell PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_compile_definitions(tst_slideeditorshell PRIVATE QML_DIR="${CMAKE_SOURCE_DIR}/app/qml")
+visualis_add_test(tst_slideeditormenus Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_sources(tst_slideeditormenus PRIVATE fakeslidesession.h)   # listed so AUTOMOC sees its Q_OBJECT
+target_include_directories(tst_slideeditormenus PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_editshape Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_sources(tst_editshape PRIVATE fakeslidesession.h)   # listed so AUTOMOC sees its Q_OBJECT
 target_include_directories(tst_editshape PRIVATE ${CMAKE_SOURCE_DIR}/app)

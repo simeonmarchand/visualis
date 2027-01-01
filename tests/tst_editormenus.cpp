@@ -1,3 +1,4 @@
+#include "menuhelpers.h"
 #include "templateharness.h"
 
 #include <QtQml/qqmlextensionplugin.h>
@@ -7,7 +8,7 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 using namespace visualis;
 
 // The right-click menus of Theme and Edit (#571): that each place opens its own menu on the press and the right-click
-// changes nothing, and that the items reach the commands that the buttons use. tst_slideeditorshell tests the menus on
+// changes nothing, and that the items reach the commands that the buttons use. tst_slideeditormenus tests the menus on
 // Edit's canvas, tst_textmenu the menu of text, and tst_menutarget what all right-click menus share.
 class EditorMenusTest : public TemplateHarness
 {
@@ -48,19 +49,9 @@ private:
         return s << at("templateCanvas")->property("zoomScale");
     }
 
-    // Right-clicks a point. Returns "" if the menu opened on the press, stayed open and changed nothing.
     [[nodiscard]] QString opens(QPoint where, const QString &menuName)
     {
-        const QVariantList before = state();
-        QTest::mousePress(m_window, Qt::RightButton, {}, where);
-        QObject *opened = menu(menuName);
-        const bool onPress = opened && opened->property("visible").toBool();
-        QTest::mouseRelease(m_window, Qt::RightButton, {}, where);
-        if (!onPress)
-            return menuName + QStringLiteral(" wasn't open when the button went down");
-        if (!QTest::qWaitFor([&] { return opened->property("opened").toBool(); }))
-            return QStringLiteral("letting go closed it");
-        return state() == before ? QString() : QStringLiteral("the right-click changed something");
+        return rightClickOpens(m_window, where, m_window, menuName, [this] { return state(); });
     }
     [[nodiscard]] QString opens(const QString &itemName, const QString &menuName)
     {
@@ -68,27 +59,10 @@ private:
         return item ? opens(centreOf(*item), menuName) : QStringLiteral("no ") + itemName;
     }
 
-    // What the open menu lists. A separator is "-", a disabled item is in parentheses, and a checked one starts with "*".
-    QStringList listed(const QString &menuName) const
-    {
-        QStringList texts;
-        QObject *open = menu(menuName);
-        for (int i = 0; i < open->property("count").toInt(); ++i) {
-            QQuickItem *entry = nullptr;
-            QMetaObject::invokeMethod(open, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i));
-            if (!entry->isVisible() || entry->height() <= 0)
-                continue;
-            const QString text = entry->property("text").toString();
-            texts << (text.isEmpty() ? QStringLiteral("-") : entry->property("chosen").toBool() ? u'*' + text
-                      : entry->isEnabled() ? text : u'(' + text + u')');
-        }
-        return texts;
-    }
+    QStringList listed(const QString &menuName) const { return menuTexts(menu(menuName)); }
     [[nodiscard]] bool choose(const QString &menuName, const QString &entry)
     {
-        QObject *open = menu(menuName);
-        return clickCentre(m_window, popupItem(open, entry))
-               && QTest::qWaitFor([&] { return !open->property("visible").toBool(); });
+        return chooseFromMenu(m_window, menu(menuName), entry);
     }
     [[nodiscard]] bool close(const QString &menuName)
     {
