@@ -258,6 +258,34 @@ private slots:
         QVERIFY(!QFileInfo::exists(installedBiblesPath(app.songs.folder())));
     }
 
+    // #637: a library that was locked when it opened lists no translations yet. There is no known reason to refuse the
+    // picked one, and the reading expands in the fallback. It is refused, because the operator asked for RVX.
+    void aPickedTranslationIsNeverShownInTheFallback()
+    {
+        App app(buildBibles());
+        QVERIFY(app.songs.openLibrary(fresh("library")));
+        install(app);
+        QVERIFY(app.lookup.show("Ps 1:1"));
+        const LiveItem shown = app.live.item();
+        QVERIFY(useRollbackJournal(*app.songs.library()));
+        {
+            OtherProgram other(app.songs.folder());
+            QVERIFY(other.holdExclusiveLock());
+            app.bibles.setBiblesPath(app.bibles.biblesPath());
+        }
+        QVERIFY(app.bibles.translations().isEmpty());
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
+        QVERIFY(!app.lookup.show("Acts 8:36", "RVX"));
+        QCOMPARE(app.live.item(), shown);
+        QCOMPARE(reported.size(), 1);
+        QCOMPARE(reported.first().first().toString(),
+                 QStringLiteral("Nothing was shown: RVX can't show Acts 8:36 right now. Try again in a moment."));
+
+        QTRY_COMPARE(app.bibles.translations().size(), 3);
+        QVERIFY(app.lookup.show("Acts 8:36", "RVX"));
+        QVERIFY(app.live.content().regions.value("main").text.contains("Palabra tres."));
+    }
+
     void aLockedLibraryLetsTheOperatorTryAgain()
     {
         App app(buildBibles());

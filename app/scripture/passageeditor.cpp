@@ -174,7 +174,7 @@ QVariantList PassageEditor::translations() const
     if (itempassage::layout(passage) == PassageLayout::Single && own.size() > 1)
         own.resize(1);
     const QStringList chosen = own.isEmpty()
-        ? QStringList{m_bibles ? m_bibles->defaultTranslation() : QString::fromLatin1(TranslationStore::kDefaultTranslation)}
+        ? QStringList{BibleLibrary::defaultOf(m_bibles)}
         : own;
     QStringList listed;
     const QVariantList church = m_bibles ? m_bibles->translations() : QVariantList();

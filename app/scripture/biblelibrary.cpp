@@ -11,6 +11,8 @@
 #include <QLoggingCategory>
 #include <QQmlEngine>
 
+#include <algorithm>
+
 using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcBibles, "visualis.bibles")
@@ -317,12 +319,18 @@ QList<BibleTranslation> BibleLibrary::registered() const
     return out;
 }
 
+const BibleLibrary::Entry *BibleLibrary::findEntry(const QString &abbrev) const
+{
+    const auto found = std::find_if(m_entries.cbegin(), m_entries.cend(), [&](const Entry &entry) {
+        return entry.translation.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0;
+    });
+    return found != m_entries.cend() ? &*found : nullptr;
+}
+
 QString BibleLibrary::missingText(const QString &abbrev) const
 {
-    for (const Entry &entry : m_entries)
-        if (entry.translation.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
-            return visualis::missingText(entry.translation.abbrev, entry.text);
-    return {};
+    const Entry *entry = findEntry(abbrev);
+    return entry ? visualis::missingText(entry->translation.abbrev, entry->text) : QString();
 }
 
 bool BibleLibrary::setDefaultTranslation(const QString &abbrev)
@@ -355,6 +363,41 @@ QVariantMap BibleLibrary::checkReference(const QString &text) const
 {
     const ReadReference read = readReference(text);
     return {{"ok", read.ok()}, {"reference", read.display}, {"error", read.error}};
+}
+
+QString BibleLibrary::whyNotShown(const QString &translation, const QList<VerseRange> &ranges)
+{
+    if (m_entries.isEmpty())   // no library, or one that's locked just now: nothing is known against it
+        return {};
+    const Entry *entry = findEntry(translation);
+    if (!entry)
+        return tr("%1 isn't in this library.").arg(translation);
+    const BibleTranslation &t = entry->translation;
+    if (entry->text != TextState::Here)
+        return visualis::missingText(t.abbrev, entry->text);
+    if (!entry->ready())
+        return tr("%1 is turned off.").arg(t.abbrev);
+    if (t.source == QLatin1String("pasted"))
+        return tr("%1 shows only text that's pasted into a reading. Add the reading, then paste its text in Edit.").arg(t.abbrev);
+    if (!m_source)
+        m_source = std::make_unique<BibleSource>(m_texts);
+    else if (m_source->texts() != m_texts)
+        m_source->setTexts(m_texts);
+    const PassageResult found = m_source->verses(t.abbrev, ranges);
+    if (m_source->takeUnreadable())
+        readInstalledSoon();
+    if (!found.ok())
+        return found.error;
+    const QList<Verse> &verses = found.passage.verses;
+    if (std::all_of(verses.cbegin(), verses.cend(), [](const Verse &v) { return v.missing; }))
+        return tr("%1 leaves out %2.").arg(t.abbrev, formatReference(ranges));
+    return {};
+}
+
+QString BibleLibrary::whyNotShown(const QString &translation, const QString &reference)
+{
+    const ReadReference read = readReference(reference);
+    return read.ok() ? whyNotShown(translation, read.ranges) : QString();
 }
 
 void BibleLibrary::setBiblesPath(const QString &path)

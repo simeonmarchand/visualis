@@ -240,6 +240,7 @@ Expansion turns the spike's markup into Qt `StyledText`.
 
 - **Service list.** Add `ServiceList::addScripture(serviceId, reference, at)`. The add menu in `ServicePane.qml` gets "Scripture…".
 - **Global search.** Search gets a **Bible group**. When the query parses as a reference, it offers "Add Romans 8:28–39 (KJV)" in the church's default translation. This fills the place reserved in `GlobalSearch`.
+- **Another translation (#637, added 2026-12-31).** Search and "Scripture…" show the enabled translations under the reference. The operator chooses one by clicking it, pressing ⌘T, or typing it after the reference, as in "John 3:16 BSB". The choice applies to that lookup only. A reading in the default translation stores no translation, so it follows the default. `BibleLibrary::whyNotShown` reports whether a translation can show a passage now.
 
 ### Looking up a passage (#416)
 

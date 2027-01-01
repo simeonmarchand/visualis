@@ -318,6 +318,31 @@ ReadReference readReference(const QString &text)
     return out;
 }
 
+TranslatedReference readReference(const QString &text, const QStringList &translations)
+{
+    ReadReference whole = readReference(text);
+    if (whole.ok())
+        return {std::move(whole), {}};
+    const bool inParentheses = whole.written.endsWith(u')');
+    const QString ending = inParentheses ? whole.written.chopped(1).trimmed() : whole.written;
+    for (const QString &translation : translations) {
+        if (!ending.endsWith(translation, Qt::CaseInsensitive))
+            continue;
+        QString before = ending.chopped(translation.size());
+        if (inParentheses) {
+            before = before.trimmed();
+            if (!before.endsWith(u'('))
+                continue;
+            before.chop(1);
+        } else if (before.isEmpty() || !before.back().isSpace()) {
+            continue;   // "3:16BSB"
+        }
+        if (ReadReference read = readReference(before); read.ok())
+            return {std::move(read), translation};
+    }
+    return {std::move(whole), {}};
+}
+
 QString shownReference(const QString &reference)
 {
     const ReadReference read = readReference(reference);

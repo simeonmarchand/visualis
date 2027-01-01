@@ -1,5 +1,7 @@
 #pragma once
 
+#include "scripture/passagequery.h"
+
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -9,7 +11,6 @@
 
 #include <memory>
 
-class BibleLibrary;
 class MediaLibrary;
 class QJSEngine;
 class QQmlEngine;
@@ -46,10 +47,13 @@ class GlobalSearch : public QObject
     // {id, name, kind, thumbnail, details}, as MediaLibrary.assets has them, by how well
     // the name matches.
     Q_PROPERTY(QVariantList media READ media NOTIFY resultsChanged)
-    // {reference, query, translation}: the query as a reading, when it reads as a reference
+    // {reference, query} for the query as a reading, when the query can be read as a reference
     // with a chapter ("Rom 8:28-39", not "John", which may be a song). `reference` is its
-    // display form, `query` the text to add it with, `translation` the church's default.
+    // display form and `query` the text to add it with.
     Q_PROPERTY(QVariantList bible READ bible NOTIFY resultsChanged)
+    // The reading's passage and the translation picked for it (#637). It updates with the query, as the results do.
+    // Picking a translation doesn't change the results.
+    Q_PROPERTY(PassageQuery *passage READ passage CONSTANT)
     // {reference, query, translation, snippet}: verses of the church's default translation
     // with every word of the query (BibleSource::findVerses), the phrase first, then in Bible
     // order. `reference` is the verse's display form ("John 3:16"), `query` the text to add it
@@ -79,6 +83,7 @@ public:
     QVariantList songs() const { return m_results.songs; }
     QVariantList media() const { return m_results.media; }
     QVariantList bible() const { return m_results.bible; }
+    PassageQuery *passage() { return &m_passage; }
     QVariantList verses() const { return m_results.verses; }
     QVariantMap totals() const { return m_results.totals; }
 
@@ -138,6 +143,7 @@ private:
     QUuid m_builtUpTo;
     QTimer m_buildStep;
     Results m_results;
+    PassageQuery m_passage;
     // Opened on the first verse search. A find runs on the GUI thread after the 120 ms pause and
     // holds it for up to ~55 ms for common words (debug, M1; docs/benchmarks/2026-12-08-bible-full-text.md).
     std::unique_ptr<visualis::BibleSource> m_verseSource;

@@ -165,9 +165,10 @@ public:
     // the selection, as the others).
     Q_INVOKABLE bool addMedia(const QString &serviceId, const QString &assetId, const QString &title, int at);
     // A reading (#206) of `reference` as written ("rom 8:28-39"), titled with its display form
-    // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
+    // ("Romans 8:28–39"), in `translation` as in visualis::newReading, at `at` as in addMedia. Refused,
     // with `report` saying why, when the reference can't be read.
-    Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
+    Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1,
+                                  const QString &translation = {});
     // Adds an item at `at`, as addMedia does, that shows a presentation already in the library
     // (#491). The item takes the presentation's title. Refuses when the presentation is gone,
     // and `report` gives the reason.

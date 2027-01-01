@@ -5,8 +5,10 @@
 #include "live/livestate.h"
 #include "live/recovery.h"
 #include "scripture/biblelibrary.h"
+#include "scripture/itempassage.h"
 #include "scripture/passagelookup.h"
 #include "scripture/translationstore.h"
+#include "service/servicestore.h"
 
 #include <QSettings>
 #include <QSignalSpy>
@@ -405,6 +407,85 @@ private slots:
         QCOMPARE(changed.size(), 1);
     }
 
+    // #637: a passage goes live in the picked translation, and Add keeps it. The church's default doesn't change.
+    void aPassageGoesLiveInThePickedTranslation()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.services.createService(QStringLiteral("Sunday")));
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36"), QStringLiteral("BSB")));
+        QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+        QCOMPARE(app.bibles.defaultTranslation(), QStringLiteral("KJV"));
+
+        QVERIFY(app.lookup.addToService());
+        const Service stored = *ServiceStore(*app.songs.library()).load(QUuid::fromString(app.services.openId()));
+        QCOMPARE(itempassage::translations(stored.items[0].passage), QStringList{"BSB"});
+    }
+
+    // #637: the operator picked that translation, so another one never goes live in its place. The live slide stays.
+    void aPickedTranslationWithoutThePassageChangesNothingLive()
+    {
+        const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
+        QFile fixture(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        const UsfxImport whole = importUsfx(fixture);
+        UsfxImport psalms = whole;
+        psalms.verses.removeIf([](const UsfxVerse &v) { return v.book != QLatin1String("PSA"); });
+        QVERIFY(writeTestBibles(path, {{QStringLiteral("KJV"), whole}, {QStringLiteral("BSB"), whole}, {QStringLiteral("WEB"), psalms}}).isEmpty());
+        App app(path);
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.lookup.show(QStringLiteral("Ps 1:1"), QStringLiteral("WEB")));
+        const LiveItem shown = app.live.item();
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
+
+        QVERIFY(!app.lookup.show(QStringLiteral("Acts 8:36"), QStringLiteral("WEB")));
+        QCOMPARE(app.live.item(), shown);
+        QCOMPARE(reported.size(), 1);
+        QCOMPARE(reported.first().first().toString(), QStringLiteral("Nothing was shown: WEB doesn't have Acts."));
+        QCOMPARE(app.lookup.history().size(), 1);
+
+        // A verse that the translation leaves out is refused too, because its slide would have only the verse number.
+        QVERIFY(!app.lookup.show(QStringLiteral("Acts 8:37"), QStringLiteral("BSB")));
+        QCOMPARE(app.live.item(), shown);
+        QCOMPARE(reported.last().first().toString(), QStringLiteral("Nothing was shown: BSB leaves out Acts 8:37."));
+    }
+
+    // #637: the history keeps each passage's translation. The same passage in two translations is two entries.
+    void theHistoryKeepsTheTranslation()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36"), QStringLiteral("BSB")));
+        QCOMPARE(translationsIn(app.lookup.history()), QStringList({"BSB", "KJV"}));
+        QVERIFY(app.lookup.show(QStringLiteral("acts 8:36"), QStringLiteral("KJV")));   // again, moved up
+        QCOMPARE(translationsIn(app.lookup.history()), QStringList({"KJV", "BSB"}));
+
+        QVERIFY(app.bibles.setDefaultTranslation(QStringLiteral("BSB")));
+        QCOMPARE(translationsIn(app.lookup.history()), QStringList({"KJV", "BSB"}));
+    }
+
+    // #637: entries saved before translations were stored use the church's current default.
+    void anOldHistoryMeansTheDefaultTranslation()
+    {
+        QSettings().setValue(QStringLiteral("scripture/lookupHistory"),
+                             QVariantList{QVariantMap{{"reference", "Acts 8:36"}, {"query", "Acts 8:36"}},
+                                          QVariantMap{{"reference", "Psalm 1:1"}, {"query", "Ps 1:1"}}});
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QCOMPARE(translationsIn(app.lookup.history()), QStringList({"KJV", "KJV"}));
+        QSignalSpy changed(&app.lookup, &PassageLookup::historyChanged);
+        QVERIFY(app.bibles.setDefaultTranslation(QStringLiteral("BSB")));
+        QCOMPARE(translationsIn(app.lookup.history()), QStringList({"BSB", "BSB"}));
+        QCOMPARE(changed.size(), 1);
+
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36"), QStringLiteral("BSB")));   // the same one, moved up
+        QCOMPARE(referencesIn(app.lookup.history()), QStringList({"Acts 8:36", "Psalm 1:1"}));
+        // A new lookup keeps its own translation. The old entry still uses the default.
+        QVERIFY(app.bibles.setDefaultTranslation(QStringLiteral("KJV")));
+        QCOMPARE(translationsIn(app.lookup.history()), QStringList({"BSB", "KJV"}));
+    }
+
     // Review: a stored history that isn't what Visualis writes (another version, a hand edit)
     // shows only the entries that can be looked up, at most 20.
     void aBadStoredHistoryIsFilteredAndCapped()
@@ -506,6 +587,14 @@ private slots:
         QStringList out;
         for (const QVariant &entry : history)
             out << entry.toMap().value("reference").toString();
+        return out;
+    }
+
+    static QStringList translationsIn(const QVariantList &history)
+    {
+        QStringList out;
+        for (const QVariant &entry : history)
+            out << entry.toMap().value("translation").toString();
         return out;
     }
 

@@ -770,6 +770,48 @@ private slots:
         QCOMPARE(read.ranges.isEmpty(), !read.ok());
     }
 
+    // #637: a translation's abbreviation typed after the reference, in any case, with or without parentheses.
+    void readsATranslationTypedAfterTheReference_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("written");
+        QTest::addColumn<QString>("translation");
+        QTest::addColumn<bool>("reads");
+        QTest::newRow("bare") << "John 3:16 BSB" << "John 3:16" << "BSB" << true;
+        QTest::newRow("in parentheses, small letters") << " john 3:16 (bsb) " << "john 3:16" << "BSB" << true;
+        QTest::newRow("parentheses with no space before") << "John 3:16(BSB)" << "John 3:16" << "BSB" << true;
+        QTest::newRow("a pasted non-breaking space") << QStringLiteral("John 3:16\u00a0BSB") << "John 3:16" << "BSB" << true;
+        QTest::newRow("a chapter") << "Ps 23 kjv" << "Ps 23" << "KJV" << true;
+        QTest::newRow("more than one range") << "John 3:16; Rom 8:28-30 bsb" << "John 3:16; Rom 8:28-30" << "BSB" << true;
+        QTest::newRow("an abbreviation with a space") << "John 3:16 niv 84" << "John 3:16" << "NIV 84" << true;
+        QTest::newRow("none typed") << "John 3:16" << "John 3:16" << "" << true;
+        // The text can be read without removing anything, so it doesn't change.
+        QTest::newRow("an abbreviation that is a book") << "John 3:16; Jude" << "John 3:16; Jude" << "" << true;
+        QTest::newRow("not a translation here") << "John 3:16 NLT" << "John 3:16 NLT" << "" << false;
+        QTest::newRow("half typed") << "John 3:16 BS" << "John 3:16 BS" << "" << false;
+        QTest::newRow("joined to the verse") << "John 3:16BSB" << "John 3:16BSB" << "" << false;
+        QTest::newRow("a parenthesis left open") << "John 3:16 (BSB" << "John 3:16 (BSB" << "" << false;
+        QTest::newRow("a book alone") << "John BSB" << "John BSB" << "" << false;
+        QTest::newRow("a song's title") << "Amazing Grace BSB" << "Amazing Grace BSB" << "" << false;
+        QTest::newRow("only the abbreviation") << "BSB" << "BSB" << "" << false;
+        QTest::newRow("nothing") << " " << "" << "" << false;
+    }
+
+    void readsATranslationTypedAfterTheReference()
+    {
+        QFETCH(QString, typed);
+        QFETCH(QString, written);
+        QFETCH(QString, translation);
+        QFETCH(bool, reads);
+        const TranslatedReference found = readReference(typed, {"KJV", "BSB", "84", "NIV 84", "Jude"});
+        QCOMPARE(found.read.written, written);
+        QCOMPARE(found.translation, translation);
+        QCOMPARE(found.read.ok(), reads);
+        if (!reads)   // what the operator is told is what it was without the translations
+            QCOMPARE(found.read.error, readReference(typed).error);
+        QVERIFY(readReference("John 3:16 (BSB)", {}).translation.isEmpty());
+    }
+
     // #255: the one edit ServiceList and the re-import property test both make.
     void changingAReadingsReference_data()
     {

@@ -12,6 +12,8 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <memory>
+
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -53,6 +55,8 @@ public:
     QList<visualis::BibleTranslation> registered() const;
     // The default until the church chooses one, and after the church removes the one it chose.
     static QString standardTranslation() { return QString::fromLatin1(visualis::TranslationStore::kDefaultTranslation); }
+    // The default translation of `bibles`, or the standard one without a BibleLibrary.
+    static QString defaultOf(const BibleLibrary *bibles) { return bibles ? bibles->defaultTranslation() : standardTranslation(); }
     // Reads the installed translations again after `abbrev` was installed or removed.
     void installedChanged(const QString &abbrev);
     // Tells it that an installed text couldn't be read just now (BibleSource::takeUnreadable). It reads the
@@ -76,6 +80,12 @@ public:
     // {ok, reference, error}: `text` read as a reference as it's typed (#206), with its display
     // form ("Romans 8:28–39") or why it can't be read.
     Q_INVOKABLE QVariantMap checkReference(const QString &text) const;
+    // Why `translation` can't show `ranges` now, as a sentence for the operator that names the translation. Empty
+    // when it can. All code that checks a passage before adding or showing it calls this (#637). A translation
+    // whose text has to be fetched (#208) can then answer "not yet", and `changed` tells the callers to ask again.
+    QString whyNotShown(const QString &translation, const QList<visualis::VerseRange> &ranges);
+    // The same for `reference` as typed. Empty too when it can't be read.
+    Q_INVOKABLE QString whyNotShown(const QString &translation, const QString &reference);
     // For tests: Bibles from another bibles.sqlite, registered in the open library again.
     // ServiceList follows it (changed).
     void setBiblesPath(const QString &path);
@@ -104,6 +114,7 @@ private:
     bool locked() const { return m_chosenDefault.retrying() || m_chosenFallback.retrying(); }
     // Why `abbrev`'s text can't be shown, or empty when it can.
     QString missingText(const QString &abbrev) const;
+    const Entry *findEntry(const QString &abbrev) const;
 
     QPointer<SongLibrary> m_songs;
     QString m_biblesPath;
@@ -111,6 +122,7 @@ private:
     visualis::InstalledBibles m_installed;   // as last read, which a lock doesn't change
     QString m_installedPath;                 // where m_installed was read
     visualis::BibleTexts m_texts;
+    std::unique_ptr<visualis::BibleSource> m_source;   // whyNotShown's, opened on first use
     int m_revision = 0;      // of the installed texts
     std::shared_ptr<const visualis::FetchedChapters> m_fetched;
     QHash<QString, int> m_changes;   // InstalledText::changes, by abbreviation in one case

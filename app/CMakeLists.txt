@@ -136,6 +136,7 @@ qt_add_qml_module(visualis_ui
         qml/ReportLine.qml
         qml/ServiceReportLine.qml
         qml/NameDialog.qml
+        qml/AddReadingDialog.qml
         qml/ConfirmDialog.qml
         qml/HeldTypingDialog.qml
         qml/DeleteConfirm.qml
@@ -217,6 +218,7 @@ qt_add_qml_module(visualis_ui
         qml/RightRail.qml
         qml/LayerClearPill.qml
         qml/SearchPanel.qml
+        qml/TranslationChips.qml
         qml/ServiceGridView.qml
         qml/ServiceSlideRow.qml
         qml/ShowView.qml
@@ -300,6 +302,7 @@ qt_add_qml_module(visualis_ui
         scripture/passagepastepreview.h scripture/passagepastepreview.cpp
         scripture/passageeditor.h scripture/passageeditor.cpp
         scripture/passagelookup.h scripture/passagelookup.cpp
+        scripture/passagequery.h scripture/passagequery.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/boxplacement.h
         library/cclilicense.h library/cclilicense.cpp
