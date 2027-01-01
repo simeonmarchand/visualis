@@ -37,7 +37,8 @@ private:
                 m_live->property("backgroundPaused"), m_live->lowerThirdCleared(), m_live->property("cover"),
                 m_live->props()->count(), m_live->operatorTransitionsMap(), outputs()->turnedOff(),
                 m_live->stageMessage()->text(), m_live->stageTimer()->name(), m_live->stageTimer()->isPaused(),
-                m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout")->drawnId()};
+                m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout")->drawnId(),
+                m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings")->midiEnabled()};
     }
     OutputController *outputs() const
     {
@@ -187,6 +188,19 @@ private:
         if (!QTest::qWaitFor([&] { return settled(item(window, "templatesButton"), placed); }))
             qFatal("the rail didn't settle");
         return window;
+    }
+
+    void putAMessageAndATimerUp()
+    {
+        auto *messages = m_engine->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
+        auto *timers = m_engine->singletonInstance<StageTimers *>("Visualis.Ui", "StageTimers");
+        const auto idOf = [](const SavedListModel *list, int role) {
+            return QUuid::fromString(list->data(list->index(0), role).toString());
+        };
+        if (!messages->add("Wrap up", 0) || !timers->add("Sermon", "countdown", 1800, -1)
+            || !m_live->stageMessage()->show(idOf(messages, StageMessages::IdRole))
+            || !m_live->stageTimer()->start(idOf(timers, StageTimers::IdRole)))
+            qFatal("couldn't put the test message and timer up");
     }
 
 private slots:
@@ -891,12 +905,7 @@ private slots:
     void theStripsUnderTheRailOpenTheirMenus()
     {
         QQuickWindow *window = liveRailWindow();
-        auto *messages = m_engine->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
-        auto *timers = m_engine->singletonInstance<StageTimers *>("Visualis.Ui", "StageTimers");
-        QVERIFY(messages->add("Wrap up", 0));
-        QVERIFY(timers->add("Sermon", "countdown", 1800, -1));
-        QVERIFY(m_live->stageMessage()->show(QUuid::fromString(messages->data(messages->index(0), StageMessages::IdRole).toString())));
-        QVERIFY(m_live->stageTimer()->start(QUuid::fromString(timers->data(timers->index(0), StageTimers::IdRole).toString())));
+        putAMessageAndATimerUp();
         QPoint placed;
         QTRY_VERIFY(settled(item(window, "stageMessageStripText"), placed));
 
@@ -1031,6 +1040,51 @@ private slots:
         // The search field isn't empty space.
         QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*item(window, "globalSearchField")));
         QVERIFY(!window->findChild<QObject *>("toolbarMenu")->property("visible").toBool());
+    }
+
+    // Nothing on an output changes when one of these menus opens, or closes by Esc or a click outside. The live keys
+    // then work again.
+    void closingAMenuOfTheRailOrTheToolbarChangesNothing_data()
+    {
+        QTest::addColumn<QString>("target");
+        QTest::addColumn<QString>("menuName");
+        QTest::newRow("live preview") << "livePreviewFrame" << "previewMenu";
+        QTest::newRow("Clear All") << "clearAllButton" << "clearButtonMenu";
+        QTest::newRow("Clear Text") << "clearTextButton" << "clearButtonMenu";
+        QTest::newRow("Clear Bg") << "clearBackgroundButton" << "clearButtonMenu";
+        QTest::newRow("Logo") << "logoButton" << "logoButtonMenu";
+        QTest::newRow("background") << "backgroundFade" << "backgroundMenu";
+        QTest::newRow("stage layout") << "railStageLayoutChoice" << "stageLayoutMenu";
+        QTest::newRow("timers") << "addStageTimer" << "addStageTimerMenu";
+        QTest::newRow("props") << "addProp" << "addPropMenu";
+        QTest::newRow("messages") << "addStageMessage" << "addStageMessageMenu";
+        QTest::newRow("macros") << "addMacro" << "addMacroMenu";
+        QTest::newRow("timer strip") << "clearStageTimer" << "stageTimerStripMenu";
+        QTest::newRow("message strip") << "clearStageMessage" << "stageMessageStripMenu";
+        QTest::newRow("audience") << "audienceOutputToggle" << "audienceOutputMenu";
+        QTest::newRow("stage") << "stageOutputToggle" << "stageOutputMenu";
+        QTest::newRow("MIDI") << "midiActivityLight" << "midiMenu";
+        QTest::newRow("toolbar") << "toolbarTitle" << "toolbarMenu";
+    }
+    void closingAMenuOfTheRailOrTheToolbarChangesNothing()
+    {
+        QFETCH(QString, target);
+        QFETCH(QString, menuName);
+        QQuickWindow *window = liveRailWindow();
+        putAMessageAndATimerUp();
+        QPoint placed;
+        QTRY_VERIFY(settled(item(window, "clearStageMessage"), placed));
+        if (!item(window, target)->isVisible())
+            QSKIP("not on this platform");
+        const QVariantList before = onScreen();
+        QCOMPARE(opens(window, item(window, target), menuName), QString());
+        QVERIFY(closeMenu(window, menuName));
+        QCOMPARE(onScreen(), before);
+        QVERIFY(clickOutsideOnlyCloses(window, item(window, target), menuName, serviceTile(window, 1, 0)));
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(m_live->textCleared());
     }
 
     // The panel and what's typed stay behind a result's menu (#641).
