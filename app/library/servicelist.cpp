@@ -1799,15 +1799,21 @@ void ServiceList::select(int index)
 void ServiceList::pick(int index)
 {
     select(index);
-    m_pickedReadingId = selectedReadingId();
-    m_pickedSongId = selectedSongId();
+    rememberEditPick();
     emit operatorPicked(m_selected);
 }
 
 void ServiceList::selectForMenu(int index)
 {
     m_selected = validIndex(index);
+    rememberEditPick();
     emit selectionChanged();
+}
+
+void ServiceList::rememberEditPick()
+{
+    m_pickedReadingId = selectedReadingId();
+    m_pickedSongId = selectedSongId();
 }
 
 QVariantMap ServiceList::takeEditTarget(const QString &targetMode, const QString &currentMode,

@@ -379,8 +379,9 @@ public:
     // A click on item `index` in the sidebar: select(), records the operator's pick for Edit/Reflow,
     // and emits operatorPicked.
     Q_INVOKABLE void pick(int index);
-    // A right-click on item `index` in the sidebar (#570). Its menu and the Delete key act on the selected item. Show
-    // keeps what it lists and doesn't scroll, which a right-click must not do and which would delay the menu.
+    // A right-click on item `index` in the sidebar (#570). Its menu, the Delete key and Edit/Reflow then mean that
+    // item, as after pick(). Show keeps what it lists and doesn't scroll, which a right-click must not do and which
+    // would delay the menu.
     Q_INVOKABLE void selectForMenu(int index);
     // Decides whether switching from `currentMode` to `targetMode` opens the grid's song or
     // reading (#182, #185, #206, #505), consuming any pending operator pick. Returns
@@ -645,6 +646,8 @@ private:
     QSize audienceSize() const;
     // `index`, or -1 when the open service has no such item.
     int validIndex(int index) const;
+    // The selected item is the operator's pick for Edit/Reflow.
+    void rememberEditPick();
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
     UnsavedReferences::Why whyReferenceUnsaved(const QUuid &service, const QUuid &reading) const;
