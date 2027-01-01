@@ -1231,13 +1231,13 @@ private slots:
         QCOMPARE(session->selectedKeys(), QStringList{key});
         QCOMPARE(m_services->slidesFor(0).size(), slides);
 
-        // A slide that isn't a song slide gets the menu with its items disabled.
+        // A slide that isn't a song slide opens its item's menu, and the session keeps its slide (#570).
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QQuickItem *media = serviceTile(window, 5, 0);
         QVERIFY(media);
         QVERIFY(clickCentre(window, media, Qt::RightButton));
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QTRY_VERIFY(window->findChild<QObject *>("slideItemMenu")->property("opened").toBool());
+        QVERIFY(!menu->property("visible").toBool());
         QCOMPARE(session->selectedKeys(), QStringList{key});
     }
 
