@@ -103,8 +103,7 @@ private slots:
         QCOMPARE(m_session->selectedKeys(), QStringList{first});
     }
 
-    // A right-click elsewhere on the canvas or on a box in the list leaves the text open too (#571). The edit ends when
-    // an item acts on another box.
+    // A right-click elsewhere leaves the text open too (#571). The edit ends when an item acts on another box.
     void aMenuElsewhereKeepsTheEditGoing()
     {
         QQuickItem *stage = findItem(m_shell, "editStagePreview");
@@ -122,6 +121,7 @@ private slots:
         const QList<std::pair<QPoint, QString>> menus{
             {centreOf(*findItem(m_shell, "slideObject_reference")), "slideBoxMenu"},
             {corner, "slideSurfaceMenu"},
+            {centreOf(*findItem(m_shell, "previewTile1")), "slideContextMenu"},
         };
         for (const auto &[at, name] : menus) {
             QCOMPARE(rightClickOpens(m_window.get(), at, m_window.get(), name, state), QString());

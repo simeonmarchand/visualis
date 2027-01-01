@@ -49,8 +49,9 @@ Rectangle {
     }
 
     // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
-    // deletion would change what's on air.
+    // deletion would change what's on air. The typed text is applied first, because the question compares the texts.
     function deleteSlide(slideKey: string) {
+        strip.beforeMutate()
         const slideText = strip.textOf(slideKey)
         deleteLiveDialog.run("Delete this slide?", "Delete",
                              air => air.removing(strip.session.documentId, slideKey),
@@ -58,17 +59,12 @@ Rectangle {
                                  // A restore from Settings can put a different slide under the same key
                                  // while the question is open.
                                  if (strip.textOf(slideKey) === slideText)
-                                     strip.removeSlide(slideKey)
+                                     strip.session.removeSlide(slideKey)
                              })
     }
 
     function textOf(slideKey: string): string {
         return strip.session.previewSlides.find(s => s.key === slideKey)?.text ?? ""
-    }
-
-    function removeSlide(slideKey: string) {
-        strip.beforeMutate()
-        strip.session.removeSlide(slideKey)
     }
 
     // The section of the tile that was picked last. Each section of a repeated group lists the group's slides.
@@ -263,6 +259,7 @@ Rectangle {
         // For an item that works on the session's selected slides. If the slide is gone by now, another one stays
         // selected, and the item does nothing.
         function onSelected(action: var) {
+            strip.beforeMutate()
             if (!onSelection) {
                 strip.session.selectSlide(targetKey, false)
                 if (!strip.session.selectedKeys.includes(targetKey))
@@ -299,10 +296,7 @@ Rectangle {
         SlideLabelMenu {
             objectName: "slideStripLabelMenu"
             settings: slideContextMenu.onSelection ? strip.session.slideSettings : { label: slideContextMenu.target.label }
-            onChose: slideLabel => {
-                strip.beforeMutate()
-                slideContextMenu.onSelected(() => strip.session.changeSlides({ label: slideLabel }))
-            }
+            onChose: slideLabel => slideContextMenu.onSelected(() => strip.session.changeSlides({ label: slideLabel }))
             onEditLabelsRequested: strip.labelSettingsRequested()
         }
         VMenuSeparator {}
@@ -652,7 +646,6 @@ Rectangle {
                             key: SlidePicks.inEdit(rowItem.slide.key)
                             alsoMarked: slideContextMenu.visible && slideContextMenu.onSelection && rowItem.isSelected
                             menuFor: () => {
-                                strip.beforeMutate()
                                 if (!strip.session.slidesEditable)
                                     return null
                                 slideContextMenu.target = rowItem.slide

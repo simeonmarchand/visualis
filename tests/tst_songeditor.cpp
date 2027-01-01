@@ -4461,6 +4461,27 @@ private slots:
         QTRY_VERIFY(edit->findChild<QObject *>("slideEditorBackgroundPicker")->property("opened").toBool());
     }
 
+    // Duplicate copies the slide with the text typed so far, which the right-click left open (#571).
+    void duplicatingTheSlideBeingTypedCopiesTheNewText()
+    {
+        QVERIFY(m_songs->createFromPaste("Typed", "Verse 1\nOne\n\nTwo\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        QVERIFY(QMetaObject::invokeMethod(findItem(edit, "editStagePreview"), "startInlineEdit"));
+        QTRY_VERIFY(findItem(edit, "inlineSlideEditor")->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_X);
+        main->grabWindow();   // lays the strip out
+
+        QCOMPARE(rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu",
+                                 [&] { return QVariantList{slides()}; }), QString());
+        QCOMPARE(slides(), (QStringList{"One", "Two"}));
+        QVERIFY(chooseFromMenu(main, strip->findChild<QObject *>("slideContextMenu"), "duplicateSlideItem"));
+        QCOMPARE(slides(), (QStringList{"Onex", "Onex", "Two"}));
+    }
+
     // The strip's menu can delete the live slide while its text is being typed (#571). The question is about the slide
     // with the typed text, so the answer deletes it.
     void deletingTheSlideBeingTypedAsksAndDeletesIt()
@@ -4478,8 +4499,22 @@ private slots:
         QTest::keyClick(main, Qt::Key_X);
         main->grabWindow();   // lays the strip out
 
-        QCOMPARE(rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu"), QString());
-        QVERIFY(chooseFromMenu(main, strip->findChild<QObject *>("slideContextMenu"), "deleteSlideItem"));
+        // The right-click leaves the text open, and the Delete key still goes to it. The slide isn't deleted.
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        const auto open = [&] {
+            return rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu",
+                                   [&] { return QVariantList{slides(), m_live->currentText()}; });
+        };
+        QCOMPARE(open(), QString());
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::keyClick(main, Qt::Key_Backspace);
+        QCOMPARE(findItem(edit, "inlineSlideEditor")->property("text").toString(), QStringLiteral("One"));
+        QCOMPARE(slides(), (QStringList{"One", "Two", "Three"}));
+        QTest::keyClick(main, Qt::Key_X);
+
+        QCOMPARE(open(), QString());
+        QVERIFY(chooseFromMenu(main, menu, "deleteSlideItem"));
         auto *dialog = strip->findChild<QObject *>("deleteLiveSlideDialog");
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
