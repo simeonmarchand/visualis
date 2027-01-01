@@ -89,6 +89,7 @@ FocusScope {
     function commitInlineEdit() {
         if (canvas._editingKey === "")
             return
+        DeleteKey.forget("slide")   // the next Backspace may be meant for the text
         const key = canvas._editingKey
         const nextText = inlineEditor.text
         canvas._editingKey = ""

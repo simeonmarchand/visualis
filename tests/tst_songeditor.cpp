@@ -4461,6 +4461,33 @@ private slots:
         QTRY_VERIFY(edit->findChild<QObject *>("slideEditorBackgroundPicker")->property("opened").toBool());
     }
 
+    // A right-click picks the slide's tile for the Delete key, and the text stays open. Once the edit ends, Backspace
+    // must not delete the slide (#571). Changed lyrics clear the pick too, so here the text ends as it began.
+    void theDeleteKeyForgetsTheSlideOnceItsTextIsEdited()
+    {
+        QVERIFY(m_songs->createFromPaste("Typed", "Verse 1\nOne\n\nTwo\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        QQuickItem *stage = findItem(edit, "editStagePreview");
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        QVERIFY(QMetaObject::invokeMethod(stage, "startInlineEdit"));
+        QTRY_VERIFY(findItem(edit, "inlineSlideEditor")->hasActiveFocus());
+        main->grabWindow();   // lays the strip out
+
+        QCOMPARE(rightClickOpens(main, centreOf(*slideTile(strip, 0)), strip, "slideContextMenu"), QString());
+        QTest::keyClick(main, Qt::Key_Escape);
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::keyClick(main, Qt::Key_X);
+        QTest::keyClick(main, Qt::Key_Backspace);
+        QTest::keyClick(main, Qt::Key_Escape);
+        QVERIFY(!stage->property("editingText").toBool());
+        QTest::keyClick(main, Qt::Key_Backspace);
+        QCOMPARE(slides(), (QStringList{"One", "Two"}));
+    }
+
     // Duplicate copies the slide with the text typed so far, which the right-click left open (#571).
     void duplicatingTheSlideBeingTypedCopiesTheNewText()
     {
