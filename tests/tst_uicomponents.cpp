@@ -866,6 +866,53 @@ private slots:
         QCOMPARE(openDialogs->property("count").toInt(), 1);
     }
 
+    // The same for a menu (#570), also for one that has no parent until it opens.
+    void aMenuLeftOpenInASideWindowCloses_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::newRow("a child") << "child";
+        QTest::newRow("without a parent") << "orphan";
+    }
+    void aMenuLeftOpenInASideWindowCloses()
+    {
+        QFETCH(QString, name);
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import Visualis.Ui
+            Window {
+                id: main
+                width: 800; height: 600; visible: true
+                VMenu { id: mainMenu; objectName: "mainMenu"; VMenuItem { text: "Main" } }
+                SideWindow {
+                    id: side
+                    operatorWindow: main
+                    width: 600; height: 400; visible: true
+                    property VMenu orphan: VMenu { objectName: "orphan"; VMenuItem { text: "Item" } }
+                    VMenu { id: child; objectName: "child"; VMenuItem { text: "Item" } }
+                }
+                function openIn(name) { (name === "child" ? child : side.orphan).popup(side.contentItem, 10, 10) }
+                function openMain() { mainMenu.popup(main.contentItem, 10, 10) }
+            }
+        )", QUrl());
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *openDialogs = engine.singletonInstance<QObject *>("Visualis.Ui", "OpenDialogs");
+        auto *menu = root->findChild<QObject *>(name);
+        auto *mainMenu = root->findChild<QObject *>("mainMenu");
+        QVERIFY(openDialogs && menu && mainMenu);
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "openMain"));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "openIn", Q_ARG(QVariant, name)));
+        QTRY_COMPARE(openDialogs->property("count").toInt(), 2);
+
+        QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelUnattended", Q_ARG(QVariant, QVariant::fromValue(nullptr))));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(mainMenu->property("visible").toBool());
+        QCOMPARE(openDialogs->property("count").toInt(), 1);
+    }
+
     // #614. Closing a side window cancels only what is open in that window. What is open in another side window
     // or in the operator window stays open.
     void closingASideWindowCancelsOnlyItsOwnDialogs()
@@ -1038,7 +1085,7 @@ private slots:
         QTest::keyClick(m.window, Qt::Key_Down);
         QTRY_COMPARE(m.menu->property("currentIndex").toInt(), 1);
 
-        // Offered again after it was disabled, the submenu stays disabled.
+        // The submenu was disabled before the menu left it out. When the menu offers it again, it's still disabled.
         m.submenu->setProperty("offered", false);
         m.submenu->setProperty("enabled", false);
         m.submenu->setProperty("offered", true);
@@ -1046,8 +1093,8 @@ private slots:
         QVERIFY(!title->isEnabled());
     }
 
-    // #570: a left click outside an open menu only closes it, and the rest of a double-click there does nothing
-    // either. On a slide tile, either click would take the slide live.
+    // A left click outside an open menu only closes it (#570). The second click of a double-click there does
+    // nothing either. If a slide tile got either click, the slide would go live.
     void aDoubleClickOutsideAnOpenMenuOnlyClosesIt()
     {
         QQmlApplicationEngine engine;
@@ -1061,8 +1108,8 @@ private slots:
         QCOMPARE(m.doubleClicks(), 0);
     }
 
-    // A fast operator right-clicks and clicks an item before the next frame (#570). The menu was shorter the last time,
-    // and the items below its old end must take the click too.
+    // A fast operator right-clicks and then clicks an item before the next frame (#570). The menu was shorter the last
+    // time it opened, and the items below its old end must take the click too.
     void aMenuThatGrowsTakesAClickAtOnce_data()
     {
         QTest::addColumn<QPoint>("at");
@@ -1120,7 +1167,7 @@ private slots:
         }
     }
 
-    // #570: a menu leaves out the items that never apply, and the arrow keys pass over them. A separator
+    // A menu leaves out the items that never apply, and the arrow keys skip them (#570). A separator
     // shows only between items that show.
     void aMenuLeavesOutItemsAndTheSeparatorsAroundThem()
     {
@@ -1156,7 +1203,7 @@ private slots:
             QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, i));
             return found;
         };
-        // The items that come as the menu opens are in place at once, so a quick click hits the right one.
+        // Items added as the menu opens are in place at once, so a quick click hits the right one.
         QVERIFY(entry(0)->setProperty("offered", true));
         QVERIFY(QMetaObject::invokeMethod(menu, "popup", Q_ARG(QPointF, QPointF(20, 20))));
         QCOMPARE(entry(2)->y(), entry(0)->height() + entry(1)->height());

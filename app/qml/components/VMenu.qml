@@ -28,7 +28,8 @@ Menu {
         return widest
     }
 
-    // The separators with a shown item on both sides. Of several in a row, it has the first.
+    // The separators that have a shown item on both sides. Where several separators are next to each other, this has
+    // only the first.
     readonly property var separatorsToShow: {
         const shown = []
         let waiting = null
@@ -55,16 +56,16 @@ Menu {
         }
     }
 
-    // The list knows its height only after it has placed its items, and for a list that grows it first guesses. The
-    // menu would then open at its old height, and until the next frame the items past that end would take no clicks.
+    // The list knows its height only after it has placed its items. When the list grows, its first height is a guess.
+    // The menu would then open at its old height, and items past that end would take no clicks until the next frame.
     contentHeight: {
         let height = 0
         for (let i = 0; i < count; ++i)
             height += itemAt(i)?.height ?? 0
         return height
     }
-    // Places the items at once. The list would do it only at the next frame. Until then a quick click could hit the wrong
-    // item or none, and the list could take the arrow keys to scroll.
+    // Places the items at once. The list would place them only at the next frame. Until then, a quick click could hit
+    // the wrong item or none, and the list could use the arrow keys to scroll.
     function placeItems() {
         (contentItem as ListView).forceLayout()
     }
@@ -93,7 +94,7 @@ Menu {
         return false
     }
 
-    // The index of the item at a point of the window, or -1. It's for a pointer whose button was pressed before
+    // The index of the item at a point of the window, or -1. This is for a pointer whose button was pressed before
     // the menu opened, because the menu gets no hover events from it.
     function indexUnder(scenePosition: point): int {
         const list = contentItem as ListView
@@ -115,7 +116,12 @@ Menu {
         }
     }
 
-    CountsAsOpen { open: menu.visible }
+    CountsAsOpen {
+        open: menu.visible
+        // The open menu's own window, because a menu can have no parent.
+        window: menu.contentItem?.Window.window ?? null
+        onLeftOpen: menu.dismiss()
+    }
     // The menu closes on the first click of a double-click on an item, so the second click would
     // land on whatever is under it, such as a slide tile (#490). A submenu is a VMenu with its own guard.
     SecondClickGuard {
