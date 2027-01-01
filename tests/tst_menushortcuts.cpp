@@ -432,8 +432,8 @@ private slots:
         QCOMPARE(editItems(window), (QStringList{"(Cut)", "(Copy)", "(Paste)", "(Duplicate)"}));
     }
 
-    // #642. Cut and Delete act on a box only right after the user clicked it (#553), since a slip would lose it. Copy and
-    // Duplicate act on the box that looks selected.
+    // #642. Cut and Delete act on a box only right after the user clicked, pasted or duplicated it (#553), since a slip
+    // would lose it. Copy and Duplicate act on the box that looks selected.
     void copyAndDuplicateStillMeanTheBoxAfterATabChange()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -590,6 +590,22 @@ private slots:
         press(window, Qt::Key_Z);
         QCOMPARE(editor->regionId(), QStringLiteral("text2"));
         removesNothing();
+
+        // The same when the clicked box stays and the undo only selects it again.
+        pick("text");
+        window->grabWindow();
+        click(window, findItem(item(window, "themeView"), "addBox"));
+        press(window, Qt::Key_Z);
+        QCOMPARE(editor->regionId(), QStringLiteral("text"));
+        removesNothing();
+
+        // An undo and a redo of an edit to the clicked box leave it selected, so the keys still act on it.
+        pick("text");
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        press(window, Qt::Key_Z);
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("redoAction"), "trigger"));
+        QCOMPARE(editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+        QCOMPARE(editItems(window).first(2), (QStringList{"Cut Box", "Copy Box"}));
     }
 
     // #642. When the library refuses to save, the editor goes back to what's stored and selects its first box. The user

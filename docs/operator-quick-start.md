@@ -596,7 +596,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘I | Import a PowerPoint file. |
 | ⇧⌘I | Import from Planning Center. |
 | ⌘Z / ⇧⌘Z | Undo / redo. When you aren't typing, these keys act on the song in Edit and Reflow modes, and on the template in Theme mode. |
-| ⌘X / ⌘C / ⌘V | Cut, copy or paste. While you type, these keys act on the text. When you aren't typing, they act on the selected slide in Show and Edit modes, and ⌘V pastes the slide after the selected one. In Theme mode, ⌘C copies the box that looks selected. ⌘X cuts a box only right after you click it. ⌘V pastes the box you copied. |
+| ⌘X / ⌘C / ⌘V | Cut, copy or paste. While you type, these keys act on the text. When you aren't typing, they act on the selected slide in Show and Edit modes, and ⌘V pastes the slide after the selected one. In Theme mode, ⌘C copies the box that looks selected. ⌘X cuts a box only right after you click, paste or duplicate it. ⌘V pastes the box you copied. |
 | ⌘D | Duplicate the selected slide in Show and Edit modes, or the box that looks selected in Theme mode. After you click a template or the empty slide in Theme mode, ⌘D duplicates the template. The Edit menu names what ⌘D will duplicate. ⌘D doesn't work while you type. |
 | ⌘A | Select all. While you type, ⌘A selects all the text. When you aren't typing, it selects all the slides in Edit mode, or the current item's slides in Show mode. In Show mode, press ⌘A again to select the slides of every song in the service. |
 | ⌘-click | Add a slide to the selection in Show and Edit modes, or take it out of the selection. In Show mode, a ⌘-click doesn't take the slide live. |

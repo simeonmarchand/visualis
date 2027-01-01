@@ -50,21 +50,18 @@ Item {
     }
 
     // What the keys act on (#642): Copy and Duplicate act on the box that looks selected. Cut and Delete act on a box
-    // only right after the user clicked it. A click on a template or the empty slide ends both, and so does leaving
-    // Theme mode. Duplicate is then for the template.
+    // only right after the user clicked, pasted or duplicated it. A click on a template or the empty slide ends both, and
+    // so does leaving Theme mode. Duplicate is then for the template.
 
     // The box the user last picked, as "templateId|regionId". Delete and Cut act only on that
     // box (#553), not on one the editor selected: the first box a template opens with, the next
-    // box after a removal, or another box an undo selects. It's cleared when that box is gone, since
-    // a box added later can have its id.
+    // box after a removal, or another box an undo selects. It's cleared when another box is
+    // selected, so an undo that selects the box again, or a later box with its id, isn't picked.
     property string boxKeysTarget: ""
     readonly property bool boxArmed: boxKeysTarget === selectedTarget
     readonly property string selectedTarget: editor.templateId + "|" + editor.regionId
 
-    onRegionsChanged: {
-        if (!regions.some(r => editor.templateId + "|" + r.id === boxKeysTarget))
-            boxKeysTarget = ""
-    }
+    onSelectedTargetChanged: boxKeysTarget = ""   // markPicked sets it after the selection
 
     // Whether the user is working on this template's boxes, so that Copy and Duplicate act on the selected one. A
     // template always has a box selected, and it can be one that the user never touched.
